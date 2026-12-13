@@ -1,6 +1,6 @@
 # Muslin target product contract
 
-The requirements describe the product target. Status below records what a buyer can use today.
+The published clause describes the available native workflow. The target clauses describe the wider product.
 
 ## Product target
 
@@ -20,6 +20,22 @@ The primary journey: The company's agent brings the brand and existing sources i
 The agent researches the destination, prepares the materials, performs each permitted action under existing company policy and Pause, verifies the result and follows up. It finds another permitted route when a connector is incomplete. If terms or a genuine restriction require a person, identify the exact act, the evidence for the restriction, the actor and the return condition. Prepare everything permitted, resume on completion and verify independently. If original human writing is required, provide only sources. Skip prohibited promotion. Never send it to a person to bypass the restriction.
 
 The studio inherits the shared duties in [BASELINE.md](BASELINE.md), including the agent duties. The clauses below describe the additional behaviour.
+
+## Published clauses
+
+- `MEDIA-013`: *Tier:* Core
+
+### Managed image variants
+
+#### MEDIA-013 — Make two image variants and restrict one use
+
+**Requirement.** In a local Muslin installation, a signed-in studio editor can use a company-held PNG with recorded permission to make a landscape website image and a square organic image. The editor can create managed links, restrict website use, and see the affected link placements while the organic image stays available.
+
+**Acceptance.**
+
+1. Sign in as an owner or administrator. Add one PNG the company may use, record permission for website and organic preview, and render both image variants.
+2. Create a managed link for each variant. Restrict website use and verify that every affected managed link appears blocked with its placement and withdrawal reason. The website link refuses access and the organic link still serves the same image.
+3. Restart the local installation and verify the same placement trace and link results.
 
 ## Target clauses
 
@@ -325,16 +341,17 @@ Each claim requires the linked journeys to work in the release.
 
 ## Status
 
-Judged from the code and tests at commit `5a385972dad8` (2026-12-13). The implementation status distinguishes local coverage from end-to-end field proof.
+Judged from the code and tests at commit `783b795876081ce1b78c8018fce1f99f8eaa40c2` (2026-12-13). The published image workflow was verified locally, including restart.
 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Published | 0 | 0 | 0 | 0 |
+| Published | 1 | 0 | 0 | 1 |
 | Target and push further | 0 | 18 | 3 | 21 |
-| All | 0 | 18 | 3 | 21 |
+| All | 1 | 18 | 3 | 22 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
+| `MEDIA-013` | Make two image variants and restrict one use | published | done | `README.md` and `tests/agent.test.mjs` | Verified in a local installation. Hosted operation is unverified. |
 | `MEDIA-001` | Brand and brief | target | partial | `tests/agent.test.mjs` | Brief snapshots retain brand colour and claim source. Logo editing is limited. |
 | `MEDIA-002` | Media library and source lineage | target | partial | `tests/library.test.mjs` | The library limits originals to 8 MiB. Segment maps accompany offline edits. |
 | `MEDIA-003` | Film the actual product | target | partial | `scripts/capture/tests/capture.test.mjs` | Native window capture requires a permitted Mac session for field verification. |

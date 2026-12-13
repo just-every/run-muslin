@@ -8,14 +8,31 @@ The primary journey: The company's agent brings the brand and existing sources i
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 0 | 17 | 0 | 17 |
+| Core | 1 | 17 | 0 | 18 |
 | Agent surface | 0 | 1 | 0 | 1 |
 | Later | 0 | 0 | 3 | 3 |
-| Full target | 0 | 18 | 3 | 21 |
+| Full target | 1 | 18 | 3 | 22 |
 
-Judged from the code and tests at commit `5a385972dad8` (2026-12-13). The implementation status distinguishes local coverage from end-to-end field proof. Field proof register: 0 rows; 0 passed, 0 failed, 0 not run.
+Judged from the code and tests at commit `783b795876081ce1b78c8018fce1f99f8eaa40c2` (2026-12-13). The published image workflow was verified locally, including restart. Field proof register: 0 rows; 0 passed, 0 failed, 0 not run.
 
 ## Core
+
+### Managed image variants
+
+#### MEDIA-013 — Make two image variants and restrict one use
+
+Core · published · **done**
+
+**Requirement.** In a local Muslin installation, a signed-in studio editor can use a company-held PNG with recorded permission to make a landscape website image and a square organic image. The editor can create managed links, restrict website use, and see the affected link placements while the organic image stays available.
+
+**Acceptance.**
+
+1. Sign in as an owner or administrator. Add one PNG the company may use, record permission for website and organic preview, and render both image variants.
+2. Create a managed link for each variant. Restrict website use and verify that every affected managed link appears blocked with its placement and withdrawal reason. The website link refuses access and the organic link still serves the same image.
+3. Restart the local installation and verify the same placement trace and link results.
+
+**Evidence.** `README.md` and `tests/agent.test.mjs`
+**Gap.** Verified in a local installation. Hosted operation is unverified.
 
 ### Core
 
