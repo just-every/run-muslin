@@ -2842,7 +2842,7 @@
       "executable": false
     },
     "src/studio/agent/erase.ts": {
-      "sha256": "48c9d7986996393ec8ab1ee3b79326427ab85098d12ade494dcaf5ece9748b6e",
+      "sha256": "5bbfb48b4a138eebb98b83a809e1622bf20b95a9eb0b1007dc4ec302952bf475",
       "executable": false
     },
     "src/studio/agent/events.ts": {
@@ -3350,7 +3350,7 @@
       "executable": false
     },
     "tests/agent.test.mjs": {
-      "sha256": "32e7031ca19acb81b92edd7f82a11a2b8542f1d373aed91fce337844dea21bc0",
+      "sha256": "6157129c8c22ad80a42f9650065b9e9042b8d5d43dbdf5bed43746445db655ff",
       "executable": false
     },
     "tests/bindings/delivery.mjs": {

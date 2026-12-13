@@ -511,7 +511,7 @@ test('erasure removes an approved original and its replay without cancelling ano
  await f.adopt({...policy,rules:[...policy.rules,{
   id:'approval-for-originals',class:'sensitive',do:'approval',approver:['sponsor'],wait:'PT1H',
  }]})
- const token=await f.token({scope:'studio:edit studio:erasure'})
+ const token=await f.token({scope:'studio:edit studio:erasure studio:capture'})
  const http=async(path,body)=> (await studioResponse(new Request(origin+path,{
   method:body?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',
    ...(path==='/mcp'?{Authorization:'Bearer '+token}:{Cookie:f.cookie})},
@@ -544,6 +544,37 @@ test('erasure removes an approved original and its replay without cancelling ano
  assert.equal((await erase()).result.structuredContent.erased,true)
  assert.equal(retained(original.bytesBase64),0)
  assert.equal(retained(other.bytesBase64),1)
+ const rows=f.sqlite.prepare("SELECT row FROM agent_door_audit WHERE json_extract(row,'$.tool')='muslin.proof.erase' ORDER BY sequence").all().map(entry=>JSON.parse(entry.row))
+ assert.equal(rows[1].decision_id,rows[0].id)
+ assert.equal(rows[1].outcome,'done')
  assert.equal(refusal(await ingest()),'subject_erased')
  assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM agent_door_calls WHERE instr(outcome,?)').get(original.name).n,0)
+
+ // A capture stores a manifest as well as the original in approval custody.
+ const samples=(await import('./studio-samples.mjs')).default().values
+ const {journey}=JSON.parse(await readFile(new URL('../agent-surface.json',import.meta.url)))
+ const receipts={}
+ for(const action of ['capture.prepare','capture.start','capture.attach']){
+  const step=journey.find(item=>item.id===action)
+  const payload=JSON.parse(JSON.stringify(step.args.payload),(_,value)=>{
+   if(value?.$fixture)return samples[value.$fixture]
+   if(value?.$from)return receipts[value.$from][value.pointer.slice(1)]
+   return value
+  })
+  const call=()=>invoke(action,payload,action)
+  await approve(await call())
+  receipts[action]=(await call()).result.structuredContent
+  if(action==='capture.attach'){
+   assert.ok(retained(samples.frame))
+   await approve(await invoke('proof.erase',{assetId:receipts[action].asset.id},'erase-frame'))
+   assert.equal(refusal(await call()),'subject_erased')
+   for(const value of [samples.frame,samples.takeId,samples.frameHash]){
+    assert.equal(retained(value),0)
+    assert.equal(f.sqlite.prepare(`SELECT count(*) AS n FROM agent_door_audit
+     WHERE instr(row,?) OR instr(evidence,?)`).get(value,value).n,0)
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM agent_door_calls WHERE instr(outcome,?)').get(value).n,0)
+   }
+   assert.equal(retained(other.bytesBase64),1)
+  }
+ }
 })

@@ -21,7 +21,9 @@ const scope = `WITH target AS MATERIALIZED (SELECT value AS ref FROM json_each(?
        OR EXISTS(SELECT 1 FROM uploads WHERE instr(saved,bytes))
    UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_reviews
     WHERE EXISTS(SELECT 1 FROM target WHERE instr(saved,ref))
-   UNION SELECT id FROM agent_door_audit
+   -- An approval execution has its own audit ID. Select its parent decision
+   -- so the active deletion and its execution stay linked as one operation.
+   UNION SELECT coalesce(json_extract(row,'$.decision_id'),id) FROM agent_door_audit
     WHERE EXISTS(SELECT 1 FROM target WHERE instr(row,ref) OR instr(evidence,ref))
   ), selected AS MATERIALIZED (SELECT decision FROM hits WHERE decision IS NOT ?)`
 const match = (table: string, predicate: string) => ({
