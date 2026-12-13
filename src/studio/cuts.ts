@@ -11,7 +11,7 @@ export interface Brief {
 }
 export interface Cut {
  provenance?:{status:'verified';planId:string;planSha256:string;outputSha256:string}
- mime?:string;editId?:string;manifest?:import('../../scripts/render/types.ts').Manifest;sources?:Record<string,string>
+ mime?:string;editId?:string;manifest?:import('./media/types.ts').Manifest;sources?:Record<string,string>
  use:Use;briefId:string;format:string;hook:string;alt:string;cta:string;digest:string
  grantIds:string[];disclosure:string;origin:string;sourceDigest:string;crop?:Card["crop"]
 }

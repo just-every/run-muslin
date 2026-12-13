@@ -35,7 +35,8 @@
       "browser": true,
       "hosted": false,
       "commands": [
-        "node --experimental-strip-types --test --test-concurrency=1 scripts/capture/tests/capture.test.mjs scripts/render/render.test.mjs tests/walkthrough.test.mjs tests/proof.test.mjs tests/provenance.test.mjs"
+        "node --experimental-strip-types --test --test-concurrency=1 scripts/capture/tests/capture.test.mjs scripts/render/render.test.mjs tests/walkthrough.test.mjs tests/proof.test.mjs",
+        "node --import tsx --test tests/provenance.test.mjs"
       ]
     },
     {

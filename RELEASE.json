@@ -1,7 +1,7 @@
 {
   "version": "0.1.0",
   "previousVersion": null,
-  "publicReleaseNotes": "Produce channel images from a private source, record exact permission, publish traceable walkthroughs and restrict a use across managed placements. Includes media, contribution and migration tools. External connectors require eligible existing configuration.",
+  "publicReleaseNotes": "Produce channel images from a private source, record exact permission, publish traceable walkthroughs and restrict a use across managed placements. Includes media, contribution and migration tools. Migration 0031_custody.sql binds participant material to publication terms, withdrawal and erasure. External connectors require eligible existing configuration.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -32,7 +32,8 @@
     "0027_business_people.sql",
     "0028_business_retired.sql",
     "0029_pairing.sql",
-    "0030_execution.sql"
+    "0030_execution.sql",
+    "0031_custody.sql"
   ],
   "breaking": false,
   "agentUpdateInstructions": "First release. Start with an isolated installation and apply migrations in order. Configure an owner and origin. Back up the private database before importing. Check grants and link status before distribution. Keep mail and paid generation disabled unless configured and authorized."

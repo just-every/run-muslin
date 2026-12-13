@@ -5,8 +5,8 @@ import { fingerprint } from '../../src/studio/provenance.ts'
 import type { RenderExecution } from '../../src/studio/provenance-render.ts'
 import { hash } from '../../src/studio/store.ts'
 import { buildBundle } from './bundle.ts'
-import { parseTimeline, requireValue, selectVariant } from './validate.ts'
-import type { Manifest } from './types.ts'
+import { parseTimeline, requireValue, selectVariant } from '../../src/studio/media/validate.ts'
+import type { Manifest } from '../../src/studio/media/types.ts'
 
 export async function replayRender(execution: RenderExecution, cancellation?: AbortSignal): Promise<Manifest> {
   const { plan, planSha256, document, originals } = execution

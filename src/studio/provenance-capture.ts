@@ -1,4 +1,4 @@
-import { capturePlanFacts, checkPlan, type CapturePlan, type Runner } from '../../scripts/capture/plan.ts'
+import { capturePlanFacts, checkPlan, type CapturePlan, type Runner } from './media/capture.ts'
 import { fingerprint, isDigest, sameFacts } from './provenance.ts'
 import { Refusal, type Input } from './store.ts'
 

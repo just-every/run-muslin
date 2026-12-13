@@ -2,8 +2,8 @@ import { contains, geometry, pixels, project, whole } from './layout.ts'
 import type { Geometry } from './layout.ts'
 import { checkRange, Sources } from './local.ts'
 import type { Asset } from './local.ts'
-import { RenderError, requireValue } from './validate.ts'
-import type { Caption, Destination, Graphic, Placement, Range, Rect, Redaction, Size, TextLayer, Timeline, Use, Variant } from './types.ts'
+import { RenderError, requireValue } from '../../src/studio/media/validate.ts'
+import type { Caption, Destination, Graphic, Placement, Range, Rect, Redaction, Size, TextLayer, Timeline, Use, Variant } from '../../src/studio/media/types.ts'
 
 export type Text = {
   element: string

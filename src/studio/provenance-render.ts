@@ -1,4 +1,4 @@
-import type { Manifest } from '../../scripts/render/types.ts'
+import type { Manifest } from './media/types.ts'
 import type { Asset } from './library/index.ts'
 import type { Use } from './rights/index.ts'
 

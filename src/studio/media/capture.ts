@@ -1,4 +1,4 @@
-import type { Range, Rect, Size } from '../render/types.ts'
+import type { Range, Rect, Size } from './types.ts'
 
 export class CapturePlanError extends Error {}
 

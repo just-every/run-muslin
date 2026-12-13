@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { CaptureError, errorCode, requireCapture } from './errors.mjs'
-import { CapturePlanError, checkBundleId } from './plan.ts'
+import { CapturePlanError, checkBundleId } from '../../src/studio/media/capture.ts'
 import { listWindows } from './macos.mjs'
 import { recordTake } from './take.mjs'
 

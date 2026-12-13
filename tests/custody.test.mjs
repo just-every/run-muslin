@@ -69,7 +69,7 @@ async function fixture(t){
  const db=d1(sqlite),store=new Store(db,owner)
  bindProofMedia(db,privateFiles(db))
  return {sqlite,db,store,operate:(action,input)=>proof(db,owner,action,input,origin),
-  studio:(action,input)=>run(store,action,input)}
+  studio:(action,input)=>run(store,action,input,crypto.randomUUID())}
 }
 
 function wav(sample=1,duration=1000){

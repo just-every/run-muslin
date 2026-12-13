@@ -1,5 +1,3 @@
-import { eraseParticipant } from '../custody-erasure.ts'
-import { Store } from '../store.ts'
 import { readAnswer } from "./answers.ts"
 import { invalid, missing, object, oneOf, owned, ProofError, secureOrigin, text } from "./data.ts"
 import { prepareRequest, manageLink, requestStatus, reserveSend, transportReceipt } from "./requests.ts"
@@ -23,7 +21,6 @@ export async function proof(db: D1Database, actor: string, action: string, input
   const data = object(input, "Operator action")
   const session = db.withSession("first-primary")
   switch (action) {
-    case "proof.erase": return eraseParticipant(new Store(db, owner), data)
     case "proof.request.prepare": return prepareRequest(session, owner, data, site)
     case "proof.request.status": return requestStatus(session, owner, data)
     case "proof.request.packet": return manageLink(session, owner, "packet", data, site)

@@ -1,3 +1,4 @@
+import {eraseCopies} from './agent/erase.ts'
 import {edit,attachRender} from './films.ts'
 import {ingest,search,read,erase} from './library/index.ts'
 import {Store,field,hash,Refusal,type Input} from './store.ts'
@@ -58,7 +59,7 @@ async function view(store:Store){
  return {requests:requests.results,assets,briefs,grants,placements,cuts:cuts.map(c=>({...c,...availability(grants,c)}))}
 }
 
-export async function run(store:Store,action:string,input:Input){
+export async function run(store:Store,action:string,input:Input,secret?:string){
  switch(action){
   case 'studio': return view(store)
   case 'brand.get': return store.all<Brief>('brief')
@@ -104,13 +105,15 @@ export async function run(store:Store,action:string,input:Input){
    return store.save('removal',{placementId:p.id,evidence:'Managed access disabled'},p.use.assetIds)
   }
   case 'proof.erase':{
-   if(input.requestId!==undefined)return eraseParticipant(store,input)
+   if(input.requestId!==undefined)return eraseParticipant(store,input,secret)
    const id=field(input,'assetId')
    if(await custodyAsset(store,id))throw new Refusal('Use the participant request ID to erase a proof-bound source',409)
    await read(store.db,id)
    if((await trace(store,id)).some(p=>p.kind!=='managed'&&p.status!=='removed'))throw new Refusal('Reconcile external copies before erasing placement details',409)
+   const at=new Date().toISOString()
    await erase(store.db,id,[
-    store.db.prepare('INSERT OR IGNORE INTO studio_erased VALUES(?,?)').bind(id,new Date().toISOString()),
+    ...await eraseCopies(store,input,secret,at,id),
+    store.db.prepare('INSERT OR IGNORE INTO studio_erased VALUES(?,?)').bind(id,at),
     store.db.prepare('DELETE FROM studio_records WHERE id IN (SELECT record_id FROM studio_ingredients WHERE asset_id=?)').bind(id)
    ])
    return {erased:true}

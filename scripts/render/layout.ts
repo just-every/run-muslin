@@ -1,5 +1,5 @@
-import type { Fit, Rect, Size, Framing } from './types.ts'
-import { requireValue } from './validate.ts'
+import type { Fit, Rect, Size, Framing } from '../../src/studio/media/types.ts'
+import { requireValue } from '../../src/studio/media/validate.ts'
 
 export const whole = ({ width, height }: Size): Rect => ({ x: 0, y: 0, width, height })
 

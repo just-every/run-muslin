@@ -13,8 +13,10 @@ function run(verb, ...args) {
     try { return [JSON.parse(line)] } catch { return [] }
   })
   if (result.status !== 0) {
-    const code = events.find(row => row.event === 'error')?.code
-    throw new Error(`${verb} exited ${result.status} (${code ?? result.signal ?? 'unknown'})`)
+    const failure = events.find(row => row.event === 'error')
+    const stage = events.filter(row => row.event === 'startup').at(-1)?.phase
+    const reason = failure?.message?.match(/^[a-zA-Z ]{1,65} failed \(\w+(?:, code [A-Z_0-9]+)?\)/)?.[0]
+    throw new Error(`${verb} exited ${result.status} (${failure?.code ?? result.signal ?? 'unknown'}) during ${stage ?? 'startup'} ${reason ?? ''}`)
   }
   return events
 }

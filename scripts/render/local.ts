@@ -4,8 +4,8 @@ import { constants, createReadStream, createWriteStream } from 'node:fs'
 import { open, realpath, stat, writeFile } from 'node:fs/promises'
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { RenderError, requireValue } from './validate.ts'
-import type { Range, Size, Source, SourceKind, Timeline } from './types.ts'
+import { RenderError, requireValue } from '../../src/studio/media/validate.ts'
+import type { Range, Size, Source, SourceKind, Timeline } from '../../src/studio/media/types.ts'
 
 const maxSourceBytes = 1024 ** 3
 const formats = {

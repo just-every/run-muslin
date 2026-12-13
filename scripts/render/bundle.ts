@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { measureText, renderMedia, webVtt } from './ffmpeg.ts'
 import { fileDigest, Sources, type Originals } from './local.ts'
 import { makePlan } from './plan.ts'
-import { RenderError } from './validate.ts'
-import type { Artifact, Inspection, Manifest, Timeline, Use, Variant } from './types.ts'
+import { RenderError } from '../../src/studio/media/validate.ts'
+import type { Artifact, Inspection, Manifest, Timeline, Use, Variant } from '../../src/studio/media/types.ts'
 
 function selectedUses(uses: Use[], artifact: Omit<Artifact, 'bytes' | 'sha256' | 'uses'>, burn: boolean): number[] {
   return uses.flatMap((use, index) => {

@@ -3,8 +3,8 @@ import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, rmdir, stat } fr
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { buildBundle } from './bundle.ts'
-import { parseTimeline, RenderError, requireValue, selectVariant } from './validate.ts'
-import type { Inspection, Manifest } from './types.ts'
+import { parseTimeline, RenderError, requireValue, selectVariant } from '../../src/studio/media/validate.ts'
+import type { Inspection, Manifest } from '../../src/studio/media/types.ts'
 
 const usage = 'node --experimental-strip-types scripts/render/cli.ts (inspect|preview|render) TIMELINE VARIANT [OUTPUT_DIR] [--source-root DIR]'
 

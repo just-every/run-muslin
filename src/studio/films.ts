@@ -1,5 +1,5 @@
-import type { Manifest, Timeline, Variant } from '../../scripts/render/types.ts'
-import { parseTimeline, RenderError, selectVariant } from '../../scripts/render/validate.ts'
+import type { Manifest, Timeline, Variant } from './media/types.ts'
+import { parseTimeline, RenderError, selectVariant } from './media/validate.ts'
 import { validateMedia } from './library/format.ts'
 import { ingest, read, type Asset } from './library/index.ts'
 import { attachmentBytes, fingerprint, isDigest, matchesBytes, sameFacts } from './provenance.ts'

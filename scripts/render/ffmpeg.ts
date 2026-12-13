@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { ff } from './local.ts'
 import type { Asset } from './local.ts'
 import type { Plan, Text, Visual } from './plan.ts'
-import type { Range, Rect } from './types.ts'
-import { requireValue } from './validate.ts'
+import type { Range, Rect } from '../../src/studio/media/types.ts'
+import { requireValue } from '../../src/studio/media/validate.ts'
 
 const seconds = (ms: number) => (ms / 1000).toFixed(3)
 const color = (hex: string) => hex.replace('#', '0x')

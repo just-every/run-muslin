@@ -1,3 +1,4 @@
+import {eraseCopies} from './agent/erase.ts'
 import {digest,key} from './proof/data.ts'
 import {Refusal,Store,type Input} from './store.ts'
 
@@ -117,7 +118,7 @@ function removeStudio(db:D1Database,id:string,at:string){
  ]
 }
 
-export async function eraseParticipant(store:Store,input:Input){
+export async function eraseParticipant(store:Store,input:Input,secret?:string){
  const id=key(input.requestId,'Request ID')
  if(input.assetId!==undefined)throw new Refusal('Supply a participant request ID for this erasure')
  const db=store.db
@@ -145,7 +146,7 @@ export async function eraseParticipant(store:Store,input:Input){
    SELECT text FROM (${originalText}) WHERE COALESCE(text,'')<>'' EXCEPT SELECT value FROM json_each(?)
   ) THEN json_extract('[]','intake changed') ELSE 1 END`).bind(id,id,JSON.stringify(text))
   const at=new Date().toISOString()
-  await db.batch([owner,unchanged,...fence(db,id,at,textDigests),...removeProof(db,id),...removeStudio(db,id,at)])
+  await db.batch([owner,unchanged,...await eraseCopies(store,input,secret,at,id,true),...fence(db,id,at,textDigests),...removeProof(db,id),...removeStudio(db,id,at)])
  }
  const text=await readText()
  try{await commit(text)}

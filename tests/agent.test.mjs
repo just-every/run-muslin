@@ -502,3 +502,48 @@ test('eligible sponsors in one studio see only their own job handles, keys and r
  assert.equal(refusal(other),refusal(await status(admin,{key:'unrelated'})))
  assert.equal(f.sqlite.prepare('SELECT version FROM studio_generation_jobs').get().version,1)
 })
+
+test('erasure removes an approved original and its replay without cancelling another held upload',async t=>{
+ const {studioResponse}=await import('../src/studio/routes.ts')
+ const {PNG}=await import('pngjs')
+ const f=await fixture(t,{paired:true})
+ const policy=autonomousPolicy()
+ await f.adopt({...policy,rules:[...policy.rules,{
+  id:'approval-for-originals',class:'sensitive',do:'approval',approver:['sponsor'],wait:'PT1H',
+ }]})
+ const token=await f.token({scope:'studio:edit studio:erasure'})
+ const http=async(path,body)=> (await studioResponse(new Request(origin+path,{
+  method:body?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',
+   ...(path==='/mcp'?{Authorization:'Bearer '+token}:{Cookie:f.cookie})},
+  ...(body?{body:JSON.stringify(body)}:{})
+ }),f.env)).json()
+ const invoke=(action,payload,key)=>http('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',
+  params:{name:'muslin.'+action,arguments:{payload,idempotency_key:key}}})
+ const approve=async held=>{
+  assert.equal(refusal(held),'approval_required')
+  const path='/agents/api/approvals/'+held.result._meta['com.runeditrun/error'].approval.id
+  const {approval}=await http(path)
+  const decided=await http(path+'/approve',{revision:approval.revision,summary_sha256:approval.summary_sha256})
+  assert.equal(decided.approval?.state,'executed',decided.approval?.code)
+ }
+ function swatch(name,colour){
+  const png=new PNG({width:36,height:32})
+  png.data.fill(colour)
+  return {name,mime:'image/png',origin:'company',source:'Studio palette',rightsRef:'Swatch study',bytesBase64:PNG.sync.write(png).toString('base64')}
+ }
+ const original=swatch('sample-indigo.png',133),other=swatch('sample-blue.png',123)
+ const ingest=()=>invoke('asset.ingest',original,'indigo-upload')
+ await approve(await ingest())
+ const assetId=(await ingest()).result.structuredContent.id
+ assert.ok(assetId)
+ assert.equal(refusal(await invoke('asset.ingest',other,'blue-upload')),'approval_required')
+ const retained=value=>f.sqlite.prepare('SELECT count(*) AS n FROM agent_door_approvals WHERE instr(saved,?)').get(value).n
+ assert.ok(retained(original.bytesBase64))
+ const erase=()=>invoke('proof.erase',{assetId},'remove-indigo')
+ await approve(await erase())
+ assert.equal((await erase()).result.structuredContent.erased,true)
+ assert.equal(retained(original.bytesBase64),0)
+ assert.equal(retained(other.bytesBase64),1)
+ assert.equal(refusal(await ingest()),'subject_erased')
+ assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM agent_door_calls WHERE instr(outcome,?)').get(original.name).n,0)
+})
