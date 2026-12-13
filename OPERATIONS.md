@@ -7,11 +7,12 @@ screen. First step: open this path on the destination app:
 /app/import
 ```
 
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
-use Undo from the same history when needed. Base's reference accepts people JSON
-here, not installation `.rer` archives. Editions adopt this same door
-with their own supported readers and native adapters.
+Choose **Import sources** and preview a [supported export](src/studio/move/README.md).
+Compare its file count, rejected entries and missing originals with the source before applying it.
+Keep the original export and compare the reported outcomes with the private library.
+Reusing the same source identity and content is safe. Imported media stays private pending
+source and permission evidence. There is no batch Undo. Use a clean destination for a trial.
+Restore installation `.rer` archives through the CLI.
 
 Muslin accepts supplied files through the studio and scoped import operations. See [move-in formats](src/studio/move/README.md). Historical records stay private.
 
@@ -50,8 +51,8 @@ rer deploy
 rer describe
 ```
 
-Before a deploy, run the tests of the files you touched and `rer build`; add
-`rer deploy --dry-run` to validate the real target. `rer verify` is the whole
+Before a deploy, run the tests of the files you touched and `rer build`; use
+`rer deploy --dry-run --json` to check the local plan. `rer verify` is the whole
 suite and runs in CI, so do not run it locally before a deploy.
 
 To back up and restore this installation, use:
@@ -62,7 +63,7 @@ rer import --input exports/installation.rer --yes
 ```
 
 These commands save and restore a supported installation archive. They do not
-use the reviewed import door or provide its plan, reconciliation and Undo.
+use the studio import screen or provide its per-file reconciliation.
 Archive restore requires an empty destination. Use
 the signed-in import door when bringing records in.
 
@@ -105,9 +106,10 @@ mail, set `MAIL_PROVIDER=resend` (or `sendgrid` or `cloudflare`), a real verifie
 `MAIL_FROM`, and `MAIL_API_KEY`. Cloudflare additionally needs a declared
 `MAIL_ACCOUNT_ID` binding. Missing enabled-provider inputs still refuse. Do not
 combine `none` with sending credentials. A missing provider never means off.
-Follow the owner-account deploy-kit
-instructions under `scripts/base-cli/modules/deploy-kit`; account scope,
-resource ownership, migrations, receipt and health checks are defined there.
+See the [owner-account deployment guide](https://github.com/runeditrun/base/blob/9d158243b65811492f92c61b02d3f5bd30fe456c/modules/deploy-kit/README.md)
+for account scope, resource ownership, migrations, receipts and health checks.
+The application plan reports `providerChecked: false`. Only the separate
+lower-level kit dry run checks provider bindings.
 Local validation does not prove hosted acceptance, provider delivery or remote
 health.
 

@@ -1,0 +1,332 @@
+import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+import {readdir,readFile} from 'node:fs/promises'
+import {DatabaseSync} from 'node:sqlite'
+import test from 'node:test'
+import {placeForUse,run} from '../src/studio/actions.ts'
+import {current,share} from '../src/studio/cuts.ts'
+import {privateStudioSource} from '../src/studio/permissions.ts'
+import {proof,participant,bindProofMedia} from '../src/studio/proof/index.ts'
+import {privateFiles} from '../src/studio/proof/private-files.ts'
+import {Store} from '../src/studio/store.ts'
+
+const origin='https://muslin.example.test'
+const owner='synthetic-owner'
+const admin='synthetic-admin'
+const name='Synthetic participant'
+const site={
+ publisher:'Synthetic Publisher',purpose:'Customer story',channel:'website',territory:'US',audience:'Public',handoffs:['files/Synthetic recipient'],
+ attribution:'Synthetic attribution',disclosure:'The participant received a fixed honorarium.',
+ edits:['verbatim','technical','excerpt'],
+}
+const sha=data=>createHash('sha256').update(data).digest('hex')
+
+function d1(sqlite){
+ const result=(results,changes=0)=>({results,success:true,meta:{changes}})
+ function prepare(sql,args=[]){
+  return {
+   bind:(...params)=>prepare(sql,params.map(v=>v instanceof ArrayBuffer?new Uint8Array(v):v)),
+   async first(){return sqlite.prepare(sql).get(...args)??null},
+   async all(){return result(sqlite.prepare(sql).all(...args))},
+   async raw(){
+    const stmt=sqlite.prepare(sql)
+    stmt.setReturnArrays(true)
+    return stmt.all(...args)
+   },
+   execute(){
+    const rows=sqlite.prepare(sql).all(...args)
+    return result(rows,sqlite.prepare('SELECT changes() AS n').get().n)
+   },
+   async run(){return this.execute()},
+  }
+ }
+ return {
+  prepare,withSession(){return this},
+  async batch(statements){
+   sqlite.exec('BEGIN IMMEDIATE')
+   try{
+    const results=statements.map(stmt=>stmt.execute())
+    sqlite.exec('COMMIT')
+    return results
+   }catch(error){
+    sqlite.exec('ROLLBACK')
+    throw error
+   }
+  },
+ }
+}
+
+async function fixture(t){
+ const sqlite=new DatabaseSync(':memory:',{enableForeignKeyConstraints:true})
+ t.after(()=>sqlite.close())
+ const migrations=new URL('../migrations/core/',import.meta.url)
+ for(const migration of (await readdir(migrations)).filter(file=>file.endsWith('.sql')).sort()){
+  sqlite.exec(await readFile(new URL(migration,migrations),'utf8'))
+ }
+ sqlite.exec(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at)
+  VALUES ('${owner}','owner@example.test','Synthetic owner','owner','active',1),
+         ('${admin}','admin@example.test','Synthetic admin','admin','active',2)`)
+ const db=d1(sqlite),store=new Store(db,owner)
+ bindProofMedia(db,privateFiles(db))
+ return {sqlite,db,store,operate:(action,input)=>proof(db,owner,action,input,origin),
+  studio:(action,input)=>run(store,action,input)}
+}
+
+function wav(sample=1,duration=1000){
+ const size=duration*32,bytes=Buffer.alloc(44+size,sample)
+ bytes.write('RIFF',0)
+ bytes.writeUInt32LE(bytes.length-8,4)
+ bytes.write('WAVEfmt ',8)
+ bytes.writeUInt32LE(16,16)
+ bytes.writeUInt16LE(1,20)
+ bytes.writeUInt16LE(1,22)
+ bytes.writeUInt32LE(16000,24)
+ bytes.writeUInt32LE(32000,28)
+ bytes.writeUInt16LE(2,32)
+ bytes.writeUInt16LE(16,34)
+ bytes.write('data',36)
+ bytes.writeUInt32LE(size,40)
+ return bytes
+}
+
+function preparedClip(excerpt,number){
+ const {startMs,endMs,mediaSha256}=excerpt.material
+ const bytes=wav(number,endMs-startMs)
+ return {revisionId:excerpt.id,version:excerpt.version,sourceSha256:mediaSha256,startMs,endMs,durationMs:endMs-startMs,
+  type:'audio/wav',sha256:sha(bytes),bytesBase64:bytes.toString('base64')}
+}
+
+async function submit(f,url,path,body,bytes){
+ const endpoint=new URL(url),headers={Authorization:'Bearer '+endpoint.hash.slice(1),Origin:origin}
+ endpoint.hash=''
+ endpoint.pathname+='/'+path
+ let payload
+ if(bytes){
+  payload=new FormData()
+  payload.set('payload',JSON.stringify(body))
+  payload.set('original',new File([bytes],'Synthetic.wav',{type:'audio/wav'}))
+ }else{
+  payload=JSON.stringify(body)
+  headers['Content-Type']='application/json'
+ }
+ return participant(new Request(endpoint,{method:'POST',headers,body:payload}),f.db,origin)
+}
+
+async function prepare(f,key,scope=site){
+ return f.operate('proof.request.prepare',{
+  key,participant:{name,contact:key+'@example.test'},prompts:['What did you do?'],recordingTerms:'Private recording and intake only.',
+  choices:[{id:'site',language:'I allow this exact website use.',scope},
+   {id:'paid',language:'I allow a paid placement.',scope:{...scope,channel:'paid'}}],
+ })
+}
+const response={name,outcome:'returned',choices:['site'],recordingAccepted:true,text:'I used the product. <script>synthetic</script>'}
+
+async function contribute(f,key,bytes,scope=site){
+ const {packet,requestId}=await prepare(f,key,scope)
+ const reply=await submit(f,packet.url,'answer',response,bytes)
+ assert.equal(reply.status,200)
+ const {receiptId}=await reply.json()
+ const {sourceId}=await f.operate('proof.source.attach',{requestId,key:'source',receiptId})
+ return {requestId,sourceId,receiptId,url:packet.url}
+}
+const assetRefs=({requestId,sourceId,receiptId})=>({requestId,sourceId,receiptId})
+const upload=bytes=>({origin:'company',source:'synthetic copy',name:'Copy.wav',rightsRef:'asserted',mime:'audio/wav',bytesBase64:bytes.toString('base64')})
+const studioGrant=assetId=>({assetId,holder:'Asserted studio holder',terms:'Asserted terms',evidence:'Asserted evidence',channels:['*'],
+ publishers:['*'],territories:['*'],audiences:['*'],purposes:['*'],edits:['crop','text','verbatim']})
+const render=(f,asset,scope=site)=>f.studio('render.start',{assetId:asset.id,format:'contribution',...scope})
+const release=(f,cut,options={})=>f.studio('placement.publish',{cutId:cut.id,destination:'Synthetic website',controller:'Synthetic controller',...options})
+const publicRead=(f,id)=>share(new Store(f.db,'public'),id,{country:'US',publisher:site.publisher,editor:false,origin})
+
+test('participant evidence gates the exact bytes, declared use and warmed managed share',async t=>{
+ const f=await fixture(t),bytes=wav()
+ const oldCopy=await f.studio('asset.ingest',upload(bytes))
+ await f.studio('rights.record_evidence',studioGrant(oldCopy.id))
+ assert.equal((await f.studio('rights.check',{...site,assetId:oldCopy.id})).allowed,true)
+
+ const person=await contribute(f,'website',bytes)
+ const inspected=await f.operate('rights.inspect',{requestId:person.requestId,subject:{kind:'source',id:person.sourceId}})
+ assert.equal(inspected.participant.choices[0].language,'I allow this exact website use.')
+ assert.equal(inspected.participant.originalSha256,sha(bytes))
+ assert.equal((await f.studio('rights.check',{...site,assetId:oldCopy.id})).allowed,false)
+ await assert.rejects(f.studio('asset.ingest',{...upload(bytes),source:'new label'}),{status:403})
+ await assert.rejects(f.studio('asset.ingest',{...assetRefs(person),bytesBase64:upload(bytes).bytesBase64}),{status:422})
+ const other=await contribute(f,'another-participant',wav(2))
+ await assert.rejects(f.studio('asset.ingest',{...assetRefs(person),receiptId:other.receiptId}),{status:404})
+
+ const [asset,retry]=await Promise.all([f.studio('asset.ingest',assetRefs(person)),f.studio('asset.ingest',assetRefs(person))])
+ assert.equal(asset.id,retry.id)
+ assert.equal(asset.digest,sha(bytes))
+ await assert.rejects(privateStudioSource(f.store,asset.id),{status:403})
+ await assert.rejects(f.studio('rights.record_evidence',studioGrant(asset.id)),{status:403})
+ await assert.rejects(f.studio('render.start',{assetId:asset.id,format:'contribution',...site,hook:'altered words'}),{status:422})
+ await assert.rejects(render(f,asset,{...site,channel:'paid'}),/does not cover channel/)
+ const cut=await render(f,asset)
+ await assert.rejects(release(f,cut,{channel:'paid'}),{status:403})
+ const placement=await release(f,cut)
+ const warmed=await publicRead(f,placement.id)
+ assert.match(warmed.headers.get('Cache-Control'),/no-store/)
+ const document=await warmed.text()
+ assert.match(document,/Synthetic attribution/)
+ assert.match(document,/fixed honorarium/)
+ assert.ok(document.includes(bytes.toString('base64')))
+ assert.ok(!document.includes(person.receiptId))
+ const [trace]=await f.studio('placement.find',{requestId:person.requestId})
+ assert.equal(trace.status,'available')
+ assert.deepEqual(trace.custody[0],{...assetRefs(person),choiceId:'site',sha256:sha(bytes),originalSha256:sha(bytes),revision:null,reviewReceiptId:null,assetId:asset.id,grantId:cut.grantIds[0]})
+
+ const withdrawal=await submit(f,person.url,'withdraw',{name,key:'withdraw',choice:'site',type:'withdraw'})
+ assert.equal(withdrawal.status,200)
+ await assert.rejects(publicRead(f,placement.id),/withdrew/)
+ assert.equal((await f.studio('placement.find',{assetId:asset.id}))[0].status,'blocked')
+})
+
+test('changed terms, expiry, changed hashes and missing proof close current reads',async t=>{
+ const f=await fixture(t)
+ const endsAt=new Date(Date.now()+60000).toISOString()
+ const expired=await contribute(f,'expiring',undefined,{...site,endsAt})
+ const text=await f.studio('asset.ingest',assetRefs(expired))
+ const textCut=await render(f,text)
+ const textPlacement=await release(f,textCut)
+ assert.match(await (await publicRead(f,textPlacement.id)).text(),/&lt;script&gt;synthetic&lt;\/script&gt;/)
+ t.mock.timers.enable({apis:['Date'],now:new Date(endsAt)})
+ await assert.rejects(publicRead(f,textPlacement.id),/expired/)
+ t.mock.timers.reset()
+
+ const changed=await contribute(f,'changed',wav(3))
+ const asset=await f.studio('asset.ingest',assetRefs(changed))
+ const cut=await render(f,asset),p=await release(f,cut)
+ await f.operate('rights.record_evidence',{
+  requestId:changed.requestId,subject:{kind:'source',id:changed.sourceId},key:'revised',expectedVersion:0,
+  authority:{holder:name,capacity:'Speaker',evidence:'Documented synthetic change'},outcome:'granted',
+  language:'The website scope has changed.',scope:{...site,edits:['excerpt']},
+ })
+ await assert.rejects(publicRead(f,p.id),/current authority record changed/)
+ await assert.rejects(render(f,asset),/current authority record changed/)
+
+ const missing=await contribute(f,'missing',wav(4))
+ const second=await f.studio('asset.ingest',assetRefs(missing))
+ const secondCut=await render(f,second),secondPlacement=await release(f,secondCut)
+ f.sqlite.prepare('UPDATE proof_chunks SET data=? WHERE object_key IN (SELECT object_key FROM proof_original_objects WHERE request_id=?)')
+  .run(wav(5),missing.requestId)
+ await assert.rejects(publicRead(f,secondPlacement.id),{status:410})
+ f.sqlite.prepare('UPDATE proof_chunks SET data=? WHERE object_key IN (SELECT object_key FROM proof_original_objects WHERE request_id=?)')
+  .run(wav(4),missing.requestId)
+ await publicRead(f,secondPlacement.id)
+ f.sqlite.prepare('DELETE FROM proof_sources WHERE id=?').run(missing.sourceId)
+ await assert.rejects(current(f.store,secondCut.id),{status:410})
+})
+
+test('owner erasure fences replay, removes proof and archives and preserves pending downstream removal',async t=>{
+ const f=await fixture(t),bytes=wav(7),person=await contribute(f,'erase',bytes)
+ const asset=await f.studio('asset.ingest',assetRefs(person))
+ const cut=await render(f,asset)
+ const managed=await release(f,cut)
+ const external=await f.studio('placement.record',{cutId:cut.id,destination:'Synthetic custodian',controller:'Outside controller'})
+ await f.store.save('export',{digest:sha(bytes)},['proof:'+person.requestId],new Uint8Array(bytes))
+ await f.store.save('history',{digest:sha(bytes)},[asset.id],new Uint8Array(bytes))
+ await f.operate('proof.source.transcribe',{requestId:person.requestId,sourceId:person.sourceId,expectedVersion:0,segments:[{startMs:0,endMs:300,words:'Synthetic transcript'}]})
+ const excerpt=await f.operate('proof.excerpt.edit',{requestId:person.requestId,sourceId:person.sourceId,kind:'clip',startMs:100,endMs:500})
+ await f.operate('rights.request',{requestId:person.requestId,key:'review',clipMedia:preparedClip(excerpt,7),revisionId:excerpt.id,version:excerpt.version,choices:[]})
+
+ await assert.rejects(run(new Store(f.db,admin),'proof.erase',{requestId:person.requestId}),{status:403})
+ const pending=await f.studio('proof.erase',{requestId:person.requestId})
+ assert.equal(pending.erased,false)
+ assert.deepEqual(pending.pendingRemoval.map(row=>row.id),[external.id])
+ await assert.rejects(publicRead(f,managed.id),{status:404})
+ for(const table of ['proof_requests','proof_revisions','proof_reviews','proof_links','proof_answers','proof_sources',
+  'proof_transcripts','proof_original_objects','proof_chunks','proof_recording_digests','studio_library_assets','studio_library_chunks','studio_outputs']){
+  assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM '+table).get().n,0,table)
+ }
+ assert.equal((await submit(f,person.url,'answer',response,bytes)).status,404)
+ assert.equal((await submit(f,(await prepare(f,'new-request')).packet.url,'answer',response,bytes)).status,410)
+ await assert.rejects(f.studio('asset.ingest',upload(bytes)),{status:403})
+ await assert.rejects(f.store.save('history',{digest:sha(bytes)},['proof:'+person.requestId],new Uint8Array(bytes)),/erased/)
+ assert.equal((await f.studio('placement.find',{assetId:asset.id}))[0].status,'removal required')
+ await f.studio('placement.reconcile',{placementId:external.id,custodianReceipt:'Removal confirmed by the synthetic custodian.'})
+ const done={erased:true,unconfirmedCopies:0,pendingRemoval:[]}
+ assert.deepEqual(await f.studio('proof.erase',{requestId:person.requestId}),done)
+ assert.deepEqual(await f.studio('proof.erase',{requestId:person.requestId}),done)
+ assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM studio_records').get().n,0)
+})
+
+test('only a participant review of the exact revision can release an exact-confirmation excerpt',async t=>{
+ const f=await fixture(t),scope={...site,edits:['exact_confirmation']}
+ const person=await contribute(f,'exact-review',wav(8),scope)
+ const original=await f.studio('asset.ingest',assetRefs(person))
+ await assert.rejects(render(f,original),/does not cover edit/)
+ const excerpt=await f.operate('proof.excerpt.edit',{
+  requestId:person.requestId,sourceId:person.sourceId,kind:'clip',startMs:100,endMs:300,
+ })
+ const proofRevision={id:excerpt.id,version:excerpt.version}
+ const clipped=await f.studio('asset.ingest',{...assetRefs(person),proofRevision})
+ assert.notEqual(clipped.digest,original.digest)
+ await assert.rejects(render(f,clipped),/does not cover edit/)
+ const decision=await f.operate('rights.request',{
+  requestId:person.requestId,key:'exact-clip',clipMedia:preparedClip(excerpt,8),revisionId:excerpt.id,version:excerpt.version,choices:[],
+ })
+ const reviewed=await submit(f,decision.packet.url,'answer',{name,outcome:'confirmed',choices:[]})
+ assert.equal(reviewed.status,200)
+ const confirmation=await reviewed.json()
+ const cut=await render(f,clipped),p=await release(f,cut)
+ assert.equal(cut.custody.reviewReceiptId,confirmation.receiptId)
+ assert.deepEqual(cut.custody.revision,proofRevision)
+ assert.equal(cut.custody.originalSha256,original.digest)
+ await publicRead(f,p.id)
+
+ const revised=await f.operate('proof.excerpt.edit',{
+  requestId:person.requestId,sourceId:person.sourceId,kind:'clip',id:excerpt.id,expectedVersion:excerpt.version,startMs:100,endMs:500,
+ })
+ const newAsset=await f.studio('asset.ingest',{...assetRefs(person),proofRevision:{id:revised.id,version:revised.version}})
+ await assert.rejects(render(f,newAsset),/does not cover edit/)
+ await f.studio('rights.record_withdrawal',{grantId:cut.grantIds[0],channel:'website',reason:'Synthetic withdrawal'})
+ await assert.rejects(publicRead(f,p.id),/withdrawn/)
+})
+
+test('participant erasure leaves a running delivery able to record outcome while removing local bytes',async t=>{
+ const f=await fixture(t),person=await contribute(f,'in-flight',wav(9))
+ const asset=await f.studio('asset.ingest',assetRefs(person))
+ const cut=await render(f,asset)
+ const deliveryId='synthetic-in-flight'
+ const manifest={deliveryId,revisionId:cut.id,destination:{kind:'http',id:'destination'},use:cut.use,disclosures:['Synthetic disclosure']}
+ const record={manifest,destination:{id:'destination',controllerId:'controller'},
+  handoff:{status:'unknown',receipt:null},removal:null,exportedAt:null,recipientId:'synthetic recipient'}
+ f.sqlite.prepare('INSERT INTO studio_delivery VALUES(?,?,?)').run(deliveryId,JSON.stringify(record),cut.id)
+ f.sqlite.prepare('INSERT INTO studio_locks VALUES(?,?,?)').run(deliveryId,'synthetic lock',Date.now()+30000)
+ const pending=await f.studio('proof.erase',{requestId:person.requestId})
+ assert.equal(pending.pendingRemoval[0].status,'in_flight')
+ await assert.rejects(current(f.store,cut.id),{status:410})
+ await assert.rejects(f.store.bytes(cut.id,cut.digest),{status:410})
+ await assert.rejects(f.store.save('cut',{...cut},[asset.id],new Uint8Array([1])),/erased/)
+ const p=await f.store.save('placement',{kind:'external',deliveryId,cutId:cut.id,use:cut.use,grantIds:cut.grantIds,destination:'destination',controller:'controller'},[asset.id])
+ assert.ok(p.id)
+ f.sqlite.prepare('DELETE FROM studio_locks WHERE id=?').run(deliveryId)
+ const after=await f.studio('proof.erase',{requestId:person.requestId})
+ assert.equal(after.pendingRemoval[0].status,'removal_required')
+ const retained=f.sqlite.prepare('SELECT body FROM studio_delivery WHERE id=?').get(deliveryId)
+ assert.equal(JSON.parse(retained.body).recipientId,undefined)
+ assert.deepEqual(JSON.parse(retained.body).manifest,{deliveryId,revisionId:cut.id,destination:{kind:'http',id:'destination'}})
+ f.sqlite.prepare("UPDATE studio_delivery SET body=json_set(body,'$.removal',json_object('status','provider_confirmed')) WHERE id=?").run(deliveryId)
+ assert.equal((await f.studio('proof.erase',{requestId:person.requestId})).erased,true)
+ assert.equal(f.sqlite.prepare('SELECT id FROM studio_delivery WHERE id=?').get(deliveryId),undefined)
+})
+
+test('the studio serves a faithful quote card and gates its recorded download',async t=>{
+ const f=await fixture(t)
+ const person=await contribute(f,'quote-card')
+ const asset=await f.studio('asset.ingest',assetRefs(person))
+ const brief=await f.studio('brief.save',{
+  brand:'Synthetic Studio',colour:'#555555',product:'Synthetic product',audience:'Public',
+  hook:'A campaign',cta:'Read more',claimEvidence:'Synthetic brief',purpose:site.purpose,channel:site.channel,
+ })
+ const cut=await f.studio('render.start',{...site,assetId:asset.id,briefId:brief.id,format:'contribution',cardFormat:'square'})
+ const published=await release(f,cut)
+ const image=await publicRead(f,published.id)
+ assert.equal(image.headers.get('Content-Type'),'image/png')
+ assert.ok(cut.alt.includes(response.text))
+ assert.ok(cut.alt.includes(site.disclosure))
+ const input={cutId:cut.id,destination:'files',controller:'Synthetic recipient'}
+ assert.equal((await placeForUse(f.store,input,'download')).grantIds[0],cut.grantIds[0])
+ await assert.rejects(placeForUse(f.store,{...input,channel:'paid'},'download'),{status:403})
+ await submit(f,person.url,'withdraw',{name,key:'withdraw',choice:'site',type:'withdraw'})
+ await assert.rejects(placeForUse(f.store,input,'download'),{status:410})
+})

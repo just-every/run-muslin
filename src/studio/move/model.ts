@@ -14,7 +14,7 @@ export function proofProduct(value: Product): boolean {
 
 export const mime = oneOf(
   "video/mp4", "video/quicktime", "video/webm", "image/png", "image/jpeg", "image/webp", "image/gif",
-  "audio/mpeg", "audio/mp4", "audio/wav", "text/vtt", "application/x-subrip", "application/pdf", "text/plain",
+  "audio/mpeg", "audio/mp4", "audio/wav", "audio/webm", "text/vtt", "application/x-subrip", "application/pdf", "text/plain",
 );
 export type Mime = ReturnType<typeof mime>;
 

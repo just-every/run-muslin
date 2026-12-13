@@ -63,10 +63,12 @@ screen. First step: open this path on the destination app:
 /app/import
 ```
 
-Import a supported source export using the authorized session. Choose the preview if the company wants to review the plan before applying it. Reconcile the result against native data;
-use Undo from the same history when needed. Base's reference accepts people JSON
-here, not installation `.rer` archives. Editions adopt this same door
-with their own supported readers and native adapters.
+Choose **Import sources** and preview a [supported export](src/studio/move/README.md).
+Compare its file count, rejected entries and missing originals with the source before applying it.
+Keep the original export and compare the reported outcomes with the private library.
+Reusing the same source identity and content is safe. Imported media stays private pending
+source and permission evidence. There is no batch Undo. Use a clean destination for a trial.
+Restore installation `.rer` archives through the CLI.
 
 ## Launch with one command
 
@@ -222,7 +224,7 @@ Queue waits report immediately with a reason and numeric one-based position,
 then refresh about every 15 seconds while waiting. The running command reports
 its live queue position. Package mode has no queue status verb; vendored mode
 can inspect the live queue from the runnable project root with
-`node scripts/base-cli/modules/job-queue/cli.mjs status`.
+`node node_modules/@runeditrun/rer/modules/job-queue/cli.mjs status`.
 
 Supply the company's owner mailbox in the private setup answers or use `--owner-email`. Setup builds the app, applies local
 migrations, prepares the first owner, requests an ordinary sign-in message and
@@ -289,7 +291,7 @@ start anyway. Reusing a checkout's running server is never refused for memory.
 
 Use `/app/import` above for owner move-in. The low-level `rer export` and
 `rer import` commands below back up and restore this installation. They do not
-use the shared door's reviewed plan, reconciliation or Undo, and their `.rer` archive cannot be uploaded to that screen.
+use the studio import screen or its per-file reconciliation, and their `.rer` archive cannot be uploaded to that screen.
 
 Reset is destructive local cleanup; preserve a backup of any data you need to
 keep before resetting. Archive export saves under
@@ -382,15 +384,16 @@ expected until the owner's first verified sign-in (or the first after the owner
 address changes), not a fault, and nothing is sent. A Worker with no mail proof or a sender the proof cannot verify fails the
 mail check, named by Worker and version, and nothing is sent.
 
-`rer deploy --dry-run` validates and builds locally, then reads the target
-secret bindings using `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. It uses
-the same required-secret resolver as deploy: every missing binding and its input
-name is reported with the same nonzero exit and error, including in `--json` mode.
-Secrets held by the target are inherited; optional absent secrets stay unbound.
-Missing credentials or a refused secret-list read fail the dry run. It performs
-no provider writes, uploads, secret changes or resource creation. The default environment is `production`; select another with
-`--environment NAME`. The dry run does not establish upload acceptance,
-hosted health or mail delivery.
+Run `rer deploy --dry-run --json` for an offline plan after installing dependencies.
+It builds locally and lists the declared resources, migrations and inputs for
+the selected environment. The default is `production`. Use `--environment NAME`
+to select another. No provider credentials are needed. The result reports
+`deployed: false` and `providerChecked: false`. The plan cannot confirm remote
+secrets, access, health, upload acceptance or mail delivery.
+
+The lower-level [deploy kit](https://github.com/runeditrun/base/blob/9d158243b65811492f92c61b02d3f5bd30fe456c/modules/deploy-kit/README.md)
+has a separate credentialed dry run that reads target secrets. Use the application
+command above for local evaluation.
 
 `rer describe` reads the current checkout's actual verbs,
 flags, aliases, pins, effects and local state without installing or running

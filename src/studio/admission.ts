@@ -3,19 +3,14 @@ import {agentAdmission,type Inspection,type NativeReceipt,type StudioEvent} from
 import {resourceRef} from './agent/resources.ts'
 import {Store,Refusal,field,hash,type Input} from './store.ts'
 import {permissions} from './permissions.ts'
-import {trace,current} from './cuts.ts'
+import {trace,renderJob} from './cuts.ts'
 import {LibraryError,search} from './library/index.ts'
 import surface from '../../agent-surface.json' with {type:'json'}
 
-export async function active(store:Store){
- const row=await store.db.prepare("SELECT role FROM oa_operators WHERE id=? AND status='active'").bind(store.actor).first<{role:string}>()
- if(!row||!['owner','admin'].includes(row.role))throw new Refusal('Studio access requires an active owner or administrator',403)
-}
-export async function paused(store:Store){
- return Boolean(await store.db.prepare("SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=1 UNION ALL SELECT 1 FROM agent_door_state WHERE local_paused=1 OR json_extract(envelope,'$.paused')=1").first())
-}
+import {active,paused} from './access.ts'
+export {active,paused}
 function target(input:Input){
- for(const key of ['grantId','placementId','deliveryId','cutId','assetId','briefId','sequenceId','requestId','captureId','jobId','key']){
+ for(const key of ['grantId','placementId','deliveryId','cutId','assetId','briefId','sequenceId','requestId','captureId','planId','jobId','key']){
   const id=input[key]
   if(typeof id==='string'&&/^[A-Za-z0-9_.-]{1,160}$/.test(id))return {kind:key.replace(/Id$/,''),id}
  }
@@ -34,7 +29,7 @@ async function inspect(store:Store,action:string,input:Input,estimate:(input:Inp
  const classes:Inspection['classes']=[]
  if(entry.classes.includes('sensitive'))classes.push({class:'sensitive',facts:{kind:subject.kind,measure:1}})
  if(['placement.publish','placement.remove','delivery.send'].includes(action))classes.push({class:'live',facts:{service:'studio-placements',measure:1}})
- if(['proof.request.send','rights.request','delivery.send','generation.start','placement.reconcile','placement.publish'].includes(action)||action==='placement.remove'&&input.deliveryId){
+ if(['proof.request.send','rights.request','delivery.send','generation.start','generation.reconcile','placement.reconcile','placement.publish'].includes(action)||action==='placement.remove'&&input.deliveryId){
   classes.push({class:'external',facts:{counterparty:action==='placement.publish'?'public':'new',measure:1}})
  }
  if(action==='generation.start')classes.push({class:'money',facts:{currency:'USD',counterparty:'known',measure:Math.ceil(await estimate(input)/10000)}})
@@ -52,7 +47,13 @@ async function resource(store:Store,input:Input){
  if(kind==='source')return (await search(store.db)).find(a=>a.id===id)??null
  if(kind==='grant')return (await permissions(store)).find(g=>g.id===id)??null
  if(kind==='placement')return (await trace(store)).find(p=>p.id===id)??null
- if(kind==='job')return current(store,id)
+ if(kind==='job'||kind==='capture'){
+  try{
+   if(kind==='job')return await renderJob(store,id)
+   const plan=await store.get('capture',id)
+   return plan.actor===store.actor?plan:null
+  }catch(error){if(error instanceof Refusal)return null;throw error}
+ }
  if(kind==='delivery')return store.db.prepare('SELECT id,body FROM studio_delivery WHERE id=?').bind(id).first()
  return store.get(kind,id)
 }
@@ -68,8 +69,8 @@ function receipt(action:string,value:unknown):NativeReceipt{
  const id=typeof result.id==='string'?result.id:''
  const event:StudioEvent|undefined=action==='rights.record_withdrawal'?{type:'rights.withdrawn',resource:{kind:'grant',id:String((result.event as Input).grantId)}}:
   action==='placement.publish'||action==='placement.record'?{type:'placement.changed',resource:{kind:'placement',id}}:
-  action==='render.start'||action==='variant.make'?{type:'render.completed',resource:{kind:'job',id}}:
-  action==='capture.attach'?{type:'capture.completed',resource:{kind:'capture',id}}:undefined
+  (action==='render.start'||action==='variant.make')&&id?{type:'render.completed',resource:{kind:'job',id}}:
+  action==='capture.attach'&&result.state==='verified'?{type:'capture.completed',resource:{kind:'capture',id:String(result.captureId)}}:undefined
  const ref=event?.resource??resourceRef({kind:action==='asset.ingest'?'source':action==='brief.save'?'brief':action==='rights.record_evidence'?'grant':'',id})
  return {result,resources:ref?[ref]:[],events:event&&event.resource.id?[event]:[]}
 }
@@ -85,6 +86,11 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   if(await paused(store))throw new ToolRefusal('agents_paused')
   if(action==='agent.resource.read')return await resource(store,input)
   if(action==='agent.erasure.fenced'){
+   const request=(input.payload as Input).requestId
+   if(typeof request==='string'){
+    const fence=await store.db.prepare('SELECT completed_at FROM proof_erased_requests WHERE request_id=?').bind(request).first()
+    if(fence)return input.action!=='proof.erase'
+   }
    const id=(input.payload as Input).assetId
    if(typeof id!=='string')return false
    // Base re-reads an approved operation after its effect. Allow the
@@ -101,6 +107,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
  }catch(e){
   if(e instanceof ToolRefusal)throw e
   if(e instanceof LibraryError)throw new ToolRefusal(e.code)
+  if(e instanceof Refusal&&e.message==='budget_exhausted')throw new ToolRefusal('budget_exhausted')
   if(e instanceof Refusal)throw new ToolRefusal('studio_refused',e.message)
   throw e
  }

@@ -31,18 +31,18 @@ export function collect(refresh){
   return showPacket(result)
  })
 }
-export function stories(rows){
+export function stories(rows,refresh){
  const section=document.querySelector('#stories')
  section.replaceChildren()
  if(!rows.length)return
  section.append(el('h2','Customer stories'))
  for(const row of rows){
   const item=el('div','','tools')
-  item.append(el('strong',row.name),el('span',row.outcome||'Private packet','sub'),button('Inspect request',()=>inspect(row)))
+  item.append(el('strong',row.name),el('span',row.outcome||'Private packet','sub'),button('Inspect request',()=>inspect(row,refresh)))
   section.append(item)
  }
 }
-function inspect(row){
+function inspect(row,refresh){
  const requestId=row.id
  ask('Customer story',[],'Read status',async()=>{
   const status=await call('proof.request.status',{requestId})
@@ -52,7 +52,27 @@ function inspect(row){
   for(const w of status.withdrawals)list.append(el('strong',w.request.type+' · '+w.choice+' · '+w.request.note))
   if(response){
    list.append(el('p',response.originalText||response.comment),el('p',response.receiptId,'sub'))
-   for(const term of response.choices)list.append(el('p',term.language))
+   for(const term of response.choices){
+    list.append(el('p',term.language))
+    if(response.outcome!=='returned'||!term.scope.edits.includes('verbatim')||
+     status.withdrawals.some(change=>[term.id,'private_intake'].includes(change.choice)))continue
+    for(const medium of ['text','recording']){
+     if(medium==='text'?!response.originalText:!response.original)continue
+     const use=button('Prepare '+medium+' for '+term.scope.channel,async()=>{
+      use.disabled=true
+      try{
+       const receiptId=response.receiptId
+       const {sourceId}=await call('proof.source.attach',{requestId,receiptId,key:'original-'+receiptId})
+       const asset=await call('asset.ingest',{requestId,sourceId,receiptId,medium})
+       const cut=await call('variant.make',{...term.scope,assetId:asset.id,format:'contribution'})
+       modal.close()
+       await refresh(asset.id,cut.id)
+      }catch(error){modal.querySelector('[role=alert]').textContent=error.message}
+      finally{use.disabled=false}
+     })
+     list.append(use)
+    }
+   }
    if(response.original)list.append(button('Download original',async()=>{
     const r=await fetch('/api/studio/proof.response.original',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,receiptId:response.receiptId})})
     if(!r.ok){modal.querySelector('[role=alert]').textContent='Original unavailable';return}

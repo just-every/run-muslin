@@ -5,8 +5,7 @@ import {
 } from "./data.ts"
 import { boundedBody, maxMedia, readOriginal, type Original } from "./media.ts"
 import { contributionPage } from "./page.ts"
-import { getRevision, type Clip } from "./revisions.ts"
-import { findSource } from "./sources.ts"
+import { readReviewClip } from "./clip-media.ts"
 import type { ReviewMaterial } from "./reviews.ts"
 import type { Choice, Specification } from "./terms.ts"
 
@@ -92,16 +91,8 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
   }
 }
 
-async function getOriginal(db: Db, binding: D1Database, link: LinkRow, owner: RequestRow, review: ReviewRow | null) {
-  if (review) {
-    if (unpack<ReviewMaterial>(review.material).kind !== "clip") return missing()
-    const row = await getRevision(db, owner.id, review.revision_id, review.version)
-    const material = unpack<Clip>(row.body)
-    const source = await findSource(db, owner.id, material.sourceId)
-    if (row.kind !== "clip" || !source.answer_id || !source.original) return missing()
-    return readOriginal(binding, unpack<Original>(source.original))
-  }
-  const answer = await getAnswer(db, owner.id, link.review_id)
+async function getOriginal(db: Db, binding: D1Database, link: LinkRow) {
+  const answer = await getAnswer(db, link.request_id, null)
   if (!answer?.original) return missing()
   return readOriginal(binding, unpack<Original>(answer.original))
 }
@@ -111,7 +102,7 @@ export async function participant(request: Request, db: D1Database, origin: stri
   if (!url.pathname.startsWith("/contribute/")) return null
   try {
     if (url.origin !== secureOrigin(origin) || url.search) return missing()
-    const match = /^\/contribute\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(view|answer|withdraw|original))?$/.exec(url.pathname)
+    const match = /^\/contribute\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(view|answer|withdraw|original|excerpt))?$/.exec(url.pathname)
     if (!match) return missing()
     const [, linkId, endpoint] = match
     const method = endpoint === "answer" || endpoint === "withdraw" ? "POST" : "GET"
@@ -134,13 +125,33 @@ export async function participant(request: Request, db: D1Database, origin: stri
     }
     const session = db.withSession("first-primary")
     const { link, owner, review } = await authorize(session, request, linkId)
-    if (endpoint === "view") return response(await view(session, link, owner, review))
-    if (endpoint === "original") return await getOriginal(session, db, link, owner, review)
+    if (endpoint === "original") {
+      if (review) return missing()
+      return await getOriginal(session, db, link)
+    }
+    const isClipReview = review && unpack<ReviewMaterial>(review.material).kind === "clip"
+    if (endpoint === "excerpt") {
+      if (!isClipReview) return missing()
+      const { media, bytes } = await readReviewClip(session, review)
+      await authorize(db.withSession("first-primary"), request, linkId)
+      return new Response(bytes, { headers: {
+        ...headers,
+        "Content-Type": media.type,
+        "Content-Length": String(media.size),
+        "Content-Disposition": 'attachment; filename="excerpt.' + (media.type === "video/mp4" ? "mp4" : "wav") + '"',
+        "X-Proof-SHA256": media.sha256,
+      } })
+    }
+    if (endpoint === "view") {
+      if (isClipReview) await readReviewClip(session, review)
+      return response(await view(session, link, owner, review))
+    }
     if (endpoint === "withdraw") {
       const { payload } = await readBody(request, false)
       return response(await requestWithdrawal(session, owner, link, payload))
     }
     const { payload, file } = await readBody(request, !review)
+    if (isClipReview) await readReviewClip(session, review)
     return response(await submitAnswer(session, db, link, owner, review, payload, file))
   } catch (error) {
     return reportError(error)

@@ -24,6 +24,7 @@ aside,.paper,.empty{background:white;border:1px solid var(--line);border-radius:
 [aria-pressed=true]{background:#fae1eb;border-color:#dfb6c6;color:var(--ink)}
 .center{display:grid;gap:16px;min-width:0}
 .stage{height:clamp(300px,32vw,474px);display:grid;place-items:center;border-radius:14px;overflow:hidden;background:#291820;color:#fff}
+.stage iframe{width:100%;height:100%;border:0;background:white}
 .stage img,.stage video{height:100%;width:100%;object-fit:contain;min-height:0;min-width:0}
 .filmstrip{display:flex;flex-wrap:wrap;gap:10px}
 .sub code{display:block;word-break:break-all}.grant{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:14px}

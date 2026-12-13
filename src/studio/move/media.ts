@@ -1,3 +1,4 @@
+import { matchesRecording } from "./recording-format.ts";
 import type { Mime } from "./model.ts";
 
 function ascii(bytes: Uint8Array, start: number, word: string): boolean {
@@ -150,6 +151,7 @@ export function matchesMedia(bytes: Uint8Array, type: Mime): boolean {
     case "video/mp4":
     case "audio/mp4":
     case "video/quicktime": return movie(bytes, view, type);
+    case "audio/webm": return matchesRecording(bytes, type);
     case "video/webm": {
       if (bytes.length < 32 || !ascii(bytes, 0, "\x1a\x45\xdf\xa3")) return false;
       const head = bytes.subarray(4, 256);

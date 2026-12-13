@@ -17,7 +17,8 @@ A packet URL ends in `/contribute/<linkId>#<capability>`. The page asks the part
 | `GET /view` | Participant and requester names, relevant prompts or review revision, offered terms, scoped response and scoped withdrawal receipts. |
 | `POST /answer` | JSON or a multipart `payload` JSON field with one optional `original` file for a contribution. Provide `name`, `outcome`, a list of accepted term `choices` and optional `comment`. A contribution outcome is `returned` or `declined`. For `returned`, provide `recordingAccepted: true` and `text`, an original, or both. Optional video `cameraOperator` identifies another person who filmed it. Optional `durationMs` is supplied timing where the container gives no duration. A review outcome is `confirmed`, `declined` or `changes_requested`. The last requires a comment. Review choices apply to its exact revision. |
 | `POST /withdraw` | JSON with `key`, `name`, `choice`, `type: "withdraw" \| "narrow"` and `note` when narrowing. Choose an accepted option ID or `private_intake` for a returned contribution. Returns a withdrawal request receipt. |
-| `GET /original` | Streams the link holder's own submitted original. A clip review can stream the participant-supplied original that the review excerpt uses. The player seeks to the excerpt's saved times. |
+| `GET /original` | Streams the link holder's own submitted original through their contribution link. |
+| `GET /excerpt` | Serves the verified media file for the clip review on this link. Playback starts at the beginning of the prepared excerpt. |
 
 POST requires the configured same-origin `Origin` header. The name is an active scoped-link self-attestation, recorded as such. Provide a separate link for a different participant. The contribution and each review accept one immutable answer. Identical submission retries return the same receipt, and a different second answer returns a conflict. Participants can revisit the link to read their receipt or request narrower use or withdrawal. A changed proposal gets another revision or review.
 
@@ -64,7 +65,7 @@ Story measurements require matching values and original measurement context in t
 
 | Action | Input and result |
 | --- | --- |
-| `rights.request` | `requestId, key, revisionId, version, choices[], ttlSeconds?`. Issues an exact material review packet. An empty list requests confirmation of the material alone. Include optional publication terms to obtain permission for this revision. Only participant-supplied clips can be played through the review link. |
+| `rights.request` | `requestId, key, revisionId, version, choices[], ttlSeconds?, clipMedia?`. Issues an exact material review packet. An empty list requests confirmation of the material alone. Include optional publication terms to obtain permission for this revision. Supply prepared media on the first review of a participant-supplied clip revision. |
 | `rights.record_evidence` | `requestId, key, subject: {kind, id}, expectedVersion, authority: {holder, capacity, evidence}, outcome: "granted" \| "declined", language, scope, revision?`. Records actual externally supplied evidence with exact wording and attribution. Use expected version zero for the first record for a subject. Subjects are `source`, `logo` and `supporting`. Use the protected asset's stable identifier. |
 | `rights.inspect` | `requestId, subject, beforeVersion?`. Reads up to 50 versioned records with authority, evidence and exact language, and a cursor for older records. |
 | `rights.check` | `requestId, use, revision?: {id, version}, subjects?: [{kind, id}]`. Use supplies `publisher, purpose, channel, territory, audience` and an optional additional `edit`. A revision supplies its own contributing source IDs. Include every additional logo or supporting ingredient. Returns per-subject grant evidence IDs, exact scopes, unmet requirements and disclosure wording. A pending withdrawal for the proposed use is surfaced as an unmet requirement. |
@@ -72,6 +73,20 @@ Story measurements require matching values and original measurement context in t
 Each proposed choice is `{id, language, scope}`. Scope is `{publisher, purpose, channel, territory, audience, edits[], attribution, disclosure?, startsAt?, endsAt?}`. Use consistent channel and territory identifiers across terms, dispatch and delivery. Edits are `verbatim`, `excerpt`, `technical` and `exact_confirmation`. End dates are exclusive. `private_intake` is reserved for requests about the contribution itself.
 
 A material connection requires `disclosure: {connection, evidence, wording, condition: "unconditional"}` at preparation. Each proposed use carries that wording. Exact revision material carries the business-supported wording, and rights checks surface applicable release disclosure text. Confirmation attaches to the reviewed revision. When a contributor selected `exact_confirmation` on the original terms, a subsequent confirmation-only review can satisfy that condition for the selected revision. A revision carrying new terms requires the contributor to select the scope they actually allow.
+
+### Prepare a private clip for review
+
+Select a proper, half-open subset `[startMs, endMs)` of a participant recording. Save it as a clip revision and keep the returned JSON, or read that exact version with `proof.revision.read`. With authorized operator access, obtain the source through `proof.source.original` and save it to a private local file. For audio or video supplied in WAV, MP4, M4A or WebM, run the local FFmpeg preparer.
+
+```sh
+node --experimental-strip-types scripts/render/clip.ts source.webm revision.json clip-media.json
+```
+
+The new private JSON file contains a `clipMedia` object. Merge it into the normal `rights.request` input with the same `revisionId` and `version`. Its fields are `revisionId`, `version`, `sourceSha256`, `startMs`, `endMs`, `type`, `durationMs`, `sha256` and `bytesBase64`. Prepare a shorter revision if the encoded file exceeds 700 KiB.
+
+The preparer verifies the source SHA-256 and cuts decoded media before encoding a standalone WAV or H.264 MP4. Video uses frames whose source timestamps are in the selected range and fills the excerpt to its exact duration. Review validates the artifact's SHA-256, format, duration and match to the stored revision and range. Source-content verification happens in the authorized local preparation step.
+
+The first successful review pins the artifact to that version. Retries and further reviews for that version reuse the pinned bytes. A changed range requires its own saved version and prepared file. A legacy clip review without a prepared file needs a new review key and packet. Missing or corrupted prepared data blocks playback and submission for that clip review. Store the preparation files privately and remove the local copies when finished.
 
 ## Local exercise
 
@@ -83,4 +98,4 @@ Run `node --experimental-strip-types --test tests/proof.test.mjs` with Node 22.2
 - `proof_transport.id` is the dispatch idempotency key. `proof_transport_receipts.id` identifies an attributed observation on that attempt.
 - `proof_answers.id` is the participant receipt. Its evidence preserves the offered terms actually accepted and the actor method. `proof_withdrawals.id` identifies a request against one accepted choice or private intake.
 - `proof_sources.id` identifies an immutable original. Its optional `answer_id` identifies the exact received contribution. `proof_transcripts` keys timed annotations by source and version. `proof_revisions` keys excerpts and stories by ID and version. `proof_reviews.id` identifies the exact proposed confirmation and terms.
-- `proof_grants` keys supplied authority records by subject and version. Matching use scopes retain separate histories. `proof_original_objects` indexes private R2 objects, including staged objects interrupted between storage and commit. The authenticated original readers resolve a committed reference and stream through the binding.
+- `proof_grants` keys supplied authority records by subject and version. Matching use scopes retain separate histories. `proof_original_objects` indexes private media, including staged originals interrupted between storage and commit. The authenticated original readers resolve a committed reference and stream through the binding. Clip reviews commit the prepared file in the existing private chunk tables together with the review and its link.

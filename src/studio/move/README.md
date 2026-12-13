@@ -128,7 +128,7 @@ original reports the field and leaves the native record intact.
 `exportArchive(snapshot)` takes the host's authorized native records and
 returns a JSON-serializable `{ format: "muslin-move/v1", sha256, snapshot }`.
 For native sources, use the source's original asset ID and its stable source
-mapping. An `ArchiveSnapshot` contains these arrays.
+mapping. An `ArchiveSnapshot` contains these records.
 
 | Array | Record schema |
 | --- | --- |
@@ -139,6 +139,26 @@ mapping. An `ArchiveSnapshot` contains these arrays.
 | `rightsHistory` | `{ id, grant: { id, version }, sequence, actor, at, action, details? }`. Sequence is unique within a grant. Actions are `recorded`, `amended`, `expired`, `withdrawn`, `reinstated`, and `corrected` |
 | `deliveries` | `{ id, destination, edit?, assetIds, grants, observedState, observedAt?, externalVersion?, details?, files }`. States are `prepared`, `sent`, `acknowledged`, `failed`, `uncertain`, and `unknown` |
 | `placements` | Delivery-style destination fields with optional `deliveryId` and `controller`. States are `live`, `disabled`, `expired`, `withdrawn`, `removed`, `unconfirmed`, and `unknown` |
+| `removals` | Optional local removal receipts referencing a placement ID, with the actor, controller where supplied, time and evidence |
+| `proof` | Optional owned contribution requests, issued packet text with the capability removed, link timing, transport observations, answers, original recording references, sources, transcripts, material revisions, reviews, recorded grants and participant withdrawals |
+
+Proof recordings share the existing `files` array. Their references include
+the original filename, media type, length, checksum and known duration. A
+recording referenced by both an answer and its attached source appears once.
+A missing or corrupt committed original fails export. Proof reviews refer to
+the exact material revision, and clips retain their source and time range.
+Proof capture is scoped to requests owned by the authenticated operator,
+including when an agent acts under that operator's authority.
+
+Native deliveries preserve the exact revision and files, the historical
+grant bindings, observed placement version, and ordered send, readback and
+removal observations. A destination receipt represents what the ledger
+observed at the time. Its original manifest checksum identifies the handoff
+record even though the portable view omits its permission URL and connector
+routing. The archive carries receipt evidence and redacts private capability
+URLs, URL credentials, query strings and fragments from native metadata.
+The archive holds private personal information and intact original media,
+including any information recorded in the media itself.
 
 File references contain `path`, `mimeType`, and `sha256`. Edit and grant
 references contain `id` and `version`. The archive checksum covers canonical
@@ -146,23 +166,37 @@ metadata and the ordered file digest and length manifest. Verification checks
 all blobs and referenced records. Keep the expected digest with the trusted
 export receipt.
 
-`restoreArchive(archive, expectedSha256, callbacks)` calls
-`writeHistoricalRestore(verifiedArchive)` only after verification against that
-trusted digest. The host writes into an empty private historical store in a
-transaction and records the digest as the idempotency key. It returns
-`restored`, `unchanged` for a replay, or `conflict` for a different restore
-or occupied target. Old destination states remain historical observations.
-Keep imported historical rights, grants and destinations out of authorization,
-outbox, scheduler and serving tables. An acknowledgement failure can be retried
-against the same digest.
+`restoreArchive(archive, expectedSha256, callbacks)` calls the historical
+write only after verification against the supplied digest. The studio stores
+the verified archive and output bytes in a private transaction keyed by
+digest. A successful restore returns `historyId`, and replay returns
+`unchanged`. A digest already held by another operator returns `conflict`.
+An earlier v1 archive retains its checksum and can be restored or re-exported.
+
+Use that `historyId` with the authenticated studio `archive.export` action to
+retrieve the exact restored archive. In an otherwise empty studio with one
+archive for the operator, the regular export action re-exports that history.
+The studio keeps multiple histories separately. Agent exports return an
+actor-bound reference and digest. The corresponding bytes stay in private
+studio storage and may be used by `archive.restore` on the same installation.
+
+Restored records are available through the archive. They create no contributor
+links, permissions, editor projects, scheduled jobs, outbox entries or live
+placements. Historical archives and saved agent exports index source IDs
+and `proof:<requestId>` subjects in `studio_ingredients`. Native erasure can
+remove the stored record and its bytes through those entries. The studio
+refuses to store an archive that references a tombstoned subject. Copies
+downloaded outside the installation remain with their custodians. The
+installation backup already includes the private studio history tables.
 
 Each batch allows up to 1,000 inputs and files, 16 MiB per file, and 24 MiB
-of decoded files total. Archives accept up to 5,000 records per record type,
-the same blob limits, and 4 million characters of metadata. For large video
-exports, the import can retain original source references and report absent
-bytes. Supply and verify portable bytes within the limits when restoring an
-archive. The readers expect unpacked files and do not fetch links, unpack
-vendor ZIPs, or reconstruct editor features missing from an export.
+of decoded files total. Archives accept up to 5,000 records per structured
+collection, the same blob limits, and 4 million characters of metadata.
+An inline Worker restore also has the existing 32 MiB request limit,
+including JSON and base64. For large vendor exports, move-in can retain
+source references and report absent bytes. The readers expect unpacked files
+and supplied manifests. They do not fetch links, unpack vendor ZIPs, or
+reconstruct editor features missing from the export.
 
 ## Commands
 

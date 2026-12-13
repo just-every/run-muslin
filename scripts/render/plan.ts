@@ -3,7 +3,7 @@ import type { Geometry } from './layout.ts'
 import { checkRange, Sources } from './local.ts'
 import type { Asset } from './local.ts'
 import { RenderError, requireValue } from './validate.ts'
-import type { Caption, Destination, Graphic, Placement, Range, Rect, Size, TextLayer, Timeline, Use, Variant } from './types.ts'
+import type { Caption, Destination, Graphic, Placement, Range, Rect, Redaction, Size, TextLayer, Timeline, Use, Variant } from './types.ts'
 
 export type Text = {
   element: string
@@ -38,6 +38,7 @@ export type Plan = {
   captions: Caption[]
   text: Text[]
   disclosures: string[]
+  redactions: Redaction[]
   uses: Use[]
   placement: Placement
   stillMs: number
@@ -71,7 +72,18 @@ function addRegion(placement: Placement, element: string, range: Range, box: Rec
   }
 }
 
-export async function makePlan(timeline: Timeline, variant: Variant, sources: Sources): Promise<Plan> {
+function readable(text: string, background: string): boolean {
+  function luminance(hex: string) {
+    const channels = [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255)
+      .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+  }
+  const a = luminance(text) + 0.05
+  const b = luminance(background) + 0.05
+  return Math.max(a, b) / Math.min(a, b) >= 4.5
+}
+
+export async function makePlan(timeline: Timeline, variant: Variant, sources: Sources, requiredDisclosures: string[] = []): Promise<Plan> {
   const destination = Object.hasOwn(timeline.destinations, variant.destination) ? timeline.destinations[variant.destination] : undefined
   requireValue(destination, `Unknown destination ${variant.destination}`)
   const { width, height } = variant
@@ -89,7 +101,7 @@ export async function makePlan(timeline: Timeline, variant: Variant, sources: So
   }
   const placement: Placement = { safeArea: safeRect(size, destination), issues: [], regions: [] }
   const plan: Plan = { variant, destination, size, fps, durationMs, scenes: [], audio: [], captions: [], text: [],
-    disclosures: [], uses: [], placement, stillMs, previewMs }
+    disclosures: [], redactions: [], uses: [], placement, stillMs, previewMs }
   if (!destination.sizes.some(size => size.width === width && size.height === height)) {
     placement.issues.push({ code: 'DESTINATION_SIZE', element: variant.id, message: `Destination does not support ${width} × ${height}` })
   }
@@ -139,7 +151,10 @@ export async function makePlan(timeline: Timeline, variant: Variant, sources: So
       if (trim) checkRange(asset.video!, trim, asset.id, element, true)
       const redactions = shot.redactions?.map((redaction, index) => {
         requireValue(contains(whole(asset.size!), redaction.rect), `${element}.redactions[${index}] exceeds the original frame`)
-        return { box: redaction.rect, range: within(redaction.range, duration, `${element}.redactions[${index}]`) }
+        const range = within(redaction.range, duration, `${element}.redactions[${index}]`)
+        plan.redactions.push({ source: asset.id, scene: scene.id, box: redaction.rect, timeline: shift(range, offset),
+          original: trim ? shift(range, trim.startMs) : null, redactCaptions: redaction.redactCaptions })
+        return { box: redaction.rect, range }
       })
       planned.shot = { asset, geometry: layout, range: local, trim, redactions }
       use(asset, 'shot', element, range, trim ?? null, layout)
@@ -192,7 +207,11 @@ export async function makePlan(timeline: Timeline, variant: Variant, sources: So
     const range = within(cue.range, durationMs, element)
     requireValue(range.startMs >= previousEnd, 'Captions on the single text track must not overlap')
     previousEnd = range.endMs
-    plan.captions.push(cue)
+    const overlaps = (left: Range, right: Range) => left.startMs < right.endMs && right.startMs < left.endMs
+    const hidden = plan.redactions.some(mask => mask.redactCaptions && (overlaps(mask.timeline, range) ||
+      (cue.original?.source === mask.source && mask.original && overlaps(mask.original, cue.original.range))))
+    const caption = hidden ? { ...cue, text: '[redacted]' } : cue
+    plan.captions.push(caption)
     if (cue.original) {
       const asset = await sources.load(cue.original.source, ['audio', 'video'])
       requireValue(asset.audio, `Caption evidence ${asset.id} has no audio stream`, 'INVALID_SOURCE')
@@ -209,7 +228,7 @@ export async function makePlan(timeline: Timeline, variant: Variant, sources: So
           width: safe.width / width, height: safe.height * 0.28 / height },
         background: '#111111',
       }
-      await addText({ ...style, text: cue.text }, element, range)
+      await addText({ ...style, text: caption.text }, element, range)
     }
   }
   for (const [index, text] of (variant.disclosures ?? []).entries()) {
@@ -225,6 +244,12 @@ export async function makePlan(timeline: Timeline, variant: Variant, sources: So
       && previous.box.y + previous.box.height > current.box.y && previous.box.y < current.box.y + current.box.height)
     if (overlap) placement.issues.push({ code: 'DISCLOSURE_OVERLAP', element: current.element,
       message: `Disclosure overlaps ${overlap.element}` })
+  }
+  for (const required of requiredDisclosures) {
+    const layer = plan.text.find(item => item.element.startsWith('disclosures[') && item.style.text === required &&
+      item.range.startMs === 0 && item.range.endMs === durationMs)
+    requireValue(layer && layer.style.background && readable(layer.style.color ?? '#ffffff', layer.style.background),
+      'Required attribution and disclosure need full-length, contrasting text on an opaque background', 'DISCLOSURE_REQUIRED')
   }
   for (const asset of sources.assets.values()) {
     for (const required of asset.receipt.use?.disclosures ?? []) {

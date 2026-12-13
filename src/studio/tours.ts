@@ -1,4 +1,5 @@
 import { type Tour,walkthrough } from './walkthrough/index.ts'
+import { requireManagedScope,requireViewer,type Viewer } from './viewer.ts'
 import { current,place,share } from './cuts.ts'
 import { type Input,Store,Refusal,field } from './store.ts'
 
@@ -7,7 +8,7 @@ interface Release extends Sequence {parts:string[];sequenceId:string;destination
 export async function saveSequence(store:Store,input:Input){
  if(!Array.isArray(input.cuts)||!input.cuts.length||input.cuts.length>20)throw new Refusal('Select between one and twenty cuts')
  const cuts=await Promise.all(input.cuts.map(id=>current(store,field({id},'id'))))
- if(cuts.some(c=>c.mime==='video/mp4'))throw new Refusal('Select still frames for walkthrough steps')
+ if(cuts.some(c=>c.mime&&!c.mime.startsWith('image/')))throw new Refusal('Select still frames for walkthrough steps')
  if(!cuts.every(c=>JSON.stringify({...c.use,assetIds:[],revision:''})===JSON.stringify({...cuts[0].use,assetIds:[],revision:''})))throw new Refusal('Choose cuts covered for the same use')
  const sequence:Sequence={title:field(input,'title'),cta:field(input,'cta'),href:field(input,'href'),cuts:cuts.map(c=>c.id),
   frameOrigins:Array.isArray(input.frameOrigins)?input.frameOrigins.map(origin=>field({origin},'origin')):[]}
@@ -16,9 +17,10 @@ export async function saveSequence(store:Store,input:Input){
 function content(id:string,tour:Sequence,cuts:Awaited<ReturnType<typeof current>>[]):Tour{
  return {...tour,steps:cuts.map((c,i)=>({media:'/share/'+id+'/media/'+i,caption:[c.hook,c.disclosure].filter(Boolean).join(' · '),alt:c.alt}))}
 }
-export async function publishSequence(store:Store,input:Input,origin:string){
+export async function publishSequence(store:Store,input:Input,origin:string,publisher:string){
  const tour=await store.get<Sequence>('sequence',field(input,'sequenceId'))
  const cuts=await Promise.all(tour.cuts.map(id=>current(store,id)))
+ for(const cut of cuts)requireManagedScope(cut.use,publisher,origin)
  const id=crypto.randomUUID()
  const previous=await store.all<Release & {sequenceId:string}>('tour')
  const existing=previous.find(r=>r.sequenceId===tour.id&&r.destination===input.destination&&r.controller===input.controller)
@@ -27,7 +29,7 @@ export async function publishSequence(store:Store,input:Input,origin:string){
  if(!valid.ok)throw new Refusal('Check the CTA and permitted embed origins')
  const parts=[]
  for(const [i,cut] of cuts.entries()){
-  const record=await place(store,{...input,destination:field(input,'destination')+' · '+id+' · '+(i+1),cutId:cut.id},'managed')
+  const record=await place(store,{...input,destination:field(input,'destination')+' · '+id+' · '+(i+1),cutId:cut.id},'managed',field(input,'destination'))
   parts.push(record.id)
  }
  const releaseId='tour_'+id
@@ -37,15 +39,16 @@ export async function publishSequence(store:Store,input:Input,origin:string){
  }
  return {url:'/share/'+id,parts}
 }
-export async function tourResponse(store:Store,request:Request,id:string,index?:string){
+export async function tourResponse(store:Store,request:Request,id:string,who:Viewer,index?:string){
  const tour=await store.get<Release>('tour','tour_'+id)
  const cuts=await Promise.all(tour.cuts.map(c=>current(store,c)))
+ for(const cut of cuts)requireViewer(cut.use,who)
  const removed=await store.all<{placementId:string}>('removal')
  if(removed.some(r=>tour.parts.includes(r.placementId)))throw new Refusal('Walkthrough removed',410)
  if(index!==undefined){
   const part=tour.parts[Number(index)]
   if(!part)throw new Refusal('Unknown step',404)
-  return share(store,part)
+  return share(store,part,who)
  }
  return walkthrough(request,content(id,tour,cuts))
 }

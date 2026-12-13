@@ -1,12 +1,56 @@
 import {edit,attachRender} from './films.ts'
 import {ingest,search,read,erase} from './library/index.ts'
-import {Store,field,Refusal,type Input} from './store.ts'
-import {recordGrant,restrict,permissions,decision,useFor} from './permissions.ts'
+import {Store,field,hash,Refusal,type Input} from './store.ts'
+import {recordGrant,restrict,permissions,decision,useFor,privateStudioSource} from './permissions.ts'
 import {saveBrief,makeCut,place,trace,current,availability,type Cut,type Brief,type Placement} from './cuts.ts'
+import {attachParticipantAsset,custodyAsset} from './custody-source.ts'
+import type {CustodyReference} from './custody-rights.ts'
+import {renderParticipant} from './custody-release.ts'
+import {eraseParticipant} from './custody-erasure.ts'
+import {decodeBase64} from './library/input.ts'
+import {key} from './proof/data.ts'
+
+async function placementsWithCustody(store:Store,assetId?:string){
+ const placements=await trace(store,assetId)
+ const cuts=await store.all<{custody?:CustodyReference}>('cut',assetId)
+ const evidence=new Map(cuts.filter(cut=>cut.custody).map(cut=>[cut.id,cut.custody!]))
+ return placements.map(placement=>{
+  const custody=evidence.get(placement.cutId)
+  return {...placement,custody:custody?[custody]:[]}
+ })
+}
+
+export async function placeForUse(store:Store,input:Input,kind:Placement['kind']){
+ const cut=await current(store,field(input,'cutId'))
+ if('custody' in cut){
+  for(const key of ['channel','publisher','territory','audience','purpose'] as const){
+   if(input[key]!==undefined&&input[key]!==cut.use[key])throw new Refusal('Participant terms do not cover the requested '+key,403)
+  }
+ }
+ return place(store,input,kind)
+}
+
+async function ingestSource(store:Store,input:Input){
+ if(['requestId','sourceId','receiptId'].some(key=>input[key]!==undefined))return attachParticipantAsset(store,input)
+ if(input.origin==='customer'||typeof input.source==='string'&&input.source.startsWith('proof:')){
+  throw new Refusal('Attach customer material through the exact participant proof receipt',403)
+ }
+ try{return await ingest(store.db,store.actor,input)}
+ catch(error){
+  const base64=input.bytesBase64
+  if(error instanceof Error&&'code' in error&&['source_conflict','storage_error'].includes(String(error.code))&&typeof base64==='string'){
+   const sha=await hash(decodeBase64(base64))
+   if(await store.db.prepare('SELECT 1 FROM proof_protected_digests WHERE digest=? LIMIT 1').bind(sha).first()){
+    throw new Refusal('These bytes require their original participant proof',403)
+   }
+  }
+  throw error
+ }
+}
 
 async function view(store:Store){
  const [assets,briefs,cuts,grants,placements]=await Promise.all([
-  search(store.db),store.all<Brief>('brief'),store.all<Cut>('cut'),permissions(store),trace(store)
+  search(store.db),store.all<Brief>('brief'),store.all<Cut>('cut'),permissions(store),placementsWithCustody(store)
  ])
  const requests=await store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,
   (SELECT outcome FROM proof_answers a WHERE a.request_id=r.id AND review_id IS NULL) AS outcome
@@ -20,8 +64,9 @@ export async function run(store:Store,action:string,input:Input){
   case 'brand.get': return store.all<Brief>('brief')
   case 'brief.save': return saveBrief(store,input)
   case 'asset.search': return search(store.db)
-  case 'asset.ingest': return ingest(store.db,store.actor,input)
+  case 'asset.ingest': return ingestSource(store,input)
   case 'rights.record_evidence': {
+   await privateStudioSource(store,field(input,'assetId'))
    const {asset}=await read(store.db,field(input,'assetId'))
    if(asset.origin==='unverified')throw new Refusal('Verify source identity first')
    return recordGrant(store,input)
@@ -29,24 +74,25 @@ export async function run(store:Store,action:string,input:Input){
   case 'rights.check': {
    if(input.cutId)return availability(await permissions(store),await store.get<Cut>('cut',field(input,'cutId')))
    const id=field(input,'assetId')
-   return decision(await permissions(store,id),useFor(input,[id],'prospective',['crop','text']))
+   const asset=await custodyAsset(store,id)
+   const edits=asset?[asset.revision_id?'excerpt':'verbatim',...input.cardFormat?['technical']:[]]:['crop','text']
+   return decision(await permissions(store,id),useFor(input,[id],'prospective',edits))
   }
   case 'rights.record_withdrawal': {
    const event=await restrict(store,input)
-   const grant=await store.get<{assetId:string}>('grant',event.grantId)
-   const placements=await trace(store,grant.assetId)
+   const placements=await placementsWithCustody(store,event.assetId)
    return {event,affected:placements.filter(p=>p.grantIds.includes(event.grantId)&&(event.channel==='*'||event.channel===p.channel)),placements}
   }
-  case 'render.start':return input.editId?attachRender(store,input):makeCut(store,input)
-  case 'variant.make':return makeCut(store,input)
+  case 'render.start':return input.format==='contribution'?renderParticipant(store,input):input.editId?attachRender(store,input):makeCut(store,input)
+  case 'variant.make':return input.format==='contribution'?renderParticipant(store,input):makeCut(store,input)
   case 'project.edit':{
    if(input.timeline)return edit(store,input)
    const old=await store.get<Cut>('cut',field(input,'cutId'))
    return makeCut(store,{...old.use,briefId:old.briefId,assetId:old.use.assetIds[0],format:old.format,hook:old.hook,alt:old.alt,crop:old.crop,...input})
   }
-  case 'placement.publish':return place(store,input,'managed')
-  case 'placement.record':return place(store,input,'external')
-  case 'placement.find':return trace(store,input.assetId?field(input,'assetId'):undefined)
+  case 'placement.publish':return placeForUse(store,input,'managed')
+  case 'placement.record':return placeForUse(store,input,'external')
+  case 'placement.find':return placementsWithCustody(store,input.requestId?'proof:'+key(input.requestId,'Request ID'):input.assetId?field(input,'assetId'):undefined)
   case 'placement.reconcile':{
    const p=await store.get<Placement>('placement',field(input,'placementId'))
    if(p.kind==='managed'||p.deliveryId)throw new Refusal('Check the managed or provider receipt instead')
@@ -58,7 +104,9 @@ export async function run(store:Store,action:string,input:Input){
    return store.save('removal',{placementId:p.id,evidence:'Managed access disabled'},p.use.assetIds)
   }
   case 'proof.erase':{
+   if(input.requestId!==undefined)return eraseParticipant(store,input)
    const id=field(input,'assetId')
+   if(await custodyAsset(store,id))throw new Refusal('Use the participant request ID to erase a proof-bound source',409)
    await read(store.db,id)
    if((await trace(store,id)).some(p=>p.kind!=='managed'&&p.status!=='removed'))throw new Refusal('Reconcile external copies before erasing placement details',409)
    await erase(store.db,id,[

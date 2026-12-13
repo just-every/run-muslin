@@ -1,10 +1,9 @@
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { mkdir, stat, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { CaptureError, requireCapture } from './errors.mjs'
+import { describeFile } from './originals.mjs'
 
 const exec = promisify(execFile)
 const seconds = ms => (ms / 1000).toFixed(3)
@@ -44,17 +43,8 @@ function captionFor(step) {
   const terms = step.redact?.captionTerms ?? []
   if (!terms.length && step.redact?.regions?.length) return '[redacted]'
   if (!terms.length) return step.caption
-  const escaped = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const escaped = [...terms].sort((a, b) => b.length - a.length).map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   return step.caption.replace(new RegExp(escaped.join('|'), 'giu'), '[redacted]')
-}
-
-async function describeFile(dir, file, mediaType) {
-  const hash = createHash('sha256')
-  const path = join(dir, file)
-  for await (const chunk of createReadStream(path)) hash.update(chunk)
-  const { size } = await stat(path)
-  requireCapture(size > 0, 'empty_capture_output')
-  return { file, mediaType, bytes: size, sha256: hash.digest('hex') }
 }
 
 export async function finishMedia(recording, step, dir, signal) {

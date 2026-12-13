@@ -74,9 +74,16 @@ export function grantDialog(assetId,refresh){
  ask('Record permission',[
   ['holder','Rights holder'],['terms','Exact terms','','textarea'],['evidence','Document or evidence reference'],
   ['channels','Channels, such as website, organic'],['publishers','Publisher'],['audiences','Audience'],['purposes','Purpose'],['territories','Territory'],
-  ['edits','Permitted edits, such as crop, text'],['endsAt','Expires at 00:00 UTC','','date',true],['disclosure','Required disclosure','','text',true],['attribution','Attribution','','text',true]
+  ['edits','Permitted edits, such as crop, text'],
+  ['placements','Limit managed placements to these names, comma separated','','text',true],
+  ['handoffs','Allow copies for destination/recipient pairs, comma separated','','text',true],
+  ['endsAt','Expires at 00:00 UTC','','date',true],['disclosure','Required disclosure','','text',true],['attribution','Attribution','','text',true]
  ],'Record evidence',async input=>{
   for(const key of ['channels','publishers','audiences','purposes','territories','edits'])input[key]=input[key].split(',').map(s=>s.trim())
+  for(const key of ['placements','handoffs']){
+   if(input[key].trim()) input[key]=input[key].split(',').map(s=>s.trim())
+   else delete input[key]
+  }
   await call('rights.record_evidence',{assetId,...input})
   await refresh(assetId)
  })

@@ -1,4 +1,6 @@
 import { base64Size, blobKey, MAX_FILE_BATCH, portableFile, verifyFile } from "./files.ts";
+import { historyText } from "./history-value.ts";
+import { checkProof, orderProof, proofHistory, proofIngredients } from "./proof-history.ts";
 import { asset, fileRef, MAX_FILES, permission } from "./model.ts";
 import {
   canonical, compare, digest, id, integer, invalid, type Json, list, MoveError, object, oneOf, optional,
@@ -8,9 +10,11 @@ import {
 const FORMAT = "muslin-move/v1";
 const MAX_RECORDS = 5000;
 
-const json: Read<Json> = (value, field) => {
-  return JSON.parse(canonical(value, field, 128_000)) as Json;
-};
+function json(limit: number): Read<Json> {
+  return (value, field) => JSON.parse(canonical(value, field, limit)) as Json;
+}
+
+const details = json(128_000);
 
 const version = shape({ id, version: integer(1) });
 const timeRange = shape({ kind: oneOf("time"), assetId: id, sha256: digest, startMs: integer(0), endMs: integer(1) });
@@ -24,29 +28,32 @@ const range = (value: unknown, field: string) => {
 };
 
 const edit = shape({
-  id, version: integer(1), ranges: list(range, 1000), files: list(fileRef, 100), document: json,
+  id, version: integer(1), ranges: list(range, 1000), files: list(fileRef, 100), document: json(512_000),
 });
 const event = shape({
   id, grant: version, sequence: integer(1), actor: id, at: timestamp,
-  action: oneOf("recorded", "amended", "expired", "withdrawn", "reinstated", "corrected"), details: optional(json),
+  action: oneOf("recorded", "amended", "expired", "withdrawn", "reinstated", "corrected"), details: optional(details),
 });
 const destination = {
   id, destination: str(4096), edit: optional(version), assetIds: list(id, 100), grants: list(version, 100),
-  observedAt: optional(timestamp), externalVersion: optional(id), details: optional(json),
+  observedAt: optional(timestamp), externalVersion: optional(id), details: optional(details),
 };
 const delivery = shape({
   ...destination, observedState: oneOf("prepared", "sent", "acknowledged", "failed", "uncertain", "unknown"),
-  files: list(fileRef, 100),
+  files: list(fileRef, 100), details: optional(json(4_000_000)),
 });
 const placement = shape({
   ...destination, deliveryId: optional(id), controller: optional(id),
   observedState: oneOf("live", "disabled", "expired", "withdrawn", "removed", "unconfirmed", "unknown"),
 });
 
+const removal = shape({ id, placementId: id, actor: id, at: timestamp, controller: optional(id), evidence: historyText(2000) });
+
 const snapshot = shape({
   sources: list(asset, MAX_RECORDS), files: list(portableFile, MAX_FILES), edits: list(edit, MAX_RECORDS),
   permissions: list(permission, MAX_RECORDS), rightsHistory: list(event, MAX_RECORDS),
   deliveries: list(delivery, MAX_RECORDS), placements: list(placement, MAX_RECORDS),
+  proof: optional(proofHistory), removals: optional(list(removal, MAX_RECORDS)),
 });
 export type ArchiveSnapshot = ReturnType<typeof snapshot>;
 export interface PortableArchive {
@@ -79,7 +86,11 @@ function validateRecords(data: ArchiveSnapshot) {
   const permissions = index(data.permissions, versionKey, "permissions.version");
   const edits = index(data.edits, versionKey, "edits.version");
   const deliveries = index(data.deliveries, (record) => record.id, "deliveries.id");
-  index(data.placements, (record) => record.id, "placements.id");
+  const placements = index(data.placements, (record) => record.id, "placements.id");
+  index(data.removals ?? [], (record) => record.id, "removals.id");
+  for (const record of data.removals ?? []) {
+    if (!placements.has(record.placementId)) invalid("removals.placementId");
+  }
   index(data.rightsHistory, (record) => record.id, "rightsHistory.id");
   index(data.rightsHistory, (record) => canonical([record.grant.id, record.sequence]), "rightsHistory.sequence");
 
@@ -130,6 +141,11 @@ function validateRecords(data: ArchiveSnapshot) {
     if (record.deliveryId && !deliveries.has(record.deliveryId)) invalid("placements.deliveryId");
     if (!record.deliveryId && !record.edit && !record.assetIds.length) invalid("placements.source");
   }
+  return data.proof ? checkProof(data.proof, files) : new Set<string>();
+}
+
+export function archiveIngredients(data: ArchiveSnapshot): string[] {
+  return [...new Set([...data.sources.map((source) => source.id), ...(data.proof ? proofIngredients(data.proof) : [])])];
 }
 
 function order<T>(records: T[], key: (record: T) => string): T[] {
@@ -145,12 +161,16 @@ async function check(data: ArchiveSnapshot): Promise<PortableArchive> {
     rightsHistory: data.rightsHistory.sort((a, b) => compare(a.grant.id, b.grant.id) || a.sequence - b.sequence),
     deliveries: order(data.deliveries, (record) => record.id),
     placements: order(data.placements, (record) => record.id),
+    ...(data.proof && { proof: orderProof(data.proof) }),
+    ...(data.removals && { removals: order(data.removals, (record) => record.id) }),
   };
-  validateRecords(ordered);
+  const recordings = validateRecords(ordered);
   const fileManifest = ordered.files.map(({ sha256, mimeType, base64 }) => ({ sha256, mimeType, bytes: base64Size(base64) }));
   if (fileManifest.reduce((total, file) => total + file.bytes, 0) > MAX_FILE_BATCH) invalid("snapshot.files");
   const manifest = canonical({ format: FORMAT, snapshot: { ...ordered, files: fileManifest } }, "snapshot.metadata");
-  for (const [index, file] of ordered.files.entries()) await verifyFile(file, `snapshot.files[${index}]`);
+  for (const [index, file] of ordered.files.entries()) {
+    await verifyFile(file, `snapshot.files[${index}]`, recordings.has(blobKey(file)));
+  }
   return { format: FORMAT, sha256: await sha256(manifest), snapshot: ordered };
 }
 

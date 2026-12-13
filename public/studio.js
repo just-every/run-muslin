@@ -60,6 +60,14 @@ function showGrant(grant,asset){
  return panel
 }
 function preview(asset,cut){
+ if(cut?.allowed&&cut.mime?.startsWith('text/html')){
+  const frame=el('iframe')
+  frame.title='Participant contribution'
+  frame.setAttribute('sandbox','')
+  frame.src=outputUrl(cut)
+  return frame
+ }
+ if(!cut&&asset.source.startsWith('proof:'))return el('span','Inspect the original in Customer stories.')
  if(cut?.allowed&&cut.mime==='video/mp4'){
   const video=el('video')
   video.controls=true;video.src=outputUrl(cut)
@@ -79,7 +87,7 @@ function preview(asset,cut){
 async function refresh(assetId,cutId){
  try{
   const data=await call('studio')
-  stories(data.requests)
+  stories(data.requests,refresh)
   const asset=data.assets.find(a=>a.id===assetId)||data.assets[0]
   notice.textContent=''
   if(!asset){
@@ -106,14 +114,14 @@ async function refresh(assetId,cutId){
   const tools=box('tools')
   if(grants.length&&asset.mime.startsWith('image/'))tools.append(button('Create variant',()=>cutDialog(asset.id,grants[0],refresh,data.briefs.find(b=>b.id===(cut||cuts[0])?.briefId)),'primary'))
   if(cut?.allowed){
-   tools.append(button('Walkthrough',()=>tour(cut,cuts,refresh)))
+   if(!cut.mime?.startsWith('text/html'))tools.append(button('Walkthrough',()=>tour(cut,cuts,refresh)))
    for(const [label,action] of [['Share link','placement.publish'],['Log external copy','placement.record'],['Download','download']]){
     tools.append(button(label,()=>ask(label,[['destination','Destination'],['controller','Recipient or custodian']],label,async input=>{
      if(action==='download'){
       const r=await fetch('/api/studio/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...input,cutId})})
       if(!r.ok)throw Error((await r.json()).error)
       const a=link('Save',URL.createObjectURL(await r.blob()))
-      a.download=cut.id+(cut.mime==='video/mp4'?'.mp4':'.png')
+      a.download=cut.id+(cut.mime==='video/mp4'?'.mp4':cut.mime?.startsWith('text/html')?'.html':'.png')
       a.click()
       setTimeout(()=>URL.revokeObjectURL(a.href),30000)
      }else await call(action,{...input,cutId})
@@ -125,15 +133,15 @@ async function refresh(assetId,cutId){
   const strip=box('filmstrip')
   for(const c of cuts){
    const select=button(c.use.channel+' · '+c.format+(c.allowed?'':' · restricted'),()=>refresh(asset.id,c.id),'variant')
-   if(c.allowed&&c.mime!=='video/mp4')select.prepend(img(outputUrl(c),''))
+   if(c.allowed&&(!c.mime||c.mime.startsWith('image/')))select.prepend(img(outputUrl(c),''))
    select.setAttribute('aria-pressed',String(c.id===cutId))
    strip.append(select)
   }
   center.append(strip)
   rights.append(el('h2','Use rights'),el('p',asset.rightsRef,'sub'),detail('Source details',asset.source+' · '+asset.createdAt+' · SHA-256 '+asset.digest))
-  if(!grants.length)rights.append(el('p','Private until you record permission.'))
+  if(!grants.length)rights.append(el('p',asset.source.startsWith('proof:')?'The contribution has no current permission.':'Private until you record permission.'))
   for(const grant of grants)rights.append(showGrant(grant,asset))
-  rights.append(button('Record permission',()=>grantDialog(asset.id,refresh)))
+  if(!asset.source.startsWith('proof:'))rights.append(button('Record permission',()=>grantDialog(asset.id,refresh)))
   layout.append(sources,center,rights)
   desk.replaceChildren(layout)
   showUses(data.placements,asset)
@@ -144,8 +152,9 @@ document.querySelector('#capture').onclick=()=>record(refresh)
 import {collect,stories} from './contributions.js'
 document.querySelector('#story').onclick=()=>collect(refresh)
 refresh()
-import {moveIn,archive,restore} from './transfer.js'
+import {moveIn,archive,restore,findHistory} from './transfer.js'
 document.querySelector('#import').onclick=()=>moveIn(refresh)
+document.querySelector('#history').onclick=findHistory
 document.querySelector('#archive').onclick=archive
 document.querySelector('#restore').onclick=restore
 if(location.pathname==='/app/import')moveIn(refresh)

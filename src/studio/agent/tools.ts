@@ -32,6 +32,7 @@ const inputSchema = {
 }
 const fixedClasses: Partial<Record<string, ClassId[]>> = {
   'generation.start': ['external', 'money'],
+  'generation.reconcile': ['external'],
   'delivery.send': ['external'],
   'placement.publish': ['live'],
   'proof.request.send': ['external', 'access'],

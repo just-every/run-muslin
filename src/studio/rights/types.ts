@@ -14,6 +14,10 @@ export type Grant = {
   audiences: string[]
   territories: string[]
   edits: string[]
+  /** Exact destination and recipient pairs allowed to receive a copy. */
+  handoffs?: string[]
+  /** Optional placement restrictions for this installation's managed links. */
+  placements?: string[]
   /** Inclusive start. Date-only values stand for UTC midnight. */
   startsAt?: string
   /** Exclusive expiry. Date-only values stand for UTC midnight. */

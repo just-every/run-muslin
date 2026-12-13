@@ -81,6 +81,7 @@ export function createGeneration(deps: GenerationDependencies) {
     if (!prepared.ok) return prepared;
     const { config, quote, inputs, inputSha256 } = prepared;
     const job: GenerationJob = {
+      ...(scope.budget && {providerSpend:{agent:scope.budget.agent,day:scope.budget.day}}),
       id: crypto.randomUUID(), request, estimate: quote, inputs, inputSha256, useTerms: config.useTerms,
       state: 'uncertain', issue: 'awaiting_provider_receipt', encumberedMicros: quote.reserveMicros,
     };

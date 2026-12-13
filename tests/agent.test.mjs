@@ -30,6 +30,7 @@ function d1(sqlite) {
   }
   return {
     prepare,
+    withSession(){return this},
     async batch(statements) {
       sqlite.exec('BEGIN IMMEDIATE')
       try {
@@ -45,7 +46,7 @@ function d1(sqlite) {
   }
 }
 
-const origin = 'https://muslin.example.test'
+const origin = 'https://muslin.example.com'
 const issuer = 'https://business.example.test'
 const email = 'owner@example.test'
 const install = 'synthetic-muslin'
@@ -53,7 +54,7 @@ const personId = 'owner-native'
 const businessOwner = 'owner-business'
 const kid = 'fixture'
 const nowSeconds = () => Math.floor(Date.now() / 1000)
-const scoped = ['studio:edit', 'studio:delivery', 'studio:contact', 'studio:resource:placement', 'events:read']
+const scoped = ['studio:read', 'studio:capture', 'studio:resource:job', 'studio:resource:capture', 'studio:edit', 'studio:delivery', 'studio:contact', 'studio:resource:placement', 'events:read']
 const refusal = reply => reply.result?._meta['com.runeditrun/error']?.code ?? reply.error?.data?.code
 
 async function fixture(t, { paired = false } = {}) {
@@ -359,7 +360,7 @@ test('sponsored brief to two channel assets, withdrawal, public readback and his
  }
  const {grant}=await (await f.grant('studio:edit')).json()
  await f.request('/agents/api/policy',{method:'PUT',headers:{Cookie:f.cookie},body:{document:autonomousPolicy()}})
- const brief={brand:'Riverside',product:'Exhibit',colour:'#691948',hook:'The spring collection',audience:'Visitors',purpose:'Preview',channel:'website',cta:'See the collection',claimEvidence:'Exhibition programme'}
+ const brief={brand:'Riverside',product:'Exhibit',colour:'#691948',hook:'The spring collection',audience:'Public',purpose:'Preview',channel:'website',cta:'See the collection',claimEvidence:'Exhibition programme'}
  const args={payload:brief,idempotency_key:'spring-brief'}
  const save=async()=> (await http('/mcp',{jsonrpc:'2.0',method:'tools/call',id:1,params:{name:'muslin.brief.save',arguments:args}},{Authorization:'Bearer '+grant.token})).json()
  const result=await save()
@@ -371,9 +372,9 @@ test('sponsored brief to two channel assets, withdrawal, public readback and his
  const asset=await call('asset.ingest',{name:'swatch.png',mime:'image/png',origin:'company',source:'Test samples',rightsRef:'Exhibit loan',bytesBase64:PNG.sync.write(png).toString('base64')})
  const assetId=asset.id
  assert.equal((await http('/api/studio/source/'+assetId,null,{Cookie:''})).status,403)
- const use={assetId,briefId,channel:'website',publisher:'Riverside',territory:'AU',audience:brief.audience,purpose:brief.purpose,format:'landscape',alt:'A grey sample'}
+ const use={assetId,briefId,channel:'website',publisher:'Muslin',territory:'Worldwide',audience:brief.audience,purpose:brief.purpose,format:'landscape',alt:'A grey sample'}
  assert.equal((await call('rights.check',use)).allowed,false)
- const permission=await call('rights.record_evidence',{assetId,holder:'Gallery',evidence:'Loan form',terms:'Website and organic previews only',channels:['website','organic'],territories:['AU'],publishers:['Riverside'],purposes:['Preview'],audiences:['Visitors'],edits:['crop','text']})
+ const permission=await call('rights.record_evidence',{assetId,holder:'Gallery',evidence:'Loan form',handoffs:['files/curator','gallery/curator'],terms:'Website and organic previews only',channels:['website','organic'],territories:['Worldwide','AU'],publishers:['Muslin'],purposes:['Preview'],audiences:['Public','Studio editors'],edits:['crop','text']})
  const made=await (await http('/mcp',{jsonrpc:'2.0',method:'tools/call',id:3,params:{
   name:'muslin.variant.make',arguments:{payload:use,idempotency_key:'website-image'}
  }},{Authorization:'Bearer '+grant.token})).json()
@@ -386,13 +387,48 @@ test('sponsored brief to two channel assets, withdrawal, public readback and his
  const digest=async p=>createHash('sha256').update(new Uint8Array(await (await publicResponse(p)).arrayBuffer())).digest('hex')
  assert.equal(await digest(a),web.digest)
  assert.equal(await digest(c),organic.digest)
+ const region=await call('variant.make',{...use,channel:'organic',territory:'AU'})
+ const restricted=await place(region,'Regional listing')
+ assert.equal((await publicResponse(restricted)).status,410)
+ assert.equal((await http('/share/'+restricted.id,null,{Cookie:'','cf-ipcountry':'AU'})).status,410)
+ const privateBrief=await call('brief.save',{...brief,audience:'Studio editors'})
+ const editors=await call('variant.make',{...use,briefId:privateBrief.id,channel:'organic'})
+ const desk=await place(editors,'Team only')
+ assert.equal((await publicResponse(desk)).status,410)
+ assert.equal((await http('/share/'+desk.id)).status,200)
+ for(const [destination,recipientId] of [['files','visitor'],['elsewhere','curator']]){
+  assert.equal((await http('/api/studio/delivery.prepare',{cutId:web.id,destination,recipientId,ctaUrl:'https://gallery.example.com/visit'})).status,422)
+ }
+ const prepared=await call('delivery.prepare',{cutId:web.id,destination:'files',recipientId:'curator',ctaUrl:'https://gallery.example.com/visit'})
+ const deliveryId=prepared.manifest.deliveryId
+ assert.equal((await http('/permission/'+deliveryId)).status,200)
+ await call('placement.remove',{deliveryId})
+ assert.equal((await http('/permission/'+deliveryId)).status,404)
+ assert.equal((await http('/api/studio/job.status',{key:'sample',reconcile:true})).status,403)
+ assert.equal((await http('/api/studio/generation.start',{key:'sample'})).status,403)
+ const config=(await import('./bindings/delivery.mjs')).default
+ f.env.MUSLIN_DELIVERY=config({token:'synthetic'})
+ const provider=await call('delivery.prepare',{cutId:web.id,destination:'gallery',recipientId:'curator',provider:true,ctaUrl:'https://gallery.example.com/visit'})
+ const providerId=provider.manifest.deliveryId
+ f.sqlite.prepare("UPDATE studio_delivery SET body=json_set(body,'$.handoff.status','placed') WHERE id=?").run(providerId)
+ const network=t.mock.method(globalThis,'fetch',async()=>{throw Error('No transport expected')})
+ f.sqlite.exec('UPDATE agent_door_state SET local_paused=1')
+ const held=await call('placement.reconcile',{deliveryId:providerId})
+ assert.equal(held.removal,null)
+ assert.equal(held.issue,'paused')
+ assert.equal(network.mock.callCount(),0)
+ f.sqlite.exec('UPDATE agent_door_state SET local_paused=0')
  const change=await call('rights.record_withdrawal',{grantId:permission.id,channel:'website',reason:'Exhibition loan changed'})
- assert.deepEqual(change.affected.map(p=>p.id).sort(),[a.id,b.id].sort())
+ assert.deepEqual(change.affected.map(p=>p.id).sort(),[a.id,b.id,'delivery_'+providerId].sort())
+ assert.equal((await http('/permission/'+providerId)).status,404)
+ assert.equal(network.mock.callCount(),0)
  for(const p of [a,b])assert.equal((await publicResponse(p)).status,410)
  assert.equal(await digest(c),organic.digest)
  const archive=await call('archive.export')
  const restore=await call('archive.restore',{archive,sha256:archive.sha256})
  assert.equal(restore.status,'restored')
+ const results=await call('archive.search',{historyId:restore.historyId,query:providerId})
+ assert.ok(results.matches.some(item=>item.kind==='deliveries'&&item.reference===providerId))
  const {grant:archiveGrant}=await (await f.grant('studio:archive','muslin-archive')).json()
  const agentArchive=async(action,payload)=> (await http('/mcp',{jsonrpc:'2.0',method:'tools/call',id:2,params:{
   name:'muslin.archive.'+action,arguments:{payload,idempotency_key:crypto.randomUUID()}
@@ -407,4 +443,62 @@ test('sponsored brief to two channel assets, withdrawal, public readback and his
  assert.equal(refusal(await agentArchive('export',{})),'agents_paused')
  assert.equal((await pause(false)).status,200)
  assert.equal((await publicResponse(a)).status,410)
+})
+
+test('eligible sponsors in one studio see only their own job handles, keys and resources', async t => {
+ const {studioResponse}=await import('../src/studio/routes.ts')
+ const f=await fixture(t,{paired:true})
+ f.sqlite.exec("UPDATE oa_operators SET role='admin' WHERE id='member-native'; UPDATE bs_team SET business_role='admin'")
+ await f.adopt(autonomousPolicy())
+ const owner=await f.token()
+ const admin=await f.token({sub:'member-business',email:'member@example.test',act:{sub:'member-agent',name:'Member agent',specialist:'media'}})
+ const rpc=async(token,method,params)=> (await studioResponse(new Request(origin+'/mcp',{
+  method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Authorization:'Bearer '+token},
+  body:JSON.stringify({id:1,jsonrpc:'2.0',method,params})
+ }),f.env)).json()
+ const status=(token,payload)=>rpc(token,'tools/call',{name:'muslin.job.status',arguments:{payload}})
+ const resource=(token,uri)=>rpc(token,'resources/read',{uri})
+ const capture=async token=>{
+  const plan=await rpc(token,'tools/call',{name:'muslin.capture.prepare',arguments:{
+   idempotency_key:crypto.randomUUID(),payload:{runner:'browser',projectId:'exhibit',workspaceId:'private',
+    rightsRef:'exhibit',environment:{demo:true,name:'Museum'},sessionId:'visit',
+    target:{"origin": "https://gallery.example.test", "url": "https://gallery.example.test/visit", "sessionCheckURL": "https://gallery.example.test/session", "viewport": {"width": 1280, "height": 800}},steps:[{id:'visit',action:{type:'observe'},expect:'main'}]}
+  }})
+  assert.ok(plan.result?.structuredContent?.id,JSON.stringify(plan))
+  return plan.result.structuredContent.id
+ }
+ const ownerId=await capture(owner),adminId=await capture(admin)
+ for(const [token,ours,theirs] of [[admin,adminId,ownerId],[owner,ownerId,adminId]]){
+  assert.equal((await status(token,{captureId:ours})).result?.structuredContent?.plan?.id,ours)
+  assert.equal(refusal(await status(token,{captureId:theirs})),refusal(await status(token,{captureId:crypto.randomUUID()})))
+  assert.equal(refusal(await resource(token,'muslin://capture/'+theirs)),'resource_unavailable')
+  assert.ok((await resource(token,'muslin://capture/'+ours)).result?.contents?.length)
+ }
+ const {PNG}=await import('pngjs')
+ const image=new PNG({width:30,height:30})
+ image.data.fill(200)
+ const native=async(action,input)=>{
+  const res=await studioResponse(new Request(origin+'/api/studio/'+action,{method:'POST',
+   headers:{Origin:origin,Cookie:f.cookie,'Content-Type':'application/json'},body:JSON.stringify(input)}),f.env)
+  const value=await res.json()
+  assert.equal(res.status,200,JSON.stringify(value))
+  return value
+ }
+ const asset=await native('asset.ingest',{name:'exhibit.png',mime:'image/png',origin:'company',source:'Test sample',rightsRef:'Exhibit',bytesBase64:PNG.sync.write(image).toString('base64')})
+ const brief=await native('brief.save',{brand:'Museum',product:'Exhibit',colour:'#192845',hook:'Visit the museum',cta:'Visit',claimEvidence:'Programme',audience:'Public',purpose:'Preview',channel:'website'})
+ await native('rights.record_evidence',{assetId:asset.id,holder:'Gallery',evidence:'Loan form',terms:'Website',channels:['website'],publishers:['Muslin'],audiences:['Public'],territories:['Worldwide'],purposes:['Preview'],edits:['crop','text']})
+ const {id:jobId}=await native('variant.make',{assetId:asset.id,briefId:brief.id,channel:'website',publisher:'Muslin',territory:'Worldwide',purpose:'Preview',format:'landscape',alt:'Visit the museum'})
+ assert.equal((await status(owner,{jobId})).result?.structuredContent?.id,jobId)
+ const missing=await status(admin,{jobId:crypto.randomUUID()})
+ assert.ok(refusal(missing))
+ assert.equal(refusal(await status(admin,{jobId})),refusal(missing))
+ assert.ok((await resource(owner,'muslin://job/'+jobId)).result?.contents?.length)
+ assert.equal(refusal(await resource(admin,'muslin://job/'+jobId)),'resource_unavailable')
+ f.sqlite.prepare("INSERT INTO studio_generation_jobs(company_id,workspace_id,request_key,fingerprint,credential_id,state,encumbered_micros,job) VALUES(?,?,?,?,?,?,?,?)")
+  .run(origin,'studio:'+personId,'exhibit','sample','test','uncertain',10,JSON.stringify({id:'owner-draft',state:'uncertain'}))
+ assert.equal((await status(owner,{key:'exhibit'})).result?.structuredContent?.id,'owner-draft')
+ const other=await status(admin,{key:'exhibit'})
+ assert.ok(refusal(other),JSON.stringify(other))
+ assert.equal(refusal(other),refusal(await status(admin,{key:'unrelated'})))
+ assert.equal(f.sqlite.prepare('SELECT version FROM studio_generation_jobs').get().version,1)
 })

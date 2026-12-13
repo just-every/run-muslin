@@ -159,7 +159,8 @@ function scene(value: unknown, path: string): void {
     if (shot.volume !== undefined) number(shot.volume, `${path}.shot.volume`, 0, 4)
     if (shot.important !== undefined) each(shot.important, `${path}.shot.important`, 0, 16, (box, label) => rect(box, label, true))
     if (shot.redactions !== undefined) each(shot.redactions, `${path}.shot.redactions`, 0, 16, (value, label) => {
-      const redaction = object(value, label, 'rect range')
+      const redaction = object(value, label, 'rect range redactCaptions')
+      if (redaction.redactCaptions !== undefined) choice(redaction.redactCaptions, label + '.redactCaptions', [true, false])
       rect(redaction.rect, `${label}.rect`, true)
       optional(redaction.range, `${label}.range`, range)
     })

@@ -1,3 +1,4 @@
+import { containWithdrawn } from './studio/handoff.ts'
 import { sendDueStudioEvent, studioEventStatement } from './studio/agent/index.ts'
 import { Store } from './studio/store.ts'
 import { paused } from './studio/admission.ts'
@@ -29,7 +30,10 @@ function noTransform(response: Response): Response {
 export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async scheduled(controller,bindings) {
     const env=runtimeBindings(bindings)
-    if(!env.RER_OWNER_CLAIM_ISSUER||await paused(new Store(env.DB,'scheduler')))return
+    const store=new Store(env.DB,'scheduler')
+    if(await paused(store))return
+    await containWithdrawn(store)
+    if(!env.RER_OWNER_CLAIM_ISSUER)return
     const due=await env.DB.prepare(`SELECT id,json_extract(body,'$.endsAt') AS ends FROM studio_records
      WHERE kind='grant' AND julianday(json_extract(body,'$.endsAt')) BETWEEN julianday(?,'unixepoch') AND julianday(?,'unixepoch')`)
      .bind(controller.scheduledTime/1000-3600,controller.scheduledTime/1000).all<{id:string;ends:string}>()

@@ -7,11 +7,12 @@ screen. First step: open this path on the destination app:
 /app/import
 ```
 
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
-use Undo from the same history when needed. Base's reference accepts people JSON
-here, not installation `.rer` archives. Editions adopt this same door
-with their own supported readers and native adapters.
+Choose **Import sources** and preview a [supported export](src/studio/move/README.md).
+Compare its file count, rejected entries and missing originals with the source before applying it.
+Keep the original export and compare the reported outcomes with the private library.
+Reusing the same source identity and content is safe. Imported media stays private pending
+source and permission evidence. There is no batch Undo. Use a clean destination for a trial.
+Restore installation `.rer` archives through the CLI.
 
 Muslin accepts supplied files through the studio and scoped import operations. See [move-in formats](src/studio/move/README.md). Historical records stay private.
 

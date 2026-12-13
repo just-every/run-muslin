@@ -5,13 +5,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { erase, ingest, LibraryError, read, search } from '../src/studio/library/index.ts';
 
-const migration = readFileSync(new URL('../migrations/core/0020_library.sql', import.meta.url), 'utf8');
+const migrations = ['0020_library', '0023_generation'].map(name =>
+  readFileSync(new URL(`../migrations/core/${name}.sql`, import.meta.url), 'utf8'));
 
 // The adapter maps the D1 calls to native SQLite and runs batch inside one transaction.
 function setup(t) {
   const sqlite = new DatabaseSync(':memory:', { enableForeignKeyConstraints: true });
   t.after(() => sqlite.close());
-  sqlite.exec(migration);
+  for (const migration of migrations) sqlite.exec(migration);
   function prepare(sql, args = []) {
     return {
       bind: (...values) => prepare(sql, values),
@@ -109,6 +110,10 @@ test('deduplicates retries, preserves provenance and revisions, and erases only 
   const revision = await ingest(db, 'agent', upload(input.name, input.mime, wave(400_000, 1)));
   assert.notEqual(sameBytes.id, first.id);
   assert.equal(sameBytes.digest, first.digest);
+  assert.equal(sameBytes.origin, 'unverified');
+  assert.deepEqual(sameBytes.provenance, { status: 'supplied', claimedOrigin: 'product' });
+  await assert.rejects(ingest(db, 'agent', { ...input, source: 'synthetic:relabelled', origin: 'company' }),
+    expectError('source_conflict', 'origin', input.name));
   assert.notEqual(revision.id, first.id);
   assert.notEqual(revision.digest, first.digest);
 
@@ -269,4 +274,30 @@ test('rejects mismatched, truncated and malformed media with filename-specific t
   await assert.rejects(ingest(db, 'agent', upload('video.mp4', 'audio/mp4', video)),
     expectError('invalid_media', 'bytesBase64', 'video.mp4'));
   assert.deepEqual(await search(db), []);
+});
+
+test('retains claimed capture provenance without promoting legacy or uploaded evidence', async (t) => {
+  const { db, sqlite } = setup(t);
+  const [name, mime, bytes] = samples[0];
+  const fake = { provenance: { status: 'verified', kind: 'product-capture',
+    outputSha256: createHash('sha256').update(bytes).digest('hex') } };
+  const asset = await ingest(db, 'operator', upload(name, mime, bytes, {
+    origin: 'product', evidence: fake, provenance: fake.provenance,
+  }));
+  assert.equal(asset.origin, 'unverified');
+  assert.deepEqual(asset.evidence, fake);
+  assert.deepEqual(asset.provenance, { status: 'supplied', claimedOrigin: 'product' });
+
+  sqlite.prepare("UPDATE studio_library_assets SET origin='product', evidence=? WHERE id=?")
+    .run(JSON.stringify(fake), asset.id);
+  const legacy = await read(db, asset.id);
+  assert.equal(legacy.asset.origin, 'unverified');
+  assert.deepEqual(legacy.asset.provenance, asset.provenance);
+  assert.deepEqual(Buffer.from(legacy.bytes), bytes);
+  const [otherName, otherMime, otherBytes] = samples[1];
+  const generated = await ingest(db, 'operator', upload(otherName, otherMime, otherBytes, {
+    origin: 'generated', source: 'generation/supplied/' + createHash('sha256').update(otherBytes).digest('hex'),
+  }));
+  assert.equal(generated.origin, 'unverified');
+  assert.deepEqual((await read(db, generated.id)).asset.provenance, { status: 'supplied', claimedOrigin: 'generated' });
 });

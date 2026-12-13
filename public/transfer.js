@@ -68,3 +68,32 @@ export function restore(){
   return result.status+' · '+result.sha256+'\nHistorical permissions do not activate current links.'
  })
 }
+export async function findHistory(){
+ try{
+  const {history}=await call('archive.search')
+  if(!history.length){notice.textContent='Restore an archive to search its private history.';return}
+  const options=history.map(row=>row.restoredAt.slice(0,16).replace('T',' ')+' UTC · '+row.sha256.slice(0,12))
+  ask('Search private history',[
+   ['archive','Restored archive',options[0],options],
+   ['query','Source, placement, receipt or grant','','search',true]
+  ],'Search',async({archive,query})=>{
+   const historyId=history[options.indexOf(archive)].id
+   const results=el('section')
+   const fields=modal.querySelector('.fields')
+   fields.querySelector('section')?.remove()
+   const show=async offset=>{
+    const data=await call('archive.search',{historyId,query,offset})
+    results.replaceChildren(el('p',data.total+' historical matches · No live permissions'))
+    for(const match of data.matches){
+     results.append(el('strong',match.kind),el('p',match.summary),el('p',match.reference,'sub'))
+    }
+    if(offset)results.append(button('Previous',()=>show(offset-20)))
+    if(offset+20<data.total)results.append(button('Next',()=>show(offset+20)))
+    fields.append(results)
+    results.scrollIntoView({block:'start'})
+   }
+   await show(0)
+   return results
+  })
+ }catch(error){notice.textContent=error.message}
+}

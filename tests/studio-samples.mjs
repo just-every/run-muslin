@@ -15,6 +15,7 @@ export default function samples() {
   const frame = sample()
   return {values: {
     asset: sample().toString('base64'), frame: frame.toString('base64'),
+    takeId: randomUUID(), frameBytes: frame.byteLength,
     frameHash: createHash('sha256').update(frame).digest('hex'),
     importImage: sample().toString('base64'), importSet: randomUUID(),
     requestKey: randomUUID(), renderKey: randomUUID()

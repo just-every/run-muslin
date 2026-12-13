@@ -1,9 +1,29 @@
 import { evaluate, type Use, type Grant } from './rights/index.ts'
+import { custodyGrants, type CustodyGrant } from './custody-rights.ts'
+import { privateStudioSource } from './custody-source.ts'
 import { field,list,Store,Refusal,type Input } from './store.ts'
-export interface Restriction {grantId:string;channel:string;at:string;reason:string}
+
+export {privateStudioSource}
+export interface Restriction {grantId:string;channel:string;at:string;reason:string;assetId?:string}
+
 export async function permissions(store:Store,assetId?:string){
- const [events,grants]=await Promise.all([store.all<Restriction>('withdrawal',assetId),store.all<Grant>('grant',assetId)])
- return grants.map(g=>({...g,withdrawals:events.filter(e=>e.grantId===g.id).map(({at,channel,reason})=>({at,channel,reason}))}))
+ const db=store.db
+ // D1 calls outside a session run on the primary, even when replicas are enabled.
+ const [events,rows,participant]=await Promise.all([
+  store.all<Restriction>('withdrawal',assetId),
+  db.prepare(`SELECT g.id,g.actor,g.body FROM studio_records g
+   JOIN studio_ingredients i ON i.record_id=g.id AND i.asset_id=json_extract(g.body,'$.assetId')
+   JOIN studio_library_assets a ON a.id=i.asset_id
+   WHERE g.kind='grant' AND (? IS NULL OR a.id=?) AND a.origin<>'customer' AND a.source NOT GLOB 'proof:*'
+    AND NOT EXISTS(SELECT 1 FROM studio_erased e WHERE e.asset_id=a.id)
+    AND NOT EXISTS(SELECT 1 FROM studio_custody_assets c WHERE c.asset_id=a.id)
+    AND NOT EXISTS(SELECT 1 FROM proof_protected_digests p WHERE p.digest=a.digest)
+   ORDER BY g.rowid DESC`).bind(assetId??null,assetId??null).all<{id:string;actor:string;body:string}>(),
+  custodyGrants(store,assetId),
+ ])
+ const grants:(Grant|CustodyGrant)[]=[...rows.results.map(row=>({...JSON.parse(row.body) as Grant,id:row.id,actor:row.actor})),...participant]
+ return grants.map(g=>({...g,withdrawals:[...g.withdrawals??[],
+  ...events.filter(e=>e.grantId===g.id).map(({at,channel,reason})=>({at,channel,reason}))]}))
 }
 export function useFor(input:Input,assetIds:string[],revision:string,edits:string[]):Use {
  return {assetIds,revision,edits,channel:field(input,'channel'),publisher:field(input,'publisher'),territory:field(input,'territory'),audience:field(input,'audience'),purpose:field(input,'purpose')}
@@ -13,19 +33,26 @@ export async function recordGrant(store:Store,input:Input){
   id:crypto.randomUUID(),assetId:field(input,'assetId'),holder:field(input,'holder'),terms:field(input,'terms',12000),evidence:field(input,'evidence',3000),actor:store.actor,recordedAt:new Date().toISOString(),
   channels:list(input,'channels'),publishers:list(input,'publishers'),purposes:list(input,'purposes'),audiences:list(input,'audiences'),territories:list(input,'territories'),edits:list(input,'edits')
  }
+ await privateStudioSource(store,grant.assetId)
+ for(const key of ['handoffs','placements'] as const)if(input[key]!==undefined)grant[key]=list(input,key)
  for(const key of ['revision','startsAt','endsAt','attribution','disclosure'] as const)if(input[key]) grant[key]=field(input,key)
  for(const stamp of [grant.startsAt,grant.endsAt])if(stamp&&!Number.isFinite(Date.parse(stamp)))throw new Refusal('Use an ISO date with time zone')
  if(grant.startsAt&&grant.endsAt&&Date.parse(grant.startsAt)>=Date.parse(grant.endsAt))throw new Refusal('Permission ends before it starts')
  return store.save('grant',grant,[grant.assetId],undefined,grant.id)
 }
 export async function restrict(store:Store,input:Input){
- const grant=await store.get<Grant>('grant',field(input,'grantId'))
+ const id=field(input,'grantId')
+ // Preserve the withdrawal path for historic grants as well as current contributor choices.
+ const grant=id.startsWith('custody-')?(await custodyGrants(store)).find(candidate=>candidate.id===id):await store.get<Grant>('grant',id)
+ if(!grant)throw new Refusal('Unknown grant',404)
  const channel=field(input,'channel')
  if(channel!=='*'&&!grant.channels.includes('*')&&!grant.channels.includes(channel))throw new Refusal('Channel outside this grant')
- return store.save('withdrawal',{grantId:grant.id,channel,reason:field(input,'reason',2000),at:new Date().toISOString()},[grant.assetId])
+ return store.save('withdrawal',{grantId:grant.id,assetId:grant.assetId,channel,reason:field(input,'reason',2000),at:new Date().toISOString()},[grant.assetId])
 }
 export function decision(grants:Grant[],use:Use){
- return evaluate(grants,use,new Date().toISOString())
+ const result=evaluate(grants,use,new Date().toISOString())
+ return {...result,bindings:grants.filter((grant):grant is CustodyGrant=>'custody' in grant&&result.grantIds.includes(grant.id))
+  .map(grant=>({grantId:grant.id,assetId:grant.assetId,...grant.custody}))}
 }
 export function requireUse(grants:Grant[],use:Use){
  const result=decision(grants,use)

@@ -1,6 +1,8 @@
+import {agentAdmission} from './agent/native.ts'
+import {generationBudget} from './generation/budget.ts'
 import {createGeneration,generationConfigFromEnvironment,type GenerationRequest,type CompanyAiEnvironment} from './generation/index.ts'
 import {encode} from './transfer.ts'
-import {Store,Refusal,field,type Input,hash} from './store.ts'
+import {Store,Refusal,field,type Input} from './store.ts'
 import {ingest,read} from './library/index.ts'
 import {active,paused} from './admission.ts'
 import {permissions,decision} from './permissions.ts'
@@ -8,11 +10,17 @@ import type {Bindings} from '../auth.server.ts'
 
 type Config=Bindings&CompanyAiEnvironment&{MUSLIN_GENERATION?:string}
 export function generator(store:Store,env:Config){
- const scope={companyId:env.AUTH_ORIGIN,workspaceId:'studio'}
+ const scope={companyId:env.AUTH_ORIGIN,workspaceId:'studio:'+store.actor}
  const settings=env.MUSLIN_GENERATION&&JSON.parse(env.MUSLIN_GENERATION)
  const service=createGeneration({db:store.db,authority:{
   async configuration(){return settings?generationConfigFromEnvironment(env,settings):null},
-  async authorize(){
+  async authorize(request,action){
+   if(action.operation==='submit'&&request.budget){
+    try{
+     const budget=await generationBudget(store.db,request.budget.agent)
+     if(JSON.stringify(request.budget)!==JSON.stringify(budget))return 'policy_blocked'
+    }catch{return 'policy_blocked'}
+   }
    await active(store)
    return await paused(store)?'paused':'allowed'
   },
@@ -38,8 +46,10 @@ export function generator(store:Store,env:Config){
    return value.estimate
   },
   async execute(action:string,input:Input){
-   const result=action==='generation.start'?await service.startGeneration(scope,input as GenerationRequest):
-    input.reconcile?await service.reconcileGeneration(scope,field(input,'key'),input.reference?field(input,'reference'):undefined):
+   const agent=agentAdmission(input)
+   if(action==='generation.start'&&!agent)throw new Refusal('A sponsoring agent is required',403)
+   const result=action==='generation.start'?await service.startGeneration({...scope,budget:await generationBudget(store.db,agent!.agent.id)},input as GenerationRequest):
+    action==='generation.reconcile'?await service.reconcileGeneration(scope,field(input,'key'),input.reference?field(input,'reference'):undefined):
      await service.getGeneration(scope,field(input,'key'))
    if(!result.ok)throw new Refusal(result.code)
    const {output,...job}=result.job
@@ -47,32 +57,4 @@ export function generator(store:Store,env:Config){
   }
  }
 }
-type Capture={runner:string;projectId:string;workspaceId:string;rightsRef:string;environment:Input;steps:string[]}
-export async function capture(store:Store,action:string,input:Input){
- if(action==='capture.prepare'){
-  const runner=field(input,'runner'),environment=input.environment as Input
-  if(!['browser','macos'].includes(runner)||!environment||typeof environment.demo!=='boolean'||!Array.isArray(input.steps)||!input.steps.length)throw new Refusal('Specify runner, environment and steps')
-  const spec:Capture={runner,projectId:field(input,'projectId'),workspaceId:field(input,'workspaceId'),rightsRef:field(input,'rightsRef'),environment:{name:field(environment,'name'),demo:environment.demo,build:environment.build,ref:environment.ref},steps:input.steps.map(s=>field(s,'id'))}
-  return store.save('capture',spec)
- }
- const id=field(input,'captureId')
- const plan=await store.get<Capture>('capture',id)
- const events=await store.all<{captureId:string;state:string}>('capture-event')
- const last=events.find(r=>r.captureId===id)
- if(action==='job.status')return {plan,last}
- if(last?.state==='cancelled')throw new Refusal('Capture cancelled')
- if(action==='job.cancel')return store.save('capture-event',{captureId:id,state:'cancelled'})
- if(action==='capture.start')return store.save('capture-event',{captureId:id,state:'awaiting_runner',command:'node scripts/capture/capture.mjs '+plan.runner+' ./capture-plan.json ./private-takes',maxSeconds:900})
- const manifest=input.manifest as Input,stepId=field(input,'stepId'),filename=field(input,'file')
- if(!manifest||manifest.sourceType!=='product-capture'||manifest.visibility!=='private'||manifest.runner!==plan.runner||manifest.projectId!==plan.projectId||
-  manifest.workspaceId!==plan.workspaceId||manifest.rightsRef!==plan.rightsRef||!plan.steps.includes(stepId)||!Array.isArray(manifest.steps)||
-  Object.entries(plan.environment).some(([k,v])=>(manifest.environment as Input)?.[k]!==v))throw new Refusal('Capture does not match the selected project')
- const step=manifest.steps.find(s=>s.id===stepId&&s.state==='verified')
- const file=step?.media?.files?.find((f:Input)=>f.file===filename)
- const bytesBase64=field(input,'bytesBase64',12*1024*1024)
- if(!file||file.sha256!==await hash(Uint8Array.from(atob(bytesBase64),ch=>ch.charCodeAt(0))))throw new Refusal('Select a verified file with the recorded digest')
- const asset=await ingest(store.db,store.actor,{name:filename,source:'capture:'+field(manifest,'takeId')+':'+stepId+':'+filename,rightsRef:plan.rightsRef,origin:'product',mime:file.mediaType,bytesBase64,
-  capturedAt:step.startedAt,evidence:{environment:manifest.environment,target:manifest.target,step}})
- await store.save('capture-event',{captureId:id,state:'attached',assetId:asset.id,stepId},[asset.id])
- return {id,asset}
-}
+export {capture} from './provenance-capture-job.ts'

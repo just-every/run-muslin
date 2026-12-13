@@ -1,10 +1,14 @@
+import {publisher,requireManagedScope,viewer} from './viewer.ts'
 import {saveSequence,publishSequence,tourResponse} from './tours.ts'
 import {operatorAuth,runtimeBindings,type Bindings} from '../auth.server'
 import {Store,json,Refusal,field,type Input} from './store.ts'
-import {run} from './actions.ts'
-import {current,share,place} from './cuts.ts'
+import {run,placeForUse} from './actions.ts'
+import {privateStudioSource} from './permissions.ts'
+import {current,share,renderJob} from './cuts.ts'
 import {admit} from './admission.ts'
-import {handoff} from './handoff.ts'
+import {handoff,containWithdrawn} from './handoff.ts'
+import {observedTake,observedRender} from './runner-receipt.ts'
+import {attachRender,renderStatus} from './films.ts'
 import {capture,generator} from './jobs.ts'
 import {transfer} from './transfer.ts'
 import {CardError} from './creative/index.ts'
@@ -15,6 +19,7 @@ import {contribution} from './contributions.ts'
 import {participant,bindProofMedia,ProofError} from './proof/index.ts'
 import {privateFiles} from './proof/private-files.ts'
 import {trackTransition} from './agent/events.ts'
+import {agentAdmission} from './agent/native.ts'
 import {agentResponse} from './agent/index.ts'
 
 async function execute(env:Bindings,actor:string,action:string,input:Input){
@@ -23,22 +28,37 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
  return admit(store,action,input,async()=>{
   if(input.promotion==='prohibited'||input.termsPermitPromotion===false)throw new Refusal('Prohibited promotion',403)
   if(action.startsWith('import.')||action.startsWith('archive.'))return transfer(store,action,input)
-  if(action.startsWith('capture.')||action.startsWith('job.')&&input.captureId)return capture(store,action,input)
+  if(action.startsWith('capture.')||action.startsWith('job.')&&input.captureId)return capture(store,action,input,observedTake(store,env,input))
+  if(action==='job.status'&&input.planId)return renderStatus(store,field(input,'planId'))
+  if(action==='render.start'&&input.editId&&input.format!=='contribution')return attachRender(store,input,observedRender(store,env,input))
   if(action==='generation.estimate')return ai().quote(input)
-  if(action==='generation.start'||action==='job.status'&&input.key)return ai().execute(action,input)
-  if(action==='job.status')return current(store,field(input,'jobId'))
+  if(action==='generation.start'||action==='generation.reconcile'){
+   if(!agentAdmission(input))throw new Refusal('Use the sponsored agent operation under company policy.',403)
+   return ai().execute(action,input)
+  }
+  if(action==='job.status'&&input.key){
+   if('reconcile' in input||'reference' in input)throw new Refusal('Use generation.reconcile for provider readback.',403)
+   return ai().execute(action,input)
+  }
+  if(action==='job.status')return renderJob(store,field(input,'jobId'))
   if(action==='job.cancel')throw new Refusal('Render completed or already submitted. Check the receipt before changing a release.',409)
   if(action.startsWith('delivery.')||input.deliveryId&&['placement.reconcile','placement.remove'].includes(action))return handoff(store,env,action,input)
   if(action==='walkthrough.edit')return saveSequence(store,input)
-  if(action==='placement.publish'&&input.sequenceId)return publishSequence(store,input,env.AUTH_ORIGIN)
-  if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId)return contribution(store,env,action,input)
-  return run(store,action,input)
+  if(action==='placement.publish'){
+   const name=await publisher(env)
+   if(input.sequenceId)return publishSequence(store,input,env.AUTH_ORIGIN,name)
+   requireManagedScope((await current(store,field(input,'cutId'))).use,name,env.AUTH_ORIGIN)
+  }
+  if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId&&!input.grantId)return contribution(store,env,action,input)
+  const result=await run(store,action,input)
+  if(action==='rights.record_withdrawal')await containWithdrawn(store)
+  return result
  },async request=>(await ai().quote(request)).reserveMicros)
 }
 const privateFile=(data:ArrayBuffer,type:string,download?:string)=>new Response(data,{headers:{
  'Content-Type':type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
- 'Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; sandbox",
- ...(download?{'Content-Disposition':'attachment; filename="'+download+(type==='video/mp4'?'.mp4':'.png')+'"'}:{})
+ 'Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; media-src data:; style-src 'unsafe-inline'; sandbox",
+ ...(download?{'Content-Disposition':'attachment; filename="'+download+(type==='video/mp4'?'.mp4':type.startsWith('text/html')?'.html':'.png')+'"'}:{})
 }})
 export async function studioResponse(request:Request,bindings:Bindings):Promise<Response|null>{
  const env=runtimeBindings(bindings)
@@ -47,8 +67,8 @@ export async function studioResponse(request:Request,bindings:Bindings):Promise<
  const tour=/^\/share\/([a-f0-9-]{36})(?:\/media\/(\d+))?$/.exec(path)
  const shared=/^\/share\/([0-9a-f]{40})$/.exec(path)
  try{
-  if(tour)return await tourResponse(new Store(env.DB,'public'),request,tour[1],tour[2])
-  if(shared&&request.method==='GET')return await share(new Store(env.DB,'public'),shared[1])
+  if(tour)return await tourResponse(new Store(env.DB,'public'),request,tour[1],await viewer(env,request),tour[2])
+  if(shared&&request.method==='GET')return await share(new Store(env.DB,'public'),shared[1],await viewer(env,request))
   if(path.startsWith('/contribute/')){
    if(new URL(request.url).origin!==env.AUTH_ORIGIN)return json({error:'Invalid participant origin'},403)
    return await participant(request,env.DB,env.AUTH_ORIGIN)
@@ -56,7 +76,7 @@ export async function studioResponse(request:Request,bindings:Bindings):Promise<
   const agent=await agentResponse(request,env,(actor,action,input)=>execute(env,actor,action,input))
   if(agent)return agent
   if(path.startsWith('/permission/')&&request.method==='GET'){
-   const row=await env.DB.prepare('SELECT cut_id FROM studio_delivery WHERE id=?').bind(path.slice(12)).first<{cut_id:string}>()
+   const row=await env.DB.prepare("SELECT cut_id FROM studio_delivery WHERE id=? AND json_extract(body,'$.removal') IS NULL").bind(path.slice(12)).first<{cut_id:string}>()
    if(!row)return json({available:false},404)
    const cut=await current(new Store(env.DB,'public'),row.cut_id)
    return json({available:true,digest:cut.digest})
@@ -68,7 +88,9 @@ export async function studioResponse(request:Request,bindings:Bindings):Promise<
   const media=/^\/api\/studio\/(preview|source)\/([a-zA-Z0-9_.:-]+)$/.exec(path)
   if(media&&request.method==='GET'){
    if(media[1]==='source'){
+    await privateStudioSource(store,media[2])
     const {asset,bytes}=await read(env.DB,media[2])
+    await privateStudioSource(store,media[2])
     return privateFile(bytes.slice().buffer,asset.mime)
    }
    const cut=await current(store,media[2])
@@ -84,7 +106,7 @@ export async function studioResponse(request:Request,bindings:Bindings):Promise<
   if(action==='download'){
    const cut=await current(store,field(input,'cutId'))
    const data=await store.bytes(cut.id,cut.digest)
-   await place(store,input,'download')
+   await placeForUse(store,input,'download')
    await current(store,cut.id)
    return privateFile(data,cut.mime??'image/png',cut.id)
   }

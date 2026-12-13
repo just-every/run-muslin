@@ -57,7 +57,7 @@ export function operatorAuth(env: Bindings, waitUntil?: (work: Promise<unknown>)
  return createOperatorAuth({ waitUntil, db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env, clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
 }
 
-function company(env:Bindings){
+export function company(env:Bindings){
  return createBusinessSettings({db:env.DB,trust:env.RER_BUSINESS_TRUST,team:operatorAuth(env).businessTeam,
   business:{settings:1,values:['display_name'],team:{roles:{admin:'admin',member:'member'}}}})
 }

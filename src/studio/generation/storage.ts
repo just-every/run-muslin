@@ -49,6 +49,12 @@ export async function reserve(
     SELECT ?, ?, ?, ?, ?, ?, ?, ?
     WHERE ? <= ? - COALESCE(
       (SELECT SUM(encumbered_micros) FROM studio_generation_jobs WHERE company_id = ?), 0)
+      AND (? IS NULL OR ? <= ? - COALESCE(
+        (SELECT SUM(encumbered_micros) FROM studio_generation_jobs
+         WHERE company_id=? AND json_extract(job,'$.providerSpend.day')=?),0))
+      AND (? IS NULL OR ? <= ? - COALESCE(
+        (SELECT SUM(encumbered_micros) FROM studio_generation_jobs
+         WHERE company_id=? AND json_extract(job,'$.providerSpend.day')=? AND json_extract(job,'$.providerSpend.agent')=?),0))
       AND NOT EXISTS (
         SELECT 1 FROM studio_generation_jobs WHERE company_id = ? AND workspace_id = ? AND fingerprint = ?
           AND state IN ('uncertain', 'running', 'importing'))
@@ -57,6 +63,8 @@ export async function reserve(
   `).bind(
     scope.companyId, scope.workspaceId, job.request.key, fingerprint, credentialId, job.state,
     job.encumberedMicros, JSON.stringify(job), job.encumberedMicros, ceiling, scope.companyId,
+    scope.budget?.seedMicros??null, job.encumberedMicros, scope.budget?.seedMicros??null, scope.companyId, scope.budget?.day??null,
+    scope.budget?.agentMicros??null, job.encumberedMicros, scope.budget?.agentMicros??null, scope.companyId, scope.budget?.day??null, scope.budget?.agent??null,
     scope.companyId, scope.workspaceId, fingerprint,
   ).first<{ version: number }>();
 }

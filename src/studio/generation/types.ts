@@ -8,6 +8,7 @@ export const GENERATION_MODELS = {
 export interface GenerationScope {
   readonly companyId: string;
   readonly workspaceId: string;
+  readonly budget?: {agent:string;day:string;revision:number;seedMicros:number|null;agentMicros:number|null};
 }
 
 export interface GenerationRevision {
@@ -104,6 +105,7 @@ export interface GeneratedOutput {
 }
 
 export interface GenerationJob {
+  readonly providerSpend?: {agent:string;day:string};
   readonly id: string;
   readonly request: GenerationRequest;
   readonly estimate: GenerationEstimate;

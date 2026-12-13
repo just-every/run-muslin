@@ -1,0 +1,89 @@
+import { trace, type Cut, type Placement } from "../cuts.ts";
+import type { DeliveryEvent, DeliveryRecord } from "../delivery/types.ts";
+import { Refusal, type Store } from "../store.ts";
+import type { ArchiveSnapshot } from "./archive.ts";
+import { historicalJson, historicalText } from "./history-value.ts";
+
+type Removal = { placementId: string; evidence: string; controller?: string };
+
+const handoffState = {
+  prepared: "prepared", unknown: "uncertain", absent: "failed", acknowledged: "acknowledged", placed: "acknowledged",
+} as const;
+
+export async function readDestinations(store: Store, cuts: Map<string, Cut>) {
+  const [placements, removals, ledger] = await Promise.all([
+    trace(store),
+    store.all<Removal>("removal"),
+    store.db.batch<{ id: string; body: string; cut_id: string; sequence: number }>([
+      store.db.prepare("SELECT id, body, cut_id FROM studio_delivery ORDER BY id"),
+      store.db.prepare(`SELECT id, body, row_number() OVER (PARTITION BY id ORDER BY rowid) AS sequence
+        FROM studio_delivery_events ORDER BY id, sequence`),
+    ]),
+  ]);
+  const deliveries: ArchiveSnapshot["deliveries"] = [];
+  const destinations: ArchiveSnapshot["placements"] = [];
+  const events = new Map<string, (DeliveryEvent & { sequence: number })[]>();
+  for (const row of ledger[1].results) {
+    const current = events.get(row.id) ?? [];
+    current.push({ ...JSON.parse(row.body) as DeliveryEvent, sequence: row.sequence });
+    events.set(row.id, current);
+  }
+
+  for (const row of ledger[0].results) {
+    const record = JSON.parse(row.body) as DeliveryRecord;
+    const { manifest, permission, destination, handoff, removal } = record;
+    const cut = cuts.get(row.cut_id);
+    if (!cut || row.id !== manifest.deliveryId || row.cut_id !== manifest.revisionId) {
+      throw new Refusal("Delivery history is missing its exact output", 409);
+    }
+    const at = handoff.receipt?.observedAt;
+    const externalVersion = handoff.receipt?.placement?.version;
+    const bindings = permission.bindings;
+    const { id: destinationId } = manifest.destination;
+    deliveries.push({
+      id: row.id, destination: historicalText(destinationId), edit: { id: row.cut_id, version: 1 },
+      assetIds: [...new Set([...cut.use.assetIds, ...bindings.map((binding) => binding.assetId)])],
+      grants: [...new Set([...cut.grantIds, ...bindings.map((binding) => binding.grantId)])].map((id) => ({ id, version: 1 })),
+      observedState: record.exportedAt !== null && handoff.status === "prepared" ? "sent" : handoffState[handoff.status],
+      observedAt: at ?? new Date(record.exportedAt ?? record.preparedAt).toISOString(),
+      externalVersion,
+      files: manifest.files.map(({ name, sha256, type }) => ({ path: name, sha256, mimeType: type })),
+      details: historicalJson({
+        manifest, manifestSha256: record.manifestSha256, recipientId: record.recipientId,
+        controller: destination && { id: destination.controllerId, mode: destination.mode },
+        permission, preparedAt: record.preparedAt, exportedAt: record.exportedAt, issue: record.issue,
+        handoff, removal, events: events.get(row.id) ?? [],
+      }),
+    });
+  }
+  for (const p of placements) {
+    const { url: _liveUrl, ...observed } = p;
+    destinations.push({
+      id: p.id, destination: historicalText(p.destination), controller: p.controller, edit: { id: p.cutId, version: 1 },
+      deliveryId: p.deliveryId, assetIds: p.use.assetIds, grants: p.grantIds.map((id) => ({ id, version: 1 })),
+      observedState: placementState(p),
+      observedAt: p.receipt?.observedAt,
+      externalVersion: p.receipt?.placement?.version,
+      details: historicalJson(observed),
+    });
+  }
+  return {
+    deliveries, placements: destinations,
+    ...(removals.length && { removals: removals.map(({ id, actor, createdAt, placementId, controller, evidence }) => ({
+      id, placementId, actor, at: createdAt, controller, evidence: historicalText(evidence),
+    })) }),
+  };
+}
+
+function placementState(
+  placement: Placement & { status: string; receipt?: DeliveryRecord["handoff"]["receipt"] | null },
+): ArchiveSnapshot["placements"][number]["observedState"] {
+  switch (placement.status) {
+    case "available":
+    case "placed":
+    case "delivered": return "live";
+    case "blocked": return "disabled";
+    case "removed": return "removed";
+    default: return "unconfirmed";
+  }
+}

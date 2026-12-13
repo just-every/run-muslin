@@ -1,3 +1,4 @@
+import { matchesRecording } from "./recording-format.ts";
 import { matchesMedia } from "./media.ts";
 import { mime, type FileRef } from "./model.ts";
 import { digest, invalid, optional, path, sha256, shape, str } from "./value.ts";
@@ -41,10 +42,10 @@ function decode(base64: string, field: string): Uint8Array<ArrayBuffer> {
 }
 
 export async function verifyFile(
-  input: Omit<PortableFile, "sha256"> & { sha256?: string }, field: string,
+  input: Omit<PortableFile, "sha256"> & { sha256?: string }, field: string, recording = false,
 ): Promise<PortableFile> {
   const bytes = decode(input.base64, field);
-  if (!matchesMedia(bytes, input.mimeType)) invalid(`${field}.mimeType`);
+  if (!(recording ? matchesRecording(bytes, input.mimeType) : matchesMedia(bytes, input.mimeType))) invalid(`${field}.mimeType`);
   const hash = await sha256(bytes);
   if (input.sha256 !== undefined && input.sha256 !== hash) invalid(`${field}.sha256`);
   return { mimeType: input.mimeType, sha256: hash, base64: input.base64 };

@@ -1,6 +1,10 @@
+import { dispatchable } from "../src/studio/proof/requests.ts"
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { readFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { after, before, test } from "node:test"
 import { Miniflare, convertV4MiniflareOptions } from "miniflare"
 import { bindProofMedia, participant, proof } from "../src/studio/proof/index.ts"
@@ -100,14 +104,46 @@ function wav() {
   return buffer
 }
 
-function recording(payload, bytes) {
+function recording(payload, bytes, type = "audio/wav") {
   const form = new FormData()
   form.append("payload", JSON.stringify(payload))
-  form.append("original", new File([bytes], "synthetic.wav", { type: "audio/wav" }))
+  form.append("original", new File([bytes], "synthetic." + type.split("/")[1], { type }))
   return form
 }
 
-test("scoped packet, dropped transport acknowledgement, private recording, terms and withdrawal", async () => {
+const sha = bytes => createHash("sha256").update(bytes).digest("hex")
+const boundedProcess = { timeout: 45_000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "pipe"] }
+
+async function scratch(t) {
+  const dir = await mkdtemp(join(tmpdir(), "muslin-excerpt-test-"))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  return dir
+}
+
+async function prepareExcerpt(dir, filename, source, clip) {
+  const input = join(dir, filename)
+  const revision = join(dir, "revision-" + clip.version + ".json")
+  const output = join(dir, "media-" + clip.version + ".json")
+  await writeFile(input, source)
+  await writeFile(revision, JSON.stringify(clip))
+  execFileSync(process.execPath, ["--experimental-strip-types", "scripts/render/clip.ts", input, revision, output], boundedProcess)
+  return JSON.parse(await readFile(output, "utf8")).clipMedia
+}
+
+test("dispatch checks the exact reserved packet after revocation and expiry", async () => {
+  for (const reason of ["revoked", "expired"]) {
+    const { requestId, linkId, packetSha256 } = await operate("proof.request.prepare", specification(reason))
+    const action = { requestId, linkId, key: reason, intent: "initial", transport: "synthetic-transport" }
+    const { attemptId } = await operate("proof.request.send", action)
+    assert.ok(await dispatchable(db, actor, attemptId, packetSha256))
+    if (reason === "revoked") await operate("proof.request.expire", { requestId, linkId })
+    else await db.prepare("UPDATE proof_links SET issued_at=1,expires_at=2 WHERE id=?").bind(linkId).run()
+    assert.equal(await dispatchable(db, actor, attemptId, packetSha256), false)
+    assert.equal((await operate("proof.request.send", action)).disposition, "recheck")
+  }
+})
+
+test("scoped packet, dropped transport acknowledgement, private recording, terms and withdrawal", async t => {
   const prepared = await operate("proof.request.prepare", specification("intake"))
   const { requestId, linkId, packet, packetSha256 } = prepared
   const base = { requestId }
@@ -201,11 +237,31 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
 
   const clip = await operate("proof.excerpt.edit", { ...base, kind: "clip", sourceId: attached.sourceId, startMs: 200, endMs: 700 })
   assert.equal(clip.material.mediaSha256, answer.original.sha256)
-  const review = await operate("rights.request", { ...base, key: "clip-review", revisionId: clip.id, version: 1, choices: [website] })
+  const reviewInput = { ...base, key: "clip-review", revisionId: clip.id, version: 1, choices: [website] }
+  await assert.rejects(operate("rights.request", reviewInput), { status: 400 })
+  const clipMedia = await prepareExcerpt(await scratch(t), "source.wav", bytes, clip)
+  await assert.rejects(operate("rights.request", {
+    ...reviewInput, clipMedia: { ...clipMedia, startMs: 201 },
+  }), { status: 400 })
+  await assert.rejects(operate("rights.request", {
+    ...reviewInput, clipMedia: { ...clipMedia, sha256: sha(bytes), bytesBase64: bytes.toString("base64") },
+  }), { status: 400 })
+  await assert.rejects(operate("rights.request", {
+    ...reviewInput, clipMedia: { ...clipMedia, sha256: "0".repeat(64) },
+  }), { status: 400 })
+  const review = await operate("rights.request", { ...reviewInput, clipMedia })
+  assert.equal((await operate("rights.request", reviewInput)).linkId, review.linkId)
   const reviewPage = await success(await capability(review.packet.url, "view"))
-  assert.equal(reviewPage.review.material.startMs, 200)
-  assert.equal(reviewPage.review.material.endMs, 700)
-  assert.deepEqual(Buffer.from(await (await capability(review.packet.url, "original")).arrayBuffer()), bytes)
+  const proposed = reviewPage.review.material
+  assert.deepEqual([proposed.startMs, proposed.endMs, proposed.durationMs, proposed.sha256], [200, 700, 500, clipMedia.sha256])
+  assert.equal((await capability(review.packet.url, "original")).status, 404)
+  assert.equal((await capability(link, "excerpt")).status, 404)
+  assert.deepEqual(Buffer.from(await (await capability(link, "original")).arrayBuffer()), bytes)
+  const excerpt = await capability(review.packet.url, "excerpt")
+  assert.equal(excerpt.status, 200)
+  assert.equal(excerpt.headers.get("Cache-Control"), "private, no-store")
+  assert.equal(excerpt.headers.get("X-Proof-SHA256"), clipMedia.sha256)
+  assert.deepEqual(Buffer.from(await excerpt.arrayBuffer()), Buffer.from(clipMedia.bytesBase64, "base64"))
   const use = { ...base, use: scope, revision: { id: clip.id, version: 1 } }
   assert.equal((await operate("rights.check", use)).eligible, true)
   assert.equal((await operate("rights.check", { ...use, use: { ...scope, channel: "paid" } })).eligible, false)
@@ -224,6 +280,84 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   assert.equal((await capability(mixed.href, "view")).status, 404)
   await operate("proof.request.expire", { requestId: unrelated.requestId, linkId: unrelated.linkId })
   assert.equal((await capability(unrelated.packet.url, "view")).status, 404)
+})
+
+test("video review binds separately encoded picture and sound to one revision and fails closed", async t => {
+  const dir = await scratch(t)
+  const sourcePath = join(dir, "fixture.mp4")
+  execFileSync("ffmpeg", [
+    "-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=red:s=96x64:d=1:r=24",
+    "-f", "lavfi", "-i", "color=lime:s=96x64:d=1:r=24",
+    "-f", "lavfi", "-i", "color=blue:s=96x64:d=1:r=24",
+    "-f", "lavfi", "-i", "aevalsrc=0.5*sin(2*PI*if(lt(t\\,1)\\,220\\,if(lt(t\\,2)\\,880\\,330))*t):s=48000:d=3",
+    "-filter_complex_threads", "1", "-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]",
+    "-map", "[v]", "-map", "3:a", "-c:v", "libx264", "-threads", "1", "-c:a", "aac", sourcePath,
+  ], boundedProcess)
+  const source = await readFile(sourcePath)
+  const { requestId, packet } = await operate("proof.request.prepare", specification("video"))
+  const answer = await success(await capability(packet.url, "answer", recording({
+    name: participantName, outcome: "returned", choices: [], recordingAccepted: true,
+  }, source, "video/mp4")))
+  const attached = await operate("proof.source.attach", { requestId, key: "video-source", receiptId: answer.receiptId })
+  const edit = { requestId, kind: "clip", sourceId: attached.sourceId }
+  const first = await operate("proof.excerpt.edit", { ...edit, startMs: 1_123, endMs: 1_866 })
+  const clipMedia = await prepareExcerpt(dir, "source.mp4", source, first)
+  const input = { requestId, key: "video-review", revisionId: first.id, version: first.version, choices: [] }
+  const review = await operate("rights.request", { ...input, clipMedia })
+  const reply = await capability(review.packet.url, "excerpt")
+  assert.equal(reply.status, 200)
+  assert.equal(reply.headers.get("Content-Type"), "video/mp4")
+  const excerpt = Buffer.from(await reply.arrayBuffer())
+  assert.equal(sha(excerpt), clipMedia.sha256)
+  const path = join(dir, "review.mp4")
+  await writeFile(path, excerpt)
+  const pixels = execFileSync("ffmpeg", [
+    "-v", "error", "-nostdin", "-i", path, "-vf", "scale=1:1", "-c:v", "rawvideo", "-threads", "1",
+    "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+  ], boundedProcess)
+  assert.ok(pixels.length > 3)
+  for (let index = 0; index < pixels.length; index += 3) {
+    assert.ok(pixels[index] < 30 && pixels[index + 1] > 225 && pixels[index + 2] < 30)
+  }
+  const audio = execFileSync("ffmpeg", [
+    "-v", "error", "-nostdin", "-i", path, "-map", "0:a", "-c:a", "pcm_s16le", "-f", "s16le", "-",
+  ], boundedProcess)
+  let crossings = 0
+  for (let offset = 9_600; offset < 57_600; offset += 2) {
+    if (audio.readInt16LE(offset - 2) < 0 && audio.readInt16LE(offset) >= 0) crossings += 1
+  }
+  assert.ok(Math.abs(crossings * 2 - 880) < 8)
+
+  const revised = await operate("proof.excerpt.edit", { ...edit, id: first.id, expectedVersion: 1, startMs: 200, endMs: 943 })
+  const next = { ...input, key: "video-review-2", version: revised.version }
+  await assert.rejects(operate("rights.request", next), { status: 400 })
+  await assert.rejects(operate("rights.request", { ...next, clipMedia }), { status: 400 })
+  const newMedia = await prepareExcerpt(dir, "source.mp4", source, revised)
+  await assert.rejects(operate("rights.request", { ...input, key: "swap-media", clipMedia: {
+    ...clipMedia, bytesBase64: newMedia.bytesBase64, sha256: newMedia.sha256,
+  } }), { status: 409 })
+  const reissued = await operate("proof.request.reissue", { requestId, linkId: review.linkId })
+  assert.equal((await capability(review.packet.url, "excerpt")).status, 404)
+  assert.equal((await capability(reissued.packet.url, "original")).status, 404)
+  assert.equal((await capability(reissued.packet.url, "excerpt")).status, 200)
+  const decision = { name: participantName, outcome: "confirmed", choices: [] }
+  const confirmation = await success(await capability(reissued.packet.url, "answer", decision))
+  const readback = await operate("proof.response.read", { requestId, reviewId: review.reviewId, receiptId: confirmation.receiptId })
+  assert.deepEqual([readback.revision.id, readback.revision.version], [first.id, first.version])
+
+  const replacement = await operate("rights.request", { ...next, clipMedia: newMedia })
+  const replacementFile = await capability(replacement.packet.url, "excerpt")
+  assert.equal(sha(Buffer.from(await replacementFile.arrayBuffer())), newMedia.sha256)
+  assert.equal((await success(await capability(replacement.packet.url, "view"))).response, null)
+
+  // Simulate missing private data in one already-issued review.
+  await db.prepare("DELETE FROM proof_original_objects WHERE request_id = ? AND object_key LIKE ?")
+    .bind(requestId, "%/excerpt/" + revised.id + "/" + revised.version + "/%").run()
+  assert.equal((await capability(replacement.packet.url, "view")).status, 404)
+  assert.equal((await capability(replacement.packet.url, "excerpt")).status, 404)
+  assert.equal((await capability(replacement.packet.url, "answer", decision)).status, 404)
+  await assert.rejects(operate("proof.request.reissue", { requestId, linkId: replacement.linkId }), { status: 404 })
+  assert.equal((await capability(reissued.packet.url, "excerpt")).status, 200)
 })
 
 test("quotes retain omissions, stories keep grounded claims, and confirmation belongs to the exact revision", async () => {

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { constants, createReadStream, createWriteStream } from 'node:fs'
-import { open, realpath, stat } from 'node:fs/promises'
+import { open, realpath, stat, writeFile } from 'node:fs/promises'
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { RenderError, requireValue } from './validate.ts'
@@ -127,6 +127,8 @@ export function checkRange(stream: MediaStream, range: Range, id: string, role: 
     'SOURCE_RANGE')
 }
 
+export type Originals = ReadonlyMap<string, { bytes: Uint8Array; sha256: string }>
+
 export class Sources {
   readonly assets = new Map<string, Asset>()
   private bytes = 0
@@ -135,13 +137,15 @@ export class Sources {
   private root: string
   private work: string
   private signal: AbortSignal
+  private originals?: Originals
 
-  constructor(timeline: Timeline, destination: string, root: string, work: string, signal: AbortSignal) {
+  constructor(timeline: Timeline, destination: string, root: string, work: string, signal: AbortSignal, originals?: Originals) {
     this.timeline = timeline
     this.destination = destination
     this.root = root
     this.work = work
     this.signal = signal
+    this.originals = originals
   }
 
   async load(id: string, kinds: SourceKind[]): Promise<Asset> {
@@ -157,6 +161,29 @@ export class Sources {
     requireValue(!isAbsolute(file) && !file.includes('\\') && !file.includes(':')
       && !file.split('/').includes('..') && extensions[source.kind].includes(ext),
     `Source ${id} needs a supported relative ${source.kind} file`, 'INVALID_SOURCE')
+    const input = `source-${this.assets.size}${ext}`
+    const output = join(this.work, input)
+    const digest = this.originals
+      ? await this.copyOriginal(source.revision, output)
+      : await this.readLocal(file, output, id)
+    requireValue(!sha256 || digest.sha256 === sha256, `Source ${id} does not match its expected SHA-256`, 'SOURCE_DIGEST')
+    const asset = { id, input, kind: source.kind, format: formats[ext as keyof typeof formats], receipt: { ...identity, ...digest } }
+    if (asset.format) await probe(asset, this.work, this.signal)
+    this.assets.set(id, asset)
+    return asset
+  }
+
+  private async copyOriginal(revision: string, output: string): Promise<{ sha256: string; bytes: number }> {
+    const original = this.originals?.get(revision)
+    requireValue(original, `Source revision ${revision} is missing from the authorized originals`, 'INVALID_SOURCE')
+    const bytes = original.bytes
+    await writeFile(output, bytes, { flag: 'wx', mode: 0o600, signal: this.signal })
+    const receipt = await fileDigest(output, this.signal)
+    requireValue(receipt.sha256 === original.sha256, `Source revision ${revision} differs from the authorized original`, 'SOURCE_DIGEST')
+    return receipt
+  }
+
+  private async readLocal(file: string, output: string, id: string) {
     const path = await realpath(resolve(this.root, file)).catch((error: NodeJS.ErrnoException) => {
       throw new RenderError('INVALID_SOURCE', `Cannot resolve source ${id} (${error.code})`)
     })
@@ -164,13 +191,7 @@ export class Sources {
     requireValue(fromRoot && !isAbsolute(fromRoot) && fromRoot !== '..' && !fromRoot.startsWith(`..${sep}`),
       `Source ${id} resolves outside the source root`, 'INVALID_SOURCE')
     requireValue((await stat(path)).isFile(), `Source ${id} must be a regular file`, 'INVALID_SOURCE')
-    const input = `source-${this.assets.size}${ext}`
-    const digest = await this.snapshot(path, join(this.work, input), id)
-    requireValue(!sha256 || digest.sha256 === sha256, `Source ${id} does not match its expected SHA-256`, 'SOURCE_DIGEST')
-    const asset = { id, input, kind: source.kind, format: formats[ext as keyof typeof formats], receipt: { ...identity, ...digest } }
-    if (asset.format) await probe(asset, this.work, this.signal)
-    this.assets.set(id, asset)
-    return asset
+    return this.snapshot(path, output, id)
   }
 
   private async snapshot(path: string, output: string, id: string): Promise<{ sha256: string; bytes: number }> {

@@ -8,7 +8,7 @@
         "pnpm run check --profile first-party",
         "node node_modules/@runeditrun/rer/edition-authoring/cli.mjs verify-base --offline",
         "node src/base/contract-docs.mjs check",
-        "node --import tsx --test --test-concurrency=2 tests/agent.test.mjs tests/creative.test.mjs tests/generation.test.mjs tests/delivery.test.mjs tests/rights.test.mjs tests/library.test.mjs tests/move.test.mjs tests/proof.test.mjs"
+        "node --import tsx --test --test-concurrency=2 tests/agent.test.mjs tests/custody.test.mjs tests/creative.test.mjs tests/generation.test.mjs tests/delivery.test.mjs tests/rights.test.mjs tests/library.test.mjs tests/move.test.mjs"
       ]
     },
     {
@@ -35,7 +35,15 @@
       "browser": true,
       "hosted": false,
       "commands": [
-        "node --experimental-strip-types --test --test-concurrency=1 scripts/capture/tests/capture.test.mjs scripts/render/render.test.mjs tests/walkthrough.test.mjs"
+        "node --experimental-strip-types --test --test-concurrency=1 scripts/capture/tests/capture.test.mjs scripts/render/render.test.mjs tests/walkthrough.test.mjs tests/proof.test.mjs tests/provenance.test.mjs"
+      ]
+    },
+    {
+      "name": "local",
+      "browser": false,
+      "hosted": false,
+      "commands": [
+        "node tests/local-run.mjs"
       ]
     }
   ],

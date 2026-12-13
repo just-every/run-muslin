@@ -29,7 +29,7 @@ export type Shot = Framing & {
   startMs?: number
   volume?: number
   important?: Rect[]
-  redactions?: { rect: Rect; range?: Range }[]
+  redactions?: { rect: Rect; range?: Range; redactCaptions?: boolean }[]
 }
 export type TextStyle = {
   box: Rect
@@ -111,6 +111,15 @@ export type Placement = {
   regions: Region[]
   issues: Issue[]
 }
+export type Redaction = {
+  source: string
+  scene: string
+  box: Rect
+  timeline: Range
+  original: Range | null
+  redactCaptions?: boolean
+}
+
 export type Artifact = {
   file: string
   role: 'video' | 'still' | 'captions' | 'placement-preview'
@@ -137,6 +146,7 @@ export type Manifest = {
   cta?: { text: string; url: string; range: Range }
   altText?: string
   disclosures: string[]
+  redactions?: Redaction[]
   sources: Record<string, Omit<Source, 'file' | 'sha256'> & { sha256: string; bytes: number }>
   uses: Use[]
   placement: Placement

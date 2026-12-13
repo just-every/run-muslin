@@ -12,7 +12,7 @@ Give the owner `RER_READY`'s address; `RER_OPEN` is a credential for the owner a
 
 ## Set up for a company
 
-Follow [bring-it-up](https://github.com/runeditrun/agent-harness/blob/main/skills/bring-it-up/SKILL.md) with the
+Follow [set-up](https://github.com/runeditrun/agent-harness/blob/main/skills/set-up/SKILL.md) with the
 company's records: `rer install`, `rer setup --answers PATH --non-interactive` (private mode-0600 JSON keyed by
 `rer-setup.json`), `rer deploy`, `rer smoke`. `rer signin` prints the owner's one-time link, `--as operator` an
 agent's own member link, `--mail` sends the owner's sign-in mail. Secrets go in a mode-0600 `--env-file`, never
@@ -35,7 +35,12 @@ Use the studio import operations and [backup-and-restore](https://github.com/run
 
 ## Work on Muslin
 
-See `README.md`.
+The company setup sequence is available in this checkout. Start with [the studio workflow](README.md)
+and [the setup adapter](ONBOARDING.md). Follow [local operation](RUN-LOCALLY.md) for a private trial.
+For an authorized installation use [deployment and recovery](OPERATIONS.md), including the
+credential-free plan. Stop before remote setup if the company account is unavailable.
+Use the signed-in studio for [media imports](src/studio/move/README.md).
+For an update, preserve a private installation export and test the release in isolation before switching.
 
 Pinned reference: https://github.com/runeditrun/base/blob/95ba3ad68ef2100d558c61c47c2bfdd699c00327/TANSTACK-START-MIGRATION.md
 Native-session/runtime evidence: https://github.com/runeditrun/base/tree/95ba3ad68ef2100d558c61c47c2bfdd699c00327/default-seed

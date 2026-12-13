@@ -99,8 +99,8 @@ export class ExternalDelivery {
       await this.containIfInvalid("send")
       return
     }
-    const containment = "issue" in after ? after.issue : null
-    await this.session.write("send", observed(this.record, "send", result, null, containment))
+    const containment = "issue" in after ? await this.liveIssue() : null
+    await this.session.write("send", observed(this.record, "send", result, "issue" in after ? after.issue : null, containment))
     if (!this.record.removal) await this.readback()
     if (this.record.removal) await this.continueRemoval()
   }

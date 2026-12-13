@@ -16,24 +16,34 @@ Use the local address reported by `RER_READY`. Keep the owner-only credential pr
 
 ## Make and restrict two versions
 
-1. Choose **Add source** and upload an authorized PNG or JPEG under 8 MiB. Record its real origin, an exact source reference and the permission document. Keep any unverified source private.
+1. Choose **Add source** and upload an authorized PNG or JPEG under 8 MiB. Record its real origin, an exact source reference and the permission document. For the two-image exercise choose a company asset you can use under documented terms. An uploaded product, customer or generated label alone cannot establish its origin.
 2. Choose **Record permission**. Copy the holder, exact terms, evidence, publisher, purpose, territory, audience, dates, attribution and required disclosure. Only when supported by those terms, enter `website, organic` for channels and `crop, text` for edits.
+   For a managed link, the publisher must match the installation’s display name or exact origin. Only use `Public` and `Worldwide` when the evidence expressly permits both. `Studio editors` requires a signed-in owner or administrator. Two-letter country codes require a matching Worker location. A missing location denies access. Other audiences and regions stay private. A placement label never grants viewer access.
+
 3. Choose **Create variant**. Set the product, brand, message, call to action, claim source and accessible description. Render a landscape website image. Select its version and use **Share link** to name the placement and custodian. Open the link in a separate browser. Each distinct destination gets its own trace.
 4. Make an organic square from the same original. Change the headline and publish a second managed link. **Walkthrough** combines permitted versions for one use. A download or an external copy also needs a destination and custodian.
 5. In a private exercise, end the website use with **Restrict use** and record why. Inspect **Known placements**. Open the previous website links again and check for HTTP 410. Compare the organic file with the original download by SHA-256. Files held elsewhere need a controller receipt before removal can be recorded.
 
 An exercise limits use within this installation. It does not change the source licence. The author of a contribution supplies their own statement. A rights holder supplies actual permission. A studio editor or a workflow policy cannot provide either on their behalf.
 
+## Use a participant contribution
+
+Open **Collect a story** to prepare the request. For a returned contribution, use **Inspect request** to prepare the permitted text or recording for its named channel. The participant provides their own words and permission through a scoped link with a self-attested name. A claim requiring stronger identity evidence stays private until that evidence is available.
+
+For automation use the [participant actions](src/studio/proof/README.md). Attach an original with `proof.source.attach`, pass its request, receipt and source IDs to `asset.ingest`, then use `variant.make` with `format` set to `contribution` and the permitted use. Copy permissions require the exact pairs in the participant's `scope.handoffs`. For erasure supply the original request ID to `proof.erase`. Follow the returned external removals to confirmation. **Search history** finds receipts in private restores without reactivating old links.
+
 ## Production
 
 - **Record a demo** captures one tab or window in browsers with WebM support. Check the source and any private content before saving. For timed steps, retakes and a scoped Mac window use the [capture runner](scripts/capture/README.md). If the OS requires Screen Recording access, give the person the runner identity and selected window. Retry that exact take only after observing permission, then compare the recorded file digest and step map.
-- Use the [offline timeline renderer](scripts/render/README.md) for video, crops, redaction, overlays, captions and previews. FFmpeg needs libx264, drawtext and ffprobe. Keep originals, intermediate media and output directories outside the checkout.
+- See [supervised execution](scripts/SUPERVISION.md) for verified capture and render attachments. Use the [offline timeline renderer](scripts/render/README.md) for video, crops, redaction, overlays, captions and previews. FFmpeg needs libx264, drawtext and ffprobe. Keep originals, intermediate media and output directories outside the checkout.
 - For migration, use [these reader formats](src/studio/move/README.md). Compare the preview with the source export. A private restore preserves historical information without switching links, issuing authority or reopening a withdrawn use.
 - [Delivery](src/studio/delivery/PROTOCOL.md) uses a preconfigured HTTPS controller. A missing receipt leaves the handoff uncertain. Reconcile the original delivery ID before any retry. An acknowledgement and a confirmed placement are distinct states.
 
 ## Operate by agent
 
 Use [the MCP door](src/studio/agent/README.md) at `/mcp` with an existing sponsor and the narrow scopes in [agent-surface.json](agent-surface.json). Set policy and Pause in `/agents`. Before distribution, research the destination’s current rules, check the exact use and skip prohibited promotion. Verify the returned file, link and receipt, then follow up on outstanding external copies. A missing integration never grants permission. Use another permitted route where one exists. If a service reserves a permitted act for a person, give them its specific reason, target and prepared material. Resume from observed evidence and check the outcome.
+
+Use the sponsored `muslin.generation.start` operation for paid submissions under the company policy. `muslin.job.status` reads local state only. `muslin.generation.reconcile` performs authorized provider readback and imports a completed result without resubmitting.
 
 Optional generation is restricted to decorative assets with a configured eligible company provider, an explicit cost ceiling and a stored-processing grant for each input. Generated material cannot establish product behaviour or testimony. See [operations](OPERATIONS.md) and the contract status for limitations.
 
@@ -42,3 +52,11 @@ Optional generation is restricted to decorative assets with a configured eligibl
 Run `pnpm install --frozen-lockfile`, `pnpm run build`, `pnpm run typecheck` and the affected commands in [verification.json](verification.json). The browser checks use Chromium and FFmpeg. Tests use private temporary databases and synthetic records.
 
 Before upgrading, retain the deployed revision and take a private database backup. Exercise the restore in isolation, compare the source and cut digests, and check the withdrawn links. Keep live distribution off until the existing permissions, restrictions and external receipts have been reconciled. Treat a portable historical export as sensitive data.
+
+## Scope and follow-up
+
+A managed placement is a link on this installation. Its placement name and custodian describe where it is used. List exact permitted names in `placements` when the evidence limits locations. For downloads and connected handoffs, include each exact `destination/recipient` pair in `handoffs` on the grant. Missing pairs deny release. Logging an existing external copy records its whereabouts without sending it or granting rights.
+
+Use `muslin.proof.request.reconcile` with the original request and attempt IDs after a lost acknowledgement. Attach a confirmed observation with a fresh evidence key, provider reference and the actual sender for a confirmed send. An unanswered readback leaves the original attempt unresolved. Never resend to obtain a receipt.
+
+Job keys and capture and render handles belong to the sponsor. Spend reservations count across the company. Generation reserves against matching Muslin and agent limits together for the UTC day, including uncertain submissions. A shared cross-seed cap blocks new submissions because the installation cannot reserve against other products. Base rejects standalone cap settings. Scoped limits require a signed company policy. An existing reservation remains available for readback.

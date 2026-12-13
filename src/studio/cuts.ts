@@ -1,3 +1,4 @@
+import {requireViewer,type Viewer} from './viewer.ts'
 import type {DeliveryRecord} from './delivery/index.ts'
 import {read} from './library/index.ts'
 import {renderCard,type Card} from './creative/index.ts'
@@ -9,6 +10,7 @@ export interface Brief {
  brand:string;colour:string;product:string;audience:string;hook:string;cta:string;claimEvidence:string;channel:string;purpose:string;destination:string;font:string;logo?:string
 }
 export interface Cut {
+ provenance?:{status:'verified';planId:string;planSha256:string;outputSha256:string}
  mime?:string;editId?:string;manifest?:import('../../scripts/render/types.ts').Manifest;sources?:Record<string,string>
  use:Use;briefId:string;format:string;hook:string;alt:string;cta:string;digest:string
  grantIds:string[];disclosure:string;origin:string;sourceDigest:string;crop?:Card["crop"]
@@ -52,17 +54,38 @@ export async function makeCut(store:Store,input:Input){
 }
 // Releases stay bound to their recorded grants. A later grant cannot relight an old URL.
 export function availability(grants:Grant[],cut:Cut){
+ if(cut.manifest&&(!cut.provenance||cut.provenance.outputSha256!==cut.digest))
+  return {allowed:false,reasons:['Missing verified rendition'],disclosures:[],grantIds:[],bindings:[]}
  return decision(grants.filter(g=>cut.grantIds.includes(g.id)),cut.use)
 }
 export async function current(store:Store,cutId:string){
  const cut=await store.get<Cut>('cut',cutId)
+ if(cut.manifest){
+  const planId=cut.provenance?.planId
+  if(!planId)throw new Refusal('Unverified render',410)
+  const record=await store.get<{planSha256:string}>('render-plan',planId)
+  if(record.actor!==cut.actor||record.planSha256!==cut.provenance?.planSha256)throw new Refusal('Render plan unavailable',410)
+ }else if(!('custody' in cut)){
+  const {asset}=await read(store.db,cut.use.assetIds[0])
+  if(asset.origin==='unverified'||asset.origin!==cut.origin||asset.digest!==cut.sourceDigest)throw new Refusal('Source unavailable',410)
+ }
  const status=availability(await permissions(store),cut)
  if(!status.allowed)throw new Refusal(status.reasons.join(' · ')||'Use withdrawn',410)
  return cut
 }
-export async function place(store:Store,input:Input,kind:Placement['kind']){
+export async function renderJob(store:Store,id:string){
+ const handle=await store.db.prepare("SELECT 1 FROM studio_records WHERE kind='cut' AND id=? AND actor=?").bind(id,store.actor).first()
+ if(!handle)throw new Refusal('Unknown cut',404)
+ return current(store,id)
+}
+export async function place(store:Store,input:Input,kind:Placement['kind'],tourDestination?:string){
  const cut=await current(store,field(input,'cutId'))
  const destination=field(input,'destination'),controller=field(input,'controller')
+ const grants=(await permissions(store)).filter(g=>cut.grantIds.includes(g.id))
+ if(kind==='managed'&&grants.some(g=>g.placements&&!g.placements.includes(tourDestination??destination)))
+  throw new Refusal('Placement outside the recorded evidence',403)
+ if(kind==='download'&&([destination,controller].some(s=>s.includes('/'))||!grants.length||grants.some(g=>!g.handoffs?.includes(destination+'/'+controller))))
+  throw new Refusal('No permission for this destination and recipient',403)
  const record:Placement={cutId:cut.id,kind,destination,controller,channel:cut.use.channel,use:cut.use,grantIds:cut.grantIds,digest:cut.digest}
  const key=await hash(new TextEncoder().encode(JSON.stringify([cut.id,kind,destination,controller])))
  const id=key.slice(0,40)
@@ -87,10 +110,12 @@ export async function trace(store:Store,assetId?:string){
   return {...p,status,removal:removal?.status,receipt:delivery?.handoff.receipt,evidence:evidence?.evidence??removal?.receipt?.receiptId,reasons:check?.reasons??[],url:p.kind==='managed'?'/share/'+p.id:null}
  })
 }
-export async function share(store:Store,id:string){
+export async function share(store:Store,id:string,who:Viewer){
  const p=await store.get<Placement>('placement',id)
  if(p.kind!=='managed'||(await store.all<{placementId:string}>('removal')).some(r=>r.placementId===id))throw new Refusal('Unavailable',410)
+ requireViewer(p.use,who)
  const bytes=await store.bytes(p.cutId,p.digest)
  const cut=await current(store,p.cutId)
- return new Response(bytes,{headers:{'content-type':cut.mime??'image/png','cache-control':'private, no-store, max-age=0','cdn-cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
+ requireViewer(cut.use,who)
+ return new Response(bytes,{headers:{'content-type':cut.mime??'image/png','cache-control':'private, no-store, max-age=0','cdn-cache-control':'no-store','cross-origin-resource-policy':'same-origin','content-security-policy':"frame-ancestors 'self'; default-src 'none'; media-src data:; style-src 'unsafe-inline'; sandbox",'x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
 }

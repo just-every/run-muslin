@@ -1,4 +1,5 @@
 import { withdrawalView, type WithdrawalRow } from "./answers.ts"
+import { readReviewClip } from "./clip-media.ts"
 import {
   conflict, digest, id, integer, invalid, json, key, missing, now, owned, rows, sqlNow, text, unpack,
   type Db, type LinkRow, type RequestRow, type ReviewRow,
@@ -106,6 +107,15 @@ async function getLink(db: Db, requestId: string, linkId: unknown): Promise<Link
   return row ?? missing()
 }
 
+async function availableReview(db: Db, link: LinkRow) {
+  if (!link.review_id) return null
+  const review = await db.prepare("SELECT * FROM proof_reviews WHERE id = ? AND request_id = ?")
+    .bind(link.review_id, link.request_id).first<ReviewRow>()
+  if (!review) return missing()
+  if (unpack<{ kind: string }>(review.material).kind === "clip") await readReviewClip(db, review)
+  return review
+}
+
 export async function manageLink(db: Db, actor: string, action: string, input: Record<string, unknown>, origin: string) {
   const row = await owned(db, actor, input.requestId)
   const old = await getLink(db, row.id, input.linkId)
@@ -114,13 +124,11 @@ export async function manageLink(db: Db, actor: string, action: string, input: R
       .bind(now(), old.id).run()
     return { requestId: row.id, linkId: old.id, state: "revoked" }
   }
+  const review = await availableReview(db, old)
   if (action === "packet") {
     if (old.revoked_at || old.expires_at <= now()) return conflict("Issue a current link before preparing a packet.")
     return { requestId: row.id, ...packetView(old) }
   }
-  const review = old.review_id
-    ? await db.prepare("SELECT * FROM proof_reviews WHERE id = ?").bind(old.review_id).first<ReviewRow>()
-    : null
   const link = await issueLink(db, row, origin, lifetime(input.ttlSeconds), review)
   // Only replace the specified link. A concurrent reissue of it must keep the winner.
   await db.batch([
@@ -206,6 +214,7 @@ export async function requestStatus(db: Db, actor: string, input: Record<string,
 export async function reserveSend(db: Db, actor: string, input: Record<string, unknown>) {
   const row = await owned(db, actor, input.requestId)
   const link = await getLink(db, row.id, input.linkId)
+  await availableReview(db, link)
   const clientKey = key(input.key, "Send attempt key")
   const transport = key(input.transport, "Transport")
   const intent = input.intent === "initial" || input.intent === "follow_up" ? input.intent : invalid("Choose an initial send or follow-up.")
@@ -235,6 +244,18 @@ export async function reserveSend(db: Db, actor: string, input: Record<string, u
     ...await attemptReceipt(db, unresolved), disposition: "recheck", transportIdempotencyKey: unresolved.id,
   }
   return conflict("This packet cannot be sent or followed up in its current state. Read the request status.")
+}
+
+// The winning reservation is not a licence to dispatch later. Read from the
+// primary after final policy checks, without recovering the private packet.
+export async function dispatchable(db: Db, actor: string, attemptId: string, packetSha256: string) {
+  return !!await db.prepare(`SELECT 1 FROM proof_transport t
+    JOIN proof_links l ON l.id=t.link_id AND l.request_id=t.request_id
+    JOIN proof_requests r ON r.id=t.request_id
+    WHERE t.id=? AND t.actor=? AND r.owner=? AND t.state='pending'
+      AND l.packet_digest=? AND l.revoked_at IS NULL AND l.expires_at>${sqlNow}
+      AND NOT EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id=t.request_id AND a.review_id IS l.review_id)`)
+    .bind(attemptId, actor, actor, packetSha256).first()
 }
 
 export async function transportReceipt(db: Db, actor: string, input: Record<string, unknown>, record: boolean) {

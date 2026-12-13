@@ -1,7 +1,7 @@
 import {DeliveryService,type DeliveryRecord,type DeliveryPersistence,type HttpDestination,type DeliverySource} from './delivery/index.ts'
 import {Store,field,hash,Refusal,type Input} from './store.ts'
 import {active,paused} from './admission.ts'
-import {current,type Cut,type Placement} from './cuts.ts'
+import {current,trace,type Cut,type Placement} from './cuts.ts'
 import {permissions} from './permissions.ts'
 import {getCardLayout,type CardFormat} from './creative/index.ts'
 import type {Bindings} from '../auth.server.ts'
@@ -45,6 +45,24 @@ function persistence(store:Store):DeliveryPersistence{
   }
  }
 }
+// Record a known loss of rights without assuming a transport identity or
+// treating Pause as loss of rights. The authorized agent resumes from the
+// existing placement event and delivery ID, using provider readback.
+export async function containWithdrawn(store:Store){
+ const affected=(await trace(store)).filter(p=>p.deliveryId&&p.status==='removal required'&&!p.removal)
+ for(const placement of affected){
+  const id=placement.deliveryId!
+  await persistence(store).withDelivery(id,async ledger=>{
+   const record=await ledger.load()
+   if(!record||record.removal)return
+   try{await current(store,record.manifest.revisionId);return}
+   catch(error){if(!(error instanceof Refusal)||error.status!==410)throw error}
+   const removal={reason:'authority_changed',status:'pending',receipt:null} as const
+   await ledger.save({...record,removal,issue:'rights'},{action:'remove',actorId:store.actor,at:Date.now(),issue:'rights',handoff:record.handoff,removal})
+  })
+ }
+}
+
 const origins:Record<string,DeliverySource['kind']>={product:'product_capture',company:'company_media',customer:'customer_evidence',generated:'generated','third-party':'third_party'}
 type DeliveryBindings=Bindings&{MUSLIN_DELIVERY?:string}
 export async function handoff(store:Store,env:DeliveryBindings,action:string,input:Input){
@@ -55,11 +73,12 @@ export async function handoff(store:Store,env:DeliveryBindings,action:string,inp
   authority:{
    async access(){await active(store);return true},
    async control(){return await paused(store)?{allowed:false,reason:'paused'}:{allowed:true}},
-   async content({manifest}){
-    if(await paused(store))return {allowed:false,reason:'paused'}
+   async content({manifest,action,recipientId}){
+    if(action!=='verify_live'&&await paused(store))return {allowed:false,reason:'paused'}
     let cut
     try{cut=await current(store,manifest.revisionId)}catch{return {allowed:false,reason:'rights'}}
     const grants=(await permissions(store)).filter(g=>cut.grantIds.includes(g.id))
+    if(!grants.length||!grants.every(g=>g.handoffs?.includes(manifest.destination.id+'/'+recipientId)))return {allowed:false,reason:'rights'}
     const ends=grants.flatMap(g=>g.endsAt?[Date.parse(g.endsAt)]:[])
     return {allowed:true,permission:{version:await hash(new TextEncoder().encode(JSON.stringify(grants.map(g=>g.id).sort()))),
      validUntil:ends.length?Math.min(...ends):null,bindings:grants.map(g=>({assetId:g.assetId,assetRevision:cut.sourceDigest,grantId:g.id,grantRevision:g.id}))}}
@@ -68,7 +87,7 @@ export async function handoff(store:Store,env:DeliveryBindings,action:string,inp
  })
  if(action==='delivery.prepare'){
   const cut=await current(store,field(input,'cutId'))
-  if(cut.manifest)throw new Refusal('Use the rendered timeline bundle and record its external delivery')
+  if(cut.manifest||cut.mime?.startsWith('text/html'))throw new Refusal('Use the rendered timeline bundle and record its external delivery')
   const id=input.deliveryId?field(input,'deliveryId'):crypto.randomUUID()
   const {width,height}=getCardLayout(cut.format as CardFormat)
   const grants=(await permissions(store)).filter(g=>cut.grantIds.includes(g.id))

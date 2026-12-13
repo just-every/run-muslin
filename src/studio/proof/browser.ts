@@ -59,7 +59,7 @@ export const browser = String.raw`(() => {
       const reason = await reply.json().catch(() => null);
       throw new Error(reason?.message || "The request could not be completed. Try again.");
     }
-    return path === "original" ? reply.blob() : reply.json();
+    return path === "original" || path === "excerpt" ? reply.blob() : reply.json();
   }
   async function busy(control, fn) {
     control.disabled = true;
@@ -76,6 +76,7 @@ export const browser = String.raw`(() => {
     const s = option.scope;
     for (const [field, value] of [
       ["Publisher", s.publisher], ["Purpose", s.purpose], ["Territory", s.territory], ["Audience", s.audience],
+      ...(s.handoffs ? [["Copies for", s.handoffs.join(", ")]] : []),
       ["Edits", s.edits.map(edit => edit.replaceAll("_", " ")).join(", ")], ["Attribution", s.attribution],
       ["Disclosure", s.disclosure || "None specified"], ["Starts", s.startsAt || "On permission"],
       ["Ends", s.endsAt || "No end date specified"],
@@ -88,46 +89,28 @@ export const browser = String.raw`(() => {
     for (const url of clips) URL.revokeObjectURL(url);
     clips.clear();
   }
-  function playable(blob, controls, cut) {
+  function playable(blob, controls) {
     const item = node(blob.type.startsWith("video/") ? "video" : "audio");
     item.controls = controls;
     item.playsInline = true;
     item.preload = "metadata";
     const url = URL.createObjectURL(blob);
     clips.add(url);
-    item.src = url + (cut ? "#t=" + cut.startMs / 1000 + "," + cut.endMs / 1000 : "");
+    item.src = url;
     return item;
   }
-  function originalButton(section, metadata, cut) {
-    const load = button(cut ? "Load excerpt" : "Load your recording", () => busy(load, async () => {
-      const media = playable(await api("original"), !cut, cut);
-      if (cut) {
-        const start = cut.startMs / 1000, end = cut.endMs / 1000;
-        const actions = node("div", "", "actions");
-        const play = button("Play excerpt", () => busy(play, async () => {
-          if (media.readyState < 1) throw new Error("The recording is still loading. Try again shortly.");
-          if (Number.isFinite(media.duration) && end > media.duration + .05) {
-            throw new Error("The proposed excerpt extends past the recording.");
-          }
-          media.currentTime = start;
-          await media.play();
-        }));
-        const pause = button("Pause excerpt", () => media.pause(), true);
-        const enforceEnd = () => {
-          if (media.paused) return;
-          if (media.currentTime >= end) media.pause();
-          else requestAnimationFrame(enforceEnd);
-        };
-        media.addEventListener("playing", enforceEnd);
-        actions.append(play, pause);
-        section.append(actions);
-      }
-      media.setAttribute("aria-label", cut ? "Proposed excerpt" : metadata.name);
+  function recordingButton(section, endpoint, caption, name) {
+    const load = button(caption, () => busy(load, async () => {
+      const media = playable(await api(endpoint), true);
+      media.setAttribute("aria-label", name);
       media.addEventListener("error", () => say("This recording could not be played in your browser."));
       section.append(media);
       load.remove();
     }), true);
     section.append(load);
+  }
+  function originalButton(section, metadata) {
+    recordingButton(section, "original", "Load your recording", metadata.name);
   }
   function showReview(data, section) {
     const material = data.review.material;
@@ -135,7 +118,7 @@ export const browser = String.raw`(() => {
     if (material.kind === "quote") section.append(node("blockquote", material.quotation, "block"));
     if (material.kind === "clip") {
       section.append(node("p", "From " + material.startMs / 1000 + " to " + material.endMs / 1000 + " seconds."));
-      originalButton(section, null, material);
+      recordingButton(section, "excerpt", "Load excerpt", "Proposed excerpt");
     }
     if (material.kind === "story") {
       section.append(node("h3", material.title), paragraph(material.customer));

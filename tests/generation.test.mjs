@@ -227,6 +227,23 @@ test('one idempotency key submits once and the company ceiling serializes differ
   assert.equal(submits, 2);
 });
 
+test('daily provider holds follow the initiating agent across sponsors and share the seed limit', async () => {
+  let calls = 0;
+  const service = setup(async () => { calls++; throw new Error('Unknown acknowledgement') });
+  const { scope } = service;
+  const cost = (await service.estimateGeneration(scope, image)).estimate.reserveMicros;
+  const today = { day: '2026-12-13', revision: 1, seedMicros: cost * 2, agentMicros: cost };
+  const start = (workspaceId, agent, day = today.day) => service.startGeneration({
+    ...scope, workspaceId, budget: { ...today, day, agent }
+  }, image);
+  const results = await Promise.all([start('first', 'media-a'), start('other', 'media-a')]);
+  assert.equal(results.filter(x => x.code === 'budget_exhausted').length, 1);
+  assert.equal((await start('second', 'media-b')).job.state, 'uncertain');
+  assert.equal((await start('third', 'media-c')).code, 'budget_exhausted');
+  assert.equal((await start('tomorrow', 'media-a', '2026-12-14')).job.state, 'uncertain');
+  assert.equal(calls, 3);
+});
+
 test('lost acknowledgement stays charged against the ceiling until correlated provider readback', async () => {
   let original;
   let submits = 0;

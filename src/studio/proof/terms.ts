@@ -9,6 +9,7 @@ export interface Scope {
   territory: string
   audience: string
   edits: (typeof edits)[number][]
+  handoffs?: string[]
   attribution: string
   disclosure: string
   startsAt: string | null
@@ -47,6 +48,7 @@ export function scope(value: unknown): Scope {
     channel: key(input.channel, "Channel"),
     territory: text(input.territory, "Territory"),
     audience: text(input.audience, "Audience"),
+    ...(input.handoffs===undefined?{}:{handoffs:list(input.handoffs,"Destination and recipient pairs",1,20).map(pair=>text(pair,"Destination and recipient",300))}),
     edits: [...new Set(list(input.edits, "Permitted edits", 1, edits.length)
       .map(edit => oneOf(edit, edits, "Permitted edit")))],
     attribution: literal(input.attribution, "Attribution", 500),
@@ -111,6 +113,7 @@ export function printedChoice(choice: Choice): string {
   return [
     choice.language, "Publisher: " + s.publisher, "Purpose: " + s.purpose, "Channel: " + s.channel,
     "Territory: " + s.territory, "Audience: " + s.audience, "Edits: " + s.edits.join(", "),
+    ...(s.handoffs?["Copies for "+s.handoffs.join(", ")]:[]),
     "Attribution: " + s.attribution, "Disclosure: " + (s.disclosure || "None specified"),
     "Starts: " + (s.startsAt ?? "On permission"), "Ends: " + (s.endsAt ?? "No end date specified"),
   ].join("\n")
