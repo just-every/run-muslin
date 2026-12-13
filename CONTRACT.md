@@ -325,7 +325,7 @@ Each claim requires the linked journeys to work in the release.
 
 ## Status
 
-Judged from the code and tests at commit `63878935a117` (2026-12-13). The implementation status distinguishes local coverage from end-to-end field proof.
+Judged from the code and tests at commit `5a385972dad8` (2026-12-13). The implementation status distinguishes local coverage from end-to-end field proof.
 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |

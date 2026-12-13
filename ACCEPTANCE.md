@@ -13,7 +13,7 @@ The primary journey: The company's agent brings the brand and existing sources i
 | Later | 0 | 0 | 3 | 3 |
 | Full target | 0 | 18 | 3 | 21 |
 
-Judged from the code and tests at commit `63878935a117` (2026-12-13). The implementation status distinguishes local coverage from end-to-end field proof. Field proof register: 0 rows; 0 passed, 0 failed, 0 not run.
+Judged from the code and tests at commit `5a385972dad8` (2026-12-13). The implementation status distinguishes local coverage from end-to-end field proof. Field proof register: 0 rows; 0 passed, 0 failed, 0 not run.
 
 ## Core
 
