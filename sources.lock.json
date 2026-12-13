@@ -674,7 +674,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "b9975ff75a95ff816114c736eb6c91312db6342349e3ad32c753aa3806166499",
+      "sha256": "1d432b1b27a63122d6660a4ec4e4d0de21884f0a2838a7e7c288a8868374b646",
       "executable": false
     },
     ".gitignore": {
@@ -3234,7 +3234,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "62bf640f382c7c39e685303073e2bda0a6eec72e49ce1877c48dc09078c6be62",
+      "sha256": "0e88793fcc41d007dbed429f23eb6553d184665da9ad21eaf1c60b5a1631b5ce",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

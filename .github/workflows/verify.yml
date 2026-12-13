@@ -127,6 +127,19 @@ jobs:
             stat -c 'After apt: %n uid=%u gid=%g mode=%a' "$PLAYWRIGHT_BROWSERS_PATH" "$RUNNER_TEMP/rer-apt/archives"
             probe
           fi
+      - name: Prepare film codecs and sandboxed capture
+        if: matrix.name == 'media'
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::https::Timeout=20 update
+          sudo apt-get -o Dir::Cache::archives="$RUNNER_TEMP/rer-apt/archives" install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
+          # Use Ubuntu's installed Chrome for its OS sandbox profile.
+          export MUSLIN_CHROMIUM="$(command -v google-chrome)"
+          test -x "$MUSLIN_CHROMIUM"
+          node --input-type=module -e "import { chromium } from '@playwright/test'; const browser = await chromium.launch({executablePath:process.env.MUSLIN_CHROMIUM, chromiumSandbox:true}); await browser.close()"
+          printf 'MUSLIN_CHROMIUM=%s\n' "$MUSLIN_CHROMIUM" >> "$GITHUB_ENV"
       - name: Reserve disk for native runtime journeys
         if: matrix.browser
         run: |

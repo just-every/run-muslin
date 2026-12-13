@@ -27,7 +27,14 @@
       "commands": [
         "pnpm run build",
         "pnpm check:deployment-spec",
-        "pnpm run test:runtime",
+        "pnpm run test:runtime"
+      ]
+    },
+    {
+      "name": "media",
+      "browser": true,
+      "hosted": false,
+      "commands": [
         "node --experimental-strip-types --test --test-concurrency=1 scripts/capture/tests/capture.test.mjs scripts/render/render.test.mjs tests/walkthrough.test.mjs"
       ]
     }
