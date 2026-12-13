@@ -1,8 +1,8 @@
 # Muslin migration
 
-The shared import door calls the exports in `index.ts`. It authorizes the current
-actor and workspace before it reads or writes private material. An agent uses
-the same door under company policy and Pause. Replacement or publication of an
+The signed-in studio and sponsored agent both use the [transfer handler](../transfer.ts).
+Agents use the [import scopes](../agent/README.md#import-scopes) under company
+policy and Pause. Replacement or publication of an
 embed is a separate, authorized operation through the studio's delivery
 workflow. The migration retains the old reference and the material needed for
 comparison.

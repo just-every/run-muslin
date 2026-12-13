@@ -11,13 +11,23 @@ The MCP arguments for an edit, for example, use this shape.
   "name": "muslin.brief.save",
   "arguments": {
     "payload": { "product": "Exhibition", "brand": "Gallery", "colour": "#691948", "hook": "Spring collection", "cta": "Visit", "audience": "Visitors", "channel": "website", "purpose": "Preview", "claimEvidence": "Exhibit catalogue" },
-    "expected_revision": 3,
     "idempotency_key": "sample-edit-4"
   }
 }
 ```
 
-Base adds `idempotency_key` on mutations and accepts an integer `expected_revision` for their optimistic precondition. The dispatcher receives `execute(nativeOperatorId, 'brief.save', payload)` with the native fields intact. Validate those fields against the action's native schema.
+Save with `studio:edit` before gathering media. Include a stable `idempotency_key` on mutations and supply `expected_revision` only when you know the current revision. Keep the returned `structuredContent.id`. To verify the brief independently, use `resources/read` with `studio:resource:brief` and URI `muslin://brief/<id>`. Compare the saved fields, including `destination`, which defaults to `channel` when omitted.
+
+## Import scopes
+
+The top-level `importScopes` array in [seed.json](../../../seed.json) lists the two scopes that can bring in history. The [agent surface](../../../agent-surface.json) maps each tool to its required scope.
+
+- `studio:transfer` covers `muslin.import.preview`, `muslin.import.apply` and `muslin.import.reconcile`. Preview reports on a supplied batch. Apply and reconcile can both write sources and evidence.
+- `studio:archive` covers `muslin.archive.export`, `muslin.archive.restore` and `muslin.archive.search`. Restore accepts an actor’s export ID or an inline `muslin-move/v1` archive with its expected SHA-256. It stores private history without granting publication rights. Export and search share restore’s scope even when the caller only needs historical lookup.
+
+Use `studio:read` for `muslin.brand.get` and `muslin.asset.search`. These reads, private briefs and individual asset uploads require no import grant. For installation backups see [Operations](../../../OPERATIONS.md).
+
+## Dispatch and admission
 
 Call `agentAdmission(input)` at dispatcher entry. It reads immutable, in-process metadata carried on a symbol. The payload contains application data and cannot supply that metadata through JSON. Preserve the original input reference until the dispatcher reads it. Use the admission's current sponsor, agent, scopes, client and consent for authorization and attribution. Persist its operation ID, idempotency key and named approvers where the native workflow needs them.
 

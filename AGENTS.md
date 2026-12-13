@@ -33,6 +33,22 @@ Use the studio import operations and [backup-and-restore](https://github.com/run
 
 <!-- The sections above are Base's, regenerated from Base's foundation/template/AGENTS.md. Everything below is this seed's own and is kept as it is. -->
 
+## Save a first private creative brief
+
+Choose one product feature shown on the company’s own public site. Draft a short `hook` and `cta` for a
+specific `audience`, `channel` and `purpose`. Use the site’s `brand`, `product` and `colour` (`#RRGGBB`).
+In `claimEvidence`, cite the page URL and the detail that supports the message. Never invent customer
+quotes or results.
+
+If needed, request `studio:edit` once. Call `muslin.brief.save` over [MCP](src/studio/agent/README.md)
+with those fields in `payload` and a stable `idempotency_key` alongside it. Return the save receipt with
+the brief’s `structuredContent.id`. If access or the save is refused, report the exact code and reason.
+If approval is pending, surface the approval request and leave the save unconfirmed.
+
+Stop at the private brief. Production needs authorized source media, customer stories need genuine
+contributions and consent, and release needs permission for the specific use. Do not capture, render
+or deliver anything for this step.
+
 ## Work on Muslin
 
 The company setup sequence is available in this checkout. Start with [the studio workflow](README.md)

@@ -1,7 +1,7 @@
 {
   "id": "muslin",
   "name": "Muslin",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "maturity": "development",
   "category": "media",
   "spine": {
@@ -10,6 +10,7 @@
   },
   "description": "Creative production and customer stories with source, permission and placement history.",
   "capabilities": [],
+  "importScopes": ["studio:archive", "studio:transfer"],
   "nonGoals": [
     "Ad buying",
     "Social posting",
