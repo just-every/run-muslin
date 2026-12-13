@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "project": {
+    "schema": 1,
+    "projectId": "just-every/run-muslin",
+    "name": "Muslin",
+    "sourceRepository": "https://github.com/just-every/run-muslin",
+    "license": "MIT",
+    "deployment": {
+      "target": "cloudflare-workers",
+      "artifactFile": "rer-worker-artifact.json"
+    },
+    "operations": {
+      "setup": "pnpm install --frozen-lockfile && pnpm exec rer install",
+      "build": "pnpm run build",
+      "verify": "pnpm exec rer check --profile first-party && pnpm check:deployment-spec && pnpm run verify",
+      "recovery": "Pause writes. Export from the original installation and restore to empty resources. Compare source digests, current permissions and placements before resuming.",
+      "artifact": "node scripts/delivery/base/cli.mjs artifact --config packaging.json"
+    }
+  },
+  "managed": {
+    "workflowRef": "runeditrun/delivery/.github/workflows/trusted-build.yml@ff70d729948753ffdcceeca94aad063af2dcd979",
+    "artifactFile": "rer-worker-artifact.json",
+    "buildProfile": "project",
+    "verificationProfiles": [
+      "full"
+    ]
+  },
+  "artifact": {
+    "specInputs": {
+      "providerEffects": [
+        "outbound-mail"
+      ],
+      "mail": {
+        "providers": [
+          "rer",
+          "resend",
+          "sendgrid",
+          "cloudflare"
+        ]
+      },
+      "publicVariableNames": [
+        "AUTH_ORIGIN",
+        "AUTH_LOCAL",
+        "MAIL_PROVIDER",
+        "MAIL_FROM",
+        "MAIL_RELAY_URL",
+        "MAIL_ACCOUNT_ID",
+        "OWNER_EMAIL"
+      ],
+      "secretNames": [
+        "SESSION_SECRET",
+        "SETUP_TOKEN",
+        "INSTALLATION_KEY"
+      ],
+      "optionalSecretNames": [
+        "MAIL_API_KEY",
+        "INSTALLATION_KEY_PREVIOUS"
+      ],
+      "surfaces": {
+        "app": {
+          "path": "/signin",
+          "originVariable": "AUTH_ORIGIN",
+          "signIn": {
+            "path": "/signin",
+            "loginHint": false
+          }
+        }
+      },
+      "recovery": "Pause writes. Export from the original installation and restore to empty resources. Compare source digests, current permissions and placements before resuming."
+    }
+  },
+  "setup": {
+    "manifestFile": "rer-setup.json"
+  }
+}

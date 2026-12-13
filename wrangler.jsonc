@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "creative-muslin",
+  "main": "src/server.ts",
+  "compatibility_date": "2026-09-08",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "creative-muslin",
+      "database_id": "local-creative-muslin-only",
+      "migrations_dir": "migrations/core"
+    }
+  ],
+  "vars": {
+    "AUTH_ORIGIN": "",
+    "AUTH_LOCAL": "false",
+    "MAIL_PROVIDER": "none",
+    "MAIL_FROM": "",
+    "MAIL_RELAY_URL": "",
+    "MAIL_ACCOUNT_ID": ""
+  }
+}

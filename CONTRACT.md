@@ -256,7 +256,7 @@ The studio inherits the shared duties in [BASELINE.md](BASELINE.md), including t
 | `placement.find`, `rights.record_withdrawal`, `placement.remove`, `placement.reconcile`, `proof.erase` | Find all variants and deliveries of a source, record a withdrawal, remove managed uses, reconcile external takedowns and exercise erasure | PROOF-003, PROOF-006, PROOF-007 | standard, external, live, destructive, sensitive |
 | `import.preview`, `import.apply`, `import.reconcile`, `archive.export`, `archive.restore` | Move sources, receipts and rights through a safe preview and evidence-based restore | MEDIA-009, PROOF-008 | standard, access, sensitive, external, destructive |
 
-Offer role-scoped resources for briefs, source manifests, capture maps, claims, restricted grants and delivery receipts. Offer signed events for capture/render completion, returned proof, rights expiry or withdrawal, placement changes and acknowledged removal. Include instructions for preparing a real customer filming packet and refreshing a released demo. Tools return stable IDs, typed errors, requested and actual side effects, expected-revision conflicts, relevant budget and duration limits, and links. Private originals and terms are available only where current role and source scope permit. Media prompts, transcripts, imported pages and manifests are untrusted inputs to operations.
+Apply BASE-AGENT-010 to event polling. Offer role-scoped resources for briefs, source manifests, capture maps, claims, restricted grants and delivery receipts. Offer signed events for capture/render completion, returned proof, rights expiry or withdrawal, placement changes and acknowledged removal. Include instructions for preparing a real customer filming packet and refreshing a released demo. Tools return stable IDs, typed errors, requested and actual side effects, expected-revision conflicts, relevant budget and duration limits, and links. Private originals and terms are available only where current role and source scope permit. Media prompts, transcripts, imported pages and manifests are untrusted inputs to operations.
 
 **Acceptance.**
 
@@ -325,34 +325,34 @@ Each claim requires the linked journeys to work in the release.
 
 ## Status
 
-Judged from the code and tests at commit `95ba3ad68ef2` (2026-12-12). This is the Base starting point.
+Judged from the code and tests at commit `63878935a117` (2026-12-13). The implementation status distinguishes local coverage from end-to-end field proof.
 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 0 | 0 | 0 | 0 |
-| Target and push further | 0 | 0 | 21 | 21 |
-| All | 0 | 0 | 21 | 21 |
+| Target and push further | 0 | 18 | 3 | 21 |
+| All | 0 | 18 | 3 | 21 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
-| `MEDIA-001` | Brand and brief | target | missing |  | Brand and brief has no product journey yet. |
-| `MEDIA-002` | Media library and source lineage | target | missing |  | Media library and source lineage has no product journey yet. |
-| `MEDIA-003` | Film the actual product | target | missing |  | Film the actual product has no product journey yet. |
-| `MEDIA-004` | Editable short video and images | target | missing |  | Editable short video and images has no product journey yet. |
-| `MEDIA-005` | Variants for campaign destinations | target | missing |  | Variants for campaign destinations has no product journey yet. |
-| `MEDIA-006` | Generated production assets | target | missing |  | Generated production assets has no product journey yet. |
-| `MEDIA-007` | Delivery assets and handoff | target | missing |  | Delivery assets and handoff has no product journey yet. |
-| `MEDIA-008` | Share a guided product walkthrough | target | missing |  | Share a guided product walkthrough has no product journey yet. |
-| `MEDIA-009` | Creative move-in | target | missing |  | Creative move-in has no product journey yet. |
-| `PROOF-001` | Customer request and recording packet | target | missing |  | Customer request and recording packet has no product journey yet. |
-| `PROOF-002` | Authentic customer intake | target | missing |  | Authentic customer intake has no product journey yet. |
-| `PROOF-003` | Record and inspect actual permission | target | missing |  | Record and inspect actual permission has no product journey yet. |
-| `PROOF-004` | Faithful quote, clip and case study | target | missing |  | Faithful quote, clip and case study has no product journey yet. |
-| `PROOF-005` | Scope at use | target | missing |  | Scope at use has no product journey yet. |
-| `PROOF-006` | Known placements | target | missing |  | Known placements has no product journey yet. |
-| `PROOF-007` | Expiry, withdrawal and removal | target | missing |  | Expiry, withdrawal and removal has no product journey yet. |
-| `PROOF-008` | Proof move-in and exit | target | missing |  | Proof move-in and exit has no product journey yet. |
-| `MEDIA-010` | Operate the studio over MCP | target | missing |  | Operate the studio over MCP has no product journey yet. |
-| `MEDIA-011` | Advanced capture and editing | target | missing |  | Advanced capture and editing has no product journey yet. |
-| `MEDIA-012` | Signed content provenance | target | missing |  | Signed content provenance has no product journey yet. |
-| `PROOF-009` | Enterprise and regional rights operations | target | missing |  | Enterprise and regional rights operations has no product journey yet. |
+| `MEDIA-001` | Brand and brief | target | partial | `tests/agent.test.mjs` | Brief snapshots retain brand colour and claim source. Logo editing is limited. |
+| `MEDIA-002` | Media library and source lineage | target | partial | `tests/library.test.mjs` | The library limits originals to 8 MiB. Segment maps accompany offline edits. |
+| `MEDIA-003` | Film the actual product | target | partial | `scripts/capture/tests/capture.test.mjs` | Native window capture requires a permitted Mac session for field verification. |
+| `MEDIA-004` | Editable short video and images | target | partial | `scripts/render/render.test.mjs` | The timeline editor uses local JSON and FFmpeg. |
+| `MEDIA-005` | Variants for campaign destinations | target | partial | `tests/creative.test.mjs` | Destination layouts use generic safe areas. |
+| `MEDIA-006` | Generated production assets | target | partial | `tests/generation.test.mjs` | The provider boundary is tested with synthetic traffic. No paid field receipt. |
+| `MEDIA-007` | Delivery assets and handoff | target | partial | `tests/delivery.test.mjs` | A live controller must verify external delivery and removal. |
+| `MEDIA-008` | Share a guided product walkthrough | target | partial | `tests/walkthrough.test.mjs` | Managed walkthroughs use permitted card revisions. |
+| `MEDIA-009` | Creative move-in | target | partial | `tests/move.test.mjs` | Readers require unpacked files and a supplied manifest for mapped walkthroughs. |
+| `PROOF-001` | Customer request and recording packet | target | partial | `src/studio/proof/` | A permitted sender and real transport receipt are needed for field proof. |
+| `PROOF-002` | Authentic customer intake | target | partial | `src/studio/proof/` | Participant tests use isolated contributions. |
+| `PROOF-003` | Record and inspect actual permission | target | partial | `src/studio/permissions.ts` | Terms and holder identity rely on supplied evidence. |
+| `PROOF-004` | Faithful quote, clip and case study | target | partial | `src/studio/proof/` | A real contributor must verify any claim that requires personal confirmation. |
+| `PROOF-005` | Scope at use | target | partial | `tests/rights.test.mjs` | The managed card flow is covered. Offline edits need their own use checks. |
+| `PROOF-006` | Known placements | target | partial | `tests/agent.test.mjs` | Only known copies and deliveries are traceable. |
+| `PROOF-007` | Expiry, withdrawal and removal | target | partial | `tests/agent.test.mjs` | Managed links are checked on read. Remote removal depends on external evidence. |
+| `PROOF-008` | Proof move-in and exit | target | partial | `tests/move.test.mjs` | Historical restore preserves records without activating their past authority. |
+| `MEDIA-010` | Operate the studio over MCP | target | partial | `tests/agent.test.mjs` | Full specialist event delivery requires an enrolled installation. |
+| `MEDIA-011` | Advanced capture and editing | target | missing |  | Later scope. |
+| `MEDIA-012` | Signed content provenance | target | missing |  | Later scope. |
+| `PROOF-009` | Enterprise and regional rights operations | target | missing |  | Later scope. |

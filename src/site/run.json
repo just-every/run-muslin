@@ -1,0 +1,10 @@
+{
+  "name": "Muslin",
+  "repository": "https://github.com/just-every/run-muslin",
+  "clone": "npx -y @runeditrun/rer dev just-every/run-muslin",
+  "licence": "MIT",
+  "docs": false,
+  "paths": {
+    "product": null
+  }
+}

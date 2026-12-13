@@ -1,0 +1,37 @@
+{
+  "push": [
+    {
+      "name": "source",
+      "browser": false,
+      "hosted": false,
+      "commands": [
+        "pnpm run check --profile first-party",
+        "node node_modules/@runeditrun/rer/edition-authoring/cli.mjs verify-base --offline",
+        "node src/base/contract-docs.mjs check",
+        "node --import tsx --test --test-concurrency=2 tests/agent.test.mjs tests/creative.test.mjs tests/generation.test.mjs tests/delivery.test.mjs tests/rights.test.mjs tests/library.test.mjs tests/move.test.mjs tests/proof.test.mjs"
+      ]
+    },
+    {
+      "name": "typecheck",
+      "browser": false,
+      "hosted": false,
+      "commands": [
+        "pnpm run typecheck",
+        "pnpm run test:typecheck"
+      ]
+    },
+    {
+      "name": "runtime",
+      "browser": true,
+      "hosted": true,
+      "commands": [
+        "pnpm run build",
+        "pnpm check:deployment-spec",
+        "pnpm run test:runtime",
+        "node --experimental-strip-types --test --test-concurrency=1 scripts/capture/tests/capture.test.mjs scripts/render/render.test.mjs tests/walkthrough.test.mjs"
+      ]
+    }
+  ],
+  "nightly": [],
+  "readers": {}
+}

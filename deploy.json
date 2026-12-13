@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "project": "just-every/run-muslin",
+  "compatibilityDate": "2026-09-08",
+  "compatibilityFlags": [
+    "nodejs_compat"
+  ],
+  "d1": [
+    {
+      "binding": "DB"
+    }
+  ],
+  "originVar": "AUTH_ORIGIN",
+  "publicOriginSetting": "PUBLIC_ORIGIN",
+  "vars": {
+    "AUTH_LOCAL": "false",
+    "MAIL_PROVIDER": "none",
+    "MAIL_RELAY_URL": "",
+    "MAIL_FROM": "",
+    "MAIL_ACCOUNT_ID": ""
+  },
+  "publicSettings": [
+    "MAIL_PROVIDER",
+    "MAIL_FROM",
+    "MAIL_RELAY_URL",
+    "MAIL_ACCOUNT_ID"
+  ],
+  "secrets": [
+    {
+      "binding": "OWNER_EMAIL",
+      "environment": "OWNER_EMAIL"
+    },
+    {
+      "binding": "SESSION_SECRET",
+      "environment": "SESSION_SECRET"
+    },
+    {
+      "binding": "INSTALLATION_KEY",
+      "environment": "INSTALLATION_KEY"
+    },
+    {
+      "binding": "INSTALLATION_KEY_PREVIOUS",
+      "environment": "INSTALLATION_KEY_PREVIOUS",
+      "optional": true
+    },
+    {
+      "binding": "SETUP_TOKEN",
+      "environment": "SETUP_TOKEN"
+    },
+    {
+      "binding": "MAIL_PROVIDER",
+      "environment": "MAIL_PROVIDER",
+      "optional": true,
+      "verifyStandIn": "resend"
+    },
+    {
+      "binding": "MAIL_FROM",
+      "environment": "MAIL_FROM",
+      "optional": true,
+      "verifyStandIn": "auth@example.invalid"
+    },
+    {
+      "binding": "MAIL_RELAY_URL",
+      "environment": "MAIL_RELAY_URL",
+      "optional": true
+    },
+    {
+      "binding": "MAIL_API_KEY",
+      "environment": "MAIL_API_KEY",
+      "optional": true,
+      "verifyStandIn": "verification-only-mail-key"
+    },
+    {
+      "binding": "MAIL_ACCOUNT_ID",
+      "environment": "MAIL_ACCOUNT_ID",
+      "optional": true
+    }
+  ]
+}

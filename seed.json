@@ -1,0 +1,85 @@
+{
+  "id": "muslin",
+  "name": "Muslin",
+  "version": "0.1.0",
+  "maturity": "development",
+  "category": "media",
+  "spine": {
+    "id": "asset",
+    "record": "Source revision, use grant and known placements"
+  },
+  "description": "Creative production and customer stories with source, permission and placement history.",
+  "capabilities": [],
+  "nonGoals": [
+    "Ad buying",
+    "Social posting",
+    "Legal interpretation"
+  ],
+  "externals": [
+    {
+      "id": "cloudflare",
+      "required": true,
+      "why": "Worker hosting",
+      "data": [
+        "HTTP requests"
+      ],
+      "adapters": []
+    }
+  ],
+  "env": [],
+  "deploy": {
+    "healthPath": "/health",
+    "publicPaths": [
+      "/",
+      "/health",
+      "/signin"
+    ],
+    "notes": "Native owner sessions guard /app; unknown paths return real 404s; development and demo mail is suppressed."
+  },
+  "extensionPoints": {
+    "contributions": [],
+    "policies": [],
+    "events": [],
+    "slots": [],
+    "adapters": []
+  },
+  "limits": {
+    "status": "unmeasured"
+  },
+  "accessibility": {
+    "level": "WCAG 2.2 AA",
+    "status": "target; unaudited"
+  },
+  "operatingCost": {
+    "status": "unmeasured"
+  },
+  "composition": {
+    "base": "base",
+    "family": "creative",
+    "edition": "muslin",
+    "modules": [
+      "delivery-producer",
+      "job-queue",
+      "release",
+      "deploy-kit",
+      "site",
+      "container",
+      "demo-host",
+      "demo",
+      "first-run",
+      "integrations",
+      "mail",
+      "ai",
+      "portability",
+      "d1-transport",
+      "import-kit",
+      "erasure",
+      "dependencies",
+      "operator-auth",
+      "owner-claim",
+      "agent-door",
+      "specialist-events",
+      "agent-access-revocation"
+    ]
+  }
+}

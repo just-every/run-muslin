@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "projectId": "just-every/run-muslin",
+  "name": "Muslin",
+  "sourceRepository": "https://github.com/just-every/run-muslin",
+  "license": "MIT",
+  "deployment": {
+    "target": "cloudflare-workers",
+    "artifactFile": "rer-worker-artifact.json"
+  },
+  "operations": {
+    "setup": "pnpm install --frozen-lockfile && pnpm exec rer install",
+    "build": "pnpm run build",
+    "verify": "pnpm exec rer check --profile first-party && pnpm check:deployment-spec && pnpm run verify",
+    "artifact": "node scripts/delivery/base/cli.mjs artifact --config packaging.json",
+    "recovery": "Pause writes. Export from the original installation and restore to empty resources. Compare source digests, current permissions and placements before resuming."
+  },
+  "setup": {
+    "path": "rer-setup.json",
+    "sha256": "549e0242cdf49e33799cd72c14391f5de3c8e6ebc2c7e4d96efe543e2622757a"
+  }
+}

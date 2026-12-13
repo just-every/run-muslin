@@ -1,0 +1,41 @@
+# Muslin: agent instructions
+
+Muslin is a Run Edit Run seed at just-every/run-muslin with the run site run-muslin.example: a product its company runs or
+changes to fit. `rer VERB` means
+`npx -y --cache .rer-home/npm @runeditrun/rer@PIN VERB`, `PIN` being the version in `package.json`.
+
+## Launch for review
+
+`rer dev` gives a local look and sets up a fresh checkout itself: allow ten minutes, rerun if it times out.
+Give the owner `RER_READY`'s address; `RER_OPEN` is a credential for the owner alone. Stop it with
+`rer dev --stop`.
+
+## Set up for a company
+
+Follow [bring-it-up](https://github.com/runeditrun/agent-harness/blob/main/skills/bring-it-up/SKILL.md) with the
+company's records: `rer install`, `rer setup --answers PATH --non-interactive` (private mode-0600 JSON keyed by
+`rer-setup.json`), `rer deploy`, `rer smoke`. `rer signin` prints the owner's one-time link, `--as operator` an
+agent's own member link, `--mail` sends the owner's sign-in mail. Secrets go in a mode-0600 `--env-file`, never
+`deploy.json`, a command line or Git. The owner's alone: a provider sign-in or approval click, a payment, a legal
+commitment.
+
+## Change it
+
+Read `CONTRACT.md`, then change anything to fit. Every private route and server function checks the session and role
+itself. Applied migrations never change; schema changes go in new numbered files. CI runs `rer verify`. Keep the
+[agent door](https://github.com/runeditrun/base/blob/main/modules/agent-door/ADOPTING.md) current.
+
+## Update and data
+
+[take-update](https://github.com/runeditrun/agent-harness/blob/main/skills/take-update/SKILL.md) merges a release;
+a pin move is `node /path/to/base/foundation/pin-move.mjs --to VERSION`, then regenerate the source lock last.
+Use the studio import operations and [backup-and-restore](https://github.com/runeditrun/agent-harness/blob/main/skills/backup-and-restore/SKILL.md).
+
+<!-- The sections above are Base's, regenerated from Base's foundation/template/AGENTS.md. Everything below is this seed's own and is kept as it is. -->
+
+## Work on Muslin
+
+See `README.md`.
+
+Pinned reference: https://github.com/runeditrun/base/blob/95ba3ad68ef2100d558c61c47c2bfdd699c00327/TANSTACK-START-MIGRATION.md
+Native-session/runtime evidence: https://github.com/runeditrun/base/tree/95ba3ad68ef2100d558c61c47c2bfdd699c00327/default-seed

@@ -1,0 +1,57 @@
+import { sendDueStudioEvent, studioEventStatement } from './studio/agent/index.ts'
+import { Store } from './studio/store.ts'
+import { paused } from './studio/admission.ts'
+import { studioResponse } from './studio/routes'
+import { withDemo } from './modules/demo/index.mjs'
+import { rejectedResponse } from './base/rejected-response'
+import start from '@tanstack/react-start/server-entry'
+import { Hono } from 'hono'
+import { dispatch } from './base/dispatch'
+import { staticAssetResponse } from './base/static-assets'
+import { deploymentHealth } from './base/deployment-health'
+import { lobbyResponse } from './base/lobby'
+import { setupStateResponse } from './base/setup-state'
+import { authResponse, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
+import { identity } from './identity'
+
+const api = new Hono<{ Bindings: Bindings }>()
+api.get('/health', (context) => context.json({ status: 'ok', ...deploymentHealth(context.env) }))
+
+// Start documents keep their own cache policy and add no-transform, so no proxy
+// rewrites the HTML React hydrates (Cloudflare's email address obfuscation
+// honours it; src/base/hydration/README.md).
+function noTransform(response: Response): Response {
+  const headers = new Headers(response.headers), policy = headers.get('cache-control')
+  headers.set('cache-control', policy ? `${policy}, no-transform` : 'no-transform')
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+}
+
+export default withDemo<Bindings, ExportedHandler<Bindings>>({
+  async scheduled(controller,bindings) {
+    const env=runtimeBindings(bindings)
+    if(!env.RER_OWNER_CLAIM_ISSUER||await paused(new Store(env.DB,'scheduler')))return
+    const due=await env.DB.prepare(`SELECT id,json_extract(body,'$.endsAt') AS ends FROM studio_records
+     WHERE kind='grant' AND julianday(json_extract(body,'$.endsAt')) BETWEEN julianday(?,'unixepoch') AND julianday(?,'unixepoch')`)
+     .bind(controller.scheduledTime/1000-3600,controller.scheduledTime/1000).all<{id:string;ends:string}>()
+    for(const row of due.results){
+      const statement=studioEventStatement(env,{type:'rights.expired',eventId:'expiry:'+row.id,occurredAt:new Date(row.ends).toISOString(),resource:{kind:'grant',id:row.id}})
+      if(statement)await statement.run()
+    }
+    await sendDueStudioEvent(env)
+  },
+  async fetch(request, env, execution) {
+    const asset = await staticAssetResponse(request, env)
+    if (asset) return asset
+    const studio = await studioResponse(request, env)
+    if (studio) return rejectedResponse(request,studio)
+    const auth = await authResponse(request, env, work => execution.waitUntil(work))
+    if (auth) return auth
+    // The installed variant: the Lobby at / and the public claim state it reads.
+    // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).
+    const state = await setupStateResponse(request, runtimeBindings(env))
+    if (state) return state
+    const lobby = await lobbyResponse(request, runtimeBindings(env), identity, undefined, request => operatorAuth(runtimeBindings(env)).getSession(request))
+    if (lobby) return lobby
+    return rejectedResponse(request, await dispatch(request, () => api.fetch(request, env, execution), async () => noTransform(await start.fetch(request))))
+  },
+} satisfies ExportedHandler<Bindings>)

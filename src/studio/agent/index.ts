@@ -1,0 +1,89 @@
+import type { Bindings } from '../../auth.server.ts'
+import { ACCESS_REVOCATION_PATH } from '../../modules/agent-access-revocation/index.ts'
+import {
+  createAgentDoor, INSTALLER_GRANT_PATH, ToolRefusal, type AgentDoorOptions, type Capability, type Person,
+} from '../../modules/agent-door/index.ts'
+import { specialistKeyPath, specialistKeyResponse } from '../../modules/specialist-events/challenge.ts'
+import surface from '../../../agent-surface.json' with { type: 'json' }
+import { agentPeople, agentTrust, installerRing } from './bindings.ts'
+import { eventPairing, eventRef, type StudioEvent } from './events.ts'
+import { executeAs, isRecord, payloadOf, type Execute } from './native.ts'
+import { prompts } from './prompts.ts'
+import { resourceUri, studioResources } from './resources.ts'
+import { studioTools } from './tools.ts'
+
+export { agentAdmission } from './native.ts'
+export { sendDueStudioEvent, studioEventStatement } from './events.ts'
+export type { Inspection, NativeReceipt } from './tools.ts'
+export type { StudioEvent } from './events.ts'
+
+function studioDoor(env: Bindings, execute: Execute) {
+  const people = agentPeople(env)
+  const resources = studioResources(execute)
+  return createAgentDoor({
+    seed: surface.seed, name: 'Muslin', specialist: surface.specialist,
+    instructions: 'Prepare and release product demos and permissioned customer evidence through the sponsoring operator. Use the current rights and destination receipts, and skip prohibited promotion.',
+    origin: env.AUTH_ORIGIN, db: env.DB, trust: agentTrust(env), people,
+    capabilities: surface.capabilities as Capability[],
+    tools: studioTools(execute), resources, prompts,
+    notTools: surface.notTools as AgentDoorOptions['notTools'],
+    installer: {
+      keys: installerRing(env),
+      async sponsor() {
+        const owner = await env.DB.prepare(`
+          SELECT o.id FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id
+          WHERE b.singleton=1 AND o.role='owner' AND o.status='active'
+        `).first<{ id: string }>()
+        return owner ? people.person(owner.id) : null
+      },
+      jobs: [{
+        id: 'muslin-studio', specialist: surface.specialist, title: 'Operate the media studio',
+        scopes: [
+          'studio:read', 'studio:edit', 'studio:capture', 'studio:render', 'studio:delivery',
+          'studio:proof', 'studio:contact', 'studio:rights', 'studio:removal', 'studio:transfer',
+          ...resources.flatMap(resource => resource.scope ? [resource.scope] : []),
+        ],
+      }, {
+        id: 'muslin-archive', title: 'Move studio archives', scopes: ['studio:archive'],
+      }, {
+        id: 'muslin-erasure', title: 'Exercise native evidence erasure', scopes: ['studio:erasure'],
+      }],
+    },
+    erasure: {
+      secret: env.SESSION_SECRET,
+      async fenced(name, args, ctx) {
+        const tool = surface.tools.find(tool => tool.name === name && tool.name !== 'muslin.events.list')
+        if (tool && ctx.scopes.includes(tool.scope) && isRecord(args.payload)) {
+          const fenced = await executeAs(execute, 'agent.erasure.fenced', {
+            action: name.slice('muslin.'.length), payload: payloadOf(args),
+          }, ctx)
+          if (typeof fenced !== 'boolean') throw new ToolRefusal('native_erasure_fence_invalid')
+          return fenced
+        }
+        // Resource reads and event visibility use the native reader's subject fence.
+        return false
+      },
+    },
+  })
+}
+
+const doorPaths = new Set([
+  '/mcp', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp',
+  '/agents', '/api/rer/agent-policy', '/api/rer/agent-decisions', ACCESS_REVOCATION_PATH, INSTALLER_GRANT_PATH,
+])
+
+export async function agentResponse(request: Request, env: Bindings, execute: Execute): Promise<Response | null> {
+  const path = new URL(request.url).pathname
+  if (path === specialistKeyPath) return specialistKeyResponse(request, eventPairing(env))
+  if (doorPaths.has(path) || path.startsWith('/agents/api/') || /^\/agents\/approvals\/[^/]+$/.test(path)) {
+    return studioDoor(env, execute).handle(request)
+  }
+  return null
+}
+
+/** Retain a committed person-originated transition for scoped MCP event reads. */
+export async function emitStudioEvent(env: Bindings, execute: Execute, person: Person, event: StudioEvent): Promise<void> {
+  const ref = eventRef(event)
+  if (!ref) throw new TypeError('Invalid Muslin event')
+  await studioDoor(env, execute).emit({ type: ref.type, uri: resourceUri(ref.resource), person })
+}

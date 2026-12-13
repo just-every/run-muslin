@@ -1,0 +1,99 @@
+import {ToolRefusal} from '../modules/agent-door/index.ts'
+import {agentAdmission,type Inspection,type NativeReceipt,type StudioEvent} from './agent/index.ts'
+import {resourceRef} from './agent/resources.ts'
+import {Store,Refusal,field,hash,type Input} from './store.ts'
+import {permissions} from './permissions.ts'
+import {trace,current} from './cuts.ts'
+import {search} from './library/index.ts'
+import surface from '../../agent-surface.json' with {type:'json'}
+
+export async function active(store:Store){
+ const row=await store.db.prepare("SELECT role FROM oa_operators WHERE id=? AND status='active'").bind(store.actor).first<{role:string}>()
+ if(!row||!['owner','admin'].includes(row.role))throw new Refusal('Studio access requires an active owner or administrator',403)
+}
+export async function paused(store:Store){
+ return Boolean(await store.db.prepare("SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=1 UNION ALL SELECT 1 FROM agent_door_state WHERE local_paused=1 OR json_extract(envelope,'$.paused')=1").first())
+}
+function target(input:Input){
+ for(const key of ['grantId','placementId','deliveryId','cutId','assetId','briefId','sequenceId','requestId','captureId','jobId','key']){
+  const id=input[key]
+  if(typeof id==='string'&&/^[A-Za-z0-9_.-]{1,160}$/.test(id))return {kind:key.replace(/Id$/,''),id}
+ }
+ return {kind:'studio',id:'muslin'}
+}
+async function inspect(store:Store,action:string,input:Input,estimate:(input:Input)=>Promise<number>):Promise<Inspection>{
+ const entry=surface.tools.find(t=>t.name==='muslin.'+action)
+ if(!entry)throw new ToolRefusal('unknown_tool')
+ const row=await store.db.prepare(`SELECT
+  (SELECT COALESCE(MAX(rowid),0) FROM studio_records) AS revision,
+  (SELECT COUNT(*) FROM studio_library_assets) AS assets,
+  (SELECT COUNT(*) FROM studio_erased) AS erasures,
+  (SELECT document FROM bs_settings WHERE singleton=1) AS policy`).first<{revision:number}>()
+ const subject=target(input)
+ const guard=await hash(new TextEncoder().encode(JSON.stringify([store.actor,action,subject,row])))
+ const classes:Inspection['classes']=[]
+ if(entry.classes.includes('sensitive'))classes.push({class:'sensitive',facts:{kind:subject.kind,measure:1}})
+ if(['placement.publish','placement.remove','delivery.send'].includes(action))classes.push({class:'live',facts:{service:'studio-placements',measure:1}})
+ if(['proof.request.send','rights.request','delivery.send','generation.start','placement.reconcile','placement.publish'].includes(action)||action==='placement.remove'&&input.deliveryId){
+  classes.push({class:'external',facts:{counterparty:action==='placement.publish'?'public':'new',measure:1}})
+ }
+ if(action==='generation.start')classes.push({class:'money',facts:{currency:'USD',counterparty:'known',measure:Math.ceil(await estimate(input)/10000)}})
+ if(action==='proof.erase'||action==='archive.restore')classes.push({class:'destructive',facts:{measure:1}})
+ const authority=['proof.request.send','rights.request','rights.record_evidence','rights.record_withdrawal'].includes(action)?
+  {subject:subject.id,widens:action!=='rights.record_withdrawal'}:null
+ if(authority)classes.push({class:'access',facts:{measure:1,direction:authority.widens?'widens':'narrows'}})
+ if(action==='brief.save'||!classes.length)classes.push({class:'standard',facts:{measure:1}})
+ return {revision:row?.revision??0,guard,classes,authority,target:subject,summary:{target:{id:subject.id},items:[action,subject.kind]}}
+}
+async function resource(store:Store,input:Input){
+ const ref=resourceRef(input)
+ if(!ref)return null
+ const {kind,id}=ref
+ if(kind==='source')return (await search(store.db)).find(a=>a.id===id)??null
+ if(kind==='grant')return (await permissions(store)).find(g=>g.id===id)??null
+ if(kind==='placement')return (await trace(store)).find(p=>p.id===id)??null
+ if(kind==='job')return current(store,id)
+ if(kind==='delivery')return store.db.prepare('SELECT id,body FROM studio_delivery WHERE id=?').bind(id).first()
+ return store.get(kind,id)
+}
+function safeResult(value:unknown):unknown{
+ if(Array.isArray(value))return value.map(safeResult)
+ if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).filter(([key,v])=>
+  !/^(token|keyMaterial|secret|privateKey|base64|bytesBase64|bearerToken|invitationUrl|objectKey)$/i.test(key)&&!(typeof v==='string'&&v.includes('/contribute/'))).map(([k,v])=>[k,safeResult(v)]))
+ return value
+}
+function receipt(action:string,value:unknown):NativeReceipt{
+ const payload=safeResult(value)
+ const result=(payload&&typeof payload==='object'&&!Array.isArray(payload)?payload:{items:payload}) as Input
+ const id=typeof result.id==='string'?result.id:''
+ const event:StudioEvent|undefined=action==='rights.record_withdrawal'?{type:'rights.withdrawn',resource:{kind:'grant',id:String((result.event as Input).grantId)}}:
+  action==='placement.publish'||action==='placement.record'?{type:'placement.changed',resource:{kind:'placement',id}}:
+  action==='render.start'||action==='variant.make'?{type:'render.completed',resource:{kind:'job',id}}:
+  action==='capture.attach'?{type:'capture.completed',resource:{kind:'capture',id}}:undefined
+ const ref=event?.resource??resourceRef({kind:action==='asset.ingest'?'source':action==='brief.save'?'brief':action==='rights.record_evidence'?'grant':'',id})
+ return {result,resources:ref?[ref]:[],events:event&&event.resource.id?[event]:[]}
+}
+export async function admit(store:Store,action:string,input:Input,effect:()=>Promise<unknown>,estimate:(input:Input)=>Promise<number>){
+ const agent=agentAdmission(input)
+ await active(store)
+ if(!agent){
+  if(action.startsWith('agent.'))throw new Refusal('Agent authentication required',403)
+  return effect()
+ }
+ try{
+  if(agent.person.id!==store.actor||await paused(store))throw new ToolRefusal('paused')
+  if(action==='agent.resource.read')return await resource(store,input)
+  if(action==='agent.erasure.fenced'){
+   const id=(input.payload as Input).assetId
+   return typeof id==='string'&&!!await store.db.prepare('SELECT 1 FROM studio_erased WHERE asset_id=?').bind(id).first()
+  }
+  if(action==='agent.inspect')return await inspect(store,field(input,'action'),input.payload as Input,estimate)
+  const facts=await inspect(store,action,input,estimate)
+  if(agent.guard!==facts.guard||agent.revision!==facts.revision)throw new ToolRefusal('revision_conflict')
+  return receipt(action,await effect())
+ }catch(e){
+  if(e instanceof ToolRefusal)throw e
+  if(e instanceof Refusal)throw new ToolRefusal('studio_refused',e.message)
+  throw e
+ }
+}

@@ -1,0 +1,71 @@
+import {el,ask,button,call,modal} from './forms.js'
+
+const area=()=>modal.querySelector('.fields')
+function showPacket(result){
+ const {packet,expiresAt}=result
+ const link=el('a','Open private request')
+ link.href=packet.url
+ link.target='_blank'
+ link.rel='noopener noreferrer'
+ const summary=el('details')
+ summary.append(el('summary','View exact packet'),el('pre',packet.body))
+ area().replaceChildren(el('strong',packet.subject),el('p','Prepared for '+packet.to+'. Keep this link private. It expires '+new Date(expiresAt).toLocaleString()+'.'),link,summary)
+ modal.querySelector('[type=submit]').hidden=true
+ modal.scrollTop=0
+ return link
+}
+
+export function collect(refresh){
+ const key=crypto.randomUUID()
+ ask('Collect a story',[
+  ['name','Participant name'],['contact','Participant email','','email'],
+  ['question','Open question','What did you try, and what changed?','textarea'],
+  ['recordingTerms','Terms for recording and private review','','textarea'],
+  ['language','Proposed use in the participant’s own terms','','textarea'],
+  ['publisher','Publisher'],['purpose','Purpose'],['channel','Channel','website',['website','organic','paid']],
+  ['audience','Audience'],['territory','Territory'],['attribution','Attribution'],['disclosure','Required disclosure','','text',true]
+ ],'Prepare private packet',async({name,contact,question,language,recordingTerms,...scope})=>{
+  const result=await call('proof.request.prepare',{key,participant:{name,contact},prompts:[question],recordingTerms,
+   choices:[{id:'requested-use',language,scope:{...scope,edits:['verbatim']}}]})
+  await refresh()
+  return showPacket(result)
+ })
+}
+export function stories(rows){
+ const section=document.querySelector('#stories')
+ section.replaceChildren()
+ if(!rows.length)return
+ section.append(el('h2','Customer stories'))
+ for(const row of rows){
+  const item=el('div','','tools')
+  item.append(el('strong',row.name),el('span',row.outcome||'Private packet','sub'),button('Inspect request',()=>inspect(row)))
+  section.append(item)
+ }
+}
+function inspect(row){
+ const requestId=row.id
+ ask('Customer story',[],'Read status',async()=>{
+  const status=await call('proof.request.status',{requestId})
+  const {response}=await call('proof.response.read',{requestId})
+  const list=area()
+  list.append(el('h3',row.name+' · '+status.state))
+  for(const w of status.withdrawals)list.append(el('strong',w.request.type+' · '+w.choice+' · '+w.request.note))
+  if(response){
+   list.append(el('p',response.originalText||response.comment),el('p',response.receiptId,'sub'))
+   for(const term of response.choices)list.append(el('p',term.language))
+   if(response.original)list.append(button('Download original',async()=>{
+    const r=await fetch('/api/studio/proof.response.original',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,receiptId:response.receiptId})})
+    if(!r.ok){modal.querySelector('[role=alert]').textContent='Original unavailable';return}
+    const a=el('a')
+    a.href=URL.createObjectURL(await r.blob());a.download=response.original.name;a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+   }))
+  }else{
+   const link=status.links.find(l=>!l.review_id&&!l.revoked_at&&l.expires_at>Date.now())
+   if(link)showPacket(await call('proof.request.packet',{requestId,linkId:link.id}))
+  }
+  modal.querySelector('[type=submit]').hidden=true
+  return list
+ })
+ modal.querySelector('[type=submit]').click()
+}

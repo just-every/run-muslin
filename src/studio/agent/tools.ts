@@ -1,0 +1,132 @@
+import {
+  ToolRefusal, type ApprovalSummary, type ClassAndFacts, type ClassId,
+  type NativeTarget, type ToolContext, type ToolDefinition,
+} from '../../modules/agent-door/index.ts'
+import surface from '../../../agent-surface.json' with { type: 'json' }
+import { eventRef, type StudioEvent } from './events.ts'
+import { executeAs, isRecord, payloadOf, type Execute } from './native.ts'
+import { resourceName, resourceRef, resourceScope, resourceUri, type ResourceRef } from './resources.ts'
+
+type Authority = { subject: string; widens: boolean }
+export type Inspection = {
+  classes: ClassAndFacts[]
+  target: NativeTarget | null
+  revision: number | null
+  /** Opaque snapshot of the native facts and authority that execution must fence. */
+  guard: string
+  summary?: ApprovalSummary
+  authority?: Authority | null
+}
+
+export type NativeReceipt = {
+  result: Record<string, unknown>
+  resources?: ResourceRef[]
+  events?: StudioEvent[]
+}
+
+const inputSchema = {
+  type: 'object' as const,
+  properties: { payload: { type: 'object', description: 'Native action arguments as a JSON object.' } },
+  required: ['payload'],
+  additionalProperties: false,
+}
+const fixedClasses: Partial<Record<string, ClassId[]>> = {
+  'generation.start': ['external', 'money'],
+  'delivery.send': ['external'],
+  'placement.publish': ['live'],
+  'proof.request.send': ['external', 'access'],
+  'rights.request': ['external'],
+  'proof.erase': ['destructive'],
+}
+
+function inspection(value: unknown, readOnly: boolean): Inspection {
+  if (!isRecord(value) || !Array.isArray(value.classes)
+    || !(value.target === null || isRecord(value.target))
+    || !(value.revision === null || typeof value.revision === 'number'
+      && Number.isSafeInteger(value.revision) && value.revision >= 0)
+    || typeof value.guard !== 'string' || !/^[A-Za-z0-9_.:-]{1,256}$/.test(value.guard)
+    || (!readOnly && (!isRecord(value.summary) || !Object.keys(value.summary).length))) {
+    throw new ToolRefusal('native_inspection_invalid')
+  }
+  return value as Inspection
+}
+
+export function studioTools(execute: Execute): ToolDefinition[] {
+  return surface.tools.flatMap(({ name, scope, readOnly, description, classes, clauses }) => {
+    if (name === 'muslin.events.list') return []
+    const action = name.slice('muslin.'.length)
+    const plans = new WeakMap<Record<string, unknown>, Inspection>()
+    const inspect = async (args: Record<string, unknown>, ctx: ToolContext, replay = false) =>
+      inspection(await executeAs(execute, 'agent.inspect', { action, payload: payloadOf(args), replay }, ctx), readOnly)
+    const plan = async (args: Record<string, unknown>, ctx: ToolContext) => {
+      const candidate = plans.get(args)
+      if (candidate) return candidate
+      const fresh = await inspect(args, ctx)
+      plans.set(args, fresh)
+      return fresh
+    }
+
+    const tool: ToolDefinition = {
+      name, scope, readOnly, clauses, classes: classes as ClassId[],
+      title: description!, description: description!,
+      inputSchema, outputSchema: { type: 'object' }, untrusted: true,
+      async target(args, ctx) { return (await plan(args, ctx)).target },
+      async classify(args, ctx, completed) {
+        if (completed) {
+          // Admit current access before letting Base return its retained receipt.
+          await inspect(args, ctx, true)
+          return [...completed]
+        }
+        const { classes: facts, authority } = await plan(args, ctx)
+        const access = facts.find(item => item?.class === 'access')
+        const direction = authority ? authority.widens ? 'widens' : 'narrows' : undefined
+        if (fixedClasses[action]?.some(required => !facts.some(item => item?.class === required))
+          || Boolean(access) !== Boolean(authority) || access?.facts?.direction !== direction) {
+          throw new ToolRefusal('native_classification_invalid')
+        }
+        return facts
+      },
+      async run(args, ctx) {
+        const { revision, guard } = await plan(args, ctx)
+        const response = await executeAs(execute, action, payloadOf(args), ctx, { revision, guard })
+        // An invalid native receipt can follow a committed effect. Return an
+        // output-schema failure so Base retains the idempotency claim.
+        const invalid = { result: null }
+        if (!isRecord(response) || !isRecord(response.result)
+          || response.resources !== undefined && !Array.isArray(response.resources)
+          || response.events !== undefined && !Array.isArray(response.events)) return invalid
+        const resources = []
+        for (const value of response.resources ?? []) {
+          const ref = resourceRef(value)
+          if (!ref) return invalid
+          if (ctx.scopes.includes(resourceScope(ref.kind))) resources.push({ uri: resourceUri(ref), name: resourceName(ref) })
+        }
+        const events = (response.events ?? []).map(eventRef)
+        if (events.some(event => !event) || readOnly && events.length) return invalid
+        for (const event of events) {
+          if (event) ctx.emit(event.type, resourceUri(event.resource))
+        }
+        return { result: response.result, resources }
+      },
+    }
+
+    if (!readOnly) {
+      tool.revision = async (args, ctx) => (await plan(args, ctx)).revision
+      tool.summary = async (args, ctx) => {
+        const { summary, revision, guard } = await plan(args, ctx)
+        return { ...summary, items: [...summary?.items ?? [], `Revision: ${revision ?? 'new'}`, `State: ${guard}`] }
+      }
+    }
+    if (classes.includes('access')) {
+      tool.authority = async (args, ctx) => {
+        const { authority } = await plan(args, ctx)
+        if (authority == null) return null
+        if (typeof authority.subject !== 'string' || !authority.subject.trim() || typeof authority.widens !== 'boolean') {
+          throw new ToolRefusal('native_authority_invalid')
+        }
+        return authority
+      }
+    }
+    return [tool]
+  })
+}

@@ -1,0 +1,96 @@
+import type {DeliveryRecord} from './delivery/index.ts'
+import {read} from './library/index.ts'
+import {renderCard,type Card} from './creative/index.ts'
+import {type Grant,type Use} from './rights/index.ts'
+import {permissions,requireUse,useFor,decision} from './permissions.ts'
+import {field,hash,Refusal,Store,type Input,type Row} from './store.ts'
+
+export interface Brief {
+ brand:string;colour:string;product:string;audience:string;hook:string;cta:string;claimEvidence:string;channel:string;purpose:string;destination:string;font:string;logo?:string
+}
+export interface Cut {
+ mime?:string;editId?:string;manifest?:import('../../scripts/render/types.ts').Manifest;sources?:Record<string,string>
+ use:Use;briefId:string;format:string;hook:string;alt:string;cta:string;digest:string
+ grantIds:string[];disclosure:string;origin:string;sourceDigest:string;crop?:Card["crop"]
+}
+export interface Placement {
+ deliveryId?:string;cutId:string;channel:string;destination:string;controller:string;use:Use;grantIds:string[]
+ kind:'managed'|'external'|'download';digest:string
+}
+
+export async function saveBrief(store:Store,input:Input){
+ const colour=field(input,'colour',7)
+ if(!/^#[0-9a-f]{6}$/i.test(colour))throw new Refusal('Choose a six-digit brand colour')
+ const brief:Brief={brand:field(input,'brand'),colour,product:field(input,'product'),audience:field(input,'audience'),
+  hook:field(input,'hook',108),cta:field(input,'cta',48),claimEvidence:field(input,'claimEvidence',2000),
+  purpose:field(input,'purpose'),channel:field(input,'channel'),destination:field(input,input.destination?'destination':'channel'),font:'Barlow SemiBold',
+  ...(input.logo?{logo:field(input,'logo')}:{})}
+ return store.save('brief',brief)
+}
+function notice(grants:Grant[],ids:string[],disclosures:string[]){
+ return [...new Set([...disclosures,...grants.filter(g=>ids.includes(g.id)).map(g=>g.attribution).filter(Boolean)])].join(' · ')
+}
+export async function makeCut(store:Store,input:Input){
+ const brief=await store.get<Brief>('brief',field(input,'briefId'))
+ const assetId=field(input,'assetId'),revision=crypto.randomUUID()
+ const use=useFor({...input,audience:brief.audience},[assetId],revision,['crop','text'])
+ const grants=await permissions(store,assetId)
+ const {grantIds,disclosures}=requireUse(grants,use)
+ const {asset,bytes}=await read(store.db,assetId)
+ if(!['image/png','image/jpeg'].includes(asset.mime))throw new Refusal('Select a PNG or JPEG for a static card')
+ if(asset.origin==='unverified')throw new Refusal('Confirm the original source before rendering')
+ const format=field(input,'format')
+ if(format!=='portrait'&&format!=='landscape'&&format!=='square')throw new Refusal('Unknown format')
+ const hook=input.hook?field(input,'hook',108):brief.hook
+ const disclosure=notice(grants,grantIds,disclosures)
+ const card:Card={crop:input.crop as Card['crop'],image:bytes,mime:asset.mime,format,hook,cta:brief.cta,brand:brief.brand,colour:brief.colour,disclosure}
+ const output=await renderCard(card)
+ const cut:Cut={use,briefId:brief.id,hook,format,alt:field(input,'alt',1000),cta:card.cta,disclosure,grantIds,
+  crop:card.crop,origin:asset.origin,sourceDigest:asset.digest,digest:await hash(output)}
+ requireUse(await permissions(store,assetId),use)
+ return store.save('cut',cut,[assetId],output,revision)
+}
+// Releases stay bound to their recorded grants. A later grant cannot relight an old URL.
+export function availability(grants:Grant[],cut:Cut){
+ return decision(grants.filter(g=>cut.grantIds.includes(g.id)),cut.use)
+}
+export async function current(store:Store,cutId:string){
+ const cut=await store.get<Cut>('cut',cutId)
+ const status=availability(await permissions(store),cut)
+ if(!status.allowed)throw new Refusal(status.reasons.join(' · ')||'Use withdrawn',410)
+ return cut
+}
+export async function place(store:Store,input:Input,kind:Placement['kind']){
+ const cut=await current(store,field(input,'cutId'))
+ const destination=field(input,'destination'),controller=field(input,'controller')
+ const record:Placement={cutId:cut.id,kind,destination,controller,channel:cut.use.channel,use:cut.use,grantIds:cut.grantIds,digest:cut.digest}
+ const key=await hash(new TextEncoder().encode(JSON.stringify([cut.id,kind,destination,controller])))
+ const id=key.slice(0,40)
+ const statement=store.db.prepare("SELECT id FROM studio_records WHERE kind='placement' AND id=?").bind(id)
+ if(await statement.first())return store.get<Placement>('placement',id)
+ try{return await store.save('placement',record,cut.use.assetIds,undefined,id)}
+ catch(error){if(await statement.first())return store.get<Placement>('placement',id);throw error}
+}
+export async function trace(store:Store,assetId?:string){
+ const [grants,cuts,uses,removed]=await Promise.all([permissions(store),store.all<Cut>('cut',assetId),store.all<Placement>('placement',assetId),store.all<{placementId:string;evidence:string}>('removal')])
+ const deliveryRows=await store.db.prepare('SELECT id,body FROM studio_delivery').all<{id:string;body:string}>()
+ const deliveries=new Map(deliveryRows.results.map(r=>[r.id,JSON.parse(r.body) as DeliveryRecord]))
+ const byId=new Map(cuts.map(c=>[c.id,c]))
+ return uses.map(p=>{
+  const cut=byId.get(p.cutId)
+  const check=cut&&availability(grants,cut)
+  const evidence=removed.find(item=>item.placementId===p.id)
+  const delivery=p.deliveryId?deliveries.get(p.deliveryId):undefined
+  const removal=delivery?.removal
+  const confirmed=removal&&['provider_confirmed','custodian_confirmed'].includes(removal.status)
+  const status=evidence||confirmed?'removed':check?.allowed?(p.kind==='managed'?'available':delivery?.handoff.status??'delivered'):p.kind==='managed'?'blocked':'removal required'
+  return {...p,status,removal:removal?.status,receipt:delivery?.handoff.receipt,evidence:evidence?.evidence??removal?.receipt?.receiptId,reasons:check?.reasons??[],url:p.kind==='managed'?'/share/'+p.id:null}
+ })
+}
+export async function share(store:Store,id:string){
+ const p=await store.get<Placement>('placement',id)
+ if(p.kind!=='managed'||(await store.all<{placementId:string}>('removal')).some(r=>r.placementId===id))throw new Refusal('Unavailable',410)
+ const bytes=await store.bytes(p.cutId,p.digest)
+ const cut=await current(store,p.cutId)
+ return new Response(bytes,{headers:{'content-type':cut.mime??'image/png','cache-control':'private, no-store, max-age=0','cdn-cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
+}

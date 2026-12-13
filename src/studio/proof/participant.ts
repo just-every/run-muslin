@@ -1,0 +1,153 @@
+import { answerView, getAnswer, requestWithdrawal, submitAnswer, withdrawalList } from "./answers.ts"
+import {
+  digest, id, invalid, missing, now, ProofError, secureOrigin, sqlNow, unpack,
+  type Db, type LinkRow, type RequestRow, type ReviewRow,
+} from "./data.ts"
+import { boundedBody, maxMedia, readOriginal, type Original } from "./media.ts"
+import { contributionPage } from "./page.ts"
+import { getRevision, type Clip } from "./revisions.ts"
+import { findSource } from "./sources.ts"
+import type { ReviewMaterial } from "./reviews.ts"
+import type { Choice, Specification } from "./terms.ts"
+
+const headers = {
+  "Cache-Control": "private, no-store",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "X-Robots-Tag": "noindex, nofollow, noarchive",
+  "Cross-Origin-Resource-Policy": "same-origin",
+}
+
+function response(value: unknown, status = 200, extra: Record<string, string> = {}) {
+  return Response.json(value, { status, headers: { ...headers, ...extra } })
+}
+
+async function readBody(request: Request, mediaAllowed: boolean) {
+  const type = request.headers.get("Content-Type") ?? ""
+  if (mediaAllowed && /^multipart\/form-data;/i.test(type)) {
+    const body = await boundedBody(request, maxMedia + 65_536)
+    let form: FormData
+    try {
+      form = await new Response(body, { headers: { "Content-Type": type } }).formData()
+    } catch {
+      return invalid("The upload is not valid multipart form data.")
+    }
+    const payload = form.get("payload")
+    const file = form.get("original")
+    if (typeof payload !== "string" || payload.length > 32_768 ||
+        form.getAll("payload").length !== 1 || form.getAll("original").length > 1 ||
+        (file !== null && !(file instanceof File))) return invalid("The submission requires a payload and at most one recording.")
+    return { payload: decode(payload), file }
+  }
+  if (!/^application\/json(?:\s*;|$)/i.test(type)) return invalid("Use a JSON response payload.")
+  return { payload: decode(new TextDecoder().decode(await boundedBody(request, 65_536))), file: null }
+}
+
+function decode(value: string): unknown {
+  try {
+    return JSON.parse(value)
+  } catch {
+    return invalid("The response payload is not valid JSON.")
+  }
+}
+
+async function authorize(db: Db, request: Request, linkId: string) {
+  const authorization = request.headers.get("Authorization")
+  const token = /^Bearer ([a-f0-9]{64})$/.exec(authorization ?? "")?.[1]
+  if (!token) return missing()
+  const link = await db.prepare(`SELECT * FROM proof_links
+    WHERE id = ? AND token_hash = ? AND revoked_at IS NULL AND expires_at > ${sqlNow}`)
+    .bind(linkId, await digest(token)).first<LinkRow>()
+  if (!link) return missing()
+  const owner = await db.prepare("SELECT * FROM proof_requests WHERE id = ?").bind(link.request_id).first<RequestRow>()
+  if (!owner) return missing()
+  const review = link.review_id
+    ? await db.prepare("SELECT * FROM proof_reviews WHERE id = ? AND request_id = ?")
+      .bind(link.review_id, owner.id).first<ReviewRow>()
+    : null
+  if (link.review_id && !review) return missing()
+  return { link, owner, review }
+}
+
+async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow | null) {
+  if (link.opened_at === null) {
+    const opened = await db.prepare(`UPDATE proof_links SET opened_at = COALESCE(opened_at, ?)
+      WHERE id = ? AND revoked_at IS NULL AND expires_at > ${sqlNow}`).bind(now(), link.id).run()
+    if (!opened.meta.changes) return missing()
+  }
+  const spec = unpack<Specification>(owner.specification)
+  const answer = await getAnswer(db, owner.id, link.review_id)
+  return {
+    requester: owner.owner,
+    participant: spec.participant.name,
+    ...(review ? {
+      review: { id: review.id, revisionId: review.revision_id, version: review.version, material: unpack<ReviewMaterial>(review.material) },
+      choices: unpack<Choice[]>(review.terms),
+    } : { prompts: spec.prompts, filmingNotes: spec.filmingNotes, recordingTerms: spec.recordingTerms, choices: spec.choices }),
+    disclosure: spec.disclosure?.wording ?? "",
+    expiresAt: new Date(link.expires_at).toISOString(),
+    response: answer ? answerView(answer) : null,
+    withdrawals: answer ? await withdrawalList(db, answer.id) : [],
+  }
+}
+
+async function getOriginal(db: Db, binding: D1Database, link: LinkRow, owner: RequestRow, review: ReviewRow | null) {
+  if (review) {
+    if (unpack<ReviewMaterial>(review.material).kind !== "clip") return missing()
+    const row = await getRevision(db, owner.id, review.revision_id, review.version)
+    const material = unpack<Clip>(row.body)
+    const source = await findSource(db, owner.id, material.sourceId)
+    if (row.kind !== "clip" || !source.answer_id || !source.original) return missing()
+    return readOriginal(binding, unpack<Original>(source.original))
+  }
+  const answer = await getAnswer(db, owner.id, link.review_id)
+  if (!answer?.original) return missing()
+  return readOriginal(binding, unpack<Original>(answer.original))
+}
+
+export async function participant(request: Request, db: D1Database, origin: string): Promise<Response | null> {
+  const url = new URL(request.url)
+  if (!url.pathname.startsWith("/contribute/")) return null
+  try {
+    if (url.origin !== secureOrigin(origin) || url.search) return missing()
+    const match = /^\/contribute\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(view|answer|withdraw|original))?$/.exec(url.pathname)
+    if (!match) return missing()
+    const [, linkId, endpoint] = match
+    const method = endpoint === "answer" || endpoint === "withdraw" ? "POST" : "GET"
+    if (request.method !== method) return response(
+      { code: "method_not_allowed", message: "This method is unavailable." }, 405, { Allow: method },
+    )
+    if (!endpoint) {
+      const nonce = id().replaceAll("-", "")
+      return new Response(contributionPage(nonce), { headers: {
+        ...headers,
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; " +
+          "script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce + "'; connect-src 'self'; media-src blob:",
+        "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
+      } })
+    }
+    const sourceOrigin = request.headers.get("Origin")
+    if ((method === "POST" && sourceOrigin !== origin) || (sourceOrigin && sourceOrigin !== origin)) {
+      return response({ code: "invalid_origin", message: "Open the contribution on its original site." }, 403)
+    }
+    const session = db.withSession("first-primary")
+    const { link, owner, review } = await authorize(session, request, linkId)
+    if (endpoint === "view") return response(await view(session, link, owner, review))
+    if (endpoint === "original") return await getOriginal(session, db, link, owner, review)
+    if (endpoint === "withdraw") {
+      const { payload } = await readBody(request, false)
+      return response(await requestWithdrawal(session, owner, link, payload))
+    }
+    const { payload, file } = await readBody(request, !review)
+    return response(await submitAnswer(session, db, link, owner, review, payload, file))
+  } catch (error) {
+    return reportError(error)
+  }
+}
+
+function reportError(error: unknown) {
+  if (error instanceof ProofError) return response({ code: error.code, message: error.message }, error.status)
+  return response({ code: "temporarily_unavailable", message: "The request could not be completed. Check your receipt or try again." }, 503)
+}

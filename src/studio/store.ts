@@ -1,0 +1,60 @@
+export type Input = Record<string, unknown>
+export class Refusal extends Error {
+ readonly status:number
+ constructor(message: string,status=422) { super(message);this.status=status }
+}
+export function field(input: Input, key: string, max=512) {
+ const value = input[key]
+ if (typeof value !== 'string' || !value.trim() || value.length > max) throw new Refusal('Check '+key)
+ return value.trim()
+}
+export function list(input: Input, key:string) {
+ const items=input[key]
+ if (!Array.isArray(items) || !items.length || items.length>60) throw new Refusal('Check '+key)
+ return [...new Set(items.map(value=>field({[key]:value}, key)))]
+}
+export function json(data:unknown, status=200) {
+ return Response.json(data,{status, headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
+}
+export async function hash(bytes:Uint8Array) {
+ return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.slice().buffer))].map(n=>n.toString(16).padStart(2,'0')).join('')
+}
+export type Row<T> = T & {id:string;actor:string;createdAt:string}
+interface Stored {id:string;actor:string;created_at:string;body:string}
+function decode<T>(row:Stored):Row<T>{
+ return {...JSON.parse(row.body),id:row.id,actor:row.actor,createdAt:row.created_at}
+}
+export type Transition=(kind:string,id:string,record:object,at:string)=>D1PreparedStatement|null
+export class Store {
+ readonly db:D1Database
+ readonly actor:string
+ readonly transition?:Transition
+ constructor(db:D1Database,actor:string,transition?:Transition){this.db=db;this.actor=actor;this.transition=transition}
+ async get<T>(kind:string,id:string){
+  const row=await this.db.prepare('SELECT * FROM studio_records WHERE id=? AND kind=?').bind(id,kind).first<Stored>()
+  if(!row)throw new Refusal('Unknown '+kind,404)
+  return decode<T>(row)
+ }
+ async all<T>(kind:string,assetId?:string){
+  const query=assetId
+   ?this.db.prepare('SELECT r.* FROM studio_records r JOIN studio_ingredients i ON r.id=i.record_id WHERE r.kind=? AND i.asset_id=? ORDER BY r.rowid DESC').bind(kind,assetId)
+   :this.db.prepare('SELECT * FROM studio_records WHERE kind=? ORDER BY rowid DESC').bind(kind)
+  return (await query.all<Stored>()).results.map(decode<T>)
+ }
+ async save<T extends object>(kind:string,value:T,assets:string[]=[],bytes?:Uint8Array,id=crypto.randomUUID() as string){
+  const createdAt=new Date().toISOString()
+  const commands=[this.db.prepare('INSERT INTO studio_records(id,kind,actor,created_at,body) VALUES(?,?,?,?,?)').bind(id,kind,this.actor,createdAt,JSON.stringify(value))]
+  for(const asset of new Set(assets)) commands.push(this.db.prepare('INSERT INTO studio_ingredients VALUES(?,?)').bind(id,asset))
+  if(bytes)for(let at=0;at<bytes.length;at+=256000)commands.push(this.db.prepare('INSERT INTO studio_outputs VALUES(?,?,?)').bind(id,at,bytes.slice(at,at+256000).buffer))
+  const event=this.transition?.(kind,id,value,createdAt)
+  if(event)commands.push(event)
+  await this.db.batch(commands)
+  return {...value,id,actor:this.actor,createdAt}
+ }
+ async bytes(id:string,digest:string){
+  const rows=await this.db.prepare('SELECT data FROM studio_outputs WHERE cut_id=? ORDER BY part').bind(id).raw<[ArrayBuffer]>()
+  const bytes=await new Blob(rows.map(([part])=>new Uint8Array(part))).arrayBuffer()
+  if(!bytes.byteLength || await hash(new Uint8Array(bytes))!==digest) throw new Refusal('Output unavailable',410)
+  return bytes
+ }
+}

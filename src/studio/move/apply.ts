@@ -1,0 +1,171 @@
+import { blobKey, type PortableFile } from "./files.ts";
+import { asset, type PermissionEvidence, type SourceAsset } from "./model.ts";
+import { buildPreview } from "./preview.ts";
+import { canonical, compare, invalid, MoveError, unique } from "./value.ts";
+
+export interface ImportState {
+  revision: string;
+  source: SourceAsset;
+  permissions: readonly PermissionEvidence[];
+}
+
+export interface ImportWrite {
+  expectedRevision: string | null;
+  source: SourceAsset;
+  appendEvidence: readonly PermissionEvidence[];
+  files: readonly PortableFile[];
+}
+
+export interface ImportCallbacks {
+  readImport(assetId: string): Promise<ImportState | null>;
+  writePrivateImport(change: ImportWrite): Promise<"written" | "conflict">;
+}
+
+type Receipt = {
+  assetId: string;
+  status: "applied" | "unchanged" | "reconciled";
+  originalSha256?: string;
+  mediaPending: boolean;
+  evidenceAdded?: number;
+} | {
+  assetId: string;
+  status: "conflict" | "read-failed" | "uncertain";
+  field?: string;
+};
+
+function same<T>(before: T | undefined, after: T | undefined, field: string): T | undefined {
+  if (before !== undefined && after !== undefined && canonical(before) !== canonical(after)) invalid(field);
+  return before ?? after;
+}
+
+function union<T>(old: readonly T[], incoming: readonly T[], key: (item: T) => string, field: string): T[] {
+  const byKey = new Map(old.map((item) => [key(item), item]));
+  for (const item of incoming) byKey.set(key(item), same(byKey.get(key(item)), item, field)!);
+  return [...byKey.entries()].sort(([a], [b]) => compare(a, b)).map(([, item]) => item);
+}
+
+function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
+  same(before.source, next.source, "source.identity");
+  if (before.id !== next.id || before.kind !== next.kind || before.visibility !== "private") invalid("source.identity");
+  const left = before.contributor;
+  const right = next.contributor;
+  const contributor = left || right ? {
+    name: same(left?.name, right?.name, "source.contributor.name"),
+    email: same(left?.email, right?.email, "source.contributor.email"),
+    company: same(left?.company, right?.company, "source.contributor.company"),
+    role: same(left?.role, right?.role, "source.contributor.role"),
+  } : undefined;
+  const oldConsent = before.legacyConsent;
+  const newConsent = next.legacyConsent;
+  const legacyConsent = oldConsent || newConsent ? {
+    choice: same(oldConsent?.choice, newConsent?.choice, "source.consent.choice"),
+    terms: same(oldConsent?.terms, newConsent?.terms, "source.consent.terms"),
+    date: same(oldConsent?.date, newConsent?.date, "source.consent.date"),
+    evidence: same(oldConsent?.evidence, newConsent?.evidence, "source.consent.evidence"),
+  } : undefined;
+  const media = before.media || next.media ? {
+    paths: unique([...(before.media?.paths ?? []), ...(next.media?.paths ?? [])]),
+    links: unique([...(before.media?.links ?? []), ...(next.media?.links ?? [])]),
+    expectedSha256: same(before.media?.expectedSha256, next.media?.expectedSha256, "media.sha256"),
+  } : undefined;
+  if (before.original && next.original && blobKey(before.original) !== blobKey(next.original)) invalid("source.original");
+  const original = before.original && next.original
+    ? (compare(before.original.path, next.original.path) <= 0 ? before.original : next.original)
+    : before.original ?? next.original;
+  if (original && media?.expectedSha256 && original.sha256 !== media.expectedSha256) invalid("media.sha256");
+  return asset({
+    ...before, media, original, contributor, legacyConsent,
+    title: same(before.title, next.title, "source.title"),
+    text: same(before.text, next.text, "source.text"),
+    sourceDate: same(before.sourceDate, next.sourceDate, "source.date"),
+    stepPosition: same(before.stepPosition, next.stepPosition, "source.step-position"),
+    legacyLinks: unique([...before.legacyLinks, ...next.legacyLinks]),
+    uses: union(before.uses, next.uses, (use) => use.id, "source.use"),
+    attachmentPaths: unique([...before.attachmentPaths, ...next.attachmentPaths]),
+    attachments: union(before.attachments, next.attachments, (file) => file.path, "source.attachment"),
+  }, "source");
+}
+
+const evidenceVersion = (entry: PermissionEvidence) => canonical([entry.id, entry.version]);
+function plan(
+  current: ImportState | null, source: SourceAsset, evidence: readonly PermissionEvidence[],
+  files: Map<string, PortableFile>,
+): ImportWrite | undefined {
+  const merged = current ? mergeSource(current.source, source) : source;
+  const knownEvidence = new Map(current?.permissions.map((record) => [evidenceVersion(record), record]));
+  const appendEvidence = evidence.filter((record) => {
+    const previous = knownEvidence.get(evidenceVersion(record));
+    same(previous, record, "permissions.version");
+    return !previous;
+  });
+  if (current && !appendEvidence.length && canonical(current.source) === canonical(merged)) return;
+  const knownFiles = new Set([
+    ...(current?.source.original ? [blobKey(current.source.original)] : []),
+    ...(current?.source.attachments.map(blobKey) ?? []),
+  ]);
+  const refs = [...merged.attachments, ...(merged.original ? [merged.original] : [])];
+  const required = unique(refs.map(blobKey)).filter((key) => !knownFiles.has(key));
+  return {
+    expectedRevision: current?.revision ?? null, source: merged, appendEvidence,
+    files: required.map((key) => files.get(key) ?? invalid("source.file")),
+  };
+}
+
+function success(status: "applied" | "unchanged" | "reconciled", source: SourceAsset, evidenceAdded?: number): Receipt {
+  return {
+    assetId: source.id, status, mediaPending: !!source.media && !source.original,
+    ...(source.original && { originalSha256: source.original.sha256 }),
+    ...(evidenceAdded !== undefined && { evidenceAdded }),
+  };
+}
+
+async function write(
+  source: SourceAsset, evidence: readonly PermissionEvidence[], files: Map<string, PortableFile>, store: ImportCallbacks,
+): Promise<Receipt> {
+  const assetId = source.id;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let current: ImportState | null;
+    try {
+      current = await store.readImport(assetId);
+    } catch {
+      return { assetId, status: "read-failed" };
+    }
+    let change: ImportWrite | undefined;
+    try {
+      change = plan(current, source, evidence, files);
+    } catch (error) {
+      if (!(error instanceof MoveError)) throw error;
+      return { assetId, status: "conflict", field: error.field };
+    }
+    if (!change && current) return success("unchanged", current.source, 0);
+    if (!change) throw new Error("import plan missing");
+
+    try {
+      if (await store.writePrivateImport(change) === "written") {
+        return success("applied", change.source, change.appendEvidence.length);
+      }
+    } catch {
+      // A failed acknowledgement can follow a successful commit. Read before any new attempt.
+      try {
+        const observed = await store.readImport(assetId);
+        if (observed && !plan(observed, source, evidence, files)) return success("reconciled", observed.source);
+      } catch {
+        // An unreadable or contradictory result cannot confirm the write.
+      }
+      return { assetId, status: "uncertain" };
+    }
+  }
+  return { assetId, status: "conflict", field: "source.revision" };
+}
+
+export async function apply(input: Record<string, unknown>, callbacks: ImportCallbacks) {
+  const batch = await buildPreview(input);
+  const receipts: Receipt[] = [];
+  for (const entry of batch.accepted) {
+    receipts.push(await write(entry.source, entry.permissions.map(({ evidence }) => evidence), batch.files, callbacks));
+  }
+  return { preview: batch.report, receipts };
+}
+
+// The same read/compare/write path handles first attempts and retries with refreshed inputs.
+export { apply as reconcile };

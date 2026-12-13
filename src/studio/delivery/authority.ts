@@ -1,0 +1,105 @@
+import type {
+  AuthorityContext, DeliveryAction, DeliveryAuthority, DeliveryIssue, Denial, PermissionSnapshot,
+} from "./types.ts"
+import { isId, requireValue } from "./validation.ts"
+
+type Subject = Omit<AuthorityContext, "actorId" | "action" | "deliveryId">
+
+type ContentResult = { permission: PermissionSnapshot } | { issue: DeliveryIssue }
+
+export type DeliveryErrorCode = DeliveryIssue | "not_found" | "conflict" | "file_unavailable"
+  | "file_only" | "removal_started" | "persistence_unavailable"
+
+export class DeliveryError extends Error {
+  readonly code: DeliveryErrorCode
+
+  constructor(code: DeliveryErrorCode) {
+    super(code)
+    this.name = "DeliveryError"
+    this.code = code
+  }
+}
+
+function snapshot(input: PermissionSnapshot): PermissionSnapshot {
+  const { version, validUntil } = input
+  requireValue(isId(version) && (validUntil === null || Number.isSafeInteger(validUntil)) &&
+    Array.isArray(input.bindings) && input.bindings.length > 0 && input.bindings.length <= 256)
+  const bindings = Array.from(input.bindings, ({ assetId, assetRevision, grantId, grantRevision, speakerId }) => {
+    requireValue([assetId, assetRevision, grantId, grantRevision].every(isId) &&
+      (speakerId === undefined || isId(speakerId)))
+    const binding = { assetId, assetRevision, grantId, grantRevision }
+    return speakerId === undefined ? binding : { ...binding, speakerId }
+  })
+  return { version, validUntil, bindings }
+}
+
+function samePermission(a: PermissionSnapshot, b: PermissionSnapshot): boolean {
+  const keys = ({ bindings }: PermissionSnapshot) => bindings.map((binding) => JSON.stringify([
+    binding.assetId, binding.assetRevision, binding.grantId, binding.grantRevision, binding.speakerId ?? null,
+  ])).sort()
+  const left = keys(a)
+  const right = keys(b)
+  return a.version === b.version && a.validUntil === b.validUntil &&
+    left.length === right.length && left.every((key, index) => key === right[index])
+}
+
+function denial(reason: Denial): DeliveryIssue {
+  return reason === "forbidden" || reason === "paused" || reason === "policy" || reason === "rights"
+    ? reason : "authority_unavailable"
+}
+
+function unavailable(error: unknown): DeliveryIssue {
+  return error instanceof DeliveryError && error.code === "forbidden" ? "forbidden" : "authority_unavailable"
+}
+
+export class Authorization {
+  private readonly authority: DeliveryAuthority
+  private readonly actorId: string
+
+  constructor(authority: DeliveryAuthority, actorId: string) {
+    this.authority = authority
+    this.actorId = actorId
+  }
+
+  async requireAccess(action: DeliveryAction, deliveryId: string): Promise<void> {
+    let allowed: boolean
+    try {
+      allowed = await this.authority.access({ action, actorId: this.actorId, deliveryId })
+    } catch {
+      throw new DeliveryError("authority_unavailable")
+    }
+    if (allowed !== true) throw new DeliveryError("forbidden")
+  }
+
+  private context(action: AuthorityContext["action"], subject: Subject): AuthorityContext {
+    return {
+      ...subject, actorId: this.actorId, action, deliveryId: subject.manifest.deliveryId,
+    }
+  }
+
+  async content(action: "prepare" | "send" | "download" | "verify_live", subject: Subject): Promise<ContentResult> {
+    try {
+      if (action !== "verify_live") await this.requireAccess(action, subject.manifest.deliveryId)
+      const decision = await this.authority.content(this.context(action, subject))
+      if (decision.allowed !== true) return { issue: denial(decision.reason) }
+      const permission = snapshot(decision.permission)
+      if (permission.validUntil !== null && Date.now() >= permission.validUntil) return { issue: "rights" }
+      if (subject.preparedPermission && !samePermission(subject.preparedPermission, permission)) {
+        return { issue: "permission_changed" }
+      }
+      return { permission }
+    } catch (error) {
+      return { issue: unavailable(error) }
+    }
+  }
+
+  async control(action: "readback" | "remove", subject: Subject): Promise<DeliveryIssue | null> {
+    try {
+      await this.requireAccess(action, subject.manifest.deliveryId)
+      const decision = await this.authority.control(this.context(action, subject))
+      return decision.allowed === true ? null : denial(decision.reason)
+    } catch (error) {
+      return unavailable(error)
+    }
+  }
+}

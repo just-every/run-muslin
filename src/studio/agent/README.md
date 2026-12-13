@@ -1,0 +1,45 @@
+# Muslin MCP integration
+
+Call `agentResponse(request, env, execute)` before ordinary app authentication or redirects. Return its response when it handles the path. Use the same canonical runtime bindings as the app and pass the dispatcher shared with the native studio routes. Base owns `/mcp`, protected-resource metadata, `/agents` and its person API, and the signed policy, grant, access-revocation and decision-relay routes. The specialist-event key challenge is served at `/api/rer/specialist-event-key`.
+
+## Native dispatcher
+
+The MCP arguments for an edit, for example, use this shape.
+
+```json
+{
+  "name": "muslin.brief.save",
+  "arguments": {
+    "payload": { "product": "Exhibition", "brand": "Gallery", "colour": "#691948", "hook": "Spring collection", "cta": "Visit", "audience": "Visitors", "channel": "website", "purpose": "Preview", "claimEvidence": "Exhibit catalogue" },
+    "expected_revision": 3,
+    "idempotency_key": "sample-edit-4"
+  }
+}
+```
+
+Base adds `idempotency_key` on mutations and accepts an integer `expected_revision` for their optimistic precondition. The dispatcher receives `execute(nativeOperatorId, 'brief.save', payload)` with the native fields intact. Validate those fields against the action's native schema.
+
+Call `agentAdmission(input)` at dispatcher entry. It reads immutable, in-process metadata carried on a symbol. The payload contains application data and cannot supply that metadata through JSON. Preserve the original input reference until the dispatcher reads it. Use the admission's current sponsor, agent, scopes, client and consent for authorization and attribution. Persist its operation ID, idempotency key and named approvers where the native workflow needs them.
+
+Three internal dispatcher actions use the same metadata. Keep them inside the server dispatcher and require genuine admission for them.
+
+- `agent.inspect` receives `{ action, payload, replay }` and returns an `Inspection`. It is a read-only preflight over current native records. Validate actor access and action arguments. Resolve the audit-safe native target, numeric revision and bounded opaque guard for the decision facts. Compute Base classes from actual destinations, amounts, rights, disclosure, provider eligibility and other effect facts. For an access change, identify the actual subject and direction so Base can refuse self-escalation. For a mutation, supply an audit-safe summary of the planned effect. For a completed replay, recheck the current actor's access to the retained receipt without depending on an unconsumed preparation record. Base retains the original effect facts on replay.
+- `agent.resource.read` receives `{ kind, id }` and returns the current permitted read projection or `null`. Apply current role, client, consent, source rights and erasure checks to every read, including event visibility. Serialize projections without private object keys, credentials or raw media URLs.
+- `agent.erasure.fenced` receives `{ action, payload }` and returns whether the authorized native target is under an active subject erasure fence. Consult the same native fence used by the mutation transaction. The erasure operation itself follows the native erasure service's own admission.
+
+For effects, compare the admitted revision and guard with the current native state at the effect boundary. Include the relevant rights and authority revisions in the guard even when they update separately from the edited record. The same guard binds Base's approval evidence. Record actual attempted effects and provider receipts using the original operation identity. An uncertain delivery must reconcile its original delivery ID before any retry. Keep Pause, current permissions, spend and duration limits, and rights effective when queued work runs. A request for prohibited promotion is a native refusal. Authentic contributor testimony, rights-holder evidence and OS capture permission come through their native flows.
+
+Return `NativeReceipt` with `result` as the native JSON object, and optional `resources` and `events` from observed native state. Put stable IDs, limits, actual effects and unresolved destination state in `result`. Use the released `ToolRefusal` for typed refusals where execution made no effect. An ambiguous or partial effect needs a durable native receipt. Never return credentials, contribution-link tokens, private originals or authority-bearing URLs in retained tool results, summaries or events.
+
+## Released Base setup
+
+Use the unchanged `agent-door`, `agent-access-revocation`, `operator-auth`, `specialist-events`, `owner-claim` and their transitive imports in `src/modules`. Use Foundation's `Bindings`, `authConfig(env)` and `operatorAuth(env).getSession(request)`. The same operator allow list and native session rules apply here. Business subjects resolve through the durable owner and team mappings.
+
+- Apply Base's `agent-door/schema/agent-door.sql` and `agent-door/schema/replay-aliases.sql` as migrations. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
+- Apply operator-auth's native schemas, Business settings migrations `0001` through `0003`, and the import door's revoked key ledger. Adopt signed Business settings through the existing settings handler before admitting Business tokens.
+- Supply the canonical `AUTH_ORIGIN`, `DB`, `OWNER_EMAIL` and the existing `SESSION_SECRET` used by Foundation. Paired installs use `RER_OWNER_CLAIM_ISSUER`, `RER_OWNER_CLAIM_INSTALLATION_ID`, `RER_OWNER_CLAIM_PUBLIC_KEYS` and optional matching `RER_OWNER_CLAIM_APP_ORIGIN`.
+- Supply `RER_AGENT_INSTALLER_KEYS` only where the deployer issues installer grants. For a Business-managed installer, use `muslin-studio` as the studio job in deployment configuration. Archive and erasure have separate jobs and scopes. Request the subset needed for the job. In this Base release, retained event polling uses a Business token with `events:read` and the relevant resource scopes because installer job validation covers native tool and resource scopes.
+- Apply `specialist-events/schema.sql`. Set `MUSLIN_IMPORT_DOOR_KEY` to the native import door's permanent revoked-key namespace. Include `studioEventStatement` in the same D1 batch as each native transition using a stable event ID, then call `sendDueStudioEvent` from existing scheduled work. An unpaired installation skips the signed outbox. Agent receipts can also retain the scoped MCP event. Use `emitStudioEvent` for a committed transition attributable to an actual native person.
+- Base enforces class rules and their per-call and daily limits. Enforce configured provider spend caps at the native provider boundary, including ambiguous-result reconciliation.
+
+The surface declares runtime capabilities and actions. The public-route tests exercise the wire and policy with synthetic native records. Complete the Base conformance journey with the integrated action payloads, resource projections and classification fixtures, and exercise the real capture and contributor flows against the shared native services.

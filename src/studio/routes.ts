@@ -1,0 +1,102 @@
+import {saveSequence,publishSequence,tourResponse} from './tours.ts'
+import {operatorAuth,runtimeBindings,type Bindings} from '../auth.server'
+import {Store,json,Refusal,field,type Input} from './store.ts'
+import {run} from './actions.ts'
+import {current,share,place} from './cuts.ts'
+import {admit} from './admission.ts'
+import {handoff} from './handoff.ts'
+import {capture,generator} from './jobs.ts'
+import {transfer} from './transfer.ts'
+import {CardError} from './creative/index.ts'
+import {DeliveryError} from './delivery/index.ts'
+import {MoveError} from './move/index.ts'
+import {read,LibraryError} from './library/index.ts'
+import {contribution} from './contributions.ts'
+import {participant,bindProofMedia,ProofError} from './proof/index.ts'
+import {privateFiles} from './proof/private-files.ts'
+import {trackTransition} from './agent/events.ts'
+import {agentResponse} from './agent/index.ts'
+
+async function execute(env:Bindings,actor:string,action:string,input:Input){
+ const store=new Store(env.DB,actor,trackTransition(env))
+ const ai=()=>generator(store,env)
+ return admit(store,action,input,async()=>{
+  if(input.promotion==='prohibited'||input.termsPermitPromotion===false)throw new Refusal('Prohibited promotion',403)
+  if(action.startsWith('import.')||action.startsWith('archive.'))return transfer(store,action,input)
+  if(action.startsWith('capture.')||action.startsWith('job.')&&input.captureId)return capture(store,action,input)
+  if(action==='generation.estimate')return ai().quote(input)
+  if(action==='generation.start'||action==='job.status'&&input.key)return ai().execute(action,input)
+  if(action==='job.status')return current(store,field(input,'jobId'))
+  if(action==='job.cancel')throw new Refusal('Render completed or already submitted. Check the receipt before changing a release.',409)
+  if(action.startsWith('delivery.')||input.deliveryId&&['placement.reconcile','placement.remove'].includes(action))return handoff(store,env,action,input)
+  if(action==='walkthrough.edit')return saveSequence(store,input)
+  if(action==='placement.publish'&&input.sequenceId)return publishSequence(store,input,env.AUTH_ORIGIN)
+  if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId)return contribution(store,env,action,input)
+  return run(store,action,input)
+ },async request=>(await ai().quote(request)).reserveMicros)
+}
+const privateFile=(data:ArrayBuffer,type:string,download?:string)=>new Response(data,{headers:{
+ 'Content-Type':type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
+ 'Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; sandbox",
+ ...(download?{'Content-Disposition':'attachment; filename="'+download+(type==='video/mp4'?'.mp4':'.png')+'"'}:{})
+}})
+export async function studioResponse(request:Request,bindings:Bindings):Promise<Response|null>{
+ const env=runtimeBindings(bindings)
+ const {pathname:path}=new URL(request.url)
+ bindProofMedia(env.DB,privateFiles(env.DB))
+ const tour=/^\/share\/([a-f0-9-]{36})(?:\/media\/(\d+))?$/.exec(path)
+ const shared=/^\/share\/([0-9a-f]{40})$/.exec(path)
+ try{
+  if(tour)return await tourResponse(new Store(env.DB,'public'),request,tour[1],tour[2])
+  if(shared&&request.method==='GET')return await share(new Store(env.DB,'public'),shared[1])
+  if(path.startsWith('/contribute/')){
+   if(new URL(request.url).origin!==env.AUTH_ORIGIN)return json({error:'Invalid participant origin'},403)
+   return await participant(request,env.DB,env.AUTH_ORIGIN)
+  }
+  const agent=await agentResponse(request,env,(actor,action,input)=>execute(env,actor,action,input))
+  if(agent)return agent
+  if(path.startsWith('/permission/')&&request.method==='GET'){
+   const row=await env.DB.prepare('SELECT cut_id FROM studio_delivery WHERE id=?').bind(path.slice(12)).first<{cut_id:string}>()
+   if(!row)return json({available:false},404)
+   const cut=await current(new Store(env.DB,'public'),row.cut_id)
+   return json({available:true,digest:cut.digest})
+  }
+  if(!path.startsWith('/api/studio/'))return null
+  const session=await operatorAuth(env).getSession(request)
+  if(!session||session.operator.status!=='active'||!['owner','admin'].includes(session.operator.role))throw new Refusal('Studio access required',403)
+  const store=new Store(env.DB,session.operator.id,trackTransition(env))
+  const media=/^\/api\/studio\/(preview|source)\/([a-zA-Z0-9_.:-]+)$/.exec(path)
+  if(media&&request.method==='GET'){
+   if(media[1]==='source'){
+    const {asset,bytes}=await read(env.DB,media[2])
+    return privateFile(bytes.slice().buffer,asset.mime)
+   }
+   const cut=await current(store,media[2])
+   const bytes=await store.bytes(cut.id,cut.digest)
+   await current(store,cut.id)
+   return privateFile(bytes,cut.mime??'image/png')
+  }
+  if(request.method!=='POST'||request.headers.get('Origin')!==env.AUTH_ORIGIN||request.headers.get('content-type')?.split(';')[0]!=='application/json')throw new Refusal('Same-origin JSON required',403)
+  if(Number(request.headers.get('content-length'))>32*1024*1024)throw new Refusal('Upload too large',413)
+  const input=await request.json<Input>()
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Refusal('Invalid studio input')
+  const action=path.slice('/api/studio/'.length)
+  if(action==='download'){
+   const cut=await current(store,field(input,'cutId'))
+   const data=await store.bytes(cut.id,cut.digest)
+   await place(store,input,'download')
+   await current(store,cut.id)
+   return privateFile(data,cut.mime??'image/png',cut.id)
+  }
+  const response=await execute(env,store.actor,action,input)
+  return response instanceof Response?response:json(response)
+ }catch(error){
+  if(path.startsWith('/permission/'))return json({available:false},410)
+  if(error instanceof LibraryError||error instanceof CardError||error instanceof DeliveryError||error instanceof MoveError)return json({error:error.message,code:error.code},422)
+  if(error instanceof ProofError)return json({error:error.message,code:error.code},error.status)
+  if(shared||tour)return json({error:'Unavailable'},410)
+  if(error instanceof Refusal)return json({error:error.message},error.status)
+  if(error instanceof SyntaxError)return json({error:'Invalid JSON'},400)
+  return json({error:'Could not complete this operation.'},500)
+ }
+}

@@ -1,0 +1,184 @@
+import {
+  conflict, digest, flag, id, invalid, json, key, missing, now, object, oneOf, owned, rows, sqlNow, text, unpack,
+  type AnswerRow, type Db, type LinkRow, type RequestRow, type ReviewRow,
+} from "./data.ts"
+import {
+  discardOriginal, inspectUpload, originalInfo, readOriginal, storeOriginal, type Original,
+} from "./media.ts"
+import { selected, type Choice, type Specification } from "./terms.ts"
+
+export interface AnswerEvidence {
+  participant: string
+  actor: { method: "scoped_link_self_attestation"; name: string }
+  choices: Choice[]
+  recordingTerms: string | null
+  originalText: string
+  cameraOperator: string
+  comment: string
+}
+
+export function answerView(answer: AnswerRow) {
+  return {
+    receiptId: answer.id,
+    linkId: answer.link_id,
+    reviewId: answer.review_id,
+    outcome: answer.outcome,
+    at: new Date(answer.created_at).toISOString(),
+    ...unpack<AnswerEvidence>(answer.evidence),
+    original: originalInfo(answer.original ? unpack<Original>(answer.original) : null),
+  }
+}
+
+export async function getAnswer(db: Db, requestId: string, reviewId: string | null) {
+  return db.prepare("SELECT * FROM proof_answers WHERE request_id = ? AND review_id IS ?")
+    .bind(requestId, reviewId).first<AnswerRow>()
+}
+
+export interface WithdrawalRow {
+  id: string
+  choice: string
+  request: string
+  actor: string
+  created_at: number
+}
+
+export function withdrawalView(row: WithdrawalRow) {
+  return { ...row, request: unpack<{ type: "withdraw" | "narrow"; note: string }>(row.request) }
+}
+
+export async function withdrawalList(db: Db, answerId: string) {
+  const records = await rows<WithdrawalRow>(db,
+    "SELECT id, choice, request, actor, created_at FROM proof_withdrawals WHERE answer_id = ? ORDER BY rowid", answerId)
+  return records.map(withdrawalView)
+}
+
+export async function readAnswer(db: Db, actor: string, input: Record<string, unknown>, original: boolean, binding: D1Database) {
+  const request = await owned(db, actor, input.requestId)
+  const reviewId = input.reviewId == null ? null : key(input.reviewId, "Review ID")
+  if (reviewId) {
+    const review = await db.prepare("SELECT * FROM proof_reviews WHERE id = ? AND request_id = ?")
+      .bind(reviewId, request.id).first<ReviewRow>()
+    if (!review) return missing()
+  }
+  const answer = await getAnswer(db, request.id, reviewId)
+  if (!answer) return original || input.receiptId !== undefined ? missing() : { requestId: request.id, response: null }
+  if (input.receiptId !== undefined && key(input.receiptId, "Response receipt") !== answer.id) return missing()
+  if (original) {
+    if (input.receiptId === undefined) return invalid("Supply the exact contribution receipt to read its original.")
+    if (!answer.original || answer.outcome !== "returned") return missing()
+    return readOriginal(binding, unpack<Original>(answer.original))
+  }
+  const review = reviewId ? await db.prepare(`SELECT id, revision_id, version, terms FROM proof_reviews
+    WHERE id = ?`).bind(reviewId).first<ReviewRow>() : null
+  return {
+    requestId: request.id, response: answerView(answer),
+    revision: review ? { id: review.revision_id, version: review.version, offered: unpack<Choice[]>(review.terms) } : null,
+    withdrawals: await withdrawalList(db, answer.id),
+  }
+}
+
+export function participantName(input: Record<string, unknown>, spec: Specification) {
+  const name = text(input.name, "Your name")
+  if (name.normalize("NFC") !== spec.participant.name.normalize("NFC")) {
+    return invalid("Enter the name shown on your private request.")
+  }
+  return name
+}
+
+export async function submitAnswer(
+  db: Db, binding: D1Database, link: LinkRow, request: RequestRow, review: ReviewRow | null,
+  value: unknown, file: File | null,
+) {
+  const input = object(value, "Response")
+  const spec = unpack<Specification>(request.specification)
+  const name = participantName(input, spec)
+  const outcome = review
+    ? oneOf(input.outcome, ["confirmed", "declined", "changes_requested"], "Review decision")
+    : oneOf(input.outcome, ["returned", "declined"], "Contribution decision")
+  const offered = review ? unpack<Choice[]>(review.terms) : spec.choices
+  const grants = selected(input.choices ?? [], offered)
+  if (outcome !== "returned" && outcome !== "confirmed" && grants.length) {
+    return invalid("Select terms only when returning or confirming a contribution.")
+  }
+  if (outcome === "confirmed" && offered.length > 0 && grants.length === 0) {
+    return invalid("Select the proposed terms you confirm or choose to decline.")
+  }
+  if (outcome !== "returned" && file) return invalid("A recording belongs on a returned contribution.")
+  const originalText = text(input.text, "Contribution text", 18_000, true)
+  const cameraOperator = text(input.cameraOperator, "Camera operator", 200, true)
+  if (outcome !== "returned" && (originalText || cameraOperator)) return invalid("A contribution requires a returned response.")
+  if (outcome === "returned" &&
+      (!flag(input.recordingAccepted, "Private intake consent") || (!file && !originalText.trim()))) {
+    return invalid("Accept the private intake terms and add your text or recording.")
+  }
+  const upload = file ? await inspectUpload(file, file.name, input.durationMs) : null
+  if (cameraOperator && !upload?.info.type.startsWith("video/")) {
+    return invalid("A camera operator applies to a video contribution.")
+  }
+  const comment = text(input.comment, "Response note", 2_000, true)
+  if (outcome === "changes_requested" && !comment.trim()) return invalid("Describe the change you want to request.")
+  const evidence: AnswerEvidence = {
+    participant: spec.participant.name,
+    actor: { method: "scoped_link_self_attestation", name },
+    choices: grants,
+    recordingTerms: outcome === "returned" ? spec.recordingTerms : null,
+    originalText,
+    cameraOperator,
+    comment,
+  }
+  const fingerprint = await digest(json({ outcome, evidence, original: upload?.info ?? null }))
+  const replay = (answer: AnswerRow) => {
+    if (answer.fingerprint !== fingerprint) return conflict("A different response is already recorded. Read the receipt or request a change.")
+    return answerView(answer)
+  }
+  const existing = await getAnswer(db, request.id, link.review_id)
+  if (existing) return replay(existing)
+  const original = upload ? await storeOriginal(binding, request.id, upload) : null
+  const answerId = id()
+  let saved: AnswerRow | null
+  try {
+    await db.prepare(`INSERT INTO proof_answers
+      (id, request_id, link_id, review_id, fingerprint, outcome, evidence, original, created_at)
+      SELECT ?, request_id, id, review_id, ?, ?, ?, ?, ? FROM proof_links
+      WHERE id = ? AND revoked_at IS NULL AND expires_at > ${sqlNow}
+      ON CONFLICT DO NOTHING`)
+      .bind(answerId, fingerprint, outcome, json(evidence), original && json(original), now(), link.id).run()
+    saved = await getAnswer(db, request.id, link.review_id)
+  } catch (error) {
+    // A failed reply can follow a successful write. Consult the primary before deleting its object.
+    const committed = await getAnswer(binding.withSession("first-primary"), request.id, link.review_id)
+    if (committed?.id === answerId) return answerView(committed)
+    await discardOriginal(binding, original)
+    throw error
+  }
+  if (saved?.id !== answerId) await discardOriginal(binding, original)
+  if (!saved) return missing()
+  return replay(saved)
+}
+
+export async function requestWithdrawal(db: Db, request: RequestRow, link: LinkRow, value: unknown) {
+  const spec = unpack<Specification>(request.specification)
+  const input = object(value, "Withdrawal request")
+  const actor = participantName(input, spec)
+  const answer = await getAnswer(db, request.id, link.review_id)
+  if (!answer) return missing()
+  const clientKey = key(input.key, "Withdrawal key")
+  const choice = key(input.choice, "Permission to narrow or withdraw")
+  const evidence = unpack<AnswerEvidence>(answer.evidence)
+  if (!evidence.choices.some(option => option.id === choice) &&
+      !(choice === "private_intake" && answer.outcome === "returned")) return missing()
+  const type = oneOf(input.type, ["narrow", "withdraw"], "Withdrawal action")
+  const note = text(input.note, "Requested change", 2_000, type === "withdraw")
+  const details = json({ type, note })
+  await db.prepare(`INSERT INTO proof_withdrawals (id, answer_id, link_id, client_key, choice, request, actor, created_at)
+    SELECT ?, ?, l.id, ?, ?, ?, ?, ? FROM proof_links l
+    WHERE l.id = ? AND l.revoked_at IS NULL AND l.expires_at > ${sqlNow}
+    ON CONFLICT DO NOTHING`)
+    .bind(id(), answer.id, clientKey, choice, details, actor, now(), link.id).run()
+  const saved = await db.prepare(`SELECT id, choice, request, actor, created_at FROM proof_withdrawals
+    WHERE answer_id = ? AND client_key = ?`).bind(answer.id, clientKey)
+    .first<WithdrawalRow>()
+  if (!saved) return missing()
+  if (saved.choice !== choice || saved.request !== details) return conflict("This receipt key already records a different request.")
+  return withdrawalView(saved)
+}

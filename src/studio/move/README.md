@@ -1,0 +1,201 @@
+# Muslin migration
+
+The shared import door calls the exports in `index.ts`. It authorizes the current
+actor and workspace before it reads or writes private material. An agent uses
+the same door under company policy and Pause. Replacement or publication of an
+embed is a separate, authorized operation through the studio's delivery
+workflow. The migration retains the old reference and the material needed for
+comparison.
+
+## Preview input
+
+| Field | Schema |
+| --- | --- |
+| `product` | `screen-studio`, `canva`, `arcade`, `supademo`, `media-library`, `senja`, `testimonial.to`, `vocal-video`, or `company` |
+| `sourceSet` | Stable ID for the vendor workspace, collector, or library within the destination workspace |
+| `asOf` | UTC ISO instant used to report expiry and permission evidence consistently |
+| `csv` | Optional CSV text for the four proof products |
+| `columns` | Optional map from CSV field names below to exact headers in this export |
+| `items` | Optional array of source and step entries described below |
+| `files` | Optional array of `{ path, mimeType, base64, sha256? }` for supplied files |
+
+A source entry has `sourceId` and optional `title`, `text`, `legacyUrl`,
+`sourceDate`, `contributor: { name?, email?, company?, role? }`,
+`legacyConsent: { choice?, terms?, date?, evidence? }`,
+`media: { path?, url?, expiresAt?, sha256? }`, `attachments: string[]`,
+`permissions`, and `uses`. A `media` object declares that an original is
+expected. Use its relative `path` to pair the original with supplied bytes.
+Attachments use the same relative paths. A known use is
+`{ id, destination, observedState, observedAt?, externalVersion? }`, where
+`observedState` is `live | removed | expired | delivered | unknown`.
+
+- **Screen Studio** reads exported MP4s.
+- **Canva** reads exported images and videos. Give each output its own stable
+  source ID, or omit `items` to use relative file paths as IDs.
+- **Arcade and Supademo** read image and video exports and supplied step text.
+  Give the walkthrough a `sourceId` and put its steps in `steps`. Each step
+  has its own `sourceId` plus optional `position`, `title`, `text`,
+  `media`, `legacyUrl`, `attachments`, `permissions`, and `uses`.
+  The one-based array position is the default. Supply the original `position`
+  when retrying one step on its own.
+- **Media library** reads supplied image, video, audio, and text or caption
+  originals. Screen Studio and library file-only imports also use paths as IDs.
+- **Senja and Testimonial.to** read testimonial CSV rows plus paired files and
+  evidence. **Vocal Video** reads respondent CSVs and paired originals,
+  transcripts, captions, and releases. **Company** accepts CSV or the same
+  manifest for company-held material.
+
+CSV accepts a UTF-8 BOM, quoted commas, doubled quotes, and multiline quoted
+cells. Common header aliases cover `sourceId`, `title`, `text`, `name`,
+`email`, `company`, `role`, `sourceDate`, `type`, `mediaPath`,
+`mediaUrl`, `mediaExpiresAt`, `mediaSha256`, `legacyUrl`,
+`consentChoice`, `consentTerms`, `consentDate`, and `consentEvidence`.
+A manifest item can supplement a row by `sourceId`. For an export without an
+ID column, set each supplement's `csvRow` to the one-based data record number
+and pair it with a stable `sourceId`. Keep those IDs on later exports or
+retries. CSV consent fields preserve the wording and observed response.
+Structured permission evidence carries the identified authority and scope.
+
+Supported file types are MP4, QuickTime, WebM, PNG, JPEG, WebP, GIF, MP3, M4A,
+WAV, WebVTT, SubRip, PDF, and UTF-8 text. Proof originals can be video, audio,
+or text. Releases, captions and supporting files can be attached to a source.
+The reader validates container signatures and structure and verifies SHA-256
+over the supplied bytes. Decoding and rendering belong to the media pipeline.
+Paths are relative portable names and are never opened by the reader. Source
+and media URL references keep the HTTP(S) origin and path. Query and fragment
+values are omitted from these references. Preview can report conventional
+signed-link expiries or a supplied `expiresAt` without following the URL.
+
+`await preview(input)` returns file and source results, duplicate and rejection
+reasons, source IDs, original digests, known links, pending files, counts of
+reusable text or bytes, missing edit or interaction history, and rights gaps.
+Counts describe the supplied batch. Text, permissions, known destinations and
+files are private data. Display them as data and handle file downloads through
+the authenticated host.
+
+### Supplied permission evidence
+
+Each entry has a stable legacy `sourceId`, positive integer `version`,
+`action: "recording" | "publication"`, and
+`decision: "allowed" | "declined" | "withdrawn" | "unknown"`. Optional fields
+are `authority`, exact `terms`, `recordedAt`, `reference` to the evidence,
+`evidencePath` to supplied evidence bytes, `scope`, and the subject
+`subject: "text" | "original"` or `sourceSha256` binding to exact media bytes.
+
+A complete publication scope specifies `publisher`, `channel`, `purpose`,
+`audience`, `territory`, `edits` (array of allowed edits), `attribution`,
+`disclosure`, `startsAt`, and `endsAt`. Explicit `null` dates indicate
+unbounded terms. Explicit empty attribution or disclosure strings record that
+the evidence requires none. Missing values remain unknown. A text-only row can
+bind evidence to its stable, immutable text. An original needs a matching
+`sourceSha256`. A vendor's approval label carries zero permission authority.
+`documented` describes the supplied evidence and dates as of the preview.
+The native rights evaluator can use authenticated evidence for its exact
+matching subject and scope under current policy and rights state.
+
+## Private import callbacks
+
+```ts
+interface ImportCallbacks {
+  readImport(assetId: string): Promise<ImportState | null>
+  writePrivateImport(change: ImportWrite): Promise<"written" | "conflict">
+}
+```
+
+`ImportState` returns the current `source`, append-only `permissions`, and an
+opaque `revision`. The host uses a workspace-scoped, current read that can
+observe a completed write after a lost acknowledgement. The write receives
+`expectedRevision` (null for create), the merged private `source`,
+`appendEvidence`, and newly referenced verified `files`. In one atomic
+compare-and-set, persist the source mapping, immutable blobs and append-only
+evidence keyed by ID and version. A blob is identified by MIME type and
+SHA-256. Stage large native storage writes as private bytes and make the
+records and blobs visible together. Return `conflict` when the revision
+condition fails and `written` only once the complete change is readable.
+
+`apply(input, callbacks)` and `reconcile(input, callbacks)` use the same
+deterministic operation. Asset IDs derive from product, source set, source ID
+and optional step ID. Existing origin bytes and evidence versions are
+immutable. A pending source can gain an original or attachment, and an existing
+asset can add later evidence versions. Resubmit the entries that need repair
+with their original IDs and the newly supplied files. The receipts distinguish
+applied, unchanged, reconciled by readback, conflicting, failed reads, and
+uncertain writes. A conflict with the same evidence version or a different
+original reports the field and leaves the native record intact.
+
+## Portable archive and restore
+
+`exportArchive(snapshot)` takes the host's authorized native records and
+returns a JSON-serializable `{ format: "muslin-move/v1", sha256, snapshot }`.
+For native sources, use the source's original asset ID and its stable source
+mapping. An `ArchiveSnapshot` contains these arrays.
+
+| Array | Record schema |
+| --- | --- |
+| `sources` | `SourceAsset` with stable `id`, `source: { product, sourceSet, sourceId, stepId? }`, `kind`, private visibility, original digest and path, attachment references, and supplied metadata |
+| `files` | `{ mimeType, sha256, base64 }` portable bytes for referenced originals, evidence, edit files and delivered outputs |
+| `edits` | `{ id, version, ranges, files, document }`. `document` is the native editable JSON. Ranges are `{ kind: "time", assetId, sha256, startMs, endMs }`, `{ kind: "text", assetId, start, end }` with UTF-16 offsets, or `{ kind: "whole", assetId, sha256 }` |
+| `permissions` | Supplied permission fields plus the native `id` and `assetId`, with every version retained |
+| `rightsHistory` | `{ id, grant: { id, version }, sequence, actor, at, action, details? }`. Sequence is unique within a grant. Actions are `recorded`, `amended`, `expired`, `withdrawn`, `reinstated`, and `corrected` |
+| `deliveries` | `{ id, destination, edit?, assetIds, grants, observedState, observedAt?, externalVersion?, details?, files }`. States are `prepared`, `sent`, `acknowledged`, `failed`, `uncertain`, and `unknown` |
+| `placements` | Delivery-style destination fields with optional `deliveryId` and `controller`. States are `live`, `disabled`, `expired`, `withdrawn`, `removed`, `unconfirmed`, and `unknown` |
+
+File references contain `path`, `mimeType`, and `sha256`. Edit and grant
+references contain `id` and `version`. The archive checksum covers canonical
+metadata and the ordered file digest and length manifest. Verification checks
+all blobs and referenced records. Keep the expected digest with the trusted
+export receipt.
+
+`restoreArchive(archive, expectedSha256, callbacks)` calls
+`writeHistoricalRestore(verifiedArchive)` only after verification against that
+trusted digest. The host writes into an empty private historical store in a
+transaction and records the digest as the idempotency key. It returns
+`restored`, `unchanged` for a replay, or `conflict` for a different restore
+or occupied target. Old destination states remain historical observations.
+Keep imported historical rights, grants and destinations out of authorization,
+outbox, scheduler and serving tables. An acknowledgement failure can be retried
+against the same digest.
+
+Each batch allows up to 1,000 inputs and files, 16 MiB per file, and 24 MiB
+of decoded files total. Archives accept up to 5,000 records per record type,
+the same blob limits, and 4 million characters of metadata. For large video
+exports, the import can retain original source references and report absent
+bytes. Supply and verify portable bytes within the limits when restoring an
+archive. The readers expect unpacked files and do not fetch links, unpack
+vendor ZIPs, or reconstruct editor features missing from an export.
+
+## Commands
+
+Preview a local synthetic Senja CSV. Add the manifest and local file bytes to
+this input for a media preview.
+
+```sh
+node --experimental-strip-types --input-type=module - ./synthetic-senja.csv <<'JS'
+import { readFile } from "node:fs/promises"
+import { preview } from "./src/studio/move/index.ts"
+
+const csv = await readFile(process.argv[2], "utf8")
+const report = await preview({
+  product: "senja", sourceSet: "example-export", asOf: "2026-05-01T00:00:00Z", csv,
+})
+console.log(report.counts)
+JS
+```
+
+Verify an archive locally using the digest recorded with its export.
+
+```sh
+node --experimental-strip-types --input-type=module - ./move-archive.json "$MOVE_ARCHIVE_SHA256" <<'JS'
+import { readFile } from "node:fs/promises"
+import { verifyArchive } from "./src/studio/move/index.ts"
+
+const archive = JSON.parse(await readFile(process.argv[2], "utf8"))
+console.log((await verifyArchive(archive, process.argv[3])).sha256)
+JS
+```
+
+Run the synthetic move-in, retry and restore flows.
+
+```sh
+node --experimental-strip-types --test tests/move.test.mjs
+```

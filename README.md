@@ -1,7 +1,44 @@
 # Muslin
 
-Creative production and customer stories. Trace each cut from its source and terms to every known placement.
+Turn a product capture or a customer contribution into channel-specific creative. Inspect the exact file, its permission and every known placement. A change of terms takes effect on the next request for a managed link.
 
 [Product contract](CONTRACT.md) · [Acceptance journeys](ACCEPTANCE.md) · [Claim coverage](docs/CLAIMS.md)
 
-This repository is under development. The contract describes the target. The first workflow turns one rights-cleared source into two channel assets and traces the effect of withdrawing one use.
+## Open a private studio
+
+Use Node 22.20.0 and pnpm 10.12.4. From a clean checkout, run
+
+```sh
+npx -y --cache .rer-home/npm @runeditrun/rer@0.2.247 dev
+```
+
+Use the local address reported by `RER_READY`. Keep the owner-only credential private. Complete setup and open `/app` as the owner. See [local operation](RUN-LOCALLY.md) and [deployment](OPERATIONS.md) for configuration, migration and recovery. Use an isolated installation for an evaluation. No mail or generation provider is needed for the following workflow.
+
+## Make and restrict two versions
+
+1. Choose **Add source** and upload an authorized PNG or JPEG under 8 MiB. Record its real origin, an exact source reference and the permission document. Keep any unverified source private.
+2. Choose **Record permission**. Copy the holder, exact terms, evidence, publisher, purpose, territory, audience, dates, attribution and required disclosure. Only when supported by those terms, enter `website, organic` for channels and `crop, text` for edits.
+3. Choose **Create variant**. Set the product, brand, message, call to action, claim source and accessible description. Render a landscape website image. Select its version and use **Share link** to name the placement and custodian. Open the link in a separate browser. Each distinct destination gets its own trace.
+4. Make an organic square from the same original. Change the headline and publish a second managed link. **Walkthrough** combines permitted versions for one use. A download or an external copy also needs a destination and custodian.
+5. In a private exercise, end the website use with **Restrict use** and record why. Inspect **Known placements**. Open the previous website links again and check for HTTP 410. Compare the organic file with the original download by SHA-256. Files held elsewhere need a controller receipt before removal can be recorded.
+
+An exercise limits use within this installation. It does not change the source licence. The author of a contribution supplies their own statement. A rights holder supplies actual permission. A studio editor or a workflow policy cannot provide either on their behalf.
+
+## Production
+
+- **Record a demo** captures one tab or window in browsers with WebM support. Check the source and any private content before saving. For timed steps, retakes and a scoped Mac window use the [capture runner](scripts/capture/README.md). If the OS requires Screen Recording access, give the person the runner identity and selected window. Retry that exact take only after observing permission, then compare the recorded file digest and step map.
+- Use the [offline timeline renderer](scripts/render/README.md) for video, crops, redaction, overlays, captions and previews. FFmpeg needs libx264, drawtext and ffprobe. Keep originals, intermediate media and output directories outside the checkout.
+- For migration, use [these reader formats](src/studio/move/README.md). Compare the preview with the source export. A private restore preserves historical information without switching links, issuing authority or reopening a withdrawn use.
+- [Delivery](src/studio/delivery/PROTOCOL.md) uses a preconfigured HTTPS controller. A missing receipt leaves the handoff uncertain. Reconcile the original delivery ID before any retry. An acknowledgement and a confirmed placement are distinct states.
+
+## Operate by agent
+
+Use [the MCP door](src/studio/agent/README.md) at `/mcp` with an existing sponsor and the narrow scopes in [agent-surface.json](agent-surface.json). Set policy and Pause in `/agents`. Before distribution, research the destination’s current rules, check the exact use and skip prohibited promotion. Verify the returned file, link and receipt, then follow up on outstanding external copies. A missing integration never grants permission. Use another permitted route where one exists. If a service reserves a permitted act for a person, give them its specific reason, target and prepared material. Resume from observed evidence and check the outcome.
+
+Optional generation is restricted to decorative assets with a configured eligible company provider, an explicit cost ceiling and a stored-processing grant for each input. Generated material cannot establish product behaviour or testimony. See [operations](OPERATIONS.md) and the contract status for limitations.
+
+## Verify and recover
+
+Run `pnpm install --frozen-lockfile`, `pnpm run build`, `pnpm run typecheck` and the affected commands in [verification.json](verification.json). The browser checks use Chromium and FFmpeg. Tests use private temporary databases and synthetic records.
+
+Before upgrading, retain the deployed revision and take a private database backup. Exercise the restore in isolation, compare the source and cut digests, and check the withdrawn links. Keep live distribution off until the existing permissions, restrictions and external receipts have been reconciled. Treat a portable historical export as sensitive data.

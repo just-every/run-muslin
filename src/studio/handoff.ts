@@ -1,0 +1,89 @@
+import {DeliveryService,type DeliveryRecord,type DeliveryPersistence,type HttpDestination,type DeliverySource} from './delivery/index.ts'
+import {Store,field,hash,Refusal,type Input} from './store.ts'
+import {active,paused} from './admission.ts'
+import {current,type Cut,type Placement} from './cuts.ts'
+import {permissions} from './permissions.ts'
+import {getCardLayout,type CardFormat} from './creative/index.ts'
+import type {Bindings} from '../auth.server.ts'
+
+function persistence(store:Store):DeliveryPersistence{
+ const db=store.db
+ return {
+  async withDelivery(id,work){
+   const holder=crypto.randomUUID(),now=Date.now()
+   const lock=await db.prepare(`INSERT INTO studio_locks VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET holder=excluded.holder,until_at=excluded.until_at WHERE until_at<? RETURNING id`).bind(id,holder,now+120000,now).first()
+   if(!lock)throw new Refusal('Delivery in progress',409)
+   try{
+    return await work({
+     async load(){
+      const row=await db.prepare('SELECT body FROM studio_delivery WHERE id=?').bind(id).first<{body:string}>()
+      return row?JSON.parse(row.body) as DeliveryRecord:null
+     },
+     async save(record,event){
+      const cut=await store.get<Cut>('cut',record.manifest.revisionId)
+      const commands=[
+       db.prepare(`INSERT INTO studio_delivery SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM studio_locks WHERE id=? AND holder=? AND until_at>?)
+        ON CONFLICT(id) DO UPDATE SET body=excluded.body`).bind(id,JSON.stringify(record),cut.id,id,holder,Date.now()),
+       db.prepare('INSERT INTO studio_delivery_events VALUES((SELECT id FROM studio_locks WHERE id=? AND holder=? AND until_at>?),?)').bind(id,holder,Date.now(),JSON.stringify(event))
+      ]
+      if(record.handoff.status!=='prepared'&&record.destination){
+       const p:Placement={deliveryId:id,cutId:cut.id,kind:'external',channel:cut.use.channel,use:cut.use,grantIds:cut.grantIds,digest:cut.digest,
+        destination:record.destination.id,controller:record.destination.controllerId}
+       const placementId='delivery_'+id
+       commands.push(db.prepare("INSERT OR IGNORE INTO studio_records VALUES(?,'placement',?,?,?)").bind(placementId,store.actor,new Date().toISOString(),JSON.stringify(p)))
+       for(const asset of cut.use.assetIds)commands.push(db.prepare('INSERT OR IGNORE INTO studio_ingredients VALUES(?,?)').bind(placementId,asset))
+      }
+      await db.batch(commands)
+     }
+    })
+   }finally{await db.prepare('DELETE FROM studio_locks WHERE id=? AND holder=?').bind(id,holder).run()}
+  },
+  async readFile(id,name){
+   if(name!==id+'.png')return null
+   const cut=await current(store,id)
+   return new Uint8Array(await store.bytes(id,cut.digest))
+  }
+ }
+}
+const origins:Record<string,DeliverySource['kind']>={product:'product_capture',company:'company_media',customer:'customer_evidence',generated:'generated','third-party':'third_party'}
+type DeliveryBindings=Bindings&{MUSLIN_DELIVERY?:string}
+export async function handoff(store:Store,env:DeliveryBindings,action:string,input:Input){
+ const destinations:HttpDestination[]=env.MUSLIN_DELIVERY?JSON.parse(env.MUSLIN_DELIVERY):[]
+ if(!destinations.every(d=>d.mode==='provider'))throw new Refusal('Invalid destination configuration')
+ const service=new DeliveryService({
+  actorId:store.actor,persistence:persistence(store),destinations,allowedOrigins:destinations.map(d=>new URL(d.baseUrl).origin),
+  authority:{
+   async access(){await active(store);return true},
+   async control(){return await paused(store)?{allowed:false,reason:'paused'}:{allowed:true}},
+   async content({manifest}){
+    if(await paused(store))return {allowed:false,reason:'paused'}
+    let cut
+    try{cut=await current(store,manifest.revisionId)}catch{return {allowed:false,reason:'rights'}}
+    const grants=(await permissions(store)).filter(g=>cut.grantIds.includes(g.id))
+    const ends=grants.flatMap(g=>g.endsAt?[Date.parse(g.endsAt)]:[])
+    return {allowed:true,permission:{version:await hash(new TextEncoder().encode(JSON.stringify(grants.map(g=>g.id).sort()))),
+     validUntil:ends.length?Math.min(...ends):null,bindings:grants.map(g=>({assetId:g.assetId,assetRevision:cut.sourceDigest,grantId:g.id,grantRevision:g.id}))}}
+   }
+  }
+ })
+ if(action==='delivery.prepare'){
+  const cut=await current(store,field(input,'cutId'))
+  if(cut.manifest)throw new Refusal('Use the rendered timeline bundle and record its external delivery')
+  const id=input.deliveryId?field(input,'deliveryId'):crypto.randomUUID()
+  const {width,height}=getCardLayout(cut.format as CardFormat)
+  const grants=(await permissions(store)).filter(g=>cut.grantIds.includes(g.id))
+  const bytes=await store.bytes(cut.id,cut.digest)
+  return service.prepare({recipientId:field(input,'recipientId'),manifest:{
+   deliveryId:id,revisionId:cut.id,destination:{kind:input.provider?'http':'files',id:field(input,'destination')},use:cut.use,
+   files:[{type:'image/png',name:cut.id+'.png',width,height,alt:cut.alt,bytes:bytes.byteLength,sha256:cut.digest}],
+   sources:[{kind:origins[cut.origin],reference:cut.use.assetIds[0],revision:cut.sourceDigest}],
+   cta:{text:cut.cta,url:field(input,'ctaUrl')},disclosures:cut.disclosure?[cut.disclosure]:[],
+   grant:{reference:cut.grantIds[0],statusUrl:env.AUTH_ORIGIN+'/permission/'+id,terms:grants.map(g=>g.terms)}
+  }})
+ }
+ const id=field(input,'deliveryId')
+ if(action==='placement.remove')return service.remove(id)
+ if(action==='placement.reconcile')return service.reconcile(id)
+ if(action==='delivery.send')return service.send(id)
+ throw new Refusal('Unknown handoff operation')
+}

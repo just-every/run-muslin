@@ -1,0 +1,24 @@
+import type { AgentDoorOptions } from '../../modules/agent-door/index.ts'
+
+const message = (text: string) => [{ role: 'user', content: { type: 'text', text } }]
+
+export const prompts = [
+  {
+    name: 'muslin.customer_filming_packet',
+    title: 'Prepare a customer filming packet',
+    clauses: ['MEDIA-010', 'PROOF-001', 'PROOF-002', 'PROOF-003'],
+    description: 'Prepare, send and verify a request for the named participant’s own recording.',
+    messages: () => message(
+      'Confirm the named participant and authorized sender. Prepare open questions, the proposed publisher and uses, and audio, lighting, framing and retake guidance. Use the scoped packet and the permitted transport, then verify its receipt. Check for an actual return or decline, reconcile an uncertain send before retrying, and continue permitted work while waiting. The participant supplies their own statement and recording; a qualified rights holder supplies permission. Record their actual evidence and verify covered uses before editing or delivery. Skip prohibited promotion.',
+    ),
+  },
+  {
+    name: 'muslin.refresh_released_demo',
+    title: 'Refresh a released demo',
+    clauses: ['MEDIA-010', 'MEDIA-003', 'MEDIA-007', 'MEDIA-008', 'PROOF-005', 'PROOF-006'],
+    description: 'Retake changed product steps and verify a permitted replacement.',
+    messages: () => message(
+      'Find the current placement, controller, exact release and original capture steps. Prepare a new scoped capture against the named environment and build. Record through the permitted browser session or granted native window, verify the take, and save a new revision with updated captions. Recheck all ingredient rights and disclosure for the actual destination. Retain the current placement until the authorized replacement is ready. Verify its receipt and live revision, and record any removal still owed by the controller. Skip prohibited promotion.',
+    ),
+  },
+] satisfies NonNullable<AgentDoorOptions['prompts']>
