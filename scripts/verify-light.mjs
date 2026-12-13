@@ -36,7 +36,7 @@ export async function lightReaders(files, { cwd = process.cwd(), plan } = {}) {
  }
  const indirect = new Set(['pnpm run test:typecheck', 'pnpm run test:runtime']);
  // Edition-owned lock validation is required for every light candidate.
- for (const path of ['edition.json', 'sources.lock.json', 'scripts/edition-authoring/cli.mjs']) await access(join(cwd, path));
+ for (const path of ['edition.json', 'sources.lock.json', 'package.json', 'pnpm-lock.yaml']) await access(join(cwd, path));
  if (files.some(path => /^(?:evidence|\.artifacts)\//.test(path) && !/\.(?:md|txt|png|jpe?g|pdf)$/.test(path))) return;
  const tests = new Set();
  for (const shard of [...plan.push, ...plan.nightly]) for (const command of shard.commands) {

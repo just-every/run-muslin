@@ -674,7 +674,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "5d8994971b4af981fd0db88ee84da65305ed4195ec7531a46a235691d322c4cd",
+      "sha256": "b9975ff75a95ff816114c736eb6c91312db6342349e3ad32c753aa3806166499",
       "executable": false
     },
     ".gitignore": {
@@ -1178,7 +1178,7 @@
       "executable": false
     },
     "scripts/verify-ci.mjs": {
-      "sha256": "9ea77ab103b87d545724b127a0518ba7b4f505667f67554cd7100a1f8fa13df8",
+      "sha256": "d117db7cf118a9ad44e147753781e067191d0fc6679cd0e2a73bc179e8efc521",
       "executable": false
     },
     "scripts/verify-evidence.mjs": {
@@ -1186,7 +1186,7 @@
       "executable": false
     },
     "scripts/verify-light.mjs": {
-      "sha256": "f9b126130837144e43a65d10d370d602b63daad2be7ff66c93178d461a7521d9",
+      "sha256": "19bc9da0e0fd970c1a07e72f82dc714888c66e9c15b0ab716b6278aa8a470df0",
       "executable": false
     },
     "scripts/verify-plan.mjs": {
