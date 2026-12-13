@@ -22,6 +22,27 @@ function detail(label,text){
 }
 function sourceUrl(asset){return '/api/studio/source/'+encodeURIComponent(asset.id)}
 function outputUrl(cut){return '/api/studio/preview/'+encodeURIComponent(cut.id)}
+function privateBriefs(briefs,firstSourcePending){
+ const section=el('section','','briefs')
+ section.append(el(firstSourcePending?'h1':'h2','Private briefs'))
+ for(const brief of briefs){
+  const item=el('details'),summary=el('summary'),fields=el('dl')
+  item.open=firstSourcePending&&brief===briefs[0]
+  summary.append(el('strong',brief.product),el('span',brief.brand),el('small','Brief ID '+brief.id,'brief-id'))
+  for(const [key,label] of [
+   ['hook','Headline'],['cta','Call to action'],['colour','Brand colour'],
+   ['audience','Audience'],['purpose','Purpose'],['channel','Channel'],
+   ['destination','Destination'],['claimEvidence','Claim evidence']
+  ]){
+   const field=el('div','',key)
+   field.append(el('dt',label),el('dd',brief[key]))
+   fields.append(field)
+  }
+  item.append(summary,fields)
+  section.append(item)
+ }
+ return section
+}
 function showUses(placements,asset){
  const here=placements.filter(p=>p.use.assetIds.includes(asset.id))
  uses.replaceChildren(el('h2','Known placements · '+here.length))
@@ -91,10 +112,14 @@ async function refresh(assetId,cutId){
   const asset=data.assets.find(a=>a.id===assetId)||data.assets[0]
   notice.textContent=''
   if(!asset){
+   uses.replaceChildren()
+   if(data.briefs.length){
+    desk.replaceChildren(privateBriefs(data.briefs,true))
+    return
+   }
    const empty=box('empty')
    empty.append(img('/brand/mark.svg',''),el('h1','One real story, in every cut.'),el('p','Start with a capture or a customer contribution. Keep the source private and record its terms before creating a channel asset.'),button('Add your first source',()=>sourceDialog(refresh),'primary'))
    desk.replaceChildren(empty)
-   uses.replaceChildren()
    return
   }
   const cuts=data.cuts.filter(c=>c.use.assetIds.includes(asset.id)),cut=cuts.find(c=>c.id===cutId)
@@ -145,6 +170,7 @@ async function refresh(assetId,cutId){
   layout.append(sources,center,rights)
   desk.replaceChildren(layout)
   showUses(data.placements,asset)
+  if(data.briefs.length)desk.append(privateBriefs(data.briefs,false))
  }catch(e){notice.textContent=e.message}
 }
 document.querySelector('#upload').onclick=()=>sourceDialog(refresh)

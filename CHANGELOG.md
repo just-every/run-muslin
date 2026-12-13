@@ -4,6 +4,8 @@
 
 Muslin now identifies the two scopes that can bring in history. Batch imports use `studio:transfer`. Archive restore shares `studio:archive` with export and search. The [agent instructions](AGENTS.md#save-a-first-private-creative-brief) explain how to save a private brief before any footage is available. Saving and reading it back require neither import scope.
 
+Owners and administrators can inspect saved briefs in the studio before adding a source. Match the brief ID to the agent’s receipt and expand the brief to see its message, destination and supporting evidence.
+
 Update the existing installation. No new migrations or changes to stored data, permissions or publishing.
 
 ## 0.1.0
