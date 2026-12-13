@@ -1,5 +1,6 @@
 import {apply,preview,restoreArchive,exportArchive,type ArchiveSnapshot,type ImportCallbacks,type ImportState,type PortableFile} from './move/index.ts'
-import {Store,field,Refusal,type Input} from './store.ts'
+import {agentAdmission} from './agent/native.ts'
+import {Store,field,Refusal,hash,type Input} from './store.ts'
 import {read,search,ingest} from './library/index.ts'
 import {permissions} from './permissions.ts'
 import {type Cut,trace} from './cuts.ts'
@@ -84,16 +85,33 @@ async function snapshot(store:Store){
 }
 export async function transfer(store:Store,action:string,input:Input){
  if(action==='import.preview')return preview(input)
- if(action==='archive.export')return snapshot(store)
- if(action==='archive.restore')return restoreArchive(input.archive,field(input,'sha256'),{
-  async writeHistoricalRestore(archive){
-   const key='history_'+archive.sha256
-   if(await store.db.prepare('SELECT 1 FROM studio_records WHERE id=?').bind(key).first())return 'unchanged'
-   const bytes=new TextEncoder().encode(JSON.stringify(archive))
-   await store.save('history',{sha256:archive.sha256,bytes:bytes.length},archive.snapshot.sources.map(s=>s.id),bytes,key)
-   return 'restored'
+ if(action==='archive.export'){
+  const archive=await snapshot(store)
+  if(!agentAdmission(input))return archive
+  // Agent history must not contain the full originals. The issuer keeps the
+  // portable bytes bound to their source IDs for native erasure.
+  const bytes=new TextEncoder().encode(JSON.stringify(archive))
+  const record=await store.save('export',{sha256:archive.sha256,digest:await hash(bytes)},archive.snapshot.sources.map(s=>s.id),bytes)
+  return {archiveId:record.id,sha256:archive.sha256,bytes:bytes.length}
+ }
+ if(action==='archive.restore'){
+  let portable=input.archive
+  const expected=field(input,'sha256')
+  if(input.archiveId){
+   const record=await store.get<{sha256:string;digest:string}>('export',field(input,'archiveId'))
+   if(record.actor!==store.actor||record.sha256!==expected)throw new Refusal('Archive reference unavailable',403)
+   portable=JSON.parse(new TextDecoder().decode(await store.bytes(record.id,record.digest)))
   }
- })
+  return restoreArchive(portable,expected,{
+   async writeHistoricalRestore(archive){
+    const key='history_'+archive.sha256
+    if(await store.db.prepare('SELECT 1 FROM studio_records WHERE id=?').bind(key).first())return 'unchanged'
+    const bytes=new TextEncoder().encode(JSON.stringify(archive))
+    await store.save('history',{sha256:archive.sha256,bytes:bytes.length},archive.snapshot.sources.map(s=>s.id),bytes,key)
+    return 'restored'
+   }
+  })
+ }
  const ops=callbacks(store)
  const result=await apply(input,ops)
  const attached=[]

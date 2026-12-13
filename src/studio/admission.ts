@@ -81,7 +81,8 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   return effect()
  }
  try{
-  if(agent.person.id!==store.actor||await paused(store))throw new ToolRefusal('paused')
+  if(agent.person.id!==store.actor)throw new ToolRefusal('insufficient_scope')
+  if(await paused(store))throw new ToolRefusal('agents_paused')
   if(action==='agent.resource.read')return await resource(store,input)
   if(action==='agent.erasure.fenced'){
    const id=(input.payload as Input).assetId

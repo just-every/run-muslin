@@ -48,7 +48,7 @@ function persistence(store:Store):DeliveryPersistence{
 const origins:Record<string,DeliverySource['kind']>={product:'product_capture',company:'company_media',customer:'customer_evidence',generated:'generated','third-party':'third_party'}
 type DeliveryBindings=Bindings&{MUSLIN_DELIVERY?:string}
 export async function handoff(store:Store,env:DeliveryBindings,action:string,input:Input){
- const destinations:HttpDestination[]=env.MUSLIN_DELIVERY?JSON.parse(env.MUSLIN_DELIVERY):[]
+ const destinations:(HttpDestination & {permissionOrigin?:string})[]=env.MUSLIN_DELIVERY?JSON.parse(env.MUSLIN_DELIVERY):[]
  if(!destinations.every(d=>d.mode==='provider'))throw new Refusal('Invalid destination configuration')
  const service=new DeliveryService({
   actorId:store.actor,persistence:persistence(store),destinations,allowedOrigins:destinations.map(d=>new URL(d.baseUrl).origin),
@@ -73,12 +73,16 @@ export async function handoff(store:Store,env:DeliveryBindings,action:string,inp
   const {width,height}=getCardLayout(cut.format as CardFormat)
   const grants=(await permissions(store)).filter(g=>cut.grantIds.includes(g.id))
   const bytes=await store.bytes(cut.id,cut.digest)
+  const destination=field(input,'destination')
+  const controller=input.provider?destinations.find(item=>item.id===destination):undefined
+  const permissionOrigin=controller?.permissionOrigin??env.AUTH_ORIGIN
+  if(new URL(permissionOrigin).origin!==permissionOrigin)throw new Refusal('Invalid permission origin')
   return service.prepare({recipientId:field(input,'recipientId'),manifest:{
-   deliveryId:id,revisionId:cut.id,destination:{kind:input.provider?'http':'files',id:field(input,'destination')},use:cut.use,
+   deliveryId:id,revisionId:cut.id,destination:{kind:input.provider?'http':'files',id:destination},use:cut.use,
    files:[{type:'image/png',name:cut.id+'.png',width,height,alt:cut.alt,bytes:bytes.byteLength,sha256:cut.digest}],
    sources:[{kind:origins[cut.origin],reference:cut.use.assetIds[0],revision:cut.sourceDigest}],
    cta:{text:cut.cta,url:field(input,'ctaUrl')},disclosures:cut.disclosure?[cut.disclosure]:[],
-   grant:{reference:cut.grantIds[0],statusUrl:env.AUTH_ORIGIN+'/permission/'+id,terms:grants.map(g=>g.terms)}
+   grant:{reference:cut.grantIds[0],statusUrl:permissionOrigin+'/permission/'+id,terms:grants.map(g=>g.terms)}
   }})
  }
  const id=field(input,'deliveryId')

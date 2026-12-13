@@ -180,10 +180,10 @@ async function fixture(t, { paired = false } = {}) {
     get executions() { return executions },
     set allowRights(value) { allowRights = value },
     set visible(value) { visible = value },
-    async grant(scope) {
+    async grant(scope, job='muslin-studio') {
       const iat = nowSeconds()
       return request('/api/rer/agent-grants', { body: { request: await sign(INSTALLER_GRANT_TYPE, {
-        v: 1, aud: origin + '/api/rer/agent-grants', job: 'muslin-studio', scope,
+        v: 1, aud: origin + '/api/rer/agent-grants', job, scope,
         agent: { id: 'synthetic-installer', name: 'Synthetic installer' },
         expires_in: 3600, iat, exp: iat + 30, jti: crypto.randomUUID(),
       }) } })
@@ -389,5 +389,18 @@ test('sponsored brief to two channel assets, withdrawal, public readback and his
  const archive=await call('archive.export')
  const restore=await call('archive.restore',{archive,sha256:archive.sha256})
  assert.equal(restore.status,'restored')
+ const {grant:archiveGrant}=await (await f.grant('studio:archive','muslin-archive')).json()
+ const agentArchive=async(action,payload)=> (await http('/mcp',{jsonrpc:'2.0',method:'tools/call',id:2,params:{
+  name:'muslin.archive.'+action,arguments:{payload,idempotency_key:crypto.randomUUID()}
+ }},{Authorization:'Bearer '+archiveGrant.token})).json()
+ const exported=await agentArchive('export',{})
+ const reference=exported.result.structuredContent
+ assert.ok(reference?.archiveId && reference.sha256 && !reference.snapshot)
+ const recovered=await agentArchive('restore',reference)
+ assert.equal(recovered.result.structuredContent?.status,'unchanged')
+ const pause=paused=>f.request('/agents/api/pause',{headers:{Cookie:f.cookie},body:{paused}})
+ assert.equal((await pause(true)).status,200)
+ assert.equal(refusal(await agentArchive('export',{})),'agents_paused')
+ assert.equal((await pause(false)).status,200)
  assert.equal((await publicResponse(a)).status,410)
 })

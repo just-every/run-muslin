@@ -24,6 +24,8 @@ The adapter projects an explicit field set from the input and serializes it with
 
 Register each destination in trusted deployment configuration from the app's declared externals. Configure a public HTTPS base URL with a trailing slash, a controller ID and a Worker secret for bearer authentication. The connector uses an exact deployment-owned HTTPS origin allowlist, with fixed paths and the default HTTPS port. Set the allowlist to public service domains with trusted DNS ownership. The Worker HTTPS stack resolves those domains and validates their TLS identities. Use an egress policy for deployments that require address-level controls. A delivery pins the origin, base path, controller and controller mode. Rotating the bearer secret is supported within that identity.
 
+The permission status link uses the installation origin. If a company exposes the permission route through a separate public HTTPS proxy, set `permissionOrigin` in that destination’s trusted `MUSLIN_DELIVERY` configuration to its exact origin without a trailing slash. Verify the proxy serves this installation’s `/permission/{deliveryId}` before releasing files.
+
 All requests carry these headers in addition to bearer authentication and `Accept: application/json`.
 
 | Header | Value |
