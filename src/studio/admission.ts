@@ -86,7 +86,13 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   if(action==='agent.resource.read')return await resource(store,input)
   if(action==='agent.erasure.fenced'){
    const id=(input.payload as Input).assetId
-   return typeof id==='string'&&!!await store.db.prepare('SELECT 1 FROM studio_erased WHERE asset_id=?').bind(id).first()
+   if(typeof id!=='string')return false
+   // Base re-reads an approved operation after its effect. Allow the
+   // content-free deletion receipt only once the native batch has committed.
+   const erased=await store.db.prepare(`SELECT EXISTS(
+    SELECT 1 FROM studio_library_assets WHERE id=studio_erased.asset_id
+   ) AS retained FROM studio_erased WHERE asset_id=?`).bind(id).first<{retained:number}>()
+   return !!erased&&(input.action!=='proof.erase'||erased.retained!==0)
   }
   if(action==='agent.inspect')return await inspect(store,field(input,'action'),input.payload as Input,estimate)
   const facts=await inspect(store,action,input,estimate)

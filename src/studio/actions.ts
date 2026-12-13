@@ -61,11 +61,10 @@ export async function run(store:Store,action:string,input:Input){
    const id=field(input,'assetId')
    await read(store.db,id)
    if((await trace(store,id)).some(p=>p.kind!=='managed'&&p.status!=='removed'))throw new Refusal('Reconcile external copies before erasing placement details',409)
-   await store.db.batch([
+   await erase(store.db,id,[
     store.db.prepare('INSERT OR IGNORE INTO studio_erased VALUES(?,?)').bind(id,new Date().toISOString()),
     store.db.prepare('DELETE FROM studio_records WHERE id IN (SELECT record_id FROM studio_ingredients WHERE asset_id=?)').bind(id)
    ])
-   await erase(store.db,id)
    return {erased:true}
   }
   default:throw new Refusal('Unknown studio action',404)

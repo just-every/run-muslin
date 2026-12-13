@@ -63,7 +63,7 @@ export async function callGemini(
   try {
     const response = await network(new Request(generationProtocol.apiBase + path, {
       method: submitting ? 'POST' : 'GET',
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(45_000),
       headers: {
         'x-goog-api-key': apiKey,
@@ -73,6 +73,11 @@ export async function callGemini(
       body: submitting ? JSON.stringify(createBody(operation.job, operation.prompt)) : undefined,
     }));
     httpStatus = response.status;
+    // Workers support manual redirects. Never follow a new location with a company credential.
+    if (response.redirected || (httpStatus >= 300 && httpStatus < 400)) {
+      await response.body?.cancel();
+      return { httpStatus, refused: false };
+    }
     const body = await responseJson(response);
     if (response.ok) return { body, httpStatus, refused: false };
     const status = refusalStatuses.get(httpStatus);

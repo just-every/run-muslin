@@ -104,7 +104,7 @@ test('uses approved prompt revisions, meters provider usage, and stores labelled
   let videoRequest;
   let poll = 0;
   const edge = async request => {
-    assert.equal(request.redirect, 'error');
+    assert.equal(request.redirect, 'manual');
     assert.equal(request.headers.get('x-goog-api-key'), env.AI_API_KEY);
     if (request.method === 'GET') {
       assert.equal(request.url, providerUrl + '/interactions/v1_clip');

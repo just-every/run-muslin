@@ -154,11 +154,11 @@ export async function read(db: D1Database, id: string): Promise<{ asset: Asset; 
   }
 }
 
-export async function erase(db: D1Database, id: string): Promise<void> {
+export async function erase(db: D1Database, id: string, preceding: D1PreparedStatement[] = []): Promise<void> {
   validateId(id);
   try {
-    const result = await db.prepare('DELETE FROM studio_library_assets WHERE id = ?').bind(id).run();
-    if (!result.success) throw new Error('Original deletion failed');
+    const results = await db.batch([...preceding, db.prepare('DELETE FROM studio_library_assets WHERE id = ?').bind(id)]);
+    if (results.some(result => !result.success)) throw new Error('Original deletion failed');
   } catch (cause) {
     throw storageError('erase the original', cause);
   }

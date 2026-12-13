@@ -95,7 +95,7 @@ export class HttpDeliveryTransport {
     const init: RequestInit = {
       method: operation === "readback" ? "GET" : "PUT",
       headers,
-      redirect: "error",
+      redirect: "manual",
       credentials: "omit",
       cache: "no-store",
       referrerPolicy: "no-referrer",
