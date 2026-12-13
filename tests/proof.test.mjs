@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { after, before, test } from "node:test"
-import { Miniflare } from "miniflare"
+import { Miniflare, convertV4MiniflareOptions } from "miniflare"
 import { bindProofMedia, participant, proof } from "../src/studio/proof/index.ts"
 
 const origin = "https://proof.example.test"
@@ -11,13 +11,14 @@ const participantName = "Synthetic participant"
 let runtime, db, originals
 
 before(async () => {
-  runtime = new Miniflare({
+  runtime = new Miniflare(convertV4MiniflareOptions({
+    cf: false, unsafeLocalExplorer: false, telemetry: { enabled: false },
     modules: true,
     script: "export default { fetch() { return new Response(null, { status: 404 }) } }",
     compatibilityDate: "2025-12-13",
     d1Databases: ["DB"],
     r2Buckets: ["ORIGINALS"],
-  })
+  }))
   db = await runtime.getD1Database("DB")
   originals = await runtime.getR2Bucket("ORIGINALS")
   bindProofMedia(db, originals)

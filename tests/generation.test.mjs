@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
-import { Miniflare } from 'miniflare';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { createGeneration, generationConfigFromEnvironment } from '../src/studio/generation/index.ts';
 
 const imageBytes = Buffer.from(
@@ -46,10 +46,11 @@ let objects;
 let nextCompany = 0;
 
 before(async () => {
-  mf = new Miniflare({
+  mf = new Miniflare(convertV4MiniflareOptions({
+    cf: false, unsafeLocalExplorer: false, telemetry: { enabled: false },
     modules: true, script: 'export default { fetch() { return new Response(null, {status: 404}); } };',
     d1Databases: ['DB'], r2Buckets: ['MEDIA'],
-  });
+  }));
   db = await mf.getD1Database('DB');
   objects = await mf.getR2Bucket('MEDIA');
   const migration = await readFile(new URL('../migrations/core/0023_generation.sql', import.meta.url), 'utf8');

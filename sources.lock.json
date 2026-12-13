@@ -3194,7 +3194,7 @@
       "executable": false
     },
     "tests/generation.test.mjs": {
-      "sha256": "da1c78082b1073e3b041a2c29b3348da94faff3670c47ec91e8e15b0fba587d3",
+      "sha256": "81e29023ad2e4e1f12e110c30e386ccf764856aac1f09801e458227f7dc808ac",
       "executable": false
     },
     "tests/incremental-typecheck.test.mjs": {
@@ -3210,7 +3210,7 @@
       "executable": false
     },
     "tests/proof.test.mjs": {
-      "sha256": "f31fb74b52d6c60d2d56649b97000604ac18dc9a992fcc4ec61ff33fb8e2bae3",
+      "sha256": "17991b7af9c610d8a57af9e3b2c542adc1cefeef90db0e570905cee238cf6d77",
       "executable": false
     },
     "tests/rights.test.mjs": {
@@ -3242,7 +3242,7 @@
       "executable": false
     },
     "vite.config.ts": {
-      "sha256": "a68ad4aa560276256d7beb81347d41e7f11bd37bfcb038cc6ffc78dca9630b1e",
+      "sha256": "11055c823d09e1117fb4b153486c13634f98f95998eebd89b437ee5bd2c2d396",
       "executable": false
     },
     "wrangler.jsonc": {
