@@ -374,7 +374,11 @@ test('sponsored brief to two channel assets, withdrawal, public readback and his
  const use={assetId,briefId,channel:'website',publisher:'Riverside',territory:'AU',audience:brief.audience,purpose:brief.purpose,format:'landscape',alt:'A grey sample'}
  assert.equal((await call('rights.check',use)).allowed,false)
  const permission=await call('rights.record_evidence',{assetId,holder:'Gallery',evidence:'Loan form',terms:'Website and organic previews only',channels:['website','organic'],territories:['AU'],publishers:['Riverside'],purposes:['Preview'],audiences:['Visitors'],edits:['crop','text']})
- const web=await call('variant.make',use)
+ const made=await (await http('/mcp',{jsonrpc:'2.0',method:'tools/call',id:3,params:{
+  name:'muslin.variant.make',arguments:{payload:use,idempotency_key:'website-image'}
+ }},{Authorization:'Bearer '+grant.token})).json()
+ assert.ok(made.result?.structuredContent?.id,JSON.stringify(made))
+ const web=made.result.structuredContent
  const organic=await call('variant.make',{...use,format:'square',channel:'organic'})
  const place=(cut,destination)=>call('placement.publish',{cutId:cut.id,destination,controller:'Gallery'})
  const [a,b,c]=[await place(web,'Home'),await place(web,'Calendar'),await place(organic,'Organic post')]

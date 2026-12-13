@@ -4,7 +4,7 @@ import {resourceRef} from './agent/resources.ts'
 import {Store,Refusal,field,hash,type Input} from './store.ts'
 import {permissions} from './permissions.ts'
 import {trace,current} from './cuts.ts'
-import {search} from './library/index.ts'
+import {LibraryError,search} from './library/index.ts'
 import surface from '../../agent-surface.json' with {type:'json'}
 
 export async function active(store:Store){
@@ -59,7 +59,7 @@ async function resource(store:Store,input:Input){
 function safeResult(value:unknown):unknown{
  if(Array.isArray(value))return value.map(safeResult)
  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).filter(([key,v])=>
-  !/^(token|keyMaterial|secret|privateKey|base64|bytesBase64|bearerToken|invitationUrl|objectKey)$/i.test(key)&&!(typeof v==='string'&&v.includes('/contribute/'))).map(([k,v])=>[k,safeResult(v)]))
+  v!==undefined&&!/^(token|keyMaterial|secret|privateKey|base64|bytesBase64|bearerToken|invitationUrl|objectKey)$/i.test(key)&&!(typeof v==='string'&&v.includes('/contribute/'))).map(([k,v])=>[k,safeResult(v)]))
  return value
 }
 function receipt(action:string,value:unknown):NativeReceipt{
@@ -94,6 +94,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   return receipt(action,await effect())
  }catch(e){
   if(e instanceof ToolRefusal)throw e
+  if(e instanceof LibraryError)throw new ToolRefusal(e.code)
   if(e instanceof Refusal)throw new ToolRefusal('studio_refused',e.message)
   throw e
  }

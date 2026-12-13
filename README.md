@@ -9,7 +9,7 @@ Turn a product capture or a customer contribution into channel-specific creative
 Use Node 22.20.0 and pnpm 10.12.4. From a clean checkout, run
 
 ```sh
-npx -y --cache .rer-home/npm @runeditrun/rer@0.2.247 dev
+npx -y --cache .rer-home/npm @runeditrun/rer@0.2.248 dev
 ```
 
 Use the local address reported by `RER_READY`. Keep the owner-only credential private. Complete setup and open `/app` as the owner. See [local operation](RUN-LOCALLY.md) and [deployment](OPERATIONS.md) for configuration, migration and recovery. Use an isolated installation for an evaluation. No mail or generation provider is needed for the following workflow.

@@ -698,7 +698,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "f99958e0dedd3e63605d73bcc1e6a61761c780a1d0c0bca2950cd2c1c523a733",
+      "sha256": "e1c684ebfa708274afe83e52a398ea56acb4b63453ae6654a0459ad78954eef8",
       "executable": false
     },
     "BASELINE.md": {
@@ -874,7 +874,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "f2ea28a8adb6af2eabe57595c0c4735eabefb2d06badbc1f65ba2e6ed735cc6b",
+      "sha256": "45c2b47b4e51828784522936dd6b690595cb63e34247bfc60bc735e1c567e673",
       "executable": false
     },
     "packaging.json": {
@@ -882,7 +882,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "f6f7e79722da3e54b939728b075d0a3311c3262a528dd2f2ff0d148686077578",
+      "sha256": "f2b65ff3952e6422305cfa9b3104401bfad59de30d95f458eb6146701c19c73c",
       "executable": false
     },
     "public/brand/band.svg": {
@@ -942,7 +942,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "d97771658bbc279284fe4f46be5be633c1c2b012ad56233e93aa7259081700dd",
+      "sha256": "2a23e05fc1d7899e238420bdd3e353ab6a59ccf2396211443fc73dcb4c082f4a",
       "executable": false
     },
     "RELEASE.json": {
@@ -2774,7 +2774,7 @@
       "executable": false
     },
     "src/studio/admission.ts": {
-      "sha256": "80927a5c22f08c2dacadab270227b7ccad531b1a289c30f7c201cd1e28d62eaa",
+      "sha256": "0c22026151aaf1087f63474a7a6520f6c84531df4103dac296da9af4731457e2",
       "executable": false
     },
     "src/studio/agent/bindings.ts": {
@@ -3182,7 +3182,7 @@
       "executable": false
     },
     "tests/agent.test.mjs": {
-      "sha256": "24cc78793799489eb5b5a2baa956319ca6174486df7167b26ff6bfcd6ff653d1",
+      "sha256": "90fba35efb82bd4cf8eac69e5c6a5d1e093ab2efe65174d3b9a009f6fdc2091a",
       "executable": false
     },
     "tests/bindings/delivery.mjs": {
