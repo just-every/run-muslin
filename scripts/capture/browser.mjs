@@ -132,10 +132,11 @@ export async function openBrowser(plan, planDirectory, controller) {
   const endPoll = new AbortController()
   const close = () => closing ??= (async () => {
     endPoll.abort()
+    // Closing the context interrupts any session check still reading its response.
+    await poll
     await context?.close().catch(() => {})
     await browser?.close().catch(() => {})
     await proxy.close()
-    await poll
   })()
   const stop = code => controller.abort(new CaptureError(code))
   const abort = () => { void close().catch(() => {}) }

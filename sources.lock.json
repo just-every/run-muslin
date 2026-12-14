@@ -1022,7 +1022,7 @@
       "executable": false
     },
     "scripts/capture/browser.mjs": {
-      "sha256": "3d4d05b5a6908bb6935fad0a623c37d8fb29d852b09269e2a9fa99062c8a08ae",
+      "sha256": "26abcf65c4fa58b5aaa96e0ac7db1878fa420d8f7ee0d34d78c104c95de75adb",
       "executable": false
     },
     "scripts/capture/capture.mjs": {
