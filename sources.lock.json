@@ -2846,11 +2846,11 @@
       "executable": false
     },
     "src/site/home.css": {
-      "sha256": "fb4ebb75a97355c3c2f5aec22efb060789e51b3a631440ae1facd1c54ba2c8bd",
+      "sha256": "6640172a361a7abdf7626579c46e165420e41b5c96ba5b7cc58942301cbf1f9d",
       "executable": false
     },
     "src/site/home.ts": {
-      "sha256": "ed9a539b477c6d88a735cc831c758bcdc50e8869896768627ed9e38ea9b46ee8",
+      "sha256": "ee578f4e5b1dbf10d0fd6b21e40f70f7826ac384cb0f9ce77958a362ea30c8a8",
       "executable": false
     },
     "src/site/pages.ts": {

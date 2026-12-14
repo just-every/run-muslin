@@ -5,6 +5,7 @@ import './home.css'
 
 export function homeHtml(repository: string, styles: string[]): string {
   const product = escape(identity.product)
+  const runLink = `<a class="button" href="/run">Run ${product}</a>`
   const links = `<a href="${escape(repository)}/blob/v0.1.2/README.md">Docs</a>
       <a href="${escape(repository)}">GitHub</a>`
 
@@ -24,16 +25,17 @@ export function homeHtml(repository: string, styles: string[]): string {
     <nav class="nav" aria-label="Main navigation">
       <a class="brand" href="/"><img src="${escape(identity.mark)}" alt=""><span>${product}</span></a>
       ${links}
-      <a class="button" href="/run">Run ${product}</a>
+      ${runLink}
     </nav>
   </header>
   <main class="content">
     <section>
       <div class="intro">
         <h1>Which version is <span>on file?</span></h1>
-        <p>The Morrow Field Guide record names the image and who holds it.</p>
+        <p>${product} records where each image appears, who has a copy and how you’re allowed to use it.</p>
       </div>
-      <figure class="example" aria-label="Guide Desk is listed for the Morrow Field Guide copy of Pack light for the field.">
+      <figure class="example" aria-label="Fictional example. Guide Desk is listed for the Morrow Field Guide copy of Pack light for the field.">
+        <figcaption>Fictional example</figcaption>
         <p class="version">Pack light for the field</p>
         <div class="metadata">
           <strong>website · landscape</strong>
@@ -61,6 +63,7 @@ export function homeHtml(repository: string, styles: string[]): string {
     <section>
       <h2>Try it with one image</h2>
       <p>Make a website banner and an organic square. Give each a link. Restrict website use and check both links.</p>
+      ${runLink}
     </section>
   </main>
   <footer>
