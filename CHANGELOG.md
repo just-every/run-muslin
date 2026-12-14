@@ -1,5 +1,9 @@
 # Muslin releases
 
+## Unreleased
+
+The public homepage pairs a website landscape with its recorded destination and custodian. It explains how to distinguish versions with the same title and follow up on a copy. Run Muslin opens the existing chooser.
+
 ## 0.1.2 — 2026-12-14
 
 Select a version in Studio to see its placements, or choose the original to see them all. Share, download and copy dialogs identify the selected version. Review drafts one step at a time, jump to the first field that needs attention and reopen recorded terms to check each grant’s destinations and time limits.

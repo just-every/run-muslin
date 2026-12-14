@@ -1,6 +1,6 @@
 # Muslin: agent instructions
 
-Muslin is a Run Edit Run seed at just-every/run-muslin with the run site run-muslin.example: a product its company runs or
+Muslin is a Run Edit Run seed at just-every/run-muslin with the run site run-muslin.com: a product its company runs or
 changes to fit. `rer VERB` means
 `npx -y --cache .rer-home/npm @runeditrun/rer@PIN VERB`, `PIN` being the version in `package.json`.
 

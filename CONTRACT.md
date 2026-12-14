@@ -224,6 +224,7 @@ The studio inherits the shared duties in [BASELINE.md](BASELINE.md), including t
 1. Publish one permitted testimonial card and case study on managed links, share a permitted clip with a connected publisher, and log an external destination. Search by speaker or asset ID and get each known use with its version and control owner.
 2. The public reader sees only the authorized attribution, release-facing explanation or disclosure, and intended output. Raw evidence, customer contact, internal metrics and permissions paperwork stay private.
 3. A job retry creates one placement. For a send with an uncertain result, the agent checks the original delivery ID at the destination before retrying. It can resolve the result with provider readback or verifiable evidence from a custodian who alone controls the destination.
+4. On the public homepage, identify the website landscape, its one recorded placement and the desk listed for that copy before opening the Run chooser. The Morrow Field Guide example uses static text and reads no installation data.
 
 #### PROOF-007 — Expiry, withdrawal and removal
 
@@ -332,7 +333,9 @@ A provider receipt, permission from a contributor and removal by an outside cust
 
 ## Homepage claims
 
-Each claim requires the linked journeys to work in the release.
+The homepage illustrates a recorded placement (PROOF-006), follow-up with a custodian (PROOF-007) and separate cut IDs for versions with the same title. Its two-format exercise follows MEDIA-013. The example establishes neither permission nor publication.
+
+The broader claims below remain targets. Each claim requires the linked journeys to work in the release.
 
 | # | Claim | Clauses |
 |---|---|---|
