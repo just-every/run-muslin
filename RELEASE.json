@@ -1,7 +1,7 @@
 {
-  "version": "0.1.2",
-  "previousVersion": "0.1.1",
-  "publicReleaseNotes": "Select a version in Studio to see its placements, or choose the original to see them all. Share, download and copy dialogs identify the selected version. Review drafts one step at a time, jump to the first field that needs attention and reopen recorded terms to check each grant’s destinations and time limits.",
+  "version": "0.1.3",
+  "previousVersion": "0.1.2",
+  "publicReleaseNotes": "Before restricting use, match the evidence reference and grant ID beside the button with the ones in the dialog. This lets you distinguish permissions from the same holder for the same artwork.",
   "migrations": [],
   "breaking": false,
   "agentUpdateInstructions": "Update the existing installation in place. Preserve sources, versions, recorded terms and placement history. No new migrations or permission changes are required."

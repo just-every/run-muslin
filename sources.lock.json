@@ -750,7 +750,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "08d71e00acfbe44b85ece589ef9b23f913aa63c3055a0926d7fb8da75a2a2fb1",
+      "sha256": "7533dab6674fd13cddee4f97ddb8e4b23e77e42a388b40c35dc73779a13de013",
       "executable": false
     },
     "CONTRACT.md": {
@@ -922,7 +922,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "0cc74052216a419b60db7b2225a62a712b3877aeb932a0aefff087784e6179fb",
+      "sha256": "3390c60f4e7381192ee7752a4ad87e53c80af2c1364ca2071b2d7965aa9049a3",
       "executable": false
     },
     "packaging.json": {
@@ -970,7 +970,7 @@
       "executable": false
     },
     "public/forms.js": {
-      "sha256": "7ad25474fcff88afed6e12125dc72ea6d4d99419474e4bdbaaeb60e5edbd28be",
+      "sha256": "83b8b254a4a02e73a2c012f48c1923948c21f2666f1f7307b61f342d928ebb8e",
       "executable": false
     },
     "public/placements.js": {
@@ -986,7 +986,7 @@
       "executable": false
     },
     "public/review.css": {
-      "sha256": "e6b31250704b5fde282d8b7d84baeb2dfd2528bf9fefb4ff91e8261728069515",
+      "sha256": "a91ab9aa26ce4fb0b93754588161fa8a248e3791779f5665a5c593f7ba256ae1",
       "executable": false
     },
     "public/steps.css": {
@@ -1002,7 +1002,7 @@
       "executable": false
     },
     "public/studio.js": {
-      "sha256": "d2070d6e9a05c274b409c0508d79e393f4377dac63f5288a265f1a4be4ad1bdc",
+      "sha256": "3d0de37d577b1170297d2a105fc6a01d24110c3070663ae0ffb7cc02d87bce68",
       "executable": false
     },
     "public/transfer.js": {
@@ -1014,7 +1014,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "1bb7a09a61e975282ac354f8dbb6dafe369c82022c23f46cfc9be02c2ac03ea3",
+      "sha256": "2691b3ec10bd4fac374fa4f3baf0d1ba20f87015f1e3e72a75222fc163c39cc1",
       "executable": false
     },
     "rer-project.json": {
@@ -1282,7 +1282,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "d26c661b0bff8d6c13fb6900151ccf6127db27fb2c51f941c680c811d5883cc8",
+      "sha256": "cddf13cedcb6a6989862b72cf0a1720df6d161090d0fb01cc4a9195b0df25b7f",
       "executable": false
     },
     "src/auth.server.ts": {

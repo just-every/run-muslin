@@ -1,6 +1,8 @@
 # Muslin releases
 
-## Unreleased
+## 0.1.3 — 2026-12-14
+
+Before restricting use, match the evidence reference and grant ID beside the button with the ones in the dialog. This lets you distinguish permissions from the same holder for the same artwork.
 
 The public homepage pairs a website landscape with its recorded destination and custodian. It explains how to distinguish versions with the same title and follow up on a copy. Run Muslin opens the existing chooser.
 

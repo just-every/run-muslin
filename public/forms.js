@@ -38,6 +38,12 @@ export function ask(title,definitions,verb,handle,context){
  form.querySelector('h2').textContent=title
  fields.replaceChildren()
  if(context?.title)fields.append(el('strong',context.title),el('p',context.detail,'sub'))
+ if(context?.reference){
+  const reference=context.reference.cloneNode(true)
+  reference.id='task-reference'
+  fields.append(reference)
+  modal.setAttribute('aria-describedby',reference.id)
+ }else modal.removeAttribute('aria-describedby')
  inputs(fields,definitions)
  submit.textContent=verb
  submit.hidden=false
@@ -58,6 +64,8 @@ export function ask(title,definitions,verb,handle,context){
   }catch(e){error.textContent=e.message}
   finally{submit.disabled=false}
  }
+ // Some browsers leave focus on the previous control after a pointer click.
+ context?.opener?.focus({preventScroll:true})
  const opener=document.activeElement
  modal.addEventListener('close',()=>{
   steps?.done()

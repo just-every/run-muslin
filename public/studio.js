@@ -64,17 +64,23 @@ function recordedLimits(grant){
 function showGrant(grant,asset){
  const panel=box('grant')
  const active=grant.channels.filter(ch=>!grant.withdrawals.some(w=>w.channel===ch||w.channel==='*'))
+ const reference=box('grant-reference')
+ reference.id='grant-'+grant.id
+ reference.append(el('p','Evidence · '+grant.evidence),el('p','Grant · '+grant.id,'sub'))
  panel.append(el('strong',grant.holder),el('p',active.join(' · ')||'Withdrawn'),el('div',grant.terms,'terms'),
-  el('p','Evidence · '+grant.evidence),el('p','Recorded · '+grant.recordedAt,'sub'),el('p','Grant · '+grant.id,'sub'))
- panel.append(recordedLimits(grant))
+  el('p','Recorded · '+grant.recordedAt,'sub'),recordedLimits(grant))
  for(const w of grant.withdrawals)panel.append(el('p',w.channel+' withdrawn · '+w.at+' · '+w.reason,'sub'))
- if(active.length)panel.append(button('Restrict use',()=>ask('Restrict use',[
+ panel.append(reference)
+ if(!active.length)return panel
+ const restrict=button('Restrict use',()=>ask('Restrict use',[
   ['channel','Channel','',active],['reason','Reason and evidence','','textarea']
  ],'Apply restriction',async input=>{
   const result=await call('rights.record_withdrawal',{...input,grantId:grant.id})
   await refresh(asset.id)
   notice.textContent=result.affected.length+' affected placements. Check the status of each copy below.'
- },{title:asset.name,detail:grant.holder})))
+ },{title:asset.name,detail:grant.holder,reference,opener:restrict}))
+ restrict.setAttribute('aria-describedby',reference.id)
+ panel.append(restrict)
  return panel
 }
 function preview(asset,cut){
