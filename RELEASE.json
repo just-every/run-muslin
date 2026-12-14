@@ -1,8 +1,8 @@
 {
-  "version": "0.1.1",
-  "previousVersion": "0.1.0",
-  "publicReleaseNotes": "Muslin identifies batch transfer and archive restore as import capabilities. Agents can save and verify a private brief before footage is available. Owners and administrators can inspect it by ID in the studio. Ordinary reads and brief edits require neither import scope.",
+  "version": "0.1.2",
+  "previousVersion": "0.1.1",
+  "publicReleaseNotes": "Select a version in Studio to see its placements, or choose the original to see them all. Share, download and copy dialogs identify the selected version. Review drafts one step at a time, jump to the first field that needs attention and reopen recorded terms to check each grant’s destinations and time limits.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Update the existing installation in place. No new migrations. Keep current policies and grants. Use studio:edit for a private brief and studio:resource:brief to read it back by ID. See the MCP guide for shared import scopes."
+  "agentUpdateInstructions": "Update the existing installation in place. Preserve sources, versions, recorded terms and placement history. No new migrations or permission changes are required."
 }

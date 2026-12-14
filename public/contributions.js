@@ -23,13 +23,13 @@ export function collect(refresh){
   ['recordingTerms','Terms for recording and private review','','textarea'],
   ['language','Proposed use in the participant’s own terms','','textarea'],
   ['publisher','Publisher'],['purpose','Purpose'],['channel','Channel','website',['website','organic','paid']],
-  ['audience','Audience'],['territory','Territory'],['attribution','Attribution'],['disclosure','Required disclosure','','text',true]
+  ['audience','Audience'],['territory','Territory'],['attribution','Attribution'],['disclosure','Disclosure','','text',true]
  ],'Prepare private packet',async({name,contact,question,language,recordingTerms,...scope})=>{
   const result=await call('proof.request.prepare',{key,participant:{name,contact},prompts:[question],recordingTerms,
    choices:[{id:'requested-use',language,scope:{...scope,edits:['verbatim']}}]})
   await refresh()
   return showPacket(result)
- })
+ },{subject:'Private packet',steps:[['Participant','name'],['Private review','recordingTerms'],['Proposed use','publisher']]})
 }
 export function stories(rows,refresh){
  const section=document.querySelector('#stories')

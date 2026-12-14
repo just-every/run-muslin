@@ -1,0 +1,68 @@
+import {ask,call,button,el,notice} from './forms.js'
+
+const duplicate=(cut,cuts)=>cuts.some(c=>c.id!==cut.id&&c.hook===cut.hook)
+export function cutTitle(cut,cuts){
+ return duplicate(cut,cuts)?cut.hook+' · Cut '+cut.id:cut.hook
+}
+export function cutLabel(tag,cut,cuts){
+ const label=el(tag,cut.hook)
+ if(duplicate(cut,cuts))label.append(el('small','Cut '+cut.id,'cut-id'))
+ return label
+}
+export const format=cut=>cut.use.channel+' · '+cut.format
+export function link(text,href){
+ const a=el('a',text,'link')
+ a.href=href
+ a.target='_blank'
+ a.rel='noopener'
+ return a
+}
+function trace(p){
+ const details=el('details','','trace')
+ details.dataset.evidence='placement:'+p.id
+ details.append(el('summary','Trace placement'))
+ for(const [label,value] of [
+  ['Placement',p.id],['Cut',p.cutId],['Grant',p.grantIds.join(', ')],['Recorded',p.createdAt],
+  ['Evidence',p.evidence],['Receipt',p.receipt?.receiptId]
+ ]){
+  if(!value)continue
+  const line=el('p','','sub')
+  line.append(el('strong',label+' '),value)
+  details.append(line)
+ }
+ return details
+}
+export function showUses(uses,placements,cuts,cut,refresh){
+ const byId=new Map(cuts.map(c=>[c.id,c]))
+ const here=cut?placements.filter(p=>p.cutId===cut.id):placements
+ uses.replaceChildren(el('h2',(cut?'Placements for this version':'All placements')+' · '+here.length))
+ if(!here.length)uses.append(el('p',cut?'No placements recorded for this version.':'No placements recorded for this source.'))
+ for(const p of here){
+  const row=el('div','','placement'),info=el('div'),version=byId.get(p.cutId)
+  info.append(el('strong',p.destination.replace(/ · [a-f0-9-]{36} · /,' · Step ')),el('p',p.controller+' · '+p.channel,'sub'))
+  if(!cut){
+   const name=version?cutLabel('strong',version,cuts):el('strong','Version unresolved')
+   name.className='version-name'
+   info.append(name)
+  }
+  const status=p.status[0].toUpperCase()+p.status.slice(1)
+  row.append(info,el('span',status,'pill'+(['available','delivered'].includes(p.status)?'':' blocked')))
+  for(const reason of p.reasons)row.append(el('p',reason,'sub'))
+  if(p.removal)row.append(el('p','Removal · '+p.removal,'sub'))
+  row.append(trace(p))
+  if(p.status==='available'){
+   const links=el('div','','tools')
+   links.append(link('View link',p.url),button('Remove',async()=>{
+    try{await call('placement.remove',{placementId:p.id});await refresh()}
+    catch(e){notice.textContent=e.message}
+   }))
+   row.append(links)
+  }else if(p.status==='removal required'&&!p.deliveryId){
+   row.append(button('Record removal',()=>ask('Record removal',[
+    ['custodianReceipt','Confirmation from '+p.controller,'','textarea']
+   ],'Record evidence',async values=>{await call('placement.reconcile',{...values,placementId:p.id});await refresh()})))
+  }
+  uses.append(row)
+ }
+ return here.length
+}

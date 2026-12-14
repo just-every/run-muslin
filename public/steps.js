@@ -1,0 +1,121 @@
+// Keep the original controls mounted throughout. Only review exposes a submitter.
+export function guide(form,subject,steps,make,button){
+ const fields=form.querySelector('.fields'),submit=form.querySelector('[type=submit]')
+ const path=make('ol','','path'),review=make('section','','review'),buttons=make('div','','navigation')
+ const caption=make('p',subject,'subject'),error=form.querySelector('[role=alert]')
+ const controls=[...fields.querySelectorAll('input,select,textarea')]
+ const labels=controls.map(input=>input.labels[0].firstChild.textContent)
+ const starts=steps.map(([,name])=>controls.findIndex(input=>input.name===name))
+ const group=i=>starts.findLastIndex(start=>start<=i)
+ const last=steps.length
+ let current=0
+ const back=button('Back',()=>display(current-1))
+ const next=button('Continue',()=>display(current+1),'primary')
+ for(const [i,name] of [...steps.map(([label])=>label),'Review'].entries()){
+  const part=make('li')
+  part.append(make('b',name))
+  part.append(make('span',(i+1)+' of '+(last+1)))
+  path.append(part)
+ }
+ form.classList.add('guided')
+ form.querySelector('.task-head').after(caption,path)
+ fields.after(review)
+ buttons.append(back,next,submit)
+ form.append(buttons)
+ form.noValidate=true
+
+ function problem(input){
+  if(!input.validity.valid)return input.validationMessage
+  if(input.required&&!input.value.trim())return 'Enter a value.'
+  if(['channels','publishers','purposes','territories','audiences','edits','placements','handoffs'].includes(input.name)&&input.value.trim()){
+   const entries=input.value.split(',')
+   if(entries.some(s=>!s.trim()))return 'Remove the extra comma or fill in the missing entry.'
+   if(entries.length>60)return 'Use up to 60 entries.'
+   if(entries.some(s=>s.trim().length>512))return 'Keep each entry to 512 characters or fewer.'
+  }
+  return ''
+ }
+ function feedback(input,i){
+  const label=input.labels[0],issue=problem(input)
+  label.querySelector('.issue')?.remove()
+  if(!issue){
+   input.removeAttribute('aria-label')
+   input.removeAttribute('aria-invalid')
+   input.removeAttribute('aria-describedby')
+   return ''
+  }
+  const note=make('span',issue,'issue')
+  note.id='field-error-'+input.name
+  label.append(note)
+  input.setAttribute('aria-label',labels[i])
+  input.setAttribute('aria-invalid','true')
+  input.setAttribute('aria-describedby',note.id)
+  return issue
+ }
+ function summarize(){
+  review.replaceChildren()
+  let firstError
+  for(const [i,input] of controls.entries()){
+   const issue=feedback(input,i)
+   const row=make('div'),edit=button('Edit',()=>display(group(i),i))
+   edit.setAttribute('aria-label','Edit '+labels[i])
+   row.append(make('strong',labels[i]),edit)
+   if(issue){
+    firstError??=edit
+    const note=make('p',issue,'issue')
+    note.id='review-error-'+input.name
+    edit.setAttribute('aria-describedby',note.id)
+    row.append(note)
+   }
+   if(input.value||!issue)row.append(make('div',input.value||'No entry'))
+   review.append(row)
+  }
+  submit.disabled=!!firstError
+  review.scrollTop=0
+  const target=firstError||review.querySelector('button')
+  target.focus({preventScroll:true})
+  if(firstError)firstError.parentElement.scrollIntoView({block:'start',container:'nearest'})
+ }
+ function display(step,index=starts[step]){
+  current=step
+  const final=step===last
+  error.textContent=''
+  for(const [i,item] of [...path.children].entries()){
+   item.classList.toggle('reached',i<=step)
+   if(i===step)item.setAttribute('aria-current','step')
+   else item.removeAttribute('aria-current')
+  }
+  controls.forEach((input,i)=>{input.labels[0].hidden=group(i)!==step})
+  fields.hidden=final
+  review.hidden=!final
+  back.hidden=step===0
+  next.hidden=final
+  next.textContent=step===last-1?'Review':'Continue'
+  submit.hidden=!final
+  caption.scrollTop=caption.scrollHeight
+  if(final)summarize()
+  else{
+   fields.scrollTop=0
+   const input=controls[index]
+   input.focus({preventScroll:true})
+   input.labels[0].scrollIntoView({block:'nearest',container:'nearest'})
+  }
+ }
+ form.onkeydown=e=>{
+  if(e.key==='Enter'&&e.target.tagName==='INPUT')e.preventDefault()
+ }
+ controls.forEach((input,i)=>input.addEventListener('input',()=>{
+  if(review.childElementCount)feedback(input,i)
+ }))
+ const show=()=>display(0)
+ const ready=event=>current===last&&event.submitter===submit&&!controls.some(problem)
+ function done(){
+  form.classList.remove('guided')
+  fields.hidden=false
+  form.noValidate=false
+  form.onkeydown=null
+  form.append(submit)
+  caption.remove();path.remove();review.remove();buttons.remove()
+ }
+ return {show,ready,done}
+}

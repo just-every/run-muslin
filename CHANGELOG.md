@@ -1,5 +1,9 @@
 # Muslin releases
 
+## 0.1.2 — 2026-12-14
+
+Select a version in Studio to see its placements, or choose the original to see them all. Share, download and copy dialogs identify the selected version. Review drafts one step at a time, jump to the first field that needs attention and reopen recorded terms to check each grant’s destinations and time limits.
+
 ## 0.1.1
 
 Muslin now identifies the two scopes that can bring in history. Batch imports use `studio:transfer`. Archive restore shares `studio:archive` with export and search. The [agent instructions](AGENTS.md#save-a-first-private-creative-brief) explain how to save a private brief before any footage is available. Saving and reading it back require neither import scope.

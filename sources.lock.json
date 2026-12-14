@@ -742,7 +742,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "65ba54be2cf0d811f5c3db956f582fb97f30dec62e57cd083df6a3ff90541756",
+      "sha256": "169a7056beb05ed03236c1bdaf0442d86cc7ec971844cdcd35ed49e74adfe6ad",
       "executable": false
     },
     "CONTRACT.md": {
@@ -914,7 +914,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "06396c6fc140704287198ac1c23f28ade476825a954159f06c4d323e63521eeb",
+      "sha256": "0cc74052216a419b60db7b2225a62a712b3877aeb932a0aefff087784e6179fb",
       "executable": false
     },
     "packaging.json": {
@@ -934,7 +934,7 @@
       "executable": false
     },
     "public/contributions.js": {
-      "sha256": "0edb9ef0ae910612301ca0ba4796742a2a5ff9a946d02dc28894abec124f2383",
+      "sha256": "bbb624d98fee4b8d2ace26f215539457a8881cef61c59df4c1562fae9bb1e3cc",
       "executable": false
     },
     "public/fonts/fonts.css": {
@@ -958,23 +958,39 @@
       "executable": false
     },
     "public/forms.js": {
-      "sha256": "6894a837d2292e8c120c26ad15b38927088b4cf8fb0d96e3d9393edd0ff89bdb",
+      "sha256": "7ad25474fcff88afed6e12125dc72ea6d4d99419474e4bdbaaeb60e5edbd28be",
+      "executable": false
+    },
+    "public/placements.js": {
+      "sha256": "a4ccc6db8c7670498512af286fc60c946657de708acb2d184bf5c10a3382677c",
       "executable": false
     },
     "public/production.js": {
-      "sha256": "6fcb0f45dc71742e9c033acd308f1b9a19ed45b49b5f7602f585e49a5517a64b",
+      "sha256": "b8caab1e310d46107158df6bc11b81de9103533f60055c4b951bc859ec6e0a78",
       "executable": false
     },
     "public/rer-theme.css": {
       "sha256": "a29ae788d7922e36ca1f369a29c45187b7dba0c1eb1a6c4d7e8931455c8205c4",
       "executable": false
     },
+    "public/review.css": {
+      "sha256": "e6b31250704b5fde282d8b7d84baeb2dfd2528bf9fefb4ff91e8261728069515",
+      "executable": false
+    },
+    "public/steps.css": {
+      "sha256": "02501309b06cad5fc75fde0600089ca3901b5db243ebe977ae7912f33c9d058f",
+      "executable": false
+    },
+    "public/steps.js": {
+      "sha256": "6a1e81f6a76534c200f9e6e33e9cca73d37fa17f84bf884a0d74f437629c1647",
+      "executable": false
+    },
     "public/studio.css": {
-      "sha256": "b37360fb664e68d1171e4c35195e365732150bcd6454947ee7cb389684885c92",
+      "sha256": "2f5510db7addef3b3903ac30f1d1882105aeaca7368e3ad0e964509a79515834",
       "executable": false
     },
     "public/studio.js": {
-      "sha256": "46ddb80d3ace7514d9316b5282a3e71e0b068d0e38b7f262e75e440df036d9e2",
+      "sha256": "d2070d6e9a05c274b409c0508d79e393f4377dac63f5288a265f1a4be4ad1bdc",
       "executable": false
     },
     "public/transfer.js": {
@@ -986,7 +1002,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "c43f6c3ec84d04e86564ab74d2b608f5ce892f9e717291ade58a2412a9eb3f2a",
+      "sha256": "1bb7a09a61e975282ac354f8dbb6dafe369c82022c23f46cfc9be02c2ac03ea3",
       "executable": false
     },
     "rer-project.json": {
@@ -1254,7 +1270,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "0ec9d6fd765cc0ac6c42d2c517a29e5e419333c6a43e7a9d294251235666224a",
+      "sha256": "d26c661b0bff8d6c13fb6900151ccf6127db27fb2c51f941c680c811d5883cc8",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -3306,7 +3322,7 @@
       "executable": false
     },
     "src/studio/screen.ts": {
-      "sha256": "64f38d595284da8d1aaf498d7e14a338fb8f213de653cea91a97e130a4d8d43f",
+      "sha256": "867250140cec8bf15d1227196732b86ac34d2d32ac9aa8a959222bd980773ece",
       "executable": false
     },
     "src/studio/store.ts": {

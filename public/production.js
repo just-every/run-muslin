@@ -1,3 +1,4 @@
+import {cutTitle} from './placements.js'
 import {ask,call,button,el,modal,notice} from './forms.js'
 
 export function record(refresh){
@@ -15,6 +16,8 @@ export function record(refresh){
   const a=await call('asset.ingest',{...values,name:'Screen capture.webm',mime:take.type,bytesBase64,origin:'product',capturedAt:release})
   await refresh(a.id)
  })
+ const keep=modal.querySelector('[type=submit]')
+ keep.hidden=true
  const title=el('p','Choose the window or tab you have permission to record. Audio stays off. Review the clip before saving.','sub')
  const stop=()=>{if(recording?.state==='recording')recording.stop();stream?.getTracks().forEach(t=>t.stop())}
  const watch=el('video')
@@ -25,7 +28,7 @@ export function record(refresh){
   try{
    if(!navigator.mediaDevices?.getDisplayMedia||!window.MediaRecorder||!MediaRecorder.isTypeSupported('video/webm;codecs=vp8'))throw Error('Use a browser with WebM and window capture support.')
    stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:15,width:1280},audio:false})
-   if(!modal.open){stop();return}
+   if(!start.isConnected||!modal.open){stop();return}
    const track=stream.getVideoTracks()[0]
    if(track.getSettings().displaySurface==='monitor')throw Error('Select a single application window or tab.')
    const parts=[]
@@ -35,21 +38,31 @@ export function record(refresh){
    recording.ondataavailable=e=>{parts.push(e.data);size+=e.data.size;if(size>7000000)stop()}
    recording.onstop=()=>{
     stop()
-    if(!modal.open)return
+    if(!start.isConnected||!modal.open)return
+    if(!size){
+     title.textContent='No video recorded. Choose a window to try again.'
+     start.textContent='Choose a window'
+     return
+    }
     take=new Blob(parts,{type:'video/webm'})
     if(preview)URL.revokeObjectURL(preview)
     preview=URL.createObjectURL(take)
     watch.src=preview;watch.hidden=false
     title.textContent='Check the take for private information. A retake replaces this unsaved clip.'
     start.textContent='Retake'
+    start.classList.remove('primary')
+    keep.hidden=false
    }
    track.onended=stop
    recording.start(400)
+   keep.hidden=true;watch.hidden=true;take=undefined
+   start.classList.add('primary')
    title.textContent='Recording the selected source. Stops before the 8 MiB upload limit.'
    start.textContent='Stop recording'
   }catch(e){stop();title.textContent=e.message}
- })
+ },'primary')
  modal.querySelector('.fields').prepend(title,start,watch)
+ start.focus()
  modal.addEventListener('close',()=>{stop();if(preview)URL.revokeObjectURL(preview)},{once:true})
 }
 export function tour(cut,cuts,refresh){
@@ -66,6 +79,6 @@ export function tour(cut,cuts,refresh){
   return new URL(release.url,location.origin).href
  })
  const order=el('ol')
- for(const c of choices)order.append(el('li',c.hook+' · '+c.format))
+ for(const c of choices)order.append(el('li',cutTitle(c,choices)+' · '+c.format))
  modal.querySelector('.fields').prepend(order)
 }

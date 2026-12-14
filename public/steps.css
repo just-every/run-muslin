@@ -1,0 +1,42 @@
+dialog[open]:has(.guided){width:min(920px,96vw);max-width:none;padding:0;overflow:hidden}
+.guided{height:min(760px,94dvh);padding:30px 40px 18px;gap:0;grid-template-rows:auto auto auto minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr)}
+.guided .task-head h2{font-size:2rem}
+.subject{font-size:.94rem;line-height:1.4}
+@media(max-height:540px){.subject{max-height:2lh;overflow:auto}}
+.path{display:flex;gap:10px;list-style:none;padding:0;margin:22px 0;font-weight:600;color:#675660}
+.path li{flex:1;border-top:4px solid var(--line);padding-top:8px;counter-increment:step}
+.path li::before{content:counter(step) '  '}
+.path li.reached{border-color:var(--ink)}
+.path [aria-current]{color:var(--ink);font-weight:750}
+.path span{display:none}
+.guided .fields,.review{overflow:auto;overscroll-behavior:contain;margin:0 -6px;padding:6px;scroll-padding:12px}
+.guided .fields{grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:20px}
+.guided label{align-content:start}
+.guided label:has(textarea,[name=holder],[name=evidence],[name=hook],[name=cta],[name=question],[name=alt],[name=placements],[name=handoffs]){grid-column:1/-1}
+.guided textarea{min-height:6em}
+.guided [role=alert]{max-height:12dvh;overflow:auto}
+.navigation{border-top:1px solid var(--line);padding-top:14px;display:flex;gap:12px}
+.navigation button{min-width:100px}
+.navigation .primary{margin-left:auto;min-width:min(58%,220px)}
+.review>div{display:grid;grid-template-columns:minmax(0,1fr) auto;border-bottom:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+.review strong{color:var(--ink)}
+.review>div>div{grid-column:1;white-space:pre-wrap}
+.review button[aria-describedby]:focus{outline:3px solid #95214f;outline-offset:2px}
+.review button{grid-area:1/2/3/3;border:0;color:var(--ink);align-self:start}
+.issue{color:#972446;font-weight:600}
+[hidden]{display:none!important}
+@media(max-width:720px){
+ dialog[open]:has(.guided){width:100%;height:100dvh;max-height:none;border-radius:0}
+ .guided{height:100%;padding:30px 20px 16px}
+ .guided .task-head h2{font-size:1.55rem}
+ .guided .fields{grid-template-columns:minmax(0,1fr);gap:16px}
+ .path{margin:14px 0;gap:6px;position:relative;min-height:44px}
+ .path li{font-size:0}
+ .path li::before{content:none}
+ .path li{min-width:0}
+ .path li b{display:none}
+ .path [aria-current] b,.path [aria-current] span{display:block;position:absolute;top:10px;font-size:1.15rem;left:0}
+ .path [aria-current] span{left:auto;right:0;font-size:.9rem;color:#675660}
+ .navigation{gap:8px}
+ .navigation button{min-width:72px}
+}
