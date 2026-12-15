@@ -3561,7 +3561,7 @@
       "executable": false
     },
     "tests/incremental-typecheck.test.mjs": {
-      "sha256": "b787925585cbd71d436cbea2903aa6cec2813a7f02b1d46c33465635ee0330e2",
+      "sha256": "cfa19ea7eec5f0af55ee810e560045b989a50530216212d813d76142ffd62661",
       "executable": false
     },
     "tests/library.test.mjs": {
