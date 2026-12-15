@@ -65,7 +65,7 @@ export function ask(title,definitions,verb,handle,context){
   finally{submit.disabled=false}
  }
  // Some browsers leave focus on the previous control after a pointer click.
- context?.opener?.focus({preventScroll:true})
+ if(!context?.opener?.closest('.popup'))context?.opener?.focus({preventScroll:true})
  const opener=document.activeElement
  modal.addEventListener('close',()=>{
   steps?.done()
@@ -73,7 +73,7 @@ export function ask(title,definitions,verb,handle,context){
   // Native focus return precedes the queued close event. Respect the next Tab or selection.
   if(document.activeElement!==document.body)return
   if(opener.isConnected&&opener!==document.body)opener.focus({preventScroll:true})
-  else document.querySelector('#desk [aria-pressed=true],#import')?.focus()
+  else document.querySelector('#bar .tabs [aria-current],#rail [aria-current]')?.focus()
  },{once:true})
  modal.showModal()
  if(steps)steps.show()
@@ -93,28 +93,10 @@ async function saveSource(refresh,{file,...input}){
    reader.readAsDataURL(file)
   })
   const asset=await call('asset.ingest',{...input,bytesBase64,name:file.name,mime:file.type})
-  await refresh(asset.id)
+  await refresh(asset.id,undefined,'edit')
 }
 export function sourceDialog(refresh){
  ask('Add source',sourceFields,'Save privately',values=>saveSource(refresh,values))
-}
-export function firstSource(refresh){
- const form=el('form','','first-source')
- form.append(el('h1','Add source'),el('p','The original stays private. Record permission before creating a variant.'))
- inputs(form,sourceFields)
- const save=el('button','Save privately','primary'),message=el('p')
- message.setAttribute('role','alert')
- form.append(save,message)
- form.onsubmit=async event=>{
-  event.preventDefault()
-  if(save.disabled)return
-  save.disabled=true
-  message.textContent=''
-  try{await saveSource(refresh,Object.fromEntries(new FormData(form)))}
-  catch(e){message.textContent=e.message}
-  finally{save.disabled=false}
- }
- return form
 }
 export function grantDialog({id:assetId,name},refresh){
  ask('Record permission',[
@@ -134,18 +116,18 @@ export function grantDialog({id:assetId,name},refresh){
   await refresh(assetId)
  },{subject:name,steps:[['Evidence','holder'],['Allowed use','channels'],['Limits and credit','placements']]})
 }
-export function cutDialog({id:assetId,name},grant,refresh,brief){
+export function cutDialog({id:assetId,name},grant,refresh,brief,cut){
  const one=key=>grant[key].find(v=>v!=='*')||''
  ask('Create a channel asset',[
   ['brand','Brand',brief?.brand||one('publishers')],['product','Product',brief?.product],['colour','Brand colour',brief?.colour||'#691948','color'],
-  ['hook','Headline',brief?.hook],['cta','Call to action',brief?.cta],['claimEvidence','Claim source',brief?.claimEvidence,'textarea'],
-  ['alt','Accessible description'],['format','Shape','landscape',['landscape','square','portrait']],
-  ['channel','Channel',one('channels'),[...new Set([...grant.channels.filter(v=>v!=='*'),...channels])]],
+  ['hook','Headline',cut?.hook||brief?.hook],['cta','Call to action',brief?.cta],['claimEvidence','Claim source',brief?.claimEvidence,'textarea'],
+  ['alt','Accessible description',cut?.alt],['format','Shape',cut?.format||'landscape',['landscape','square','portrait']],
+  ['channel','Channel',cut?.use.channel||one('channels'),[...new Set([...grant.channels.filter(v=>v!=='*'),...channels])]],
   ['publisher','Publisher',one('publishers')],['purpose','Purpose',one('purposes')],['territory','Territory',one('territories')],['audience','Audience',one('audiences')]
  ],'Render PNG',async values=>{
   await call('rights.check',{...values,assetId}).then(result=>{if(!result.allowed)throw Error(result.reasons.join(' · '))})
   const saved=await call('brief.save',values)
-  const cut=await call('variant.make',{...values,assetId,briefId:saved.id})
-  await refresh(assetId,cut.id)
+  const made=await call('variant.make',{...values,assetId,briefId:saved.id})
+  await refresh(assetId,made.id,'edit')
  },{subject:name,steps:[['Creative','brand'],['Claim and format','claimEvidence'],['Allowed use','publisher']]})
 }

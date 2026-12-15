@@ -15,10 +15,10 @@ function showPacket(result){
  return link
 }
 
-export function collect(refresh){
+export function collect(refresh,participant=''){
  const key=crypto.randomUUID()
  ask('Collect a story',[
-  ['name','Participant name'],['contact','Participant email','','email'],
+  ['name','Participant name',participant],['contact','Participant email','','email'],
   ['question','Open question','What did you try, and what changed?','textarea'],
   ['recordingTerms','Terms for recording and private review','','textarea'],
   ['language','Proposed use in the participant’s own terms','','textarea'],
@@ -66,7 +66,7 @@ function inspect(row,refresh){
        const asset=await call('asset.ingest',{requestId,sourceId,receiptId,medium})
        const cut=await call('variant.make',{...term.scope,assetId:asset.id,format:'contribution'})
        modal.close()
-       await refresh(asset.id,cut.id)
+       await refresh(asset.id,cut.id,'edit')
       }catch(error){modal.querySelector('[role=alert]').textContent=error.message}
       finally{use.disabled=false}
      })

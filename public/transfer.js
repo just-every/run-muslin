@@ -27,7 +27,7 @@ export function moveIn(refresh){
    action.disabled=true
    try{
     const result=await call('import.apply',data)
-    await refresh(result.attached.find(a=>a.assetId)?.assetId)
+    await refresh(result.attached.find(a=>a.assetId)?.assetId,undefined,'edit')
     const outcomes=el('ul')
     for(const r of result.receipts){
      const source=report.sources.find(s=>s.source?.id===r.assetId)?.source
@@ -85,7 +85,14 @@ export async function findHistory(){
     const data=await call('archive.search',{historyId,query,offset})
     results.replaceChildren(el('p',data.total+' historical matches · No live permissions'))
     for(const match of data.matches){
-     results.append(el('strong',match.kind),el('p',match.summary),el('p',match.reference,'sub'))
+     const entry=el('div','','row')
+     entry.append(el('strong',match.kind),el('small',match.reference))
+     if(match.summary.length>120){
+      const excerpt=el('details')
+      excerpt.append(el('summary','Matching record'),el('p',match.summary))
+      entry.append(excerpt)
+     }else entry.append(el('p',match.summary))
+     results.append(entry)
     }
     if(offset)results.append(button('Previous',()=>show(offset-20)))
     if(offset+20<data.total)results.append(button('Next',()=>show(offset+20)))

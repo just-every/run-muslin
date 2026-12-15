@@ -1,5 +1,9 @@
 # Muslin releases
 
+## 0.1.4 — 2026-12-15
+
+Preview a take, compare cuts and check each placement against recorded terms in the new studio. The Muslin guides explain how to trace a copy and identify its custodian.
+
 ## 0.1.3 — 2026-12-14
 
 Before restricting use, match the evidence reference and grant ID beside the button with the ones in the dialog. This lets you distinguish permissions from the same holder for the same artwork.

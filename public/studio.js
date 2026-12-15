@@ -1,230 +1,147 @@
-import {cutLabel,cutTitle,format,link,showUses} from './placements.js'
-import {ask,call,button,el,grantDialog,firstSource,sourceDialog,cutDialog,notice} from './forms.js'
-import {record,tour} from './production.js'
+import {el,button,call,sourceDialog,notice} from './forms.js'
+import {resetPlayer} from './player.js'
+import {archive,restore,findHistory,moveIn} from './transfer.js'
+import {collect,stories} from './contributions.js'
+import {record} from './production.js'
+import {box,menu,go,count,glyph,status} from './controls.js'
+import {rights,privateBriefs} from './terms.js'
+import {candidates,releaseButton} from './release.js'
+import {edit,ledger,variants,versions} from './editor.js'
+import {format,cutLabel} from './placements.js'
+
 const desk=document.querySelector('#desk')
-const box=cls=>el('div','',cls)
-function img(path,alt){
- const image=el('img')
- image.onerror=()=>image.replaceWith(el('span','Preview unavailable'))
- image.src=path
- image.alt=alt
- return image
+const query=new URLSearchParams(location.search)
+const creation=menu('Add media',[
+ button('Record a demo',()=>record(refresh)),button('Collect a story',()=>collect(refresh)),
+ button('Add source',()=>sourceDialog(refresh)),button('Import sources',()=>moveIn(refresh))
+],'+')
+const historyMenu=menu('History options',[
+ button('Export archive',archive),button('Search history',findHistory),button('Restore history',restore)
+])
+const tabs={edit:'Edit',variants:'Variants',placements:'Placements',rights:'Rights'}
+const sections={cuts:'Cuts',sources:'Sources',stories:'Stories',all:'Placements',briefs:'Briefs',agents:'Agents & policy'}
+function navigation(ctx){
+ const {view,asset,cut}=ctx
+ const rail=document.querySelector('#rail'),bar=document.querySelector('#bar')
+ const brand=go('','cuts',null,null,'wordmark'),mark=el('img')
+ mark.src='/brand/mark.svg';mark.alt=''
+ brand.append(mark,el('span',document.body.dataset.workspace))
+ brand.href='/app'
+ const editor=view in tabs
+ document.body.classList.toggle('editing',editor)
+ const home=go('Creative studio','cuts',null,null,'crumb')
+ const trail=box('crumbs')
+ trail.append(home)
+ if(editor)trail.append(' / ',go('Cuts','cuts'),' / ',el('span',cut?.hook||asset?.name||'New cut'))
+ const links=el('nav','','tabs')
+ links.setAttribute('aria-label','Cut')
+ rail.replaceChildren()
+ for(const [key,name] of Object.entries(sections)){
+  const a=go('',key)
+  if(key==='agents')a.href='/agents'
+  if(key===(editor?'cuts':view))a.setAttribute('aria-current','page')
+  a.append(glyph(name.split(' ')[0]),el('span',name))
+  a.setAttribute('aria-label',name);a.dataset.tip=name
+  rail.append(a)
+ }
+ if(editor)for(const [key,name] of Object.entries(tabs)){
+  const a=go(name,key,asset,cut)
+  if(view===key)a.setAttribute('aria-current','page')
+  links.append(a)
+ }
+ const actions=box('barActions')
+ actions.append(creation,historyMenu)
+ if(editor)actions.append(releaseButton(ctx))
+ bar.replaceChildren(brand,trail,links,actions)
 }
-function detail(label,text,key){
- const d=el('details')
- d.dataset.evidence=key
- d.append(el('summary',label),el('p',text,'sub'))
- return d
-}
-function sourceUrl(asset){return '/api/studio/source/'+encodeURIComponent(asset.id)}
-function outputUrl(cut){return '/api/studio/preview/'+encodeURIComponent(cut.id)}
-function privateBriefs(briefs,firstSourcePending){
- const section=el('section','','briefs')
- section.append(el('h2','Private briefs'))
- for(const brief of briefs){
-  const item=el('details'),summary=el('summary'),fields=el('dl')
-  item.dataset.evidence='brief:'+brief.id
-  item.open=firstSourcePending&&brief===briefs[0]
-  summary.append(el('strong',brief.product),el('span',brief.brand),el('small','Brief ID '+brief.id,'brief-id'))
-  for(const [key,label] of [
-   ['hook','Headline'],['cta','Call to action'],['colour','Brand colour'],
-   ['audience','Audience'],['purpose','Purpose'],['channel','Channel'],
-   ['destination','Destination'],['claimEvidence','Claim evidence']
-  ]){
-   const field=el('div','',key)
-   field.append(el('dt',label),el('dd',brief[key]))
-   fields.append(field)
+function library({data,view}){
+ const list=box('card library')
+ if(view==='sources'){
+  for(const a of data.assets){
+   const row=go('','edit',a,null,'row')
+   row.append(el('strong',a.name),el('span','Private original'),el('small',a.origin+' · '+a.mime+' · '+a.source))
+   list.append(row)
   }
-  item.append(summary,fields)
-  section.append(item)
+ }else{
+  for(const c of data.cuts){
+   const a=data.assets.find(a=>c.use.assetIds.includes(a.id))
+   const row=go('','edit',a,c,'row')
+   row.append(cutLabel('strong',c,data.cuts),status(c.allowed?'permitted':'blocked'),el('small',format(c)+' · '+count(data.placements.filter(p=>p.cutId===c.id).length)+' · Cut '+c.id))
+   list.append(row)
+  }
  }
- return section
+ if(!list.childElementCount)list.append(el('p',view==='sources'?'No sources yet. Use + to add a source.':'Nothing is cut yet.'),go('New cut','edit',data.assets[0]))
+ return list
 }
-function recordedLimits(grant){
- const limits=el('dl')
- const period=grant.startsAt||grant.endsAt?'boundary':''
- const boundary=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value+' 00:00 UTC':value
- for(const [label,value,style] of [
-  ['Publisher',grant.publishers],['Audience',grant.audiences],['Purpose',grant.purposes],
-  ['Territory',grant.territories],['Permitted edits',grant.edits],['Revision',grant.revision],
-  ['Managed placements',grant.placements],['Copies to destination/recipient',grant.handoffs],
-  ['Starts (inclusive)',boundary(grant.startsAt),period],['Expires (exclusive)',boundary(grant.endsAt),period],
-  ['Disclosure',grant.disclosure],['Attribution',grant.attribution]
- ]){
-  const entry=el('div','',style)
-  entry.append(el('dt',label))
-  if(Array.isArray(value)){
-   for(const item of value)entry.append(el('dd',item))
-   if(!value.length)entry.append(el('dd','None'))
-  }else entry.append(el('dd',value||'Not recorded'))
-  limits.append(entry)
+function empty(){
+ const layout=box('edit'),welcome=box('empty'),right=box('stack')
+ welcome.append(glyph('Camera'),el('p','Start with a take of the real product or a customer’s own words.'))
+ const add=button('＋ Add media',()=>{creation.firstChild.focus();creation.firstChild.click()},'primary')
+ welcome.append(add)
+ for(const [title,note] of [['Destinations','No variants yet'],['Sources in this cut','Nothing added'],['Placements','Placements appear after you share, download or log a copy.']]){
+  const card=box('card')
+  card.append(el('h2',title),el('p',note));right.append(card)
  }
- return limits
+ layout.append(welcome,right)
+ return layout
 }
-function showGrant(grant,asset){
- const panel=box('grant')
- const active=grant.channels.filter(ch=>!grant.withdrawals.some(w=>w.channel===ch||w.channel==='*'))
- const reference=box('grant-reference')
- reference.id='grant-'+grant.id
- reference.append(el('p','Evidence · '+grant.evidence),el('p','Grant · '+grant.id,'sub'))
- panel.append(el('strong',grant.holder),el('p',active.join(' · ')||'Withdrawn'),el('div',grant.terms,'terms'),
-  el('p','Recorded · '+grant.recordedAt,'sub'),recordedLimits(grant))
- for(const w of grant.withdrawals)panel.append(el('p',w.channel+' withdrawn · '+w.at+' · '+w.reason,'sub'))
- panel.append(reference)
- if(!active.length)return panel
- const restrict=button('Restrict use',()=>ask('Restrict use',[
-  ['channel','Channel','',active],['reason','Reason and evidence','','textarea']
- ],'Apply restriction',async input=>{
-  const result=await call('rights.record_withdrawal',{...input,grantId:grant.id})
-  await refresh(asset.id)
-  notice.textContent=result.affected.length+' affected placements. Check the status of each copy below.'
- },{title:asset.name,detail:grant.holder,reference,opener:restrict}))
- restrict.setAttribute('aria-describedby',reference.id)
- panel.append(restrict)
- return panel
+function render(ctx){
+ const {data,view,asset,cut}=ctx
+ navigation(ctx)
+ const heading=cut?cutLabel('h1',cut,ctx.cuts):el('h1',view in tabs?asset?.name||'New cut':sections[view])
+ document.title=heading.textContent+' · '+document.body.dataset.workspace
+ desk.replaceChildren(heading)
+ if(view in tabs){
+  if(!asset){desk.append(empty());return}
+  const line=box('subline')
+  line.append(versions(ctx))
+  if(cut){
+   line.append(el('span',format(cut)))
+   if(data.briefs.some(b=>b.id===cut.briefId)){
+    const a=go('Brief','briefs');a.href+='&brief='+encodeURIComponent(cut.briefId);line.append(a)
+   }
+  }else line.append(el('span','Private original · '+asset.origin+' · '+asset.mime))
+  desk.append(line,({edit,variants,placements:ledger,rights})[view](ctx))
+ }else if(view==='all')desk.append(ledger(ctx))
+ else if(view==='stories'){
+  stories(data.requests,refresh)
+  if(!data.requests.length)desk.append(el('p','No customer stories yet. Choose Collect a story from + to prepare a private packet.'))
+ }else if(view==='briefs'){
+  const briefs=privateBriefs(data.briefs)
+  for(const d of briefs.querySelectorAll('details'))d.open=d.dataset.evidence==='brief:'+query.get('brief')
+  if(!data.briefs.length)briefs.append(el('p','No briefs yet. Creating a channel asset saves its brief here.'))
+  desk.append(briefs)
+ }else desk.append(library(ctx))
 }
-function preview(asset,cut){
- if(cut?.allowed&&cut.mime?.startsWith('text/html')){
-  const frame=el('iframe')
-  frame.title='Participant contribution'
-  frame.setAttribute('sandbox','')
-  frame.src=outputUrl(cut)
-  return frame
- }
- if(!cut&&asset.source.startsWith('proof:'))return el('span','Inspect the original in Customer stories.')
- if(cut?.allowed&&cut.mime==='video/mp4'){
-  const video=el('video')
-  video.controls=true;video.src=outputUrl(cut)
-  return video
- }
- if(cut&&cut.allowed)return img(outputUrl(cut),cut.alt)
- if(cut)return el('span','This use is restricted.')
- if(asset.mime.startsWith('image/'))return img(sourceUrl(asset),asset.name)
- if(/^(video|audio)\//.test(asset.mime)){
-  const player=el(asset.mime.split('/')[0])
-  player.controls=true
-  player.src=sourceUrl(asset)
-  return player
- }
- return el('span',asset.name)
-}
-const disclosures=new Map()
-let request=0
-async function refresh(assetId,cutId,selecting=false){
- const turn=++request
+let turn=0
+async function refresh(assetId,cutId,page){
+ const ticket=++turn
  try{
   const data=await call('studio')
-  if(turn!==request)return
-  const focus=document.activeElement.dataset.choice
-  const scroll=window.scrollY
-  for(const d of document.querySelectorAll('[data-evidence]'))disclosures.set(d.dataset.evidence,d.open)
-  stories(data.requests,refresh)
-  const asset=data.assets.find(a=>a.id===assetId)||data.assets[0]
+  if(ticket!==turn)return
+  const requested=page||query.get('view')
+  const view=Object.hasOwn(tabs,requested)||Object.hasOwn(sections,requested)?requested:'edit'
+  const editor=Object.hasOwn(tabs,view)
+  const id=assetId||query.get('source')
+  const asset=editor?(id?data.assets.find(a=>a.id===id):data.assets[0]):null
+  const cuts=editor?data.cuts.filter(c=>c.use.assetIds.includes(asset?.id)):data.cuts
+  const selected=assetId?cutId:query.get('cut')
+  const cut=editor&&selected?cuts.find(c=>c.id===selected):null
+  const placements=editor?data.placements.filter(p=>p.use.assetIds.includes(asset?.id)):data.placements
+  const ctx={view,asset,cut,cuts,data,placements,refresh}
+  ctx.targets=candidates(ctx)
+  resetPlayer()
   notice.textContent=''
-  document.querySelector('#upload').hidden=!asset
-  desk.classList.toggle('starting',!asset)
-  if(!asset){
-   const form=desk.querySelector('.first-source')||firstSource(refresh)
-   desk.replaceChildren()
-   if(data.briefs.length)desk.append(privateBriefs(data.briefs,true))
-   desk.append(form)
-   return
+  if(editor&&(id&&!asset||selected&&!cut)){
+   navigation(ctx);desk.replaceChildren(el('h1','Version unavailable'),go('Choose a version','cuts'));return
   }
-  const cuts=data.cuts.filter(c=>c.use.assetIds.includes(asset.id)),cut=cuts.find(c=>c.id===cutId)
-  const grants=data.grants.filter(g=>g.assetId===asset.id)
-  const placements=data.placements.filter(p=>p.use.assetIds.includes(asset.id))
-  const layout=box('workbench'),sources=box('sources'),center=box('center')
-  const original=button('',()=>refresh(asset.id,undefined,true),'original')
-  original.dataset.choice='original:'+asset.id
-  original.setAttribute('aria-pressed',String(!cut))
-  original.append(el('strong','Private original'),el('span',asset.name),el('strong','All placements · '+placements.length))
-  if(cut)sources.append(original)
-  else{
-   const heading=el('h1')
-   heading.setAttribute('aria-label',asset.name)
-   heading.append(original)
-   sources.append(heading)
+  if(assetId||page){
+   const url=new URL(go('',view,asset,cut).href)
+   history.replaceState(null,'',url)
+   for(const key of ['view','source','cut'])url.searchParams.has(key)?query.set(key,url.searchParams.get(key)):query.delete(key)
   }
-  if(data.assets.length>1){
-   const select=el('select')
-   select.setAttribute('aria-label','Switch source')
-   select.dataset.choice='sources'
-   for(const a of data.assets)select.add(new Option(a.name,a.id))
-   select.value=asset.id
-   select.onchange=()=>refresh(select.value,undefined,true)
-   sources.append(select)
-  }
-  const rights=el('details','','rights')
-  rights.dataset.evidence='terms:'+asset.id
-  rights.append(el('summary','Recorded terms'),el('p',asset.rightsRef,'sub'))
-  if(!grants.length)rights.append(el('p',asset.source.startsWith('proof:')?'The contribution has no current permission.':'Private until you record permission.'))
-  for(const grant of grants)rights.append(showGrant(grant,asset))
-  const description=el('p',cut?format(cut)+' · '+cut.cta:asset.origin+' · '+asset.mime)
-  if(cut)center.append(cutLabel('h1',cut,cuts))
-  center.append(description)
-  if(cut&&!cut.allowed)for(const reason of cut.reasons)center.append(el('p',reason,'sub'))
-  const stage=box('stage')
-  stage.append(preview(asset,cut))
-  center.append(stage)
-  const actions=el('details','','actions')
-  actions.dataset.evidence='tools:'+asset.id
-  actions.append(el('summary',cut?.allowed?'Version and source tools':'Source tools'))
-  const tools=box('tools'),sourceTools=box('tools')
-  if(grants.length&&asset.mime.startsWith('image/'))sourceTools.append(button('Create variant',()=>cutDialog(asset,grants[0],refresh,data.briefs.find(b=>b.id===(cut||cuts[0])?.briefId))))
-  if(cut?.allowed){
-   if(!cut.mime?.startsWith('text/html'))tools.append(button('Walkthrough',()=>tour(cut,cuts,refresh)))
-   for(const [label,action] of [['Share link','placement.publish'],['Log external copy','placement.record'],['Download','download']]){
-    tools.append(button(label,()=>ask(label,[['destination','Destination'],['controller','Recipient or custodian']],label,async input=>{
-     if(action==='download'){
-      const r=await fetch('/api/studio/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...input,cutId})})
-      if(!r.ok)throw Error((await r.json()).error)
-      const a=link('Save',URL.createObjectURL(await r.blob()))
-      a.download=cut.id+(cut.mime==='video/mp4'?'.mp4':cut.mime?.startsWith('text/html')?'.html':'.png')
-      a.click()
-      setTimeout(()=>URL.revokeObjectURL(a.href),30000)
-     }else await call(action,{...input,cutId})
-     await refresh(asset.id,cutId)
-    },{title:cutTitle(cut,cuts),detail:format(cut)})))
-   }
-  }
-  if(cuts.length)center.append(el('h2','Choose a version'))
-  const strip=box('filmstrip')
-  for(const c of cuts){
-   const select=button('',()=>refresh(asset.id,c.id,true),'variant')
-   select.dataset.choice='cut:'+c.id
-   select.append(cutLabel('strong',c,cuts),el('small',format(c)+(c.allowed?'':' · restricted')))
-   select.setAttribute('aria-pressed',String(c.id===cutId))
-   strip.append(select)
-  }
-  center.append(strip)
-  if(tools.childElementCount)actions.append(cutLabel('h3',cut,cuts),tools)
-  if(!asset.source.startsWith('proof:'))sourceTools.append(button('Record permission',()=>grantDialog(asset,refresh)))
-  actions.append(el('h3',asset.name),detail('Source details',asset.source+' · '+asset.createdAt+' · SHA-256 '+asset.digest,'source:'+asset.id),sourceTools)
-  const uses=el('section','','uses')
-  const count=showUses(uses,placements,cuts,cut,()=>refresh(asset.id,cut?.id))
-  if(cut)description.append(el('strong',' · '+count+(count===1?' placement':' placements'),'cut-count'))
-  layout.append(sources,rights,center,uses)
-  desk.replaceChildren(layout)
-  if(data.briefs.length)desk.append(privateBriefs(data.briefs,false))
-  desk.append(actions)
-  for(const d of document.querySelectorAll('[data-evidence]'))d.open=disclosures.get(d.dataset.evidence)??false
-  if(focus){
-   const button=[...desk.querySelectorAll('[data-choice]')].find(b=>b.dataset.choice===focus)
-   button?.focus({preventScroll:true})
-   window.scrollTo(0,scroll)
-   button?.scrollIntoView({block:'nearest'})
-  }
-  if(selecting)document.querySelector('#selection').textContent=(cut?cutTitle(cut,cuts):asset.name)+'. '+uses.querySelector('h2').textContent
+  document.querySelector('#stories').replaceChildren()
+  render(ctx)
  }catch(e){notice.textContent=e.message}
 }
-document.querySelector('#upload').onclick=()=>sourceDialog(refresh)
-document.querySelector('#capture').onclick=()=>record(refresh)
-import {collect,stories} from './contributions.js'
-document.querySelector('#story').onclick=()=>collect(refresh)
-const ready=refresh()
-import {moveIn,archive,restore,findHistory} from './transfer.js'
-document.querySelector('#import').onclick=()=>moveIn(refresh)
-document.querySelector('#history').onclick=findHistory
-document.querySelector('#archive').onclick=archive
-document.querySelector('#restore').onclick=restore
-if(location.pathname==='/app/import')ready.then(()=>{document.querySelector('#import').focus();moveIn(refresh)})
+refresh().then(()=>{if(location.pathname==='/app/import')moveIn(refresh)})

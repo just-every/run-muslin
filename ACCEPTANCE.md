@@ -261,7 +261,7 @@ Core · target · **partial**
 1. Publish one permitted testimonial card and case study on managed links, share a permitted clip with a connected publisher, and log an external destination. Search by speaker or asset ID and get each known use with its version and control owner.
 2. The public reader sees only the authorized attribution, release-facing explanation or disclosure, and intended output. Raw evidence, customer contact, internal metrics and permissions paperwork stay private.
 3. A job retry creates one placement. For a send with an uncertain result, the agent checks the original delivery ID at the destination before retrying. It can resolve the result with provider readback or verifiable evidence from a custodian who alone controls the destination.
-4. On the public homepage, identify the website landscape, its one recorded placement and the desk listed for that copy before opening the Run chooser. The Morrow Field Guide example uses static text and reads no installation data.
+4. On the public homepage, identify the website landscape, its one recorded placement and the desk listed for that copy before opening the Run chooser. The Fernway example uses static text and reads no installation data.
 
 **Evidence.** `tests/agent.test.mjs`
 **Gap.** Only known copies and deliveries are traceable.

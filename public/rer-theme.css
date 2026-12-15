@@ -1,24 +1,26 @@
-/* This edition's declared theme. The installer, sign-in, confirmation, /setup
-   read these --rer-* tokens; the app serves this file and its fonts.
-   Buttons and every --rer-accent take the colour chosen at setup
-   (src/branding.json primaryColor); never declare the accent here. */
-@font-face {
-  font-family: Outfit;
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url('/fonts/outfit/outfit-latin-wght-normal.woff2') format('woff2');
+@import url('/fonts/fonts.css');
+:root{
+ --rer-font-body:system-ui,sans-serif;
+ --rer-font-heading:Anton,Impact,sans-serif;
+ --rer-page:#fff6fa;
+ --rer-surface:#fff;
+ --rer-text:#261621;
+ --rer-muted:#64535e;
+ --rer-border:#8d7180;
+ --rer-focus:#9b154e;
+ --rer-link:#691948;
+ --rer-radius:12px;
+ --rer-logo:url('/brand/mark.svg');
 }
-:root {
-  --rer-font-body: Outfit, Arial, sans-serif;
-  --rer-font-heading: Outfit, Arial, sans-serif;
-  --rer-page: #f4f6f5;
-  --rer-surface: #ffffff;
-  --rer-text: #1b2724;
-  --rer-muted: #4a5a55;
-  --rer-border: #6b7c76;
-  --rer-focus: #1b2724;
-  --rer-link: #1f5f52;
-  --rer-radius: 12px;
-  --rer-logo: url('/brand/mark.svg');
-}
+.door .lockup .word{font-family:Outfit,system-ui,sans-serif;font-weight:750;letter-spacing:-.04em}
+.door .lockup .mark:not([data-company-logo]){width:2.8em;object-fit:contain}
+html.rer-themed body{background:radial-gradient(ellipse at top,#fad6e5,transparent 78%),var(--rer-page)}
+html.rer-themed main{box-shadow:0 10px 42px #69194812,0 1px 3px #6919481a}
+html.rer-themed :is(.brand,.rer-brand){font:750 24px Outfit,system-ui,sans-serif;letter-spacing:-.04em;color:var(--rer-link)}
+html.rer-themed h1,body:has([data-agents-state]) h1{font:400 clamp(40px,5vw,52px)/1.15 var(--rer-font-heading)}
+body:has([data-agents-state]){background:white;color:var(--rer-text);font:15px/1.5 var(--rer-font-body)}
+body:has([data-agents-state]) header>a{display:flex;align-items:center;gap:10px;font:700 23px Outfit,system-ui,sans-serif}
+body:has([data-agents-state]) header>a::before{content:"";width:67px;height:30px;background:var(--rer-logo) center/contain no-repeat}
+body:has([data-agents-state]) :is(h2,h3){font-family:system-ui,sans-serif}
+body:has([data-agents-state]) :is(a,summary){color:var(--rer-link)}
+html.rer-themed :is(.brand,.rer-brand)::before,html.rer-themed :is(.brand,.rer-brand) img[src="/brand/mark.svg"]{width:67px}

@@ -1,0 +1,32 @@
+.docs{margin:0;background:#fff9fb;color:#35152a;font:18px/1.6 Outfit,system-ui,sans-serif}
+.docs *{box-sizing:border-box}
+.docs a{color:#711646;text-underline-offset:.2em}
+.docs a:hover{color:#ad124f}
+.docs .mast{background:white;border-bottom:1px solid #ecdce4}
+.docs main{display:grid;grid-template-columns:235px minmax(0,710px);gap:8%;max-width:1140px;margin:auto;padding:64px 32px 110px}
+.docs aside{font-size:16px}
+.docs input{display:block;padding:10px 12px;margin:6px 0;width:100%;border:1px solid #987e8d;background:white;color:inherit;font:inherit;border-radius:8px}
+.docs aside h2,.docs label{display:block;font-size:15px;font-weight:650;margin:20px 0 6px}
+.docs label{margin:0}
+.docs aside a:not([hidden]){display:block;padding:8px 12px;color:#523447;text-decoration:none;border-radius:7px}
+.docs aside a:hover,.docs aside [aria-current]{background:#fae1eb;color:#691948;font-weight:600}
+.docs h1{font:400 clamp(44px,5.4vw,76px)/1.1 Anton,Impact,sans-serif;margin:0 0 24px;letter-spacing:-.015em}
+.docs article{min-width:0;overflow-wrap:anywhere}
+.docs article h2{font-size:1.5em;line-height:1.25;letter-spacing:-.025em;margin:1.6em 0 .5em;scroll-margin-top:32px}
+.docs article h2 a{color:inherit;text-decoration:none}
+.docs h2 a:hover::after,.docs h2:target a::after{content:' #';color:#8c2452}
+.docs article h2+p{margin-top:0}
+.docs li{margin:12px 0}
+.docs code{font-size:.9em;background:#fae1eb;padding:2px 6px;border-radius:5px}
+.docs article nav{margin-top:54px;padding-top:22px;border-top:1px solid #d2a6b9;display:flex;justify-content:space-between;gap:18px}
+.docs .skip{position:absolute;top:-100px;left:16px;padding:8px;background:white;z-index:4}
+.docs .skip:focus{top:4px}
+.docs :focus-visible{outline:3px solid #aa1559;outline-offset:3px}
+@media(max-width:780px){
+ .docs main{display:flex;flex-direction:column;gap:38px;padding:22px 6% 70px}
+ .docs aside nav{display:flex;gap:5px;flex-wrap:wrap;font-size:15px}
+ .docs aside nav a:not([hidden]){padding:7px 8px}
+ .docs aside h2{display:none}
+ .docs aside p:empty{margin:0}
+ .docs article{font-size:17px}
+}

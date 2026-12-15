@@ -75,7 +75,6 @@
           "packaging.json",
           "pnpm-lock.yaml",
           "public/brand/band.svg",
-          "public/brand/field.svg",
           "public/brand/mark.svg",
           "public/contributions.js",
           "public/fonts/README.md",

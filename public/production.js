@@ -14,7 +14,7 @@ export function record(refresh){
    reader.readAsDataURL(take)
   })
   const a=await call('asset.ingest',{...values,name:'Screen capture.webm',mime:take.type,bytesBase64,origin:'product',capturedAt:release})
-  await refresh(a.id)
+  await refresh(a.id,undefined,'edit')
  })
  const keep=modal.querySelector('[type=submit]')
  keep.hidden=true
@@ -66,7 +66,7 @@ export function record(refresh){
  modal.addEventListener('close',()=>{stop();if(preview)URL.revokeObjectURL(preview)},{once:true})
 }
 export function tour(cut,cuts,refresh){
- const choices=cuts.filter(c=>c.allowed&&c.use.channel===cut.use.channel)
+ const choices=cuts.filter(c=>c.allowed&&(!c.mime||c.mime.startsWith('image/'))&&c.use.channel===cut.use.channel)
  ask('Share a walkthrough',[
   ['title','Title',cut.hook],['steps','Step numbers in order',String(choices.indexOf(cut)+1)],
   ['cta','Call to action',cut.cta],['href','HTTPS destination','','url'],['destination','Placement'],['controller','Custodian']

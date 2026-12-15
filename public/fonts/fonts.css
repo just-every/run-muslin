@@ -57,3 +57,4 @@
   font-family: var(--font-body);
 }
 button, input, select, textarea { font-family: inherit; }
+@font-face{font-family:Anton;src:url('/fonts/anton/latin.woff2') format('woff2');font-weight:400;font-display:swap}

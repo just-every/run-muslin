@@ -1,0 +1,16 @@
+{
+  "sections": [
+    {"title":"Start here","pages":[
+      {"slug":"","source":"overview.md","label":"Muslin docs"},
+      {"slug":"getting-started","source":"getting-started.md","label":"Finish setup"},
+      {"slug":"exercise","source":"exercise.md","label":"Try the demo"}
+    ]},
+    {"title":"Creative studio","pages":[
+      {"slug":"sources","source":"sources.md","label":"Sources and stories"},
+      {"slug":"variants","source":"variants.md","label":"Cuts and variants"},
+      {"slug":"placements","source":"placements.md","label":"Trace a placement"},
+      {"slug":"rights","source":"rights.md","label":"Check permitted uses"},
+      {"slug":"history","source":"history.md","label":"History and policy"}
+    ]}
+  ]
+}

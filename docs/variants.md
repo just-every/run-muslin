@@ -1,0 +1,19 @@
+# Cuts and variants
+
+Choose **Cuts** and open a version. The selector below the title lists related versions and their placement counts. Choose **Private original** to return to the source. For a video, drag the playhead or use the arrow keys to seek.
+
+## Make a channel asset
+
+For a permitted company PNG or JPEG, choose **Variants → Create variant**. Enter the brand, product, headline, call to action, claim source and accessible description. Choose a shape and channel, then review the use before rendering.
+
+**Edit as new variant** carries the selected image’s message into a new draft. Check the scope again. **Brief** opens its saved claim evidence. For video edits, use the [timeline renderer](https://github.com/just-every/run-muslin/blob/main/scripts/render/README.md).
+
+## Build a walkthrough
+
+In **Variants**, choose **Walkthrough** for a permitted version. Enter the step numbers in order, separated by commas. Check the title, call to action, HTTPS destination, placement and custodian before **Create link**. Only use steps cleared for that same use.
+
+## Release a new version
+
+For a single destination, open **⋯ → Share link** under **Destinations**. For eligible earlier managed placements, review the proposed links in **Release**. Check the destination, custodian and old and new cut IDs. Deselect any you don’t want, then choose **Create links**.
+
+Place the new links where they belong. Old links stay as they were until you remove them or restrict their use. If a result is uncertain, [check the placement](/docs/placements) before trying again.

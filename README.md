@@ -6,7 +6,7 @@ Turn a product capture or a customer contribution into channel-specific creative
 
 ## Preview the public site
 
-Open the address printed as `RER_SITE` by `rer dev`. The homepage shows which version the Morrow Field Guide record names and who looks after that copy. Trace placement quotes the Studio label. Use **Run Muslin** to open the choices at `/run`. The installed Lobby has its own address, printed as `RER_READY`.
+Open the address printed as `RER_SITE` by `rer dev`. The homepage shows which version the Fernway record names and who looks after that copy. Trace placement quotes the Studio label. Use **Run Muslin** to open the choices at `/run`. The installed Lobby has its own address, printed as `RER_READY`.
 
 Build the static pages with `pnpm run build --site`. The Run site workflow targets `run-muslin.com` on pushes to main when `RUN_SITE_DEPLOY` is enabled. It uses the `run-site` environment described in the [command contract](SEED-COMMAND-CONTRACT.md#installed-homepage-and-run-site).
 

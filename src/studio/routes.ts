@@ -2,7 +2,7 @@ import {publisher,requireManagedScope,viewer} from './viewer.ts'
 import {saveSequence,publishSequence,tourResponse} from './tours.ts'
 import {operatorAuth,runtimeBindings,type Bindings} from '../auth.server'
 import {Store,json,Refusal,field,type Input} from './store.ts'
-import {run,placeForUse} from './actions.ts'
+import {run,placeForUse,studioView} from './actions.ts'
 import {privateStudioSource} from './permissions.ts'
 import {current,share,renderJob} from './cuts.ts'
 import {admit} from './admission.ts'
@@ -39,6 +39,13 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
   if(action==='job.status'&&input.key){
    if('reconcile' in input||'reference' in input)throw new Refusal('Use generation.reconcile for provider readback.',403)
    return ai().execute(action,input)
+  }
+  if(action==='studio'){
+   const name=await publisher(env)
+   return studioView(store,use=>{
+    try{requireManagedScope(use,name,env.AUTH_ORIGIN);return null}
+    catch(error){if(error instanceof Refusal)return error.message;throw error}
+   })
   }
   if(action==='job.status')return renderJob(store,field(input,'jobId'))
   if(action==='job.cancel')throw new Refusal('Render completed or already submitted. Check the receipt before changing a release.',409)

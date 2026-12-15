@@ -1,76 +1,61 @@
-import { iconHead } from '../base/icon-head'
 import { escape } from '../base/run-site'
-import { identity } from '../identity'
+import { brand, header, page } from './shell'
+import { frame, placements, take } from './fernway'
 import './home.css'
+import './frames.css'
+
+const run='<a class="cta" href="/run">Run Muslin →</a>'
+const docs='<a href="/docs">Read the docs</a>'
+const credit='Open source alternative to <b>Screen Studio</b>, <b>Canva</b> and <b>Senja</b>.'
 
 export function homeHtml(repository: string, styles: string[]): string {
-  const product = escape(identity.product)
-  const runLink = `<a class="button" href="/run">Run ${product}</a>`
-  const links = `<a href="${escape(repository)}/blob/v0.1.2/README.md">Docs</a>
-      <a href="${escape(repository)}">GitHub</a>`
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${product} · Which version is on file?</title>
-  <meta name="description" content="Find the image version recorded for a placement, see who looks after the copy and follow up with them.">
-  ${iconHead}
-  <link rel="stylesheet" href="/fonts/fonts.css">
-  ${styles.map(href => `<link rel="stylesheet" href="${escape(href)}">`).join('\n  ')}
-</head>
-<body>
-  <header>
-    <nav class="nav" aria-label="Main navigation">
-      <a class="brand" href="/"><img src="${escape(identity.mark)}" alt=""><span>${product}</span></a>
-      ${links}
-      ${runLink}
-    </nav>
-  </header>
-  <main class="content">
-    <section>
-      <div class="intro">
-        <h1>Which version is <span>on file?</span></h1>
-        <p>${product} records where each image appears, who has a copy and how you’re allowed to use it.</p>
+  return page('Muslin · Demos that match what you shipped.',
+    'Film the product, collect customer stories and track where each version is used and what the holder allowed.',styles,`
+  ${header(true)}
+  <main>
+    <section class="hero">
+      <div class="shoot">
+        <div class="monitor">${frame('laptop')}</div>
+        <span class="sign">Dana Okafor <span>· Brightline HVAC</span></span>
       </div>
-      <figure class="example" aria-label="Fictional example. Guide Desk is listed for the Morrow Field Guide copy of Pack light for the field.">
-        <figcaption>Fictional example</figcaption>
-        <p class="version">Pack light for the field</p>
-        <div class="metadata">
-          <strong>website · landscape</strong>
-          <span>Placements for this version · <b>1</b></span>
+      <div class="billing">
+        <h1>Demos that match<br>what you shipped.</h1>
+        <p>Film the real product and your customers’ own words, then update every place you’ve used them.</p>
+        <div class="links">${run}<a href="/docs/exercise">Try the demo</a>${docs}<span>${credit}</span></div>
+      </div>
+    </section>
+    <section class="film">
+      <h2>Film the real build.</h2>
+      <p>Record your product in the browser or on a Mac. Every take keeps its build.</p>
+      ${take()}
+    </section>
+    <section class="story">
+      <div class="phone"><div><strong>REC</strong></div></div>
+      <div><h2>In her own words.</h2>
+        <blockquote>“We stopped losing Mondays to the schedule.”</blockquote>
+        <p><b>Dana Okafor</b> · Ops Director, Brightline HVAC</p>
+        <p class="permission">Website and LinkedIn · Name and title <span>· Until Dec 31, 2027</span></p>
+        <p>Customers record from a private link. What they allowed stays with the clip.</p>
+      </div>
+    </section>
+    <section class="sizes">
+      <div class="projection">
+        <div class="outputs">
+         <figure>${frame('wide')}<figcaption>16:9 Homepage</figcaption></figure>
+         <figure>${frame('square')}<figcaption>1:1 LinkedIn ad</figcaption></figure>
+         <figure>${frame('portrait')}<figcaption>9:16 Reels</figcaption></figure>
         </div>
-        <div class="placement">
-          <strong>Morrow Field Guide</strong>
-          <span>Guide Desk · website</span>
-          <span class="trace">
-            <svg aria-hidden="true" viewBox="0 0 12 14" width="12" height="14"><path fill="currentColor" d="M0 0L12 7 0 14Z"/></svg>
-            Trace placement
-          </span>
-        </div>
-        <img class="landscape" src="/brand/field.svg" alt="">
-      </figure>
+      </div>
+      <div><h2>One cut. Every size.</h2>
+      <p>Homepage, LinkedIn ad and Reels, all from Take 3.</p></div>
     </section>
-    <section class="follow">
-      <h2>Follow up on copies</h2>
-      <p>Find the contact for a logged copy. Record their confirmation of removal.</p>
-    </section>
-    <section>
-      <h2>Same headline, different versions</h2>
-      <p>Muslin shows a separate cut ID when two versions have the same title.</p>
-    </section>
-    <section>
-      <h2>Try it with one image</h2>
-      <p>Make a website banner and an organic square. Give each a link. Restrict website use and check both links.</p>
-      ${runLink}
+    ${placements()}
+    <section class="close">
+      <div class="lamp"><i>Take 1</i></div>
+      <div class="invite"><h2>Film the next<br>release.</h2>
+      <div class="links">${run}${docs}</div>
+      <p>Free and open source. One line runs it on your computer.</p></div>
     </section>
   </main>
-  <footer>
-    <nav class="nav" aria-label="Footer navigation">
-      ${links}
-    </nav>
-  </footer>
-</body>
-</html>`
+  <footer>${brand(true)}<span>${credit}</span><a href="/docs">Docs</a><a href="${escape(repository)}">Source</a></footer>`,'home')
 }

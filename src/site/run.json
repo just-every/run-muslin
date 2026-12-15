@@ -3,7 +3,7 @@
   "repository": "https://github.com/just-every/run-muslin",
   "clone": "npx -y @runeditrun/rer dev just-every/run-muslin",
   "licence": "MIT",
-  "docs": false,
+  "docs": true,
   "paths": {
     "product": null
   }

@@ -1,3 +1,4 @@
+import {go} from './controls.js'
 import {ask,call,button,el,notice} from './forms.js'
 
 const duplicate=(cut,cuts)=>cuts.some(c=>c.id!==cut.id&&c.hook===cut.hook)
@@ -17,12 +18,12 @@ export function link(text,href){
  a.rel='noopener'
  return a
 }
-function trace(p){
- const details=el('details','','trace')
+function trace(p,cut){
+ const details=el('section','','trace')
  details.dataset.evidence='placement:'+p.id
- details.append(el('summary','Trace placement'))
+ details.append(el('h3',p.destination),el('p',p.status))
  for(const [label,value] of [
-  ['Placement',p.id],['Cut',p.cutId],['Grant',p.grantIds.join(', ')],['Recorded',p.createdAt],
+  ['Placement',p.id],['Cut',p.cutId],['Destination',p.destination],['Custodian',p.controller],['Channel',p.channel],['Publisher',p.use.publisher],['Territory',p.use.territory],['Kind',p.kind],['Source',p.use.assetIds.join(', ')],['File',p.digest],['Purpose',p.use.purpose],['Audience',p.use.audience],['Grant',p.grantIds.join(', ')],['Recorded',p.createdAt],
   ['Evidence',p.evidence],['Receipt',p.receipt?.receiptId]
  ]){
   if(!value)continue
@@ -30,7 +31,15 @@ function trace(p){
   line.append(el('strong',label+' '),value)
   details.append(line)
  }
- return details
+ if(cut)details.append(go('Check recorded terms','rights',{id:cut.use.assetIds[0]},cut))
+ return button('Trace placement',()=>{
+  const drawer=el('dialog','','drawer'),close=button('Close',()=>drawer.close())
+  drawer.setAttribute('aria-label','Trace placement')
+  drawer.append(close,details)
+  document.body.append(drawer)
+  drawer.addEventListener('close',()=>drawer.remove(),{once:true})
+  drawer.showModal()
+ },'trace-open')
 }
 export function showUses(uses,placements,cuts,cut,refresh){
  const byId=new Map(cuts.map(c=>[c.id,c]))
@@ -44,12 +53,13 @@ export function showUses(uses,placements,cuts,cut,refresh){
    const name=version?cutLabel('strong',version,cuts):el('strong','Version unresolved')
    name.className='version-name'
    info.append(name)
+   if(version)info.append(go('Open cut','edit',{id:version.use.assetIds[0]},version))
   }
   const status=p.status[0].toUpperCase()+p.status.slice(1)
   row.append(info,el('span',status,'pill'+(['available','delivered'].includes(p.status)?'':' blocked')))
   for(const reason of p.reasons)row.append(el('p',reason,'sub'))
   if(p.removal)row.append(el('p','Removal · '+p.removal,'sub'))
-  row.append(trace(p))
+  row.append(trace(p,version))
   if(p.status==='available'){
    const links=el('div','','tools')
    links.append(link('View link',p.url),button('Remove',async()=>{

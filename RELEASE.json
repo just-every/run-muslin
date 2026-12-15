@@ -1,7 +1,7 @@
 {
-  "version": "0.1.3",
-  "previousVersion": "0.1.2",
-  "publicReleaseNotes": "Before restricting use, match the evidence reference and grant ID beside the button with the ones in the dialog. This lets you distinguish permissions from the same holder for the same artwork.",
+  "version": "0.1.4",
+  "previousVersion": "0.1.3",
+  "publicReleaseNotes": "Preview a take, compare cuts and check each placement against recorded terms in the new studio. The Muslin guides explain how to trace a copy and identify its custodian.",
   "migrations": [],
   "breaking": false,
   "agentUpdateInstructions": "Update the existing installation in place. Preserve sources, versions, recorded terms and placement history. No new migrations or permission changes are required."
