@@ -1,8 +1,8 @@
 {
-  "version": "0.1.5",
-  "previousVersion": "0.1.4",
-  "publicReleaseNotes": "An agent can withdraw paid use in one call: queued paid copies close before they leave, sent ones await controller readback, custodian copies record a removal request without claiming removal, the website copy keeps serving, and refusals carry the studio's reason.",
+  "version": "0.1.6",
+  "previousVersion": "0.1.5",
+  "publicReleaseNotes": "Agents can reopen a placement with its campaign ID, UTM tags, confirmed URL and separate call-to-action link, then trace a paid withdrawal without disturbing the website copy.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Update the existing installation in place. Preserve sources, versions, recorded terms and placement history. No new migrations or permission changes are required."
+  "agentUpdateInstructions": "Keep the existing installation and grants. Confirm controller support before using campaign fields. Before downgrading, reconcile outstanding tagged deliveries and removals with their original IDs and retain the records. Do not resend. No migration is required."
 }

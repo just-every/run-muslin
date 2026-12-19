@@ -1,5 +1,9 @@
 # Muslin releases
 
+## 0.1.6 — 2026-12-20
+
+Agents can reopen a placement with its campaign ID, UTM tags, confirmed URL and separate call-to-action link, then trace a paid withdrawal without disturbing the website copy.
+
 ## 0.1.5 — 2026-12-19
 
 An agent can withdraw paid use in one call: queued paid copies close before they leave, sent ones await controller readback, custodian copies record a removal request without claiming removal, the website copy keeps serving, and refusals carry the studio's reason.
