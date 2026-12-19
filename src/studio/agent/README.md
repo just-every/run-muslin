@@ -18,6 +18,26 @@ The MCP arguments for an edit, for example, use this shape.
 
 Save with `studio:edit` before gathering media. Include a stable `idempotency_key` on mutations and supply `expected_revision` only when you know the current revision. Keep the returned `structuredContent.id`. To verify the brief independently, use `resources/read` with `studio:resource:brief` and URI `muslin://brief/<id>`. Compare the saved fields, including `destination`, which defaults to `channel` when omitted.
 
+## Reopen a campaign placement
+
+For each authorized cut, call `muslin.delivery.prepare` with its own delivery ID and the exact permitted destination and recipient. For example, the following payload identifies a paid portrait.
+
+```json
+{
+  "cutId": "<cut id>", "deliveryId": "ad02", "provider": true,
+  "destination": "ads", "recipientId": "addesk",
+  "ctaUrl": "https://shop.example.com/visit?utm_campaign=spring-paid&utm_content=portrait",
+  "campaignId": "spring-paid",
+  "utm": {"utm_source":"network","utm_medium":"cpc","utm_campaign":"spring-paid","utm_content":"portrait"}
+}
+```
+
+Use only public campaign references. The optional `campaignId` and `utm` go to the controller. They do not rewrite the CTA or establish performance or permission. See [allowed tags](../delivery/PROTOCOL.md#campaign-references). Use the same fields with `muslin.placement.publish` for a managed cut or `muslin.placement.record` with the exact public `url` of an existing external copy. Supply `cutId`, `destination` and `controller` for either. Repeat with the same fields to recover the same placement.
+
+Call `muslin.delivery.send` with `deliveryId`. A replay of its operation key returns the original receipt. After an uncertain result, use a fresh key with the same delivery ID to read back before any retry. Use `muslin.placement.find` with `assetId` or read `muslin://placement/<id>` with `studio:resource:placement`. Match `cutId`, `digest`, `grantIds` (immutable versions), `campaignId` and `utm`. For a connected delivery, `url` is the controller-confirmed placement and `ctaUrl` is the click destination. A null URL means no public location was established.
+
+After `muslin.rights.record_withdrawal` for the grant and channel, use `affected` to identify copies. Pass an affected controller's `deliveryId` to `muslin.placement.remove` and check `muslin.placement.reconcile` for confirmation. Check the other channel separately.
+
 ## Import scopes
 
 The top-level `importScopes` array in [seed.json](../../../seed.json) lists the two scopes that can bring in history. The [agent surface](../../../agent-surface.json) maps each tool to its required scope.

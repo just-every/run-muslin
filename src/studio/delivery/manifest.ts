@@ -1,5 +1,5 @@
 import type { DeliveryFile, DeliveryManifest, DeliveryManifestInput, DeliveryPersistence, DeliveryRecord, DeliverySource } from "./types.ts"
-import { isDigest, isId, publicHttps, requireValue, sha256 } from "./validation.ts"
+import { campaignUrl, isDigest, isId, projectCampaign, publicHttps, requireValue, sha256 } from "./validation.ts"
 
 export const manifestName = "manifest.json"
 const maxPacketSize = 24 * 1024 * 1024
@@ -87,13 +87,14 @@ export function projectManifest(input: DeliveryManifestInput): DeliveryManifest 
   return {
     schema: "muslin.handoff.v1",
     deliveryId, revisionId,
+    ...projectCampaign(input),
     destination: { kind: destination.kind, id: destination.id },
     use: {
       publisher: text(use.publisher), audience: text(use.audience), channel: text(use.channel),
       purpose: text(use.purpose), territory: text(use.territory),
     },
     files, sources,
-    cta: cta === null ? null : { text: text(cta.text), url: publicHttps(cta.url).href },
+    cta: cta === null ? null : { text: text(cta.text), url: campaignUrl(cta.url) },
     disclosures: Array.from(list(input.disclosures, 32), (value) => text(value, 2000)),
     grant: { reference: grant.reference, statusUrl: publicHttps(grant.statusUrl).href, terms },
   }

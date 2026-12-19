@@ -22,7 +22,12 @@ export type DeliverySource = Readonly<{
   range?: Readonly<{ startMs: number; endMs: number }>
 }>
 
-export interface DeliveryManifestInput {
+export interface Campaign {
+  readonly campaignId?: string
+  readonly utm?: Readonly<Record<string, string>>
+}
+
+export interface DeliveryManifestInput extends Campaign {
   readonly deliveryId: string
   readonly revisionId: string
   readonly destination: Readonly<{ kind: "http" | "files"; id: string }>

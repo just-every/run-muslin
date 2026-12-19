@@ -1,5 +1,5 @@
 import type { DestinationIdentity, ExternalPlacement, ExternalReceipt, ReceiptBinding } from "./types.ts"
-import { isId, publicHttps, requireValue } from "./validation.ts"
+import { campaignUrl, isId, requireValue } from "./validation.ts"
 
 export const receiptSchema = "muslin.receipt.v1"
 
@@ -17,7 +17,7 @@ function object(value: unknown): Record<string, unknown> {
 function placement(value: unknown): ExternalPlacement {
   const { id, version, url } = object(value)
   requireValue(isId(id) && isId(version))
-  return { id, version, url: url === null ? null : publicHttps(url).href }
+  return { id, version, url: url === null ? null : campaignUrl(url) }
 }
 
 function utc(value: unknown): value is string {

@@ -13,6 +13,12 @@ The UTF-8 `muslin.handoff.v1` manifest travels with the files and uses relative 
 
 The adapter projects an explicit field set from the input and serializes it with stable property order. File digests use lowercase hex SHA-256 on exact bytes. Packet size is bounded to 24 MiB of media plus the manifest, across at most 24 files. Private source locators, recipient references, asset and grant bindings, actor IDs, credentials and client headers stay out of the manifest.
 
+## Campaign references
+
+The optional v1 manifest fields `campaignId` (an ID) and `utm` (a nonempty object of public tags) are part of the exact packet digest. Muslin orders tag keys before hashing. A changed reference needs another delivery ID. Controllers must accept these fields before using this extension. Omitting them preserves the original packet format.
+
+The CTA and reported placement URL may now carry a query composed solely of distinct `utm_id`, `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term` tags. These are also the allowed object keys. Values are 1–128 ASCII letters, digits, periods, hyphens or underscores beginning with a letter or digit. Use public slugs, never personal identifiers, credentials or access links. URL query order is preserved. Muslin does not add tags to either URL or use them to choose a request target. Controller endpoints and permission status URLs remain query-free.
+
 ## Integration duties
 
 - `withDelivery` serializes each delivery across Worker instances, including around network I/O. Each `save` atomically persists the current record and appends the supplied event, and stays durable if later work fails or the Worker exits. A crash after dispatch leaves a recoverable in-flight state. A serialization implementation must keep exclusive ownership until the callback finishes and commit each save independently.
@@ -70,7 +76,7 @@ Other statuses include `receiptId` and `observedAt` in UTC ISO format with milli
 | `removal_requested` | Same placement object when known, otherwise `null` |
 | `removed` | Same placement object if there was a known placement, otherwise `null` |
 
-Provide a canonical public HTTPS placement URL or `null`. Public URLs in this protocol use the default HTTPS port and contain no credentials, query or fragment. IDs and version strings use 1 to 128 ASCII letters, digits, hyphens or underscores, starting with a letter or digit. An observed placement ID and version stay bound to that delivery, including in later removal receipts. A removal write can establish a request acknowledgement. Confirmation requires GET readback of `removed`, which certifies the tombstone and actual cessation of that placement. An unknown removal is read back before replaying the idempotent request. The adapter follows up on an acknowledged request with readback.
+Provide a canonical public HTTPS placement URL or `null`. Use the default HTTPS port without credentials or a fragment. Only the [campaign tags](#campaign-references) above are allowed in a placement query. IDs and version strings use 1 to 128 ASCII letters, digits, hyphens or underscores, starting with a letter or digit. An observed placement ID and version stay bound to that delivery, including in later removal receipts. A removal write can establish a request acknowledgement. Confirmation requires GET readback of `removed`, which certifies the tombstone and actual cessation of that placement. An unknown removal is read back before replaying the idempotent request. The adapter follows up on an acknowledged request with readback.
 
 In `provider` mode, the configured publishing tool supplies the authenticated receipt and readback. In `custodian` mode, configure the controlling custodian's public ECDSA P-256 verification key. Every non-absent reply carries `evidence`, a base64url unpadded Web Crypto (64-byte raw) ECDSA SHA-256 signature over the UTF-8 `JSON.stringify` of this array. A removed receipt with verified custodian evidence is stored distinctly from provider confirmation.
 

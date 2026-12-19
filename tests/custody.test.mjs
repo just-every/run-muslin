@@ -221,7 +221,8 @@ test('owner erasure fences replay, removes proof and archives and preserves pend
  const asset=await f.studio('asset.ingest',assetRefs(person))
  const cut=await render(f,asset)
  const managed=await release(f,cut)
- const external=await f.studio('placement.record',{cutId:cut.id,destination:'Synthetic custodian',controller:'Outside controller'})
+ const external=await f.studio('placement.record',{cutId:cut.id,destination:'Synthetic custodian',controller:'Outside controller',
+  url:'https://publisher.example.com/post',campaignId:'launch',utm:{utm_medium:'site'}})
  await f.store.save('export',{digest:sha(bytes)},['proof:'+person.requestId],new Uint8Array(bytes))
  await f.store.save('history',{digest:sha(bytes)},[asset.id],new Uint8Array(bytes))
  await f.operate('proof.source.transcribe',{requestId:person.requestId,sourceId:person.sourceId,expectedVersion:0,segments:[{startMs:0,endMs:300,words:'Synthetic transcript'}]})
@@ -241,7 +242,8 @@ test('owner erasure fences replay, removes proof and archives and preserves pend
  assert.equal((await submit(f,(await prepare(f,'new-request')).packet.url,'answer',response,bytes)).status,410)
  await assert.rejects(f.studio('asset.ingest',upload(bytes)),{status:403})
  await assert.rejects(f.store.save('history',{digest:sha(bytes)},['proof:'+person.requestId],new Uint8Array(bytes)),/erased/)
- assert.equal((await f.studio('placement.find',{assetId:asset.id}))[0].status,'removal required')
+ const [retained]=await f.studio('placement.find',{assetId:asset.id})
+ assert.deepEqual([retained.status,retained.url,retained.campaignId,retained.utm],['removal required',null,undefined,undefined])
  await f.studio('placement.reconcile',{placementId:external.id,custodianReceipt:'Removal confirmed by the synthetic custodian.'})
  const done={erased:true,unconfirmedCopies:0,pendingRemoval:[]}
  assert.deepEqual(await f.studio('proof.erase',{requestId:person.requestId}),done)

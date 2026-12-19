@@ -90,6 +90,8 @@ function removeStudio(db:D1Database,id:string,at:string){
     AND id NOT IN (SELECT id FROM studio_custody_pending_removals WHERE request_id=? AND kind='placement')
     AND COALESCE(json_extract(body,'$.deliveryId'),'') NOT IN
       (SELECT id FROM studio_custody_pending_removals WHERE request_id=? AND kind='delivery')`).bind(id,id,id),
+  db.prepare(`UPDATE studio_records SET body=json_remove(body,'$.url','$.campaignId','$.utm')
+    WHERE kind='placement' AND id IN (${linkedRecords})`).bind(id),
   db.prepare(`DELETE FROM studio_delivery WHERE cut_id IN (${linkedRecords})
     AND id NOT IN (SELECT id FROM studio_custody_pending_removals WHERE request_id=? AND kind='delivery')`).bind(id,id),
   db.prepare(`DELETE FROM studio_records WHERE kind='cut' AND id IN (${linkedRecords})

@@ -15,6 +15,7 @@ import { autonomousPolicy, signJws } from './agent-crypto.mjs'
 
 const origin = 'https://muslin.example.com'
 const controllerOrigin = 'https://publisher.example.com'
+const liveUrl = id => controllerOrigin + '/live/' + id + '?utm_source=desk&utm_campaign=launch'
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 
 function d1(sqlite) {
@@ -80,7 +81,7 @@ function adController() {
         const packet = await new Response(init.body).formData()
         manifests.set(id, JSON.parse(await packet.get('manifest').text()))
         state.uploads++
-        placed.set(id, { ...binding, status: 'placed', placement: { id: 'ad-' + id.slice(0, 8), version: 'v1', url: null },
+        placed.set(id, { ...binding, status: 'placed', placement: { id: 'ad-' + id.slice(0, 8), version: 'v1', url: liveUrl(id) },
           receiptId: 'r' + state.uploads, observedAt: at() })
       }
       if (state.dropNextAck) {
@@ -227,13 +228,19 @@ test('paid use withdrawn from a redistributable source: queued and managed paid 
   const webLink = await f.tool('placement.publish', { cutId: web.id, destination: 'Website home', controller: 'Web team' })
   assert.equal((await f.tool('placement.publish', { cutId: web.id, destination: 'Website home', controller: 'Web team' })).id, webLink.id)
   const adLink = await f.tool('placement.publish', { cutId: ad.id, destination: 'Ad landing creative', controller: 'Growth' })
-  const agency = await f.tool('placement.record', { cutId: ad.id, destination: 'Agency media plan', controller: 'Agency' })
+  const logged = { cutId: ad.id, destination: 'Agency media plan', controller: 'Agency', url: liveUrl('agency'), campaignId: 'spring-paid' }
+  await f.refused('placement.record', { ...logged, url: logged.url + '&token=private' })
+  const agency = await f.tool('placement.record', logged)
   // Open both files: pixels, digest and the recorded facts agree.
   assert.deepEqual(await opened(await f.view('/share/' + webLink.id)), { status: 200, sha256: web.digest, width: 1080, height: 1080 })
   assert.deepEqual(await opened(await f.view('/share/' + adLink.id)), { status: 200, sha256: ad.digest, width: 1080, height: 1920 })
 
   // MEDIA-007: the ad goes to the configured ad controller; a second paid copy stays queued.
-  const prepare = destination => f.tool('delivery.prepare', { cutId: ad.id, destination, recipientId: 'ad_controller', provider: true, ctaUrl: origin + '/try' })
+  const campaign = channel => ({ campaignId: 'spring-' + channel, utm: { utm_source: 'desk', utm_campaign: 'launch', utm_content: channel } })
+  const prepare = (destination, cut = ad) => f.tool('delivery.prepare', {
+    cutId: cut.id, destination, recipientId: 'ad_controller', provider: true,
+    ctaUrl: origin + '/try?utm_content=' + cut.use.channel, ...campaign(cut.use.channel),
+  })
   const sent = await prepare('ads')
   const [file] = sent.manifest.files
   assert.deepEqual([file.width, file.height, file.alt, file.sha256], [1080, 1920, 'Muslin mark in a portrait ad', ad.digest])
@@ -251,14 +258,26 @@ test('paid use withdrawn from a redistributable source: queued and managed paid 
   assert.equal(retried.handoff.status, 'placed')
   assert.equal(f.controller.state.uploads, 1)
   assert.deepEqual(f.controller.manifests.get(deliveryId).files[0].sha256, ad.digest)
+  const webDelivery = (await prepare('ads', web)).manifest.deliveryId
+  await f.tool('delivery.send', { deliveryId: webDelivery })
   const before = await found(source.id)
+  for (const [id, cut] of [[deliveryId, ad], [webDelivery, web]]) {
+    const { campaignId, utm } = campaign(cut.use.channel)
+    const manifest = f.controller.manifests.get(id)
+    assert.deepEqual([manifest.campaignId, manifest.utm], [campaignId, utm])
+    const p = before.find(item => item.deliveryId === id)
+    assert.deepEqual([p.cutId, p.grantIds, p.url, p.ctaUrl, p.campaignId, p.utm],
+      [cut.id, [grant.id], liveUrl(id), manifest.cta.url, campaignId, utm])
+  }
   assert.equal(before.filter(p => p.deliveryId === deliveryId).length, 1)
-  assert.deepEqual(before.map(p => p.status).sort(), ['available', 'available', 'delivered', 'placed'])
+  assert.deepEqual(before.map(p => p.status).sort(), ['available', 'available', 'delivered', 'placed', 'placed'])
 
   // PROOF-007: withdraw paid use only.
   const withdrawal = await f.tool('rights.record_withdrawal', { grantId: grant.id, channel: 'paid', reason: 'Holder ended paid use' })
   const byId = Object.fromEntries(withdrawal.affected.map(p => [p.id, p]))
   assert.deepEqual(Object.keys(byId).sort(), ['delivery_' + deliveryId, adLink.id, agency.id].sort())
+  assert.equal(byId[agency.id].url, logged.url)
+  assert.equal(byId['delivery_' + deliveryId].campaignId, logged.campaignId)
   assert.deepEqual([byId[adLink.id].status, byId[agency.id].status], ['blocked', 'removal required'])
   assert.deepEqual([byId['delivery_' + deliveryId].status, byId['delivery_' + deliveryId].removal], ['removal required', 'pending'])
   assert.deepEqual(withdrawal.queued, [{ deliveryId: queued.manifest.deliveryId, cutId: ad.id, destination: 'ads-retarget', status: 'closed_locally' }])
@@ -273,7 +292,7 @@ test('paid use withdrawn from a redistributable source: queued and managed paid 
   assert.match(paid.reasons.join('\n'), /withdrawn for channel "paid".*Holder ended paid use/)
   // Rechecked at delivery: the queued copy never leaves, and a new paid release is refused with its reason.
   assert.equal((await f.tool('delivery.send', { deliveryId: queued.manifest.deliveryId })).removal.status, 'closed_locally')
-  assert.equal(f.controller.state.uploads, 1)
+  assert.equal(f.controller.state.uploads, 2)
   const refused = await f.refused('delivery.prepare', { cutId: ad.id, destination: 'ads', recipientId: 'ad_controller', provider: true, ctaUrl: origin + '/try' })
   assert.equal(refused.code, 'studio_refused')
   assert.match(refused.reason, /withdrawn for channel "paid"/)
@@ -297,6 +316,7 @@ test('paid use withdrawn from a redistributable source: queued and managed paid 
   const after = Object.fromEntries((await found(source.id)).map(p => [p.id, [p.status, p.removal ?? null]]))
   assert.deepEqual(after, {
     [webLink.id]: ['available', null],
+    ['delivery_' + webDelivery]: ['placed', null],
     [adLink.id]: ['blocked', null],
     ['delivery_' + deliveryId]: ['removed', 'provider_confirmed'],
     [agency.id]: ['removed', 'custodian_confirmed'],

@@ -1,5 +1,6 @@
 import {requireViewer,type Viewer} from './viewer.ts'
-import type {DeliveryRecord} from './delivery/index.ts'
+import {campaign,publicLink} from './campaign.ts'
+import type {Campaign,DeliveryRecord} from './delivery/index.ts'
 import {read} from './library/index.ts'
 import {renderCard,getCardLayout,type Card} from './creative/index.ts'
 import {type Grant,type Use} from './rights/index.ts'
@@ -15,7 +16,8 @@ export interface Cut {
  use:Use;briefId:string;format:string;hook:string;alt:string;cta:string;digest:string
  grantIds:string[];disclosure:string;origin:string;sourceDigest:string;crop?:Card["crop"];width?:number;height?:number
 }
-export interface Placement {
+export interface Placement extends Campaign {
+ url?:string|null
  deliveryId?:string;cutId:string;channel:string;destination:string;controller:string;use:Use;grantIds:string[]
  kind:'managed'|'external'|'download';digest:string
 }
@@ -87,8 +89,11 @@ export async function place(store:Store,input:Input,kind:Placement['kind'],tourD
   throw new Refusal('Placement outside the recorded evidence',403)
  if(kind==='download'&&([destination,controller].some(s=>s.includes('/'))||!grants.length||grants.some(g=>!g.handoffs?.includes(destination+'/'+controller))))
   throw new Refusal('No permission for this destination and recipient',403)
- const record:Placement={cutId:cut.id,kind,destination,controller,channel:cut.use.channel,use:cut.use,grantIds:cut.grantIds,digest:cut.digest}
- const key=await hash(new TextEncoder().encode(JSON.stringify([cut.id,kind,destination,controller])))
+ const attribution={...campaign(input),...(kind==='external'&&input.url!==undefined&&{url:publicLink(input,'url')})}
+ const record:Placement={cutId:cut.id,kind,destination,controller,channel:cut.use.channel,use:cut.use,grantIds:cut.grantIds,digest:cut.digest,...attribution}
+ // Keep pre-campaign identities intact. Two copies at the same desk can have different URLs.
+ const identity=[cut.id,kind,destination,controller,...(Object.keys(attribution).length?[attribution]:[])]
+ const key=await hash(new TextEncoder().encode(JSON.stringify(identity)))
  const id=key.slice(0,40)
  const statement=store.db.prepare("SELECT id FROM studio_records WHERE kind='placement' AND id=?").bind(id)
  if(await statement.first())return store.get<Placement>('placement',id)
@@ -112,8 +117,13 @@ export async function trace(store:Store,assetId?:string){
   const removal=delivery?.removal?.status??custodian
   const confirmed=removal==='provider_confirmed'||removal==='custodian_confirmed'
   const status=evidence||confirmed?'removed':custodian==='requested'?'removal requested':check?.allowed?(p.kind==='managed'?'available':delivery?.handoff.status??'delivered'):p.kind==='managed'?'blocked':'removal required'
-  return {...p,status,removal,receipt:delivery?.handoff.receipt,evidence:evidence?.evidence??delivery?.removal?.receipt?.receiptId,
-   ...(request&&{request:{text:request.request,at:request.createdAt}}),reasons:check?.reasons??[],url:p.kind==='managed'?'/share/'+p.id:null}
+  const handoff=delivery?.handoff
+  const url=p.kind==='managed'?'/share/'+p.id:handoff?.status==='placed'?handoff.receipt?.placement?.url:p.url
+  return {...p,status,removal,receipt:handoff?.receipt,evidence:evidence?.evidence??delivery?.removal?.receipt?.receiptId,
+   ...(request&&{request:{text:request.request,at:request.createdAt}}),reasons:check?.reasons??[],url:url??null,
+   ...(delivery?.manifest.campaignId&&{campaignId:delivery.manifest.campaignId}),
+   ...(delivery?.manifest.utm&&{utm:delivery.manifest.utm}),
+   ...(delivery?.manifest.cta&&{ctaUrl:delivery.manifest.cta.url})}
  })
 }
 export async function share(store:Store,id:string,who:Viewer){

@@ -1,8 +1,9 @@
-import {DeliveryService,type DeliveryRecord,type DeliveryPersistence,type HttpDestination,type DeliverySource} from './delivery/index.ts'
+import {DeliveryError,DeliveryService,type DeliveryRecord,type DeliveryPersistence,type HttpDestination,type DeliverySource} from './delivery/index.ts'
 import {Store,field,hash,Refusal,type Input} from './store.ts'
 import {active,paused} from './admission.ts'
 import {current,trace,type Cut,type Placement} from './cuts.ts'
 import {permissions} from './permissions.ts'
+import {campaign,publicLink} from './campaign.ts'
 import {getCardLayout,type CardFormat} from './creative/index.ts'
 import type {Bindings} from '../auth.server.ts'
 
@@ -104,12 +105,15 @@ export async function handoff(store:Store,env:DeliveryBindings,action:string,inp
   const permissionOrigin=controller?.permissionOrigin??env.AUTH_ORIGIN
   if(new URL(permissionOrigin).origin!==permissionOrigin)throw new Refusal('Invalid permission origin')
   return service.prepare({recipientId:field(input,'recipientId'),manifest:{
-   deliveryId:id,revisionId:cut.id,destination:{kind:input.provider?'http':'files',id:destination},use:cut.use,
+   deliveryId:id,revisionId:cut.id,destination:{kind:input.provider?'http':'files',id:destination},use:cut.use,...campaign(input),
    files:[{type:'image/png',name:cut.id+'.png',width,height,alt:cut.alt,bytes:bytes.byteLength,sha256:cut.digest}],
    sources:[{kind:origins[cut.origin],reference:cut.use.assetIds[0],revision:cut.sourceDigest}],
-   cta:{text:cut.cta,url:field(input,'ctaUrl')},disclosures:cut.disclosure?[cut.disclosure]:[],
+   cta:{text:cut.cta,url:publicLink(input,'ctaUrl')},disclosures:cut.disclosure?[cut.disclosure]:[],
    grant:{reference:cut.grantIds[0],statusUrl:permissionOrigin+'/permission/'+id,terms:grants.map(g=>g.terms)}
-  }})
+  }}).catch(error=>{
+   if(error instanceof DeliveryError&&error.code==='conflict')throw new Refusal('This delivery ID already identifies another packet. Use its original fields or a new delivery ID.',409)
+   throw error
+  })
  }
  const id=field(input,'deliveryId')
  if(action==='placement.remove')return service.remove(id)
