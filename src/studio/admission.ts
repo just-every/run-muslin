@@ -18,7 +18,7 @@ function target(input:Input){
 }
 async function inspect(store:Store,action:string,input:Input,estimate:(input:Input)=>Promise<number>):Promise<Inspection>{
  const entry=surface.tools.find(t=>t.name==='muslin.'+action)
- if(!entry)throw new ToolRefusal('unknown_tool')
+ if(!entry)throw new ToolRefusal('unknown_tool',`No Muslin tool named muslin.${action} is offered here; nothing ran.`,{next:'Call tools/list for the Muslin tools offered now, then call one of those.'})
  const row=await store.db.prepare(`SELECT
   (SELECT COALESCE(MAX(rowid),0) FROM studio_records) AS revision,
   (SELECT COUNT(*) FROM studio_library_assets) AS assets,
@@ -82,8 +82,8 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   return effect()
  }
  try{
-  if(agent.person.id!==store.actor)throw new ToolRefusal('insufficient_scope')
-  if(await paused(store))throw new ToolRefusal('agents_paused')
+  if(agent.person.id!==store.actor)throw new ToolRefusal('insufficient_scope','This agent acts for a different person than the one this studio call runs as; nothing ran.',{next:'Call again through the agent door paired for this studio\'s person, or report the mismatch to the person you work for.'})
+  if(await paused(store))throw new ToolRefusal('agents_paused','A person paused agents in this studio; no Muslin tool runs while the pause holds.')
   if(action==='agent.resource.read')return await resource(store,input)
   if(action==='agent.erasure.fenced'){
    const request=(input.payload as Input).requestId
@@ -102,12 +102,12 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   }
   if(action==='agent.inspect')return await inspect(store,field(input,'action'),input.payload as Input,estimate)
   const facts=await inspect(store,action,input,estimate)
-  if(agent.guard!==facts.guard||agent.revision!==facts.revision)throw new ToolRefusal('revision_conflict')
+  if(agent.guard!==facts.guard||agent.revision!==facts.revision)throw new ToolRefusal('revision_conflict','The studio changed between this call\'s inspection and its run; nothing ran.',{next:'Send the same call again; it is inspected at the current revision.'})
   return receipt(action,await effect())
  }catch(e){
   if(e instanceof ToolRefusal)throw e
-  if(e instanceof LibraryError)throw new ToolRefusal(e.code)
-  if(e instanceof Refusal&&e.message==='budget_exhausted')throw new ToolRefusal('budget_exhausted')
+  if(e instanceof LibraryError)throw new ToolRefusal(e.code,e.message,{reason:e.message,...(e.field?{field:e.field}:{})})
+  if(e instanceof Refusal&&e.message==='budget_exhausted')throw new ToolRefusal('budget_exhausted','The provider spend budget for this agent or day is used up; nothing was generated.',{next:'Carry on with work that needs no generation; spend opens again when the day\'s budget resets.'})
   // The native reason is what the agent acts on; the bare code alone says nothing.
   if(e instanceof Refusal)throw new ToolRefusal('studio_refused',e.message,{reason:e.message})
   throw e

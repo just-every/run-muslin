@@ -47,7 +47,7 @@ function inspection(value: unknown, readOnly: boolean): Inspection {
       && Number.isSafeInteger(value.revision) && value.revision >= 0)
     || typeof value.guard !== 'string' || !/^[A-Za-z0-9_.:-]{1,256}$/.test(value.guard)
     || (!readOnly && (!isRecord(value.summary) || !Object.keys(value.summary).length))) {
-    throw new ToolRefusal('native_inspection_invalid')
+    throw new ToolRefusal('native_inspection_invalid','Muslin answered this call\'s inspection in a shape the door cannot read; nothing ran.',{next:'Report native_inspection_invalid with the tool name to the person you work for and carry on with other tools.'})
   }
   return value as Inspection
 }
@@ -83,7 +83,7 @@ export function studioTools(execute: Execute): ToolDefinition[] {
         const direction = authority ? authority.widens ? 'widens' : 'narrows' : undefined
         if (fixedClasses[action]?.some(required => !facts.some(item => item?.class === required))
           || Boolean(access) !== Boolean(authority) || access?.facts?.direction !== direction) {
-          throw new ToolRefusal('native_classification_invalid')
+          throw new ToolRefusal('native_classification_invalid','Muslin answered this call\'s classification in a shape the door cannot read; nothing ran.',{next:'Report native_classification_invalid with the tool name to the person you work for and carry on with other tools.'})
         }
         return facts
       },
@@ -123,7 +123,7 @@ export function studioTools(execute: Execute): ToolDefinition[] {
         const { authority } = await plan(args, ctx)
         if (authority == null) return null
         if (typeof authority.subject !== 'string' || !authority.subject.trim() || typeof authority.widens !== 'boolean') {
-          throw new ToolRefusal('native_authority_invalid')
+          throw new ToolRefusal('native_authority_invalid','Muslin answered this call\'s authority check in a shape the door cannot read; nothing ran.',{next:'Report native_authority_invalid with the tool name to the person you work for and carry on with other tools.'})
         }
         return authority
       }

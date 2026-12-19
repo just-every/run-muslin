@@ -40,7 +40,7 @@ specific `audience`, `channel` and `purpose`. Use the site’s `brand`, `product
 In `claimEvidence`, cite the page URL and the detail that supports the message. Never invent customer
 quotes or results.
 
-If needed, request `studio:edit` once. Call `muslin.brief.save` over [MCP](src/studio/agent/README.md)
+`muslin.brief.save` needs scope `studio:edit`: request it once, and on `insufficient_scope` report the scope to the person you work for. Call `muslin.brief.save` over [MCP](src/studio/agent/README.md)
 with those fields in `payload` and a stable `idempotency_key` alongside it. Return the save receipt with
 the brief’s `structuredContent.id`. If access or the save is refused, report the exact code and reason.
 If approval is pending, surface the approval request and leave the save unconfirmed.

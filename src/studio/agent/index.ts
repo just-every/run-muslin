@@ -57,7 +57,7 @@ function studioDoor(env: Bindings, execute: Execute) {
           const fenced = await executeAs(execute, 'agent.erasure.fenced', {
             action: name.slice('muslin.'.length), payload: payloadOf(args),
           }, ctx)
-          if (typeof fenced !== 'boolean') throw new ToolRefusal('native_erasure_fence_invalid')
+          if (typeof fenced !== 'boolean') throw new ToolRefusal('native_erasure_fence_invalid','Muslin could not say whether this record is fenced for erasure; nothing ran.',{next:'Report native_erasure_fence_invalid with the tool name to the person you work for and carry on with other tools.'})
           return fenced
         }
         // Resource reads and event visibility use the native reader's subject fence.

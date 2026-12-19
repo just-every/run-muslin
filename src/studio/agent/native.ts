@@ -39,7 +39,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function payloadOf(args: Record<string, unknown>): Record<string, unknown> {
-  if (!isRecord(args.payload)) throw new ToolRefusal('invalid_arguments')
+  if (!isRecord(args.payload)) throw new ToolRefusal('invalid_arguments','Arguments need a payload object holding the studio action\'s fields; nothing ran.',{next:'Resend with arguments {payload: {...}} as the tool\'s inputSchema describes.'})
   // Each callback gets its own copy, so native validation cannot modify Base's
   // saved arguments or the input seen by a later policy callback.
   return structuredClone(args.payload)
