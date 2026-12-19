@@ -1,5 +1,9 @@
 # Muslin releases
 
+## 0.1.5 — 2026-12-19
+
+An agent can withdraw paid use in one call: queued paid copies close before they leave, sent ones await controller readback, custodian copies record a removal request without claiming removal, the website copy keeps serving, and refusals carry the studio's reason.
+
 ## 0.1.4 — 2026-12-15
 
 Preview a take, compare cuts and check each placement against recorded terms in the new studio. The Muslin guides explain how to trace a copy and identify its custodian.
