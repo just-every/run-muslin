@@ -38,6 +38,27 @@ Call `muslin.delivery.send` with `deliveryId`. A replay of its operation key ret
 
 After `muslin.rights.record_withdrawal` for the grant and channel, use `affected` to identify copies. Pass an affected controller's `deliveryId` to `muslin.placement.remove` and check `muslin.placement.reconcile` for confirmation. Check the other channel separately.
 
+## Refresh one controller placement
+
+Use the existing `muslin.*` tools with `studio:read`, `studio:edit`, `studio:delivery` and `studio:removal`. Check [controller support](../delivery/PROTOCOL.md#linked-replacements) first. Both copies can serve during the change.
+
+1. Call `placement.find` with `assetId`. Select the exact controller copy by delivery ID, placement ID, version, campaign and cut. Save the original cut ID and digest. Call `project.edit` with that `cutId` and just the changed fields, such as `hook`.
+2. Call `delivery.prepare` with the payload below. Keep the destination and recipient. Omitted campaign, UTM and CTA URL fields carry over. Check the new manifest, digest and grants.
+3. Call `delivery.send` with `{"deliveryId":"summer"}`. Wait for `handoff.status` of `placed` with no issue or removal. Match the receipt and check the live version and bytes at the controller. An acknowledgement alone leaves the original in service.
+4. To retire only the old copy, call `placement.remove` with `{"deliveryId":"spring","replacementDeliveryId":"summer"}`. If removal is pending, call `placement.reconcile` with `{"deliveryId":"spring"}`. Verify `provider_confirmed`, the old placement's `supersededBy` and the unaffected sizes in `placement.find`.
+
+```json
+{
+  "cutId": "<edited portrait cut id>", "deliveryId": "summer",
+  "predecessorDeliveryId": "spring", "provider": true,
+  "destination": "ads", "recipientId": "addesk"
+}
+```
+
+**After interruption**, find the original's `replacements` and match the candidate's `predecessor`. These are also in the scoped placement and delivery resources. A replay with the same operation key returns the saved answer. Use a fresh key to reconcile the attempted delivery ID. Only retry an upload after bound `absent` readback, using the same packet and ID. A `delivery_conflict` means the ID already binds another packet or recipient. Use the original fields for recovery and a fresh ID for a changed packet.
+
+**To reverse**, before requesting retirement, keep the verified original and remove only the candidate by its own delivery ID. Once retirement starts, reconcile it first. After confirmation, repeat steps 2–4 with the original authorized cut, a fresh ID and `summer` as predecessor. Compare the restored digest to the original. A retired ID stays closed. A withdrawal still requires separate follow-up on every affected copy.
+
 ## Import scopes
 
 The top-level `importScopes` array in [seed.json](../../../seed.json) lists the two scopes that can bring in history. The [agent surface](../../../agent-surface.json) maps each tool to its required scope.

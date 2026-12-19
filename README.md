@@ -44,6 +44,7 @@ For automation use the [participant actions](src/studio/proof/README.md). Attach
 - See [supervised execution](scripts/SUPERVISION.md) for verified capture and render attachments. Use the [offline timeline renderer](scripts/render/README.md) for video, crops, redaction, overlays, captions and previews. FFmpeg needs libx264, drawtext and ffprobe. Keep originals, intermediate media and output directories outside the checkout.
 - For migration, use [these reader formats](src/studio/move/README.md). Compare the preview with the source export. A private restore preserves historical information without switching links, issuing authority or reopening a withdrawn use.
 - [Delivery](src/studio/delivery/PROTOCOL.md) uses a preconfigured HTTPS controller. A missing receipt leaves the handoff uncertain. Reconcile the original delivery ID before any retry. An acknowledgement and a confirmed placement are distinct states.
+- [Refresh one controller placement](src/studio/agent/README.md#refresh-one-controller-placement) by linking a new delivery to the exact old copy. Verify the new placement before explicitly retiring the old one. Keep both receipts for rollback.
 
 ## Operate by agent
 

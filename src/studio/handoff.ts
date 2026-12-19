@@ -1,4 +1,5 @@
 import {DeliveryError,DeliveryService,type DeliveryRecord,type DeliveryPersistence,type HttpDestination,type DeliverySource} from './delivery/index.ts'
+import {predecessorOf,supersededBy} from './delivery/replacement.ts'
 import {Store,field,hash,Refusal,type Input} from './store.ts'
 import {active,paused} from './admission.ts'
 import {current,trace,type Cut,type Placement} from './cuts.ts'
@@ -7,20 +8,39 @@ import {campaign,publicLink} from './campaign.ts'
 import {getCardLayout,type CardFormat} from './creative/index.ts'
 import type {Bindings} from '../auth.server.ts'
 
+async function readDelivery(store:Store,id:string){
+ const row=await store.db.prepare('SELECT body FROM studio_delivery WHERE id=?').bind(id).first<{body:string}>()
+ return row?JSON.parse(row.body) as DeliveryRecord:null
+}
+
+// The predecessor lock serializes proposals and removal. A standalone takedown
+// must not accidentally retire either side of an unresolved switch.
+async function checkReplacement(store:Store,record:DeliveryRecord,preparing:boolean){
+ const predecessor=record.manifest.predecessor?.deliveryId
+ const id=preparing?predecessor:record.manifest.deliveryId
+ if(!id)return
+ if(!preparing&&predecessor){
+  const old=await readDelivery(store,predecessor)
+  if(old?.removal?.replacement?.deliveryId===id&&!supersededBy(old))throw new DeliveryError('retirement_pending')
+ }
+ const open=await store.db.prepare(`SELECT 1 FROM studio_delivery WHERE json_extract(body,'$.manifest.predecessor.deliveryId')=?
+  AND coalesce(json_extract(body,'$.removal.status'),'') NOT IN ('closed_locally','provider_confirmed','custodian_confirmed') LIMIT 1`).bind(id).first()
+ if(open)throw new DeliveryError('replacement_pending')
+}
+
 function persistence(store:Store):DeliveryPersistence{
  const db=store.db
  return {
   async withDelivery(id,work){
    const holder=crypto.randomUUID(),now=Date.now()
    const lock=await db.prepare(`INSERT INTO studio_locks VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET holder=excluded.holder,until_at=excluded.until_at WHERE until_at<? RETURNING id`).bind(id,holder,now+120000,now).first()
-   if(!lock)throw new Refusal('Delivery in progress',409)
+   if(!lock)throw new DeliveryError('in_flight')
    try{
     return await work({
-     async load(){
-      const row=await db.prepare('SELECT body FROM studio_delivery WHERE id=?').bind(id).first<{body:string}>()
-      return row?JSON.parse(row.body) as DeliveryRecord:null
-     },
+     load:()=>readDelivery(store,id),
      async save(record,event){
+      if(event.action==='prepare'||event.action==='remove'&&record.removal?.reason==='requested'&&
+       record.removal.status==='pending'&&!record.removal.replacement)await checkReplacement(store,record,event.action==='prepare')
       const cut=await store.get<Cut>('cut',record.manifest.revisionId)
       const commands=[
        db.prepare(`INSERT INTO studio_delivery SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM studio_locks WHERE id=? AND holder=? AND until_at>?)
@@ -96,28 +116,35 @@ export async function handoff(store:Store,env:DeliveryBindings,action:string,inp
  if(action==='delivery.prepare'){
   const cut=await current(store,field(input,'cutId'))
   if(cut.manifest||cut.mime?.startsWith('text/html'))throw new Refusal('Use the rendered timeline bundle and record its external delivery')
-  const id=input.deliveryId?field(input,'deliveryId'):crypto.randomUUID()
+  const id=input.deliveryId===undefined?crypto.randomUUID():field(input,'deliveryId')
   const {width,height}=getCardLayout(cut.format as CardFormat)
   const grants=(await permissions(store)).filter(g=>cut.grantIds.includes(g.id))
   const bytes=await store.bytes(cut.id,cut.digest)
   const destination=field(input,'destination')
+  const previous=input.predecessorDeliveryId===undefined?undefined:await readDelivery(store,field(input,'predecessorDeliveryId'))
+  const predecessor=previous===undefined?undefined:predecessorOf(previous)
+  if(id===predecessor?.deliveryId)throw new DeliveryError('conflict')
+  if(predecessor&&(input.provider!==true||cut.id===predecessor.revisionId))
+   throw new DeliveryError('predecessor_mismatch')
   const controller=input.provider?destinations.find(item=>item.id===destination):undefined
   const permissionOrigin=controller?.permissionOrigin??env.AUTH_ORIGIN
   if(new URL(permissionOrigin).origin!==permissionOrigin)throw new Refusal('Invalid permission origin')
+  const attribution={campaignId:previous?.manifest.campaignId,utm:previous?.manifest.utm,ctaUrl:previous?.manifest.cta?.url,...input}
   return service.prepare({recipientId:field(input,'recipientId'),manifest:{
-   deliveryId:id,revisionId:cut.id,destination:{kind:input.provider?'http':'files',id:destination},use:cut.use,...campaign(input),
+   deliveryId:id,revisionId:cut.id,predecessor,destination:{kind:input.provider?'http':'files',id:destination},use:cut.use,
+   ...campaign(attribution),
    files:[{type:'image/png',name:cut.id+'.png',width,height,alt:cut.alt,bytes:bytes.byteLength,sha256:cut.digest}],
    sources:[{kind:origins[cut.origin],reference:cut.use.assetIds[0],revision:cut.sourceDigest}],
-   cta:{text:cut.cta,url:publicLink(input,'ctaUrl')},disclosures:cut.disclosure?[cut.disclosure]:[],
+   cta:{text:cut.cta,url:publicLink(attribution,'ctaUrl')},disclosures:cut.disclosure?[cut.disclosure]:[],
    grant:{reference:cut.grantIds[0],statusUrl:permissionOrigin+'/permission/'+id,terms:grants.map(g=>g.terms)}
-  }}).catch(error=>{
-   if(error instanceof DeliveryError&&error.code==='conflict')throw new Refusal('This delivery ID already identifies another packet. Use its original fields or a new delivery ID.',409)
-   throw error
-  })
+  }})
  }
  const id=field(input,'deliveryId')
- if(action==='placement.remove')return service.remove(id)
- if(action==='placement.reconcile')return service.reconcile(id)
- if(action==='delivery.send')return service.send(id)
- throw new Refusal('Unknown handoff operation')
+ if(input.placementId!==undefined&&input.placementId!=='delivery_'+id)throw new Refusal('Check the placement ID against the delivery ID')
+ let record:DeliveryRecord
+ if(action==='placement.remove')record=await service.remove(id,input.replacementDeliveryId===undefined?undefined:field(input,'replacementDeliveryId'))
+ else if(action==='placement.reconcile')record=await service.reconcile(id)
+ else if(action==='delivery.send')record=await service.send(id)
+ else throw new Refusal('Unknown handoff operation')
+ return {...record,supersededBy:supersededBy(record)}
 }

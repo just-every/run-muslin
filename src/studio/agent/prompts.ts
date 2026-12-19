@@ -18,7 +18,7 @@ export const prompts = [
     clauses: ['MEDIA-010', 'MEDIA-003', 'MEDIA-007', 'MEDIA-008', 'PROOF-005', 'PROOF-006'],
     description: 'Retake changed product steps and verify a permitted replacement.',
     messages: () => message(
-      'Find the current placement, controller, exact release and original capture steps. Prepare a new scoped capture against the named environment and build. Record through the permitted browser session or granted native window, verify the take, and save a new revision with updated captions. Recheck all ingredient rights and disclosure for the actual destination. Retain the current placement until the authorized replacement is ready. Verify its receipt and live revision, and record any removal still owed by the controller. Skip prohibited promotion.',
+      'Find the current placement, controller, exact release and original capture steps. Prepare a new scoped capture against the named environment and build. Record through the permitted browser session or granted native window, verify the take, and save a new revision with updated captions. Recheck all ingredient rights and disclosure for the actual destination. For a connected card, use delivery.prepare with a fresh deliveryId and the exact predecessorDeliveryId. Send and reconcile that new ID. Verify the placed receipt and live bytes before using placement.remove with the old deliveryId and the new replacementDeliveryId. Reconcile the old ID and verify supersededBy in placement.find. Keep unresolved removals open. Skip prohibited promotion.',
     ),
   },
 ] satisfies NonNullable<AgentDoorOptions['prompts']>

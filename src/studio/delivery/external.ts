@@ -116,21 +116,42 @@ export class ExternalDelivery {
     if (this.record.removal) await this.continueRemoval()
   }
 
-  async remove(): Promise<void> {
-    if (!this.record.removal) {
-      const issue = await this.authority.control("remove", this.session.subject)
-      const invalid = issue ? await this.liveIssue() : null
-      await this.session.write("remove", {
-        issue: invalid ?? issue,
-        removal: invalid ? pendingRemoval("authority_changed") : issue ? null : pendingRemoval("requested"),
-      })
-      if (issue) return
+  private async verifyReplacement(old: DeliverySession) {
+    const { handoff, removal, issue } = this.record
+    if (removal || issue || handoff.status !== "placed" || !await this.readback()) {
+      throw new DeliveryError("replacement_unconfirmed")
     }
-    await this.continueRemoval()
+    const receipt = this.record.handoff.receipt
+    const prior = old.record.handoff.receipt?.placement
+    if (this.record.removal || receipt?.status !== "placed" || !prior ||
+        (receipt.placement.id === prior.id && receipt.placement.version === prior.version)) {
+      throw new DeliveryError("replacement_unconfirmed")
+    }
+    return receipt
   }
 
-  private async continueRemoval(): Promise<void> {
-    const removal = this.record.removal
+  async remove(replacement?: ExternalDelivery): Promise<void> {
+    if (!this.record.removal) {
+      const issue = await this.authority.control("remove", this.session.subject)
+      const basis = await this.liveIssue()
+      if (replacement && basis) throw new DeliveryError(basis)
+      const invalid = issue || basis === "rights" || basis === "permission_changed" ? basis : null
+      const requested = pendingRemoval("requested")
+      const intent = replacement && !issue
+        ? { ...requested, replacement: await replacement.verifyReplacement(this.session) }
+        : requested
+      await this.session.write("remove", {
+        issue: invalid ?? issue,
+        removal: invalid ? pendingRemoval("authority_changed") : issue ? null : intent,
+      })
+      if (issue) return
+      return this.continueRemoval()
+    }
+    await this.continueRemoval(replacement)
+  }
+
+  private async continueRemoval(replacement?: ExternalDelivery): Promise<void> {
+    let removal = this.record.removal
     if (!removal || noRemovalAction(removal)) return
     if (!this.session.possiblySent) {
       // Closing a private packet does not establish what happened to an already exported file.
@@ -143,6 +164,16 @@ export class ExternalDelivery {
       if (!verified || this.record.removal?.status === "requested" || noRemovalAction(this.record.removal)) return
     }
 
+    if (replacement) {
+      // An interrupted write may outlive the grants for both copies. A required
+      // takedown must still proceed independently of the proposed replacement.
+      const basis = await this.authority.content("verify_live", this.session.subject)
+      if ("issue" in basis && (basis.issue === "rights" || basis.issue === "permission_changed")) {
+        removal = pendingRemoval("authority_changed")
+      } else {
+        removal = { ...removal, replacement: await replacement.verifyReplacement(this.session) }
+      }
+    }
     await this.session.write("remove", { issue: "in_flight", removal: { ...removal, status: "unknown" } })
     const before = await this.authority.control("remove", this.session.subject)
     if (before) {

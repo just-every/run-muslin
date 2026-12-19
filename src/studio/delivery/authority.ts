@@ -9,12 +9,27 @@ type ContentResult = { permission: PermissionSnapshot } | { issue: DeliveryIssue
 
 export type DeliveryErrorCode = DeliveryIssue | "not_found" | "conflict" | "file_unavailable"
   | "file_only" | "removal_started" | "persistence_unavailable"
+  | "predecessor_mismatch" | "replacement_pending" | "replacement_unconfirmed" | "retirement_pending"
+
+const reasons: Partial<Record<DeliveryErrorCode, string>> = {
+  conflict: "This delivery ID already identifies another packet or recipient. Use its original fields or a new delivery ID.",
+  removal_started: "Removal has started for this delivery ID. Use a new delivery ID to release an authorized cut.",
+  predecessor_mismatch: "Choose the confirmed predecessor delivery for this controller, recipient, use, campaign and size. Check both delivery IDs with placement.find.",
+  replacement_pending: "This copy already has an open replacement. Find it with placement.find and name its replacementDeliveryId when retiring the original.",
+  replacement_unconfirmed: "Replacement placement is unconfirmed. Reconcile its delivery ID and check its rights before retiring the original.",
+  retirement_pending: "Reconcile the predecessor's removal before reversing the change. Its replacement may be the only live copy.",
+  not_found: "Unknown delivery ID. Check the original preparation receipt or placement.find.",
+  destination_unavailable: "Check the controller configuration. A different controller needs a new delivery ID.",
+  invalid_packet: "Check the delivery IDs, exact revision and packet fields. A changed binding needs a new delivery ID.",
+  rights: "The recorded rights do not cover this delivery to the requested recipient.",
+  in_flight: "Delivery in progress. Reconcile the same delivery ID before retrying.",
+}
 
 export class DeliveryError extends Error {
   readonly code: DeliveryErrorCode
 
   constructor(code: DeliveryErrorCode) {
-    super(code)
+    super(reasons[code] ?? code)
     this.name = "DeliveryError"
     this.code = code
   }

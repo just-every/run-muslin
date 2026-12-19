@@ -2,7 +2,8 @@ import { Authorization, DeliveryError } from "./authority.ts"
 import { ExternalDelivery } from "./external.ts"
 import { HttpDeliveryTransport } from "./http.ts"
 import { encodeManifest, manifestName, projectManifest, verifiedFile, verifiedManifest } from "./manifest.ts"
-import { DeliverySession } from "./state.ts"
+import { checkPair } from "./replacement.ts"
+import { DeliverySession, noRemovalAction } from "./state.ts"
 import type {
   DeliveryAction, DeliveryAuthority, DeliveryLedger, DeliveryManifest, DeliveryManifestInput,
   DeliveryPersistence, DeliveryRecord, HttpDeliveryOptions,
@@ -93,11 +94,22 @@ export class DeliveryService {
         preparedAt: Date.now(), handoff: { status: "prepared", receipt: null }, removal: null,
         exportedAt: null, issue: null,
       }
-      await ledger.save(record, {
+      await this.withPredecessor(record, () => ledger.save(record, {
         action: "prepare", actorId: this.actorId, at: record.preparedAt,
         issue: record.issue, handoff: record.handoff, removal: record.removal,
-      })
+      }))
       return record
+    })
+  }
+
+  private async withPredecessor(record: DeliveryRecord, work: () => Promise<void>) {
+    const id = record.manifest.predecessor?.deliveryId
+    if (!id) return work()
+    await this.run("readback", id, async (ledger) => {
+      const { record: old } = await this.session(ledger, id)
+      checkPair(old, record)
+      if (old.removal || old.issue) throw new DeliveryError("predecessor_mismatch")
+      await work()
     })
   }
 
@@ -149,20 +161,33 @@ export class DeliveryService {
     })
   }
 
-  private async external(action: "send" | "readback" | "remove", id: string): Promise<DeliveryRecord> {
+  private async external(action: "send" | "readback" | "remove", id: string, replacementId?: string): Promise<DeliveryRecord> {
     return this.run(action, id, async (ledger) => {
       const session = await this.session(ledger, id)
+      const { removal, handoff } = session.record
+      const chosen = removal?.replacement?.deliveryId
+      if (replacementId !== undefined && (!isId(replacementId) || replacementId === id ||
+          (removal ? replacementId !== chosen : session.record.issue))) {
+        throw new DeliveryError("predecessor_mismatch")
+      }
+      const next = replacementId ?? chosen
       const delivery = new ExternalDelivery(session, this.authority, this.transport, this.persistence)
-      switch (action) {
-        case "send":
-          await delivery.send()
-          break
-        case "readback":
-          await delivery.reconcile()
-          break
-        case "remove":
-          await delivery.remove()
-          break
+      // Hold the replacement's own lock through the removal write, including
+      // recovery of an interrupted request. A confirmed tombstone needs no work.
+      if (next && !noRemovalAction(removal) && removal?.status !== "requested") {
+        await this.run("readback", next, async (ledger) => {
+          const replacement = await this.session(ledger, next)
+          checkPair(session.record, replacement.record)
+          await delivery.remove(new ExternalDelivery(replacement, this.authority, this.transport, this.persistence))
+        })
+      } else if (action === "send" && !removal && handoff.status !== "placed") {
+        await this.withPredecessor(session.record, () => delivery.send())
+      } else if (action === "send") {
+        await delivery.send()
+      } else if (action === "readback") {
+        await delivery.reconcile()
+      } else {
+        await delivery.remove()
       }
       await this.authority.requireAccess(action, id)
       return session.record
@@ -177,7 +202,7 @@ export class DeliveryService {
     return this.external("readback", id)
   }
 
-  remove(id: string): Promise<DeliveryRecord> {
-    return this.external("remove", id)
+  remove(id: string, replacementDeliveryId?: string): Promise<DeliveryRecord> {
+    return this.external("remove", id, replacementDeliveryId)
   }
 }

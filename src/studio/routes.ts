@@ -49,6 +49,10 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
   }
   if(action==='job.status')return renderJob(store,field(input,'jobId'))
   if(action==='job.cancel')throw new Refusal('Render completed or already submitted. Check the receipt before changing a release.',409)
+  if(input.predecessorDeliveryId!==undefined&&action!=='delivery.prepare')
+   throw new Refusal('Choose the predecessor delivery in delivery.prepare')
+  if(input.replacementDeliveryId!==undefined&&(action!=='placement.remove'||!input.deliveryId))
+   throw new Refusal('Retire a controller copy with placement.remove using deliveryId and replacementDeliveryId')
   if(action.startsWith('delivery.')||input.deliveryId&&['placement.reconcile','placement.remove'].includes(action))return handoff(store,env,action,input)
   if(action==='walkthrough.edit')return saveSequence(store,input)
   if(action==='placement.publish'){
@@ -119,6 +123,7 @@ export async function studioResponse(request:Request,bindings:Bindings):Promise<
   return response instanceof Response?response:json(response)
  }catch(error){
   if(path.startsWith('/permission/'))return json({available:false},410)
+  if(error instanceof DeliveryError&&['conflict','removal_started','in_flight'].includes(error.code))return json({error:error.message,code:error.code},409)
   if(error instanceof LibraryError||error instanceof CardError||error instanceof DeliveryError||error instanceof MoveError)return json({error:error.message,code:error.code},422)
   if(error instanceof ProofError)return json({error:error.message,code:error.code},error.status)
   if(shared||tour)return json({error:'Unavailable'},410)

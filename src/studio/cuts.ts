@@ -1,6 +1,7 @@
 import {requireViewer,type Viewer} from './viewer.ts'
 import {campaign,publicLink} from './campaign.ts'
 import type {Campaign,DeliveryRecord} from './delivery/index.ts'
+import {deliveryLinks} from './delivery/replacement.ts'
 import {read} from './library/index.ts'
 import {renderCard,getCardLayout,type Card} from './creative/index.ts'
 import {type Grant,type Use} from './rights/index.ts'
@@ -103,8 +104,9 @@ export async function place(store:Store,input:Input,kind:Placement['kind'],tourD
 export async function trace(store:Store,assetId?:string){
  const [grants,cuts,uses,removed,requests]=await Promise.all([permissions(store),store.all<Cut>('cut',assetId),store.all<Placement>('placement',assetId),
   store.all<{placementId:string;evidence:string}>('removal'),store.all<{placementId:string;request:string}>('removal-request')])
- const deliveryRows=await store.db.prepare('SELECT id,body FROM studio_delivery').all<{id:string;body:string}>()
+ const deliveryRows=await store.db.prepare('SELECT id,body FROM studio_delivery ORDER BY rowid DESC').all<{id:string;body:string}>()
  const deliveries=new Map(deliveryRows.results.map(r=>[r.id,JSON.parse(r.body) as DeliveryRecord]))
+ const links=deliveryLinks(deliveries.values())
  const byId=new Map(cuts.map(c=>[c.id,c]))
  return uses.map(p=>{
   const cut=byId.get(p.cutId)
@@ -116,10 +118,14 @@ export async function trace(store:Store,assetId?:string){
   const custodian=p.kind!=='managed'&&!delivery?(evidence?'custodian_confirmed':request?'requested':undefined):undefined
   const removal=delivery?.removal?.status??custodian
   const confirmed=removal==='provider_confirmed'||removal==='custodian_confirmed'
-  const status=evidence||confirmed?'removed':custodian==='requested'?'removal requested':check?.allowed?(p.kind==='managed'?'available':delivery?.handoff.status??'delivered'):p.kind==='managed'?'blocked':'removal required'
+  const status=evidence||confirmed?'removed'
+   :custodian==='requested'||check?.allowed&&delivery?.removal?'removal requested'
+   :check?.allowed?(p.kind==='managed'?'available':delivery?.handoff.status??'delivered')
+   :p.kind==='managed'?'blocked':'removal required'
   const handoff=delivery?.handoff
   const url=p.kind==='managed'?'/share/'+p.id:handoff?.status==='placed'?handoff.receipt?.placement?.url:p.url
   return {...p,status,removal,receipt:handoff?.receipt,evidence:evidence?.evidence??delivery?.removal?.receipt?.receiptId,
+   ...(delivery&&{...links(delivery),issue:delivery.issue,removalReceipt:delivery.removal?.receipt}),
    ...(request&&{request:{text:request.request,at:request.createdAt}}),reasons:check?.reasons??[],url:url??null,
    ...(delivery?.manifest.campaignId&&{campaignId:delivery.manifest.campaignId}),
    ...(delivery?.manifest.utm&&{utm:delivery.manifest.utm}),

@@ -27,9 +27,19 @@ export interface Campaign {
   readonly utm?: Readonly<Record<string, string>>
 }
 
+/** The exact controller copy this packet proposes to replace. */
+export interface Predecessor {
+  readonly deliveryId: string
+  readonly revisionId: string
+  readonly manifestSha256: string
+  readonly placementId: string
+  readonly version: string
+}
+
 export interface DeliveryManifestInput extends Campaign {
   readonly deliveryId: string
   readonly revisionId: string
+  readonly predecessor?: Predecessor
   readonly destination: Readonly<{ kind: "http" | "files"; id: string }>
   readonly use: Readonly<{
     publisher: string
@@ -152,6 +162,8 @@ export interface HandoffState {
 
 export interface RemovalState {
   readonly reason: "requested" | "authority_changed" | "destination"
+  /** Placed readback that authorized this particular retirement. */
+  readonly replacement?: ExternalReceipt
   readonly status: "pending" | "unknown" | "requested" | "provider_confirmed"
     | "custodian_confirmed" | "closed_locally" | "unconfirmed_copy"
   readonly receipt: ExternalReceipt | null

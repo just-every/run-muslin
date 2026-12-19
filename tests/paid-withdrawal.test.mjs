@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
-import { readdir, readFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { PNG } from 'pngjs'
@@ -63,23 +65,42 @@ function d1(sqlite) {
 function adController() {
   const placed = new Map()
   const manifests = new Map()
+  const writes = []
+  const live = new Map()
   const state = { dropNextAck: false, failNextRead: false, confirmRemoval: false, uploads: 0, removals: 0 }
   async function handle(url, init) {
+    if (new URL(url).pathname.startsWith('/live/')) {
+      return live.has(url) ? new Response(live.get(url)) : new Response(null, { status: 410 })
+    }
     const match = /^\/v1\/deliveries\/([A-Za-z0-9_-]+)(\/removal)?$/.exec(new URL(url).pathname)
     assert.ok(match, url)
     const headers = new Headers(init.headers)
     assert.equal(headers.get('authorization'), 'Bearer synthetic-controller')
     const [, id, removal] = match
+    if (init.method === 'PUT') writes.push(id + (removal ?? ''))
     const binding = {
       schema: 'muslin.receipt.v1', deliveryId: id, revisionId: headers.get('x-muslin-revision'),
       destinationId: headers.get('x-muslin-destination'), controllerId: headers.get('x-muslin-controller'),
       manifestSha256: headers.get('x-muslin-manifest-sha256'),
     }
+    if (placed.has(id)) for (const [key, value] of Object.entries(binding)) assert.equal(placed.get(id)[key], value)
     const at = () => new Date().toISOString()
     if (init.method === 'PUT' && !removal) {
       if (!placed.has(id)) {
         const packet = await new Response(init.body).formData()
-        manifests.set(id, JSON.parse(await packet.get('manifest').text()))
+        const manifest = await packet.get('manifest').text()
+        assert.equal(sha(manifest), binding.manifestSha256)
+        manifests.set(id, JSON.parse(manifest))
+        const predecessor = manifests.get(id).predecessor
+        if (predecessor) {
+          const prior = placed.get(predecessor.deliveryId)
+          assert.equal(prior.status, 'placed')
+          assert.deepEqual(predecessor, { deliveryId: prior.deliveryId, revisionId: prior.revisionId,
+            manifestSha256: prior.manifestSha256, placementId: prior.placement.id, version: prior.placement.version })
+        }
+        const bytes = Buffer.from(await packet.get('files').arrayBuffer())
+        assert.equal(sha(bytes), manifests.get(id).files[0].sha256)
+        live.set(liveUrl(id), bytes)
         state.uploads++
         placed.set(id, { ...binding, status: 'placed', placement: { id: 'ad-' + id.slice(0, 8), version: 'v1', url: liveUrl(id) },
           receiptId: 'r' + state.uploads, observedAt: at() })
@@ -91,6 +112,13 @@ function adController() {
       return Response.json({ ...placed.get(id), status: 'accepted', placement: null })
     }
     if (init.method === 'PUT') {
+      const { schema, ...target } = binding
+      assert.deepEqual(JSON.parse(init.body), target)
+      if (state.disconnectRemoval) {
+        state.disconnectRemoval = false
+        state.failNextRead = true
+        throw new TypeError('lost removal before commit')
+      }
       state.removals++
       placed.set(id, { ...placed.get(id), status: 'removal_requested', receiptId: 'rm' + state.removals, observedAt: at() })
       return Response.json(placed.get(id))
@@ -101,17 +129,21 @@ function adController() {
     }
     const entry = placed.get(id)
     if (!entry) return Response.json({ ...binding, status: 'absent' })
+    if (state.wrongVersion === id) return Response.json({ ...entry, placement: { ...entry.placement, version: 'other' } })
     if (entry.status === 'removal_requested' && state.confirmRemoval) {
+      live.delete(liveUrl(id))
       placed.set(id, { ...entry, status: 'removed', receiptId: 'rmc' + state.removals, observedAt: at() })
     }
     return Response.json(placed.get(id))
   }
-  return { state, manifests, handle }
+  return { state, manifests, handle, writes, live }
 }
 
 async function fixture(t) {
-  const sqlite = new DatabaseSync(':memory:')
-  t.after(() => sqlite.close())
+  const dirPath = await mkdtemp(join(tmpdir(), 'muslin-'))
+  const dbPath = join(dirPath, 'studio.sqlite')
+  let sqlite = new DatabaseSync(dbPath)
+  t.after(async () => { sqlite.close(); await rm(dirPath, { recursive: true }) })
   const dir = new URL('../migrations/core/', import.meta.url)
   for (const file of (await readdir(dir)).sort()) if (file.endsWith('.sql')) sqlite.exec(await readFile(new URL(file, dir), 'utf8'))
   sqlite.exec(`
@@ -135,9 +167,10 @@ async function fixture(t) {
   const cookie = `__Host-operator_session=${session}`
 
   const controller = adController()
-  const realFetch = globalThis.fetch
-  t.mock.method(globalThis, 'fetch', (url, init) =>
-    String(url).startsWith(controllerOrigin + '/') ? controller.handle(String(url), init) : realFetch(url, init))
+  t.mock.method(globalThis, 'fetch', (url, init) => {
+    assert.equal(new URL(url).origin, controllerOrigin)
+    return controller.handle(String(url), init)
+  })
 
   const request = (path, { body, method = body ? 'POST' : 'GET', headers = {} } = {}) =>
     studioResponse(new Request(new URL(path, origin), {
@@ -150,26 +183,39 @@ async function fixture(t) {
   const iat = Math.floor(Date.now() / 1000)
   const issued = await request('/api/rer/agent-grants', { body: { request: await signJws(keys.privateKey, 'fixture', INSTALLER_GRANT_TYPE, {
     v: 1, aud: origin + '/api/rer/agent-grants', job: 'muslin-studio',
-    scope: 'studio:read studio:edit studio:rights studio:delivery studio:removal studio:resource:placement',
+    scope: 'studio:read studio:edit studio:rights studio:delivery studio:removal studio:resource:placement studio:resource:delivery',
     agent: { id: 'media-agent', name: 'Media agent' }, expires_in: 3600, iat, exp: iat + 30, jti: crypto.randomUUID(),
   }) } })
   assert.equal(issued.status, 201, await issued.clone().text())
   const { grant: { token } } = await issued.json()
 
   let next = 0
-  async function call(action, payload) {
+  async function call(action, payload, key) {
     const response = await request('/mcp', {
       headers: { Authorization: `Bearer ${token}` },
       body: { jsonrpc: '2.0', id: ++next, method: 'tools/call',
-        params: { name: `muslin.${action}`, arguments: { payload, idempotency_key: `${action}-${next}` } } },
+        params: { name: `muslin.${action}`, arguments: { payload, idempotency_key: key ?? `${action}-${next}` } } },
     })
+    assert.ok(response.status < 500, action + ' failed with HTTP ' + response.status)
     const reply = await response.json()
     return { error: reply.result?._meta?.['com.runeditrun/error'] ?? reply.error?.data, result: reply.result?.structuredContent }
   }
   return {
     controller, view: path => request(path),
-    async tool(action, payload) {
-      const { error, result } = await call(action, payload)
+    restart() {
+      sqlite.close()
+      sqlite = new DatabaseSync(dbPath)
+      env.DB = d1(sqlite)
+    },
+    async resource(uri) {
+      const response = await request('/mcp', {
+        headers: { Authorization: `Bearer ${token}` },
+        body: { jsonrpc: '2.0', id: ++next, method: 'resources/read', params: { uri } },
+      })
+      return JSON.parse((await response.json()).result.contents[0].text)
+    },
+    async tool(action, payload, key) {
+      const { error, result } = await call(action, payload, key)
       assert.equal(error, undefined, `${action} refused: ${JSON.stringify(error)}`)
       return result
     },
@@ -323,4 +369,171 @@ test('paid use withdrawn from a redistributable source: queued and managed paid 
   })
   console.log(JSON.stringify({ proof: 'MEDIA-002/005/007+PROOF-003/005-007.paid-withdrawal', source: source.digest, web: [web.id, '1080x1080', web.digest], ad: [ad.id, '1080x1920', ad.digest],
     uploads: f.controller.state.uploads, removals: f.controller.state.removals, queued: withdrawal.queued.map(q => q.status), placements: after }))
+})
+
+async function campaignFixture(t) {
+  const f = await fixture(t)
+  const { live, writes, state } = f.controller
+  const image = new PNG({ width: 36, height: 32 })
+  image.data.fill(187)
+  const { id: assetId } = await f.tool('asset.ingest', {
+    name: 'swatch.png', mime: 'image/png', origin: 'company', bytesBase64: PNG.sync.write(image).toString('base64'),
+    source: 'Synthetic swatch', rightsRef: 'Fixture terms',
+  })
+  const grant = await f.tool('rights.record_evidence', {
+    assetId, holder: 'Example', terms: 'Launch', evidence: 'Fixture terms', channels: ['paid'],
+    publishers: [origin], purposes: ['Launch'], audiences: ['Public'], territories: ['Worldwide'],
+    edits: ['crop', 'text'], handoffs: ['ads/ad_controller', 'ads-retarget/ad_controller'],
+  })
+  const brief = await f.tool('brief.save', {
+    brand: 'Example', product: 'Swatch', colour: '#691948', audience: 'Public', channel: 'paid', purpose: 'Launch',
+    claimEvidence: 'Fixture', hook: 'Spring colours', cta: 'See colours',
+  })
+  const make = format => f.tool('variant.make', {
+    assetId, briefId: brief.id, channel: 'paid', publisher: origin, purpose: 'Launch', territory: 'Worldwide', format, alt: 'Swatch',
+  })
+  const packet = (deliveryId, cut, predecessorDeliveryId) => ({
+    deliveryId, cutId: cut.id, provider: true, recipientId: 'ad_controller', destination: 'ads',
+    campaignId: 'launch', utm: { utm_content: cut.format }, ctaUrl: origin + '/try?utm_content=' + cut.format,
+    predecessorDeliveryId,
+  })
+  const send = (deliveryId, key) => f.tool('delivery.send', { deliveryId }, key)
+  const find = async () => (await f.tool('placement.find', { assetId })).items
+  const square = await make('square')
+  const old = await make('portrait')
+  for (const [id, cut] of [['tile', square], ['spring', old]]) {
+    await f.tool('delivery.prepare', packet(id, cut))
+    assert.equal((await send(id)).handoff.status, 'placed')
+  }
+  const revised = await f.tool('project.edit', { cutId: old.id, hook: 'Summer colours' })
+  assert.notEqual(revised.digest, old.digest)
+  const inspect = id => f.resource('muslin://placement/delivery_' + id)
+  const checkLive = async expected => {
+    assert.equal(live.size, Object.keys(expected).length)
+    const observed = []
+    for (const [id, cut] of Object.entries(expected)) {
+      const { width, height, digest: sha256 } = cut
+      const copy = await opened(await fetch(liveUrl(id)))
+      assert.deepEqual(copy, { status: 200, sha256, width, height })
+      observed.push({ id: 'ad-' + id, bytes: live.get(liveUrl(id)).length, sha256: copy.sha256 })
+    }
+    t.diagnostic(JSON.stringify({ writes, live: observed }))
+  }
+  const retire = { deliveryId: 'spring', replacementDeliveryId: 'summer' }
+  const proposal = packet('summer', revised, 'spring')
+  return { f, writes, state, grant, square, old, revised, packet, inspect, send, find, checkLive, retire, proposal }
+}
+
+test('refresh one controller placement, reconcile after restart and roll back the exact bytes', async t => {
+  const { f, writes, state, grant, square, old, revised, packet, inspect, send, find,
+    checkLive, retire, proposal } = await campaignFixture(t)
+  const original = await inspect('spring')
+  const conflict = await f.refused('delivery.prepare', packet('spring', revised))
+  assert.equal(conflict.code, 'delivery_conflict')
+  assert.match(conflict.reason, /new delivery ID/)
+  for (const input of [packet('summer', revised, 'tile'), { ...proposal, destination: 'ads-retarget' }]) {
+    assert.equal((await f.refused('delivery.prepare', input)).code, 'delivery_predecessor_mismatch')
+  }
+  const prepared = await f.tool('delivery.prepare', proposal)
+  assert.equal((await f.tool('delivery.prepare', proposal)).manifestSha256, prepared.manifestSha256)
+  for (const change of [{ predecessorDeliveryId: undefined }, { recipientId: 'other' }, { campaignId: 'another' }]) {
+    assert.equal((await f.refused('delivery.prepare', { ...proposal, ...change })).code, 'delivery_conflict')
+  }
+  assert.equal((await inspect('spring')).replacements[0].status, 'prepared')
+  await checkLive({ tile: square, spring: old })
+
+  state.dropNextAck = state.failNextRead = true
+  const attempted = await send('summer', 'summer-send')
+  assert.equal(attempted.handoff.status, 'unknown')
+  f.restart()
+  assert.deepEqual(await send('summer', 'summer-send'), attempted)
+  assert.equal((await f.refused('placement.remove', retire)).code, 'delivery_replacement_unconfirmed')
+  assert.equal((await f.refused('placement.remove', { deliveryId: 'spring' })).code, 'delivery_replacement_pending')
+  assert.equal((await inspect('spring')).supersededBy, undefined)
+  assert.equal((await f.view('/permission/spring')).status, 200)
+  await checkLive({ tile: square, spring: old, summer: revised })
+  const result = await f.tool('placement.reconcile', { deliveryId: 'summer' })
+  assert.equal(result.handoff.status, 'placed')
+  assert.deepEqual(f.controller.manifests.get('summer').predecessor, {
+    deliveryId: 'spring', revisionId: old.id, manifestSha256: original.receipt.manifestSha256,
+    placementId: 'ad-spring', version: 'v1',
+  })
+  assert.deepEqual((await inspect('summer')).predecessor, prepared.manifest.predecessor)
+  assert.equal((await f.refused('placement.remove', { ...retire, deliveryId: 'tile' })).code, 'delivery_predecessor_mismatch')
+  state.wrongVersion = 'summer'
+  assert.equal((await f.refused('placement.remove', retire)).code, 'delivery_replacement_unconfirmed')
+  state.wrongVersion = false
+  await f.tool('placement.reconcile', { deliveryId: 'summer' })
+  assert.deepEqual(writes, ['tile', 'spring', 'summer'])
+
+  assert.equal((await f.tool('placement.remove', retire)).removal.status, 'requested')
+  assert.equal((await inspect('spring')).supersededBy, undefined)
+  f.restart()
+  state.confirmRemoval = true
+  const confirmed = await f.tool('placement.reconcile', { deliveryId: 'spring' })
+  assert.equal(confirmed.removal.status, 'provider_confirmed')
+  assert.equal(confirmed.supersededBy, 'summer')
+  assert.equal((await f.view('/permission/spring')).status, 404)
+  await f.tool('placement.remove', retire)
+  await send('summer')
+  assert.deepEqual(writes, ['tile', 'spring', 'summer', 'spring/removal'])
+  assert.equal((await fetch(original.url)).status, 410)
+  await checkLive({ tile: square, summer: revised })
+  const retired = await inspect('spring')
+  assert.deepEqual(retired.receipt, original.receipt)
+  assert.equal(retired.supersededBy, 'summer')
+  assert.equal(retired.removalReceipt.placement.id, 'ad-spring')
+  assert.equal((await f.resource('muslin://delivery/spring')).supersededBy, 'summer')
+  assert.equal((await f.refused('delivery.prepare', packet('spring', old))).code, 'delivery_removal_started')
+
+  // A tombstone is permanent. Restore the original cut with a new delivery binding.
+  const restore = { deliveryId: 'autumn', cutId: old.id, predecessorDeliveryId: 'summer',
+    provider: true, destination: 'ads', recipientId: 'ad_controller' }
+  const rollback = { deliveryId: 'summer', replacementDeliveryId: 'autumn' }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await f.tool('delivery.prepare', restore)
+    await send('autumn')
+    assert.equal((await f.tool('placement.remove', rollback)).removal.status, 'provider_confirmed')
+    f.restart()
+  }
+  assert.deepEqual(writes, ['tile', 'spring', 'summer', 'spring/removal', 'autumn', 'summer/removal'])
+  assert.equal((await fetch(liveUrl('summer'))).status, 410)
+  await checkLive({ tile: square, autumn: old })
+  const uses = await find()
+  assert.equal(uses.length, 4)
+  const restored = uses.find(p => p.deliveryId === 'autumn')
+  assert.deepEqual([restored.grantIds, restored.campaignId, restored.utm, restored.ctaUrl, restored.predecessor.deliveryId],
+    [[grant.id], original.campaignId, original.utm, original.ctaUrl, 'summer'])
+  assert.equal((await inspect('summer')).supersededBy, 'autumn')
+  assert.equal((await inspect('tile')).replacements.length, 0)
+})
+
+test('an interrupted retirement needs current evidence, while withdrawal still removes each affected copy', async t => {
+  const { f, writes, state, grant, proposal, send, retire, inspect } = await campaignFixture(t)
+  await f.tool('delivery.prepare', proposal)
+  assert.equal((await f.refused('delivery.prepare', { ...proposal, deliveryId: 'duplicate' })).code, 'delivery_replacement_pending')
+  state.failNextRead = true
+  assert.equal((await send('summer')).handoff.status, 'acknowledged')
+  assert.equal((await f.refused('placement.remove', retire)).code, 'delivery_replacement_unconfirmed')
+  await f.tool('placement.reconcile', { deliveryId: 'summer' })
+  state.disconnectRemoval = true
+  assert.equal((await f.tool('placement.remove', retire)).removal.status, 'unknown')
+  f.restart()
+  assert.equal((await f.refused('placement.remove', { deliveryId: 'summer' })).code, 'delivery_retirement_pending')
+  state.wrongVersion = 'summer'
+  assert.equal((await f.refused('placement.reconcile', { deliveryId: 'spring' })).code, 'delivery_replacement_unconfirmed')
+  assert.deepEqual(writes, ['tile', 'spring', 'summer', 'spring/removal'])
+  assert.equal((await inspect('spring')).supersededBy, undefined)
+
+  state.wrongVersion = false
+  state.confirmRemoval = true
+  const ended = await f.tool('rights.record_withdrawal', { grantId: grant.id, channel: 'paid', reason: 'Fixture grant ended' })
+  assert.deepEqual(ended.pending.sort(), ['delivery_spring', 'delivery_summer', 'delivery_tile'])
+  for (const deliveryId of ['spring', 'summer', 'tile']) {
+    const { removal, supersededBy } = await f.tool('placement.reconcile', { deliveryId })
+    assert.equal(removal.status, 'provider_confirmed')
+    assert.equal(supersededBy, undefined)
+  }
+  assert.deepEqual(writes.slice(4), ['spring/removal', 'summer/removal', 'tile/removal'])
+  assert.equal(f.controller.live.size, 0)
 })

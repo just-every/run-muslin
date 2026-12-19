@@ -60,7 +60,7 @@ function apply(record: DeliveryRecord, action: "send" | "readback" | "remove", r
     const status = action === "readback" && receipt.status === "removed"
       ? record.destination?.mode === "custodian" ? "custodian_confirmed" : "provider_confirmed"
       : "requested"
-    return { removal: { reason: removal?.reason ?? "destination", status, receipt }, issue: null }
+    return { removal: { ...removal, reason: removal?.reason ?? "destination", status, receipt }, issue: null }
   }
   if (action === "remove") return { issue: "protocol" }
   if (removal?.receipt || (handoff.receipt?.status === "placed" && receipt.status === "accepted")) {

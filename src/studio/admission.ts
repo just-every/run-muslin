@@ -5,6 +5,8 @@ import {Store,Refusal,field,hash,type Input} from './store.ts'
 import {permissions} from './permissions.ts'
 import {trace,renderJob} from './cuts.ts'
 import {LibraryError,search} from './library/index.ts'
+import {DeliveryError,type DeliveryRecord} from './delivery/index.ts'
+import {deliveryLinks} from './delivery/replacement.ts'
 import surface from '../../agent-surface.json' with {type:'json'}
 
 import {active,paused} from './access.ts'
@@ -54,7 +56,14 @@ async function resource(store:Store,input:Input){
    return plan.actor===store.actor?plan:null
   }catch(error){if(error instanceof Refusal)return null;throw error}
  }
- if(kind==='delivery')return store.db.prepare('SELECT id,body FROM studio_delivery WHERE id=?').bind(id).first()
+ if(kind==='delivery'){
+  const rows=await store.db.prepare(`SELECT id,body FROM studio_delivery WHERE id=?
+   OR json_extract(body,'$.manifest.predecessor.deliveryId')=? ORDER BY rowid DESC`).bind(id,id).all<{id:string;body:string}>()
+  const row=rows.results.find(item=>item.id===id)
+  if(!row)return null
+  const links=deliveryLinks(rows.results.map(item=>JSON.parse(item.body) as DeliveryRecord))
+  return {...row,...links(JSON.parse(row.body))}
+ }
  return store.get(kind,id)
 }
 function safeResult(value:unknown):unknown{
@@ -106,6 +115,8 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   return receipt(action,await effect())
  }catch(e){
   if(e instanceof ToolRefusal)throw e
+  if(e instanceof DeliveryError&&e.code!=='persistence_unavailable')
+   throw new ToolRefusal('delivery_'+e.code,e.message,{reason:e.message})
   if(e instanceof LibraryError)throw new ToolRefusal(e.code,e.message,{reason:e.message,...(e.field?{field:e.field}:{})})
   if(e instanceof Refusal&&e.message==='budget_exhausted')throw new ToolRefusal('budget_exhausted','The provider spend budget for this agent or day is used up; nothing was generated.',{next:'Carry on with work that needs no generation; spend opens again when the day\'s budget resets.'})
   // The native reason is what the agent acts on; the bare code alone says nothing.

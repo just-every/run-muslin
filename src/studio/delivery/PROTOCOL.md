@@ -19,6 +19,16 @@ The optional v1 manifest fields `campaignId` (an ID) and `utm` (a nonempty objec
 
 The CTA and reported placement URL may now carry a query composed solely of distinct `utm_id`, `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term` tags. These are also the allowed object keys. Values are 1–128 ASCII letters, digits, periods, hyphens or underscores beginning with a letter or digit. Use public slugs, never personal identifiers, credentials or access links. URL query order is preserved. Muslin does not add tags to either URL or use them to choose a request target. Controller endpoints and permission status URLs remain query-free.
 
+## Linked replacements
+
+Studio resolves `predecessorDeliveryId` from a placed HTTP delivery. Its optional v1 manifest field `predecessor` contains that delivery's `deliveryId`, `revisionId`, `manifestSha256`, controller `placementId` and `version`. These values participate in the new manifest digest. The controller, endpoint, destination, recipient, declared use, campaign ID and size must match. Each revision has its own permission check, digest, delivery ID and receipt.
+
+The controller must accept this field, verify the predecessor binding and keep both versions independently addressable. Uploading a proposal must leave the predecessor live. Report a distinct placement ID or version and honor removal for exactly the bound copy, including durable tombstones and authoritative GETs as described below. A controller that overwrites a shared slot on upload or removes every version at a URL cannot support this flow.
+
+Studio allows one open proposal per predecessor. For explicit retirement, `remove(oldId, newId)` checks the link, current rights and fresh placed readback under both delivery locks before sending the old binding to the removal route. Lock contention must fail promptly so opposing operations can retry. The removal stores the replacement receipt. Only a confirmed readback of the old copy's removal yields `supersededBy`. This records history even when a later refresh retires the replacement. Independent takedowns and withdrawals do not establish supersession.
+
+Existing packets omit the field and retain their original digest. The links use the current JSON ledger and events with no schema migration or backfill. Before reverting software, reconcile outstanding changes and keep the ledger. Older versions cannot verify a linked manifest or enforce its retirement checks. For creative rollback use the [manager flow](../agent/README.md#refresh-one-controller-placement).
+
 ## Integration duties
 
 - `withDelivery` serializes each delivery across Worker instances, including around network I/O. Each `save` atomically persists the current record and appends the supplied event, and stays durable if later work fails or the Worker exits. A crash after dispatch leaves a recoverable in-flight state. A serialization implementation must keep exclusive ownership until the callback finishes and commit each save independently.

@@ -84,9 +84,17 @@ export function projectManifest(input: DeliveryManifestInput): DeliveryManifest 
   const terms = Array.from(list(grant.terms, 32), (term) => text(term, 2000))
   requireValue(terms.length > 0)
 
+  let predecessor
+  if (input.predecessor !== undefined) {
+    const { deliveryId: id, revisionId: revision, manifestSha256, placementId, version } = input.predecessor
+    requireValue(destination.kind === "http" && [id, revision, placementId, version].every(isId) &&
+      isDigest(manifestSha256) && id !== deliveryId && revision !== revisionId)
+    predecessor = { deliveryId: id, revisionId: revision, manifestSha256, placementId, version }
+  }
   return {
     schema: "muslin.handoff.v1",
     deliveryId, revisionId,
+    ...(predecessor && { predecessor }),
     ...projectCampaign(input),
     destination: { kind: destination.kind, id: destination.id },
     use: {
