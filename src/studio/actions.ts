@@ -9,6 +9,7 @@ import type {CustodyReference} from './custody-rights.ts'
 import {renderParticipant} from './custody-release.ts'
 import {eraseParticipant} from './custody-erasure.ts'
 import {decodeBase64} from './library/input.ts'
+import {containWithdrawn} from './handoff.ts'
 import {key} from './proof/data.ts'
 
 async function placementsWithCustody(store:Store,assetId?:string){
@@ -81,8 +82,12 @@ export async function run(store:Store,action:string,input:Input,secret?:string){
   }
   case 'rights.record_withdrawal': {
    const event=await restrict(store,input)
+   const queued=await containWithdrawn(store)
    const placements=await placementsWithCustody(store,event.assetId)
-   return {event,affected:placements.filter(p=>p.grantIds.includes(event.grantId)&&(event.channel==='*'||event.channel===p.channel)),placements}
+   const affected=placements.filter(p=>p.grantIds.includes(event.grantId)&&(event.channel==='*'||event.channel===p.channel))
+   // Outside copies stay open until their controller or custodian confirms removal.
+   const pending=affected.filter(p=>p.kind!=='managed'&&p.status!=='removed').map(p=>p.id)
+   return {event,affected,queued,pending,placements}
   }
   case 'render.start':return input.format==='contribution'?renderParticipant(store,input):input.editId?attachRender(store,input):makeCut(store,input)
   case 'variant.make':return input.format==='contribution'?renderParticipant(store,input):makeCut(store,input)
@@ -101,7 +106,13 @@ export async function run(store:Store,action:string,input:Input,secret?:string){
   }
   case 'placement.remove': {
    const p=await store.get<Placement>('placement',field(input,'placementId'))
-   if(p.kind!=='managed')throw new Refusal('Reconcile removal with '+p.controller+' at '+p.destination)
+   if(p.deliveryId)throw new Refusal('Remove delivery '+p.deliveryId+' through its controller with deliveryId')
+   if(p.kind!=='managed'){
+    // Only the custodian can remove this copy. Record the request; removal stays unconfirmed until reconciled.
+    if(input.request===undefined)throw new Refusal('Ask '+p.controller+' to remove the copy at '+p.destination+', record that request here as request, then reconcile with their confirmation')
+    await store.save('removal-request',{placementId:p.id,controller:p.controller,destination:p.destination,request:field(input,'request',2000)},p.use.assetIds)
+    return (await trace(store)).find(item=>item.id===p.id)!
+   }
    return store.save('removal',{placementId:p.id,evidence:'Managed access disabled'},p.use.assetIds)
   }
   case 'proof.erase':{

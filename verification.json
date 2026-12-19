@@ -8,7 +8,7 @@
         "pnpm run check --profile first-party",
         "node node_modules/@runeditrun/rer/edition-authoring/cli.mjs verify-base --offline",
         "node src/base/contract-docs.mjs check",
-        "node --import tsx --test --test-concurrency=2 tests/agent.test.mjs tests/custody.test.mjs tests/creative.test.mjs tests/generation.test.mjs tests/delivery.test.mjs tests/rights.test.mjs tests/library.test.mjs tests/move.test.mjs"
+        "node --import tsx --test --test-concurrency=2 tests/agent.test.mjs tests/custody.test.mjs tests/creative.test.mjs tests/generation.test.mjs tests/delivery.test.mjs tests/rights.test.mjs tests/paid-withdrawal.test.mjs tests/library.test.mjs tests/move.test.mjs"
       ]
     },
     {

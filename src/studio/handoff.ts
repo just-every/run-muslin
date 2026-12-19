@@ -46,21 +46,28 @@ function persistence(store:Store):DeliveryPersistence{
  }
 }
 // Record a known loss of rights without assuming a transport identity or
-// treating Pause as loss of rights. The authorized agent resumes from the
-// existing placement event and delivery ID, using provider readback.
+// treating Pause as loss of rights. A sent copy waits for the authorized agent
+// to remove it by delivery ID with provider readback. A queued packet that never
+// left closes here, so a later send cannot release it; a downloaded packet stays
+// an unconfirmed outside copy.
 export async function containWithdrawn(store:Store){
- const affected=(await trace(store)).filter(p=>p.deliveryId&&p.status==='removal required'&&!p.removal)
- for(const placement of affected){
-  const id=placement.deliveryId!
+ const sent=(await trace(store)).filter(p=>p.deliveryId&&p.status==='removal required'&&!p.removal).map(p=>p.deliveryId!)
+ const prepared=await store.db.prepare(`SELECT id FROM studio_delivery
+  WHERE json_extract(body,'$.handoff.status')='prepared' AND json_extract(body,'$.removal') IS NULL ORDER BY id`).all<{id:string}>()
+ const queued:{deliveryId:string;cutId:string;destination:string;status:string}[]=[]
+ for(const id of [...sent,...prepared.results.map(row=>row.id)]){
   await persistence(store).withDelivery(id,async ledger=>{
    const record=await ledger.load()
    if(!record||record.removal)return
    try{await current(store,record.manifest.revisionId);return}
    catch(error){if(!(error instanceof Refusal)||error.status!==410)throw error}
-   const removal={reason:'authority_changed',status:'pending',receipt:null} as const
+   const status=record.handoff.status!=='prepared'?'pending':record.exportedAt===null?'closed_locally':'unconfirmed_copy'
+   const removal={reason:'authority_changed',status,receipt:null} as const
    await ledger.save({...record,removal,issue:'rights'},{action:'remove',actorId:store.actor,at:Date.now(),issue:'rights',handoff:record.handoff,removal})
+   if(status!=='pending')queued.push({deliveryId:id,cutId:record.manifest.revisionId,destination:record.manifest.destination.id,status})
   })
  }
+ return queued
 }
 
 const origins:Record<string,DeliverySource['kind']>={product:'product_capture',company:'company_media',customer:'customer_evidence',generated:'generated','third-party':'third_party'}

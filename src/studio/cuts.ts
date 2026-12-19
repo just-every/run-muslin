@@ -1,7 +1,7 @@
 import {requireViewer,type Viewer} from './viewer.ts'
 import type {DeliveryRecord} from './delivery/index.ts'
 import {read} from './library/index.ts'
-import {renderCard,type Card} from './creative/index.ts'
+import {renderCard,getCardLayout,type Card} from './creative/index.ts'
 import {type Grant,type Use} from './rights/index.ts'
 import {permissions,requireUse,useFor,decision} from './permissions.ts'
 import {field,hash,Refusal,Store,type Input,type Row} from './store.ts'
@@ -13,7 +13,7 @@ export interface Cut {
  provenance?:{status:'verified';planId:string;planSha256:string;outputSha256:string}
  mime?:string;editId?:string;manifest?:import('./media/types.ts').Manifest;sources?:Record<string,string>
  use:Use;briefId:string;format:string;hook:string;alt:string;cta:string;digest:string
- grantIds:string[];disclosure:string;origin:string;sourceDigest:string;crop?:Card["crop"]
+ grantIds:string[];disclosure:string;origin:string;sourceDigest:string;crop?:Card["crop"];width?:number;height?:number
 }
 export interface Placement {
  deliveryId?:string;cutId:string;channel:string;destination:string;controller:string;use:Use;grantIds:string[]
@@ -47,7 +47,8 @@ export async function makeCut(store:Store,input:Input){
  const disclosure=notice(grants,grantIds,disclosures)
  const card:Card={crop:input.crop as Card['crop'],image:bytes,mime:asset.mime,format,hook,cta:brief.cta,brand:brief.brand,colour:brief.colour,disclosure}
  const output=await renderCard(card)
- const cut:Cut={use,briefId:brief.id,hook,format,alt:field(input,'alt',1000),cta:card.cta,disclosure,grantIds,
+ const {width,height}=getCardLayout(format)
+ const cut:Cut={use,briefId:brief.id,hook,format,width,height,alt:field(input,'alt',1000),cta:card.cta,disclosure,grantIds,
   crop:card.crop,origin:asset.origin,sourceDigest:asset.digest,digest:await hash(output)}
  requireUse(await permissions(store,assetId),use)
  return store.save('cut',cut,[assetId],output,revision)
@@ -95,7 +96,8 @@ export async function place(store:Store,input:Input,kind:Placement['kind'],tourD
  catch(error){if(await statement.first())return store.get<Placement>('placement',id);throw error}
 }
 export async function trace(store:Store,assetId?:string){
- const [grants,cuts,uses,removed]=await Promise.all([permissions(store),store.all<Cut>('cut',assetId),store.all<Placement>('placement',assetId),store.all<{placementId:string;evidence:string}>('removal')])
+ const [grants,cuts,uses,removed,requests]=await Promise.all([permissions(store),store.all<Cut>('cut',assetId),store.all<Placement>('placement',assetId),
+  store.all<{placementId:string;evidence:string}>('removal'),store.all<{placementId:string;request:string}>('removal-request')])
  const deliveryRows=await store.db.prepare('SELECT id,body FROM studio_delivery').all<{id:string;body:string}>()
  const deliveries=new Map(deliveryRows.results.map(r=>[r.id,JSON.parse(r.body) as DeliveryRecord]))
  const byId=new Map(cuts.map(c=>[c.id,c]))
@@ -103,11 +105,15 @@ export async function trace(store:Store,assetId?:string){
   const cut=byId.get(p.cutId)
   const check=cut&&availability(grants,cut)
   const evidence=removed.find(item=>item.placementId===p.id)
+  const request=requests.find(item=>item.placementId===p.id)
   const delivery=p.deliveryId?deliveries.get(p.deliveryId):undefined
-  const removal=delivery?.removal
-  const confirmed=removal&&['provider_confirmed','custodian_confirmed'].includes(removal.status)
-  const status=evidence||confirmed?'removed':check?.allowed?(p.kind==='managed'?'available':delivery?.handoff.status??'delivered'):p.kind==='managed'?'blocked':'removal required'
-  return {...p,status,removal:removal?.status,receipt:delivery?.handoff.receipt,evidence:evidence?.evidence??removal?.receipt?.receiptId,reasons:check?.reasons??[],url:p.kind==='managed'?'/share/'+p.id:null}
+  // A custodian copy has only a logged request until their confirmation is reconciled.
+  const custodian=p.kind!=='managed'&&!delivery?(evidence?'custodian_confirmed':request?'requested':undefined):undefined
+  const removal=delivery?.removal?.status??custodian
+  const confirmed=removal==='provider_confirmed'||removal==='custodian_confirmed'
+  const status=evidence||confirmed?'removed':custodian==='requested'?'removal requested':check?.allowed?(p.kind==='managed'?'available':delivery?.handoff.status??'delivered'):p.kind==='managed'?'blocked':'removal required'
+  return {...p,status,removal,receipt:delivery?.handoff.receipt,evidence:evidence?.evidence??delivery?.removal?.receipt?.receiptId,
+   ...(request&&{request:{text:request.request,at:request.createdAt}}),reasons:check?.reasons??[],url:p.kind==='managed'?'/share/'+p.id:null}
  })
 }
 export async function share(store:Store,id:string,who:Viewer){

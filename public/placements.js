@@ -59,6 +59,7 @@ export function showUses(uses,placements,cuts,cut,refresh){
   row.append(info,el('span',status,'pill'+(['available','delivered'].includes(p.status)?'':' blocked')))
   for(const reason of p.reasons)row.append(el('p',reason,'sub'))
   if(p.removal)row.append(el('p','Removal · '+p.removal,'sub'))
+  if(p.request&&p.status!=='removed')row.append(el('p','Asked '+p.controller+' · '+p.request.text,'sub'))
   row.append(trace(p,version))
   if(p.status==='available'){
    const links=el('div','','tools')
@@ -67,10 +68,15 @@ export function showUses(uses,placements,cuts,cut,refresh){
     catch(e){notice.textContent=e.message}
    }))
    row.append(links)
-  }else if(p.status==='removal required'&&!p.deliveryId){
-   row.append(button('Record removal',()=>ask('Record removal',[
+  }else if(['removal required','removal requested'].includes(p.status)&&!p.deliveryId){
+   const links=el('div','','tools')
+   if(p.status==='removal required')links.append(button('Record request',()=>ask('Record removal request',[
+    ['request','What you asked '+p.controller+', how and when','','textarea']
+   ],'Record request',async values=>{await call('placement.remove',{...values,placementId:p.id});await refresh()})))
+   links.append(button('Record removal',()=>ask('Record removal',[
     ['custodianReceipt','Confirmation from '+p.controller,'','textarea']
    ],'Record evidence',async values=>{await call('placement.reconcile',{...values,placementId:p.id});await refresh()})))
+   row.append(links)
   }
   uses.append(row)
  }

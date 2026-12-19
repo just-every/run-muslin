@@ -785,7 +785,7 @@
       "executable": false
     },
     "docs/placements.md": {
-      "sha256": "ca05395611ba9830af3641c1e2282093e1b0d1ecdebda7109788aaca3bdd9771",
+      "sha256": "1af715f4b48a31cf50d5c99fed587acd49d9d19148523f9d11f149aba5ed7118",
       "executable": false
     },
     "docs/rights.md": {
@@ -1073,7 +1073,7 @@
       "executable": false
     },
     "public/placements.js": {
-      "sha256": "b16fdca529f6e121ea48a424129a1a3174cad7192e703c5f098dfeb37da9f3f9",
+      "sha256": "f44a549dae8057712c95c2d14d8d53d48853350bc3c89d92fa14672dd9304500",
       "executable": false
     },
     "public/player.js": {
@@ -1121,7 +1121,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "0dfe13400a6b71bdf7d3465c064d8d7085b43754b0d13ef3a56b3b470b0ecff1",
+      "sha256": "2b33d506a49f4c1a8b35e69a647842ccd88d8d40874e49fde189ec32af7b3d6c",
       "executable": false
     },
     "RELEASE.json": {
@@ -3001,11 +3001,11 @@
       "executable": false
     },
     "src/studio/actions.ts": {
-      "sha256": "52b774872603efab6be95090bddea2a6f37ff7937985e663f6a54ebf2b411e72",
+      "sha256": "0f0318c96415fc4c207154d8617e8acb97b9a8db68b23d455a4b73636bfd8d22",
       "executable": false
     },
     "src/studio/admission.ts": {
-      "sha256": "744bc85088d7f3473cb10e0955682e6e748ac6bd1be0254caa843062242a649d",
+      "sha256": "ca752bdf92da728e41ed309b34ae995a1c87c98704a360c623789f532a295884",
       "executable": false
     },
     "src/studio/agent/bindings.ts": {
@@ -3125,7 +3125,7 @@
       "executable": false
     },
     "src/studio/cuts.ts": {
-      "sha256": "97051b626ababa49e064f85974173594783f93649ed45b15e74e1b5067f748d1",
+      "sha256": "90325eb877e7325d215cc1f4fa897056e31fe841c8e3f5da0507ecfbc8a60b17",
       "executable": false
     },
     "src/studio/delivery/authority.ts": {
@@ -3209,7 +3209,7 @@
       "executable": false
     },
     "src/studio/handoff.ts": {
-      "sha256": "b1bb80ff682500201d54f2af6fd3434d5181b7b614c28ca361500e600704bc26",
+      "sha256": "6699b4bf8922dd613d58dc5f6a0adab6706878316be8d212a4bacf41961ce85a",
       "executable": false
     },
     "src/studio/jobs.ts": {
@@ -3469,7 +3469,7 @@
       "executable": false
     },
     "src/studio/routes.ts": {
-      "sha256": "3d2ec8c3208a9497cb20c040317adb25f57ab8bde8d065d5bc5b8667b1305cfe",
+      "sha256": "f299d80bb4d210f25d4fa3ade1008bc8586bf359b5c09c1220bd36bd8e739938",
       "executable": false
     },
     "src/studio/runner-receipt.ts": {
@@ -3576,6 +3576,10 @@
       "sha256": "b84bb0b840c9056a7e5adf6cb395d26b5090b08a6bb8a6f1ed7bbbb56e5443b9",
       "executable": false
     },
+    "tests/paid-withdrawal.test.mjs": {
+      "sha256": "f7ba018e05397c64e0fd5ac9d74a45d8494dacce751a16692e8f649dfb232ecc",
+      "executable": false
+    },
     "tests/proof.test.mjs": {
       "sha256": "99c23f2900a1243fd617987490c5cfe6f2d7c1cf5d48cbe1e307936cbdd106b8",
       "executable": false
@@ -3613,7 +3617,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "6e1355cfc9e91b9a52a1ac07487d5850a4b0655c00a486b36a333cee538d5b75",
+      "sha256": "0d37bf7c3c0cab3e7c95aba08bddb5d1c9a662558bf492ba6c5b0f69d186e875",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

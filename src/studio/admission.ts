@@ -108,7 +108,8 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   if(e instanceof ToolRefusal)throw e
   if(e instanceof LibraryError)throw new ToolRefusal(e.code)
   if(e instanceof Refusal&&e.message==='budget_exhausted')throw new ToolRefusal('budget_exhausted')
-  if(e instanceof Refusal)throw new ToolRefusal('studio_refused',e.message)
+  // The native reason is what the agent acts on; the bare code alone says nothing.
+  if(e instanceof Refusal)throw new ToolRefusal('studio_refused',e.message,{reason:e.message})
   throw e
  }
 }
