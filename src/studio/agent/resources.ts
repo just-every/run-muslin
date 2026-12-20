@@ -24,7 +24,11 @@ export function resourceRef(value: unknown): ResourceRef | null {
 
 export const resourceUri = ({ kind, id }: ResourceRef) => `muslin://${kind}/${encodeURIComponent(id)}`
 export const resourceName = ({ kind }: ResourceRef) => labels[kind]
-export const resourceScope = (kind: ResourceKind) => `studio:resource:${kind}`
+export function resourceScope(kind: ResourceKind) {
+  if (kind === 'proof-request') return 'studio:evidence:status'
+  if (kind === 'claim' || kind === 'grant') return `studio:evidence:${kind}`
+  return `studio:resource:${kind}`
+}
 
 export function studioResources(execute: Execute): ResourceDefinition[] {
   return surface.resources.map(uriTemplate => {

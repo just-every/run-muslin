@@ -98,16 +98,19 @@ export async function searchHistory(store: Store, input: Input) {
   await checkErasure(store, archiveIngredients(archive.snapshot));
   const query = input.query ? field(input, "query", 180).toLowerCase() : "";
   const matches: { kind: string; reference: string; summary: string }[] = [];
+  const agent = agentAdmission(input);
   const { files: _files, proof, ...records } = archive.snapshot;
   for (const [kind, rows] of Object.entries({ ...records, ...proof })) {
     for (const row of rows as Record<string, unknown>[]) {
-      const text = JSON.stringify(row);
-      const index = text.toLowerCase().indexOf(query);
-      if (index < 0) continue;
       const reference = String(row.id ?? row.requestId ?? row.sourceId ?? row.attemptId ?? row.answerId);
       const summary = [row.title ?? row.destination ?? row.action ?? row.outcome ?? row.state, row.observedState,
         row.controller, row.deliveryId, row.at ?? row.observedAt].filter(Boolean).join(" · ");
-      matches.push({ kind, reference, summary: summary || text.slice(Math.max(0, index - 30), index + 180) });
+      // Search the same projection the agent can see. Even a hit count or a
+      // snippet around a match must not reveal private text in a nested record.
+      const text = agent ? JSON.stringify({ kind, reference, summary }) : JSON.stringify(row);
+      const index = text.toLowerCase().indexOf(query);
+      if (index < 0) continue;
+      matches.push({ kind, reference, summary: summary || (agent ? kind : text.slice(Math.max(0, index - 30), index + 180)) });
     }
   }
   const offset = Number(input.offset ?? 0);

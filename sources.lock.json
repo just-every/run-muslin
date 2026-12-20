@@ -734,11 +734,11 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "4087c3627e20720496d5134a77164ee486cdb031d2a39657e31ddfa2b09e200b",
+      "sha256": "08afbc77fd03e15520461dd9e79fc48a8e274f64d8c3d4ab9d9cd42145fc8973",
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "8cead344b0f6bd7867e547548a7500fb518cf1efcbe4973987beb8230a1b92f9",
+      "sha256": "86c36f30dedfc7fe26dafabd7a78fa18a1f6b0d3f2198759b90852fce5e189dc",
       "executable": false
     },
     "base-copies.json": {
@@ -3018,7 +3018,7 @@
       "executable": false
     },
     "src/studio/admission.ts": {
-      "sha256": "272fda4921493c13ac8b082ceb00a4b50d6c4949b295d30e9227392a43a92cb5",
+      "sha256": "b9913d1dae2b0573b8c196d00f4ff87221388adbc651ea3f8220b8f60e44e192",
       "executable": false
     },
     "src/studio/agent/bindings.ts": {
@@ -3033,8 +3033,12 @@
       "sha256": "b7679cb180f33857226076c5a8de15b0013df4b027281da81b1208d48ab115c7",
       "executable": false
     },
+    "src/studio/agent/evidence.ts": {
+      "sha256": "2d3eff080db22d82ab8ddf3253f6d8ca95e910cbb314b5f14301b1dcc60625be",
+      "executable": false
+    },
     "src/studio/agent/index.ts": {
-      "sha256": "a94bd818ca3b0487025ddd2c5d6850d3d97a68da8342aec9eb2e6059dfec9038",
+      "sha256": "8f1732a7e26d010b96c6ac5b30d6499cc8682686d6a76b38e0c33cff1dd6e101",
       "executable": false
     },
     "src/studio/agent/native.ts": {
@@ -3042,15 +3046,15 @@
       "executable": false
     },
     "src/studio/agent/prompts.ts": {
-      "sha256": "d1d1428a009159e0cf2a04bdb95785f198c7a759e664373105ee9a24a311be8e",
+      "sha256": "c0589fb24b04e4fbf28a92bb3927d47dea3d0679ebb1f0daebd6f94f154be92f",
       "executable": false
     },
     "src/studio/agent/README.md": {
-      "sha256": "71669b4468df10f58f5d0ff2ee450346ae4ef7832294840eb975eca26d541db9",
+      "sha256": "eb0effb3c7232d45c4bef82578af9daf01462ce328a5a6f8bfdcad0e083c139c",
       "executable": false
     },
     "src/studio/agent/resources.ts": {
-      "sha256": "a7debe2f98b12e5cb4c6a330c75bca81b65d6b2ced49195a92567802bca85462",
+      "sha256": "46240412f865e4e623481230df57f880ccc771ddfed3d061b5f09079b5b17f5a",
       "executable": false
     },
     "src/studio/agent/tools.ts": {
@@ -3370,7 +3374,7 @@
       "executable": false
     },
     "src/studio/move/stored-history.ts": {
-      "sha256": "216d6a667e80512f68973e285cb589bd25dbc63e715f143d5b460a6630bf6a0a",
+      "sha256": "6bd190659108c9f657ed844e17c067c64418a84410d742751b663260d1ea621c",
       "executable": false
     },
     "src/studio/move/studio-snapshot.ts": {
@@ -3446,7 +3450,7 @@
       "executable": false
     },
     "src/studio/proof/requests.ts": {
-      "sha256": "84003c6ef6ade42854f96679af2b0a73339b046f7dee188a0ed055ee639054bd",
+      "sha256": "fda1b13a457c3e27463ad8d4ea44a3072e2d7e24acb2daa59dcfe788dedc3704",
       "executable": false
     },
     "src/studio/proof/reviews.ts": {
@@ -3554,7 +3558,7 @@
       "executable": false
     },
     "tests/agent.test.mjs": {
-      "sha256": "77527b9261a2fc6816b83c6e613ab29b89cd2380fa0b9822e51ad0024e05546f",
+      "sha256": "9e7afd0fd86e80df5087b5e29080a837eff5e983f3f4ffb3bd17e5023834285c",
       "executable": false
     },
     "tests/bindings/delivery.mjs": {
@@ -3606,7 +3610,7 @@
       "executable": false
     },
     "tests/managed-origin.test.mjs": {
-      "sha256": "5be2468a6acaff27e55ad45444039c3c4d7c6bdc53a1a4fbcb77fc3afbb42315",
+      "sha256": "607b4df188523a51664b2704d239d7ab5471431a6b1f9ef192726234079e20b1",
       "executable": false
     },
     "tests/move.test.mjs": {
@@ -3633,12 +3637,20 @@
       "sha256": "c82a48a2c4139364229ad4f52d26410b14d49b484d936accdf705dd5d5054f17",
       "executable": false
     },
+    "tests/studio-evidence.test.mjs": {
+      "sha256": "9f200aec217c04cc60fa7748a536ee31ebb34e10c9b538e7d9153f73cae2479a",
+      "executable": false
+    },
     "tests/studio-network.mjs": {
       "sha256": "7125944679b60a0e72db1a668c2104fd53a6aad83ba3c4d0ceb024bd34e2a5ef",
       "executable": false
     },
     "tests/studio-samples.mjs": {
       "sha256": "6ac2ec654a0b15fd08514aca9eea32240670326f38db2eb2d972a09111a8193c",
+      "executable": false
+    },
+    "tests/studio-worker.mjs": {
+      "sha256": "1231327dff41d1fd374ea917ba06e91c4fce4ed9a6d6c39e5e170eb193be9775",
       "executable": false
     },
     "tests/typecheck-checks.mjs": {

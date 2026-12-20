@@ -52,6 +52,10 @@ kind of work, respect company review, denial, Stop and revocation, and never app
 Production needs authorized source media, customer stories need genuine contributions and consent,
 and release needs permission for the specific use.
 
+Use only the [evidence reads](src/studio/agent/README.md#evidence-reads) explicitly delegated by
+the sponsor. Report a missing scope once. Keep private comments and notes in the signed-in studio.
+On `private_receipt`, verify the existing record with an authorized read and never repeat the write.
+
 ## Work on Muslin
 
 The company setup sequence is available in this checkout. Start with [the studio workflow](README.md)

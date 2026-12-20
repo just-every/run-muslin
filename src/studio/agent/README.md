@@ -20,11 +20,11 @@ Save with `studio:edit` before gathering media. Include a stable `idempotency_ke
 
 ## Resume an authorized production
 
-Use `tools/list` to check the available scopes. The company decides which kinds of work may proceed and whether to require approval, review after execution or denial. Keep the same operation key on a retry. On a pending approval, retain its ID, continue independent permitted work and verify the decision and actual effect before proceeding. Respect Stop, expiry and revocation. Never change policy, sponsor or scope to finish a blocked call.
+Use `tools/list` to check which scopes the tools require. Discovery alone grants no access. The company decides which kinds of work may proceed and whether to require approval, review after execution or denial. Keep the same operation key on a retry. On a pending approval, retain its ID, continue independent permitted work and verify the decision and actual effect before proceeding. Respect Stop, expiry and revocation. Never change policy, sponsor or scope to finish a blocked call.
 
-1. With `studio:read`, call `muslin.asset.search` and `muslin.brand.get` with empty payloads. Match the source digest, origin, rights reference and brief. Read `muslin://claim/<briefId>` with `studio:resource:claim` for the saved claim source. For new company media use `muslin.asset.ingest` with `studio:edit` and `name, mime, origin, source, rightsRef, bytesBase64`. Only ingest authorized originals.
-2. With `studio:resource:grant`, call `muslin.grant.find` with `assetId`. Compare exact versions, dates, channels, placements, attribution, disclosure and withdrawals. If documented terms are missing, use `muslin.rights.record_evidence` under `studio:rights` only from supplied authority. Preserve every named location and recipient. Never shorten a list by substituting a wildcard. An evidence reference alone cannot authorize publication.
-3. With `studio:read`, call `muslin.rights.check` for the proposed use. With `studio:edit`, make a variant from a saved brief. Use the same audience as the brief. To recover unpublished output, use `muslin.cut.find` with `assetId` for your sponsor's revision IDs. Reopen with `muslin.job.status` and check rights again with `cutId`.
+1. With `studio:read`, call `muslin.asset.search` and `muslin.brand.get` with empty payloads. Match the source digest, origin, rights reference and brief. Read `muslin://claim/<briefId>` with `studio:evidence:claim` for the saved claim source. For new company media use `muslin.asset.ingest` with `studio:edit` and `name, mime, origin, source, rightsRef, bytesBase64`. Only ingest authorized originals.
+2. With `studio:evidence:grant`, call `muslin.grant.find` with `assetId`. Compare exact versions, dates, channels, placements, attribution, disclosure and withdrawals. If documented terms are missing, use `muslin.rights.record_evidence` under `studio:rights` only from supplied authority. Preserve every named location and recipient. Never shorten a list by substituting a wildcard. An evidence reference alone cannot authorize publication.
+3. With `studio:read`, call `muslin.rights.check` for the proposed use. With `studio:edit`, make a variant from a saved brief. Use the same audience as the brief. With `studio:evidence:cut`, recover unpublished output using `muslin.cut.find` with `assetId` for your sponsor's revision IDs. Reopen with `muslin.job.status` and check rights again with `cutId`.
 4. With `studio:delivery`, publish the permitted placement. Verify the URL and digest. Read [origin counts](#compare-origin-delivery-across-revisions) with `studio:resource:placement`, then [check upcoming losses](#check-managed-links-before-a-campaign-ends). Refresh or undo while both cuts are authorized. On withdrawal stop use, record the actual restriction and verify each affected placement. A new permission needs a new cut and a fresh link if the old link closed.
 
 Example `tools/call` parameters for an already authorized source and a public website brief follow. Substitute the recorded publisher, purpose, territory, audience and placement.
@@ -38,7 +38,30 @@ Example `tools/call` parameters for an already authorized source and a public we
 {"name":"muslin.placement.publish","arguments":{"payload":{"cutId":"<cut>","destination":"Page 60","controller":"Desk"},"idempotency_key":"paper-page60-1"}}
 ```
 
-For participant material, use `muslin://proof-request/<requestId>` with `studio:resource:proof-request` for your sponsor's request status. Under `studio:proof`, read `muslin.proof.response.read` with `requestId` and the applicable `reviewId` and `receiptId`. A missing answer, decline or unverified source supplies no permission. Attach the actual returned receipt with `muslin.proof.source.attach`, then call `muslin.proof.source.describe` with `requestId, sourceId`. Check the saved edit using `muslin.proof.revision.read` with `requestId, id, version`. Inspect `muslin.proof.rights.inspect` with `requestId` and `subject: {kind: "source", id: "<sourceId>"}`. Pass each returned `beforeVersion` until null. Check the exact [use and revision](../proof/README.md) with `muslin.rights.check`. Keep private intake, participant confirmation and release permission separate.
+### Evidence reads
+
+Use only the exact scopes the sponsor approved. Keep the original sponsor and company policy. Earlier read, proof, resource and wildcard grants do not confer these scopes. On `insufficient_scope`, report the missing scope and continue independent permitted work. Issuers must preserve the original scope list when renewing old consent. The Worker can check only the scopes the issuer actually signs.
+
+| Explicit scope | Authorized evidence |
+| --- | --- |
+| `studio:evidence:status` | Read `muslin://proof-request/<requestId>` for link history, decisions, receipts and withdrawals. With `studio:read` alone, `muslin.proof.request.status` returns the ID, state and withdrawal count. |
+| `studio:evidence:response` | Call `muslin.proof.response.read` with `requestId` and the applicable `reviewId` and `receiptId`. Match the decision, exact terms, attribution and disclosure. |
+| `studio:evidence:source` | Call `muslin.proof.source.describe` with `requestId, sourceId`. Participant manifests also need this scope on asset search and source resources. |
+| `studio:evidence:revision` | Call `muslin.proof.revision.read` with `requestId, id, version`. Check the saved words, ranges and omissions. |
+| `studio:evidence:rights` | Call `muslin.proof.rights.inspect` with `requestId` and `subject: {kind: "source", id: "<sourceId>"}`. Pass each returned `beforeVersion` until null. Add this scope for request-specific rights checks and participant references in jobs, placements and rights results. |
+| `studio:evidence:grant` | Use `muslin.grant.find` by `assetId` or read `muslin://grant/<id>` to verify a grant and its restrictions. |
+| `studio:evidence:claim` | Read `muslin://claim/<briefId>` for the sponsor’s claim source. This scope also includes the claim when reading that brief with `studio:resource:brief`. |
+| `studio:evidence:cut` | Use `muslin.cut.find` by `assetId`. Unpublished cuts also require this scope on `muslin.job.status`, `muslin.rights.check` and `muslin://job/<cutId>` in addition to their usual scopes. |
+
+A missing answer, decline or unverified source supplies no permission. With `studio:proof`, attach the actual returned receipt using `muslin.proof.source.attach`. Attachment and story edits return references. Verify the [exact use and revision](../proof/README.md) with `muslin.rights.check`. Keep private intake, participant confirmation and release permission separate. Private comments and notes stay in the native studio. Quote-card and delivery receipts omit participant alt text. Follow the grant reference for exact terms. Agent archive search matches visible metadata only.
+
+### Evidence access check, 2026-12-20 09:15 UTC
+
+On the same synthetic storage and autonomous grant, v0.1.11 returned `tool_not_found` for response, revision and rights reads. At `93f84e7` they exposed the comment, exact edit and withdrawal note. Status included the note on both builds. The updated Worker refused all three reads and the request resource under the old grant. New individual scopes returned the requested evidence without private comments or notes. A pending old approval failed its scope check.
+
+The shared door replays completed writes from stored JSON. On `private_receipt`, leave the old operation intact and verify its references through an authorized read or the sponsor. Never repeat the write. Historical receipts remain private stored data. Run `node --test tests/studio-evidence.test.mjs tests/managed-origin.test.mjs` after building.
+
+To remove access, revoke or supersede the grant. To undo the software change, pause agents before restoring the prior Worker and retain the database, withdrawals and counters. Keep agents paused while the older build can expose evidence. In the local rollback trial the old build returned `agents_paused`. After restoring this build and resuming, the old grant again returned `insufficient_scope`.
 
 ### Disposable Worker check, 2026-12-20 07:32 UTC
 

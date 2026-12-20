@@ -450,8 +450,9 @@ test('eligible sponsors in one studio see only their own job handles, keys and r
  const f=await fixture(t,{paired:true})
  f.sqlite.exec("UPDATE oa_operators SET role='admin' WHERE id='member-native'; UPDATE bs_team SET business_role='admin'")
  await f.adopt(autonomousPolicy())
- const owner=await f.token()
- const admin=await f.token({sub:'member-business',email:'member@example.test',act:{sub:'member-agent',name:'Member agent',specialist:'media'}})
+ const scope=[...scoped,'studio:evidence:cut'].join(' ')
+ const owner=await f.token({scope})
+ const admin=await f.token({scope,sub:'member-business',email:'member@example.test',act:{sub:'member-agent',name:'Member agent',specialist:'media'}})
  const rpc=async(token,method,params)=> (await studioResponse(new Request(origin+'/mcp',{
   method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Authorization:'Bearer '+token},
   body:JSON.stringify({id:1,jsonrpc:'2.0',method,params})

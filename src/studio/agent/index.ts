@@ -20,6 +20,30 @@ export type { StudioEvent } from './events.ts'
 function studioDoor(env: Bindings, execute: Execute) {
   const people = agentPeople(env)
   const resources = studioResources(execute)
+  const installer: NonNullable<AgentDoorOptions['installer']> = {
+    keys: installerRing(env),
+    async sponsor() {
+      const owner = await env.DB.prepare(`
+        SELECT o.id FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id
+        WHERE b.singleton=1 AND o.role='owner' AND o.status='active'
+      `).first<{ id: string }>()
+      return owner ? people.person(owner.id) : null
+    },
+    jobs: [{
+      id: 'muslin-studio', specialist: surface.specialist, title: 'Operate the media studio',
+      scopes: [
+        'studio:read', 'studio:edit', 'studio:capture', 'studio:render', 'studio:delivery',
+        'studio:proof', 'studio:contact', 'studio:rights', 'studio:removal', 'studio:transfer',
+        'studio:evidence:response', 'studio:evidence:revision', 'studio:evidence:source',
+        'studio:evidence:rights', 'studio:evidence:cut',
+        ...resources.flatMap(resource => resource.scope ? [resource.scope] : []),
+      ],
+    }, {
+      id: 'muslin-archive', title: 'Move studio archives', scopes: ['studio:archive'],
+    }, {
+      id: 'muslin-erasure', title: 'Exercise native evidence erasure', scopes: ['studio:erasure'],
+    }],
+  }
   return createAgentDoor({
     seed: surface.seed, name: 'Muslin', specialist: surface.specialist,
     instructions: 'Prepare and release product demos and permissioned customer evidence through the sponsoring operator. Use the current rights and destination receipts, and skip prohibited promotion.',
@@ -27,27 +51,21 @@ function studioDoor(env: Bindings, execute: Execute) {
     capabilities: surface.capabilities as Capability[],
     tools: studioTools(execute), resources, prompts,
     notTools: surface.notTools as AgentDoorOptions['notTools'],
-    installer: {
-      keys: installerRing(env),
-      async sponsor() {
-        const owner = await env.DB.prepare(`
-          SELECT o.id FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id
-          WHERE b.singleton=1 AND o.role='owner' AND o.status='active'
-        `).first<{ id: string }>()
-        return owner ? people.person(owner.id) : null
-      },
-      jobs: [{
-        id: 'muslin-studio', specialist: surface.specialist, title: 'Operate the media studio',
-        scopes: [
-          'studio:read', 'studio:edit', 'studio:capture', 'studio:render', 'studio:delivery',
-          'studio:proof', 'studio:contact', 'studio:rights', 'studio:removal', 'studio:transfer',
-          ...resources.flatMap(resource => resource.scope ? [resource.scope] : []),
-        ],
-      }, {
-        id: 'muslin-archive', title: 'Move studio archives', scopes: ['studio:archive'],
-      }, {
-        id: 'muslin-erasure', title: 'Exercise native evidence erasure', scopes: ['studio:erasure'],
-      }],
+    installer,
+    // Approval execution has a saved principal, without the original bearer.
+    // Recheck the exact grant, including supersession, before a held read runs.
+    async currentScopes(principal) {
+      if (principal.source === 'business' || !principal.clientId?.startsWith('installer-grant:')) return principal.scopes
+      const grant = await env.DB.prepare(`
+        SELECT g.kid,g.job,g.scopes FROM agent_door_installer_grants g
+        JOIN oa_bootstrap b ON b.singleton=1 AND b.claim_id=g.sponsor
+        WHERE g.id=? AND g.agent=? AND g.sponsor=? AND g.revoked_at IS NULL AND g.expires_at>?
+      `).bind(principal.clientId.slice('installer-grant:'.length), principal.agent.id, principal.person.id, Date.now())
+        .first<{ kid: string; job: string; scopes: string }>()
+      if (!grant || !installer.keys || !Object.hasOwn(installer.keys, grant.kid) || principal.person.role !== 'owner') return []
+      const job = installer.jobs.find(item => item.id === grant.job)
+      const issued: string[] = JSON.parse(grant.scopes)
+      return issued.filter(scope => job?.scopes.includes(scope))
     },
     erasure: {
       secret: env.SESSION_SECRET,

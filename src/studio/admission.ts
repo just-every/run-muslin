@@ -1,6 +1,7 @@
 import { originDelivery } from './origin.ts'
 import {ToolRefusal} from '../modules/agent-door/index.ts'
 import {agentAdmission,type Inspection,type NativeReceipt,type StudioEvent} from './agent/index.ts'
+import {agentResult,checkRelatedRead,checkCut,checkSavedReceipt,safeResult} from './agent/evidence.ts'
 import {resourceRef} from './agent/resources.ts'
 import {Store,Refusal,field,hash,type Input} from './store.ts'
 import {ProofError} from './proof/data.ts'
@@ -48,18 +49,17 @@ async function inspect(store:Store,action:string,input:Input,estimate:(input:Inp
  if(action==='brief.save'||!classes.length)classes.push({class:'standard',facts:{measure:1}})
  return {revision,guard,classes,authority,target:subject,summary:{target:{id:subject.id},items:[action,subject.kind]}}
 }
-async function resource(store:Store,input:Input){
+async function resource(store:Store,input:Input,scopes:readonly string[]){
  const ref=resourceRef(input)
  if(!ref)return null
  const {kind,id}=ref
  if(kind==='claim'){
   const brief=await store.get<{claimEvidence:string}>('brief',id)
-  return {briefId:id,claimEvidence:brief.claimEvidence}
+  return brief.actor===store.actor?{briefId:id,claimEvidence:brief.claimEvidence}:null
  }
  if(kind==='proof-request'){
   try{
-   const {requestId,state,links,answers}=await requestStatus(store.db.withSession('first-primary'),store.actor,{requestId:id})
-   return {requestId,state,links,answers}
+   return await requestStatus(store.db.withSession('first-primary'),store.actor,{requestId:id})
   }catch(error){if(error instanceof ProofError&&error.status===404)return null;throw error}
  }
  if(kind==='source')return (await search(store.db)).find(a=>a.id===id)??null
@@ -72,7 +72,10 @@ async function resource(store:Store,input:Input){
  }
  if(kind==='job'||kind==='capture'){
   try{
-   if(kind==='job')return await renderJob(store,id)
+   if(kind==='job'){
+    await checkCut(store,id,scopes)
+    return await renderJob(store,id)
+   }
    const plan=await store.get('capture',id)
    return plan.actor===store.actor?plan:null
   }catch(error){if(error instanceof Refusal)return null;throw error}
@@ -83,18 +86,12 @@ async function resource(store:Store,input:Input){
   const row=rows.results.find(item=>item.id===id)
   if(!row)return null
   const links=deliveryLinks(rows.results.map(item=>JSON.parse(item.body) as DeliveryRecord))
-  return {...row,...links(JSON.parse(row.body))}
+  const record=JSON.parse(row.body)
+  return {id:row.id,body:JSON.stringify(safeResult(record)),...links(record)}
  }
  return store.get(kind,id)
 }
-function safeResult(value:unknown):unknown{
- if(Array.isArray(value))return value.map(safeResult)
- if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).filter(([key,v])=>
-  v!==undefined&&!/^(token|keyMaterial|secret|privateKey|base64|bytesBase64|bearerToken|invitationUrl|objectKey)$/i.test(key)&&!(typeof v==='string'&&v.includes('/contribute/'))).map(([k,v])=>[k,safeResult(v)]))
- return value
-}
-function receipt(action:string,value:unknown):NativeReceipt{
- const payload=safeResult(value)
+function receipt(action:string,payload:unknown):NativeReceipt{
  const result=(payload&&typeof payload==='object'&&!Array.isArray(payload)?payload:{items:payload}) as Input
  const id=typeof result.id==='string'?result.id:''
  const event:StudioEvent|undefined=action==='rights.record_withdrawal'?{type:'rights.withdrawn',resource:{kind:'grant',id:String((result.event as Input).grantId)}}:
@@ -114,7 +111,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
  try{
   if(agent.person.id!==store.actor)throw new ToolRefusal('insufficient_scope','This agent acts for a different person than the one this studio call runs as; nothing ran.',{next:'Call again through the agent door paired for this studio\'s person, or report the mismatch to the person you work for.'})
   if(await paused(store))throw new ToolRefusal('agents_paused','A person paused agents in this studio; no Muslin tool runs while the pause holds.')
-  if(action==='agent.resource.read')return await resource(store,input)
+  if(action==='agent.resource.read')return await agentResult(store,agent.scopes,String(input.kind),await resource(store,input,agent.scopes))
   if(action==='agent.erasure.fenced'){
    const request=(input.payload as Input).requestId
    if(typeof request==='string'){
@@ -130,10 +127,16 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    ) AS retained FROM studio_erased WHERE asset_id=?`).bind(id).first<{retained:number}>()
    return !!erased&&(input.action!=='proof.erase'||erased.retained!==0)
   }
-  if(action==='agent.inspect')return await inspect(store,field(input,'action'),input.payload as Input,estimate)
+  if(action==='agent.inspect'){
+   const name=field(input,'action')
+   if(input.replay)await checkSavedReceipt(store,name,agent.agent.id,agent.idempotencyKey)
+   await checkRelatedRead(store,name,input.payload as Input,agent.scopes)
+   return await inspect(store,name,input.payload as Input,estimate)
+  }
   const facts=await inspect(store,action,input,estimate)
   if(agent.guard!==facts.guard||agent.revision!==facts.revision)throw new ToolRefusal('revision_conflict','The studio changed between this call\'s inspection and its run; nothing ran.',{next:'Send the same call again; it is inspected at the current revision.'})
-  return receipt(action,await effect())
+  await checkRelatedRead(store,action,input,agent.scopes)
+  return receipt(action,await agentResult(store,agent.scopes,action,await effect()))
  }catch(e){
   if(e instanceof ToolRefusal)throw e
   if(e instanceof LinkConflict)throw new ToolRefusal('revision_conflict',e.message,{current_revision:e.revision})

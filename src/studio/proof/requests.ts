@@ -193,7 +193,9 @@ export async function requestStatus(db: Db, actor: string, input: Record<string,
       FROM proof_transport t JOIN proof_links l ON l.id = t.link_id WHERE t.request_id = ? ORDER BY t.rowid`, row.id),
     rows<{ id: string; review_id: string | null; outcome: string; created_at: number }>(db,
       "SELECT id, review_id, outcome, created_at FROM proof_answers WHERE request_id = ? ORDER BY created_at, id", row.id),
-    rows<WithdrawalRow>(db, `SELECT w.id, w.choice, w.request, w.actor, w.created_at FROM proof_withdrawals w JOIN proof_answers a ON a.id = w.answer_id
+    rows<WithdrawalRow & { receiptId: string; reviewId: string | null }>(db,
+      `SELECT w.id, w.choice, w.request, w.actor, w.created_at, a.id AS receiptId, a.review_id AS reviewId
+      FROM proof_withdrawals w JOIN proof_answers a ON a.id = w.answer_id
       WHERE a.request_id = ? ORDER BY w.created_at, w.id`, row.id),
     db.prepare(`SELECT COUNT(*) AS count FROM proof_original_objects
       WHERE request_id = ? AND committed_at IS NULL AND staged_at <= ?`).bind(row.id, now() - 15 * 60_000)

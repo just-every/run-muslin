@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict'
+import { createHash, randomBytes } from 'node:crypto'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { unstable_splitSqlQuery } from 'wrangler'
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
+import { hashToken } from '../src/modules/operator-auth/crypto.mjs'
+import { accessToken, autonomousPolicy, policyEnvelope, signJws } from './agent-crypto.mjs'
+
+export const origin = 'https://muslin.example.com'
+export const sha = bytes => createHash('sha256').update(bytes).digest('hex')
+// Run after pnpm run build. Only the local bootstrap identity and D1 schema
+// are provisioned directly. All studio operations go through the emitted Worker.
+const INSTALLER_GRANT_TYPE = 'rer-agent-installer-grant+jwt'
+export async function fixture(t, extraScopes = []) {
+  const dir = await mkdtemp(join(process.env.HOME, 'muslin-'))
+  let worker
+  t.after(async () => { await worker?.dispose(); await rm(dir, { recursive: true }) })
+  const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+  const bindings = {
+    AUTH_ORIGIN: origin, OWNER_EMAIL: 'owner@example.test', SESSION_SECRET: crypto.randomUUID(),
+    INSTALLATION_KEY: sha(crypto.randomUUID()),
+    RER_AGENT_INSTALLER_KEYS: JSON.stringify({ fixture: await crypto.subtle.exportKey('jwk', keys.publicKey) }),
+  }
+  async function start() {
+    const root = resolve('dist/server')
+    const assets = (await readdir(join(root, 'assets'))).filter(file => file.endsWith('.js'))
+    const scripts = ['index.js', ...assets.map(file => 'assets/' + file)]
+    await worker?.dispose()
+    worker = new Miniflare(convertV4MiniflareOptions({
+      upstream: origin, cf: false, unsafeLocalExplorer: false, telemetry: { enabled: false },
+      modulesRoot: root, modules: scripts.map(path => ({ type: 'ESModule', path: join(root, path) })),
+      compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'],
+      d1Databases: ['DB'], resourcePersistencePath: dir, bindings,
+      outboundService: () => new Response(null, { status: 403 }),
+    }))
+    await worker.ready
+  }
+  await start()
+  const db = await worker.getD1Database('DB')
+  const migrate = async file => {
+    const sql = await readFile(join('migrations/core', file), 'utf8')
+    await db.batch(unstable_splitSqlQuery(sql).map(statement => db.prepare(statement)))
+  }
+  const migrations = (await readdir('migrations/core')).filter(file => file.endsWith('.sql')).sort()
+  const upgrade = '0032_managed_origin.sql'
+  for (const file of migrations.filter(file => file < upgrade)) await migrate(file)
+  await db.prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at)
+    VALUES('owner-native','owner@example.test','Synthetic owner','owner','active',1)`).run()
+  await db.prepare("INSERT INTO oa_bootstrap VALUES(1,'owner-native',1)").run()
+  const session = randomBytes(32).toString('base64url')
+  await db.prepare(`INSERT INTO oa_sessions(id,token_hash,operator_id,operator_version,kind,created_at,expires_at)
+      VALUES('fixture',?,'owner-native',1,'native',?,?)`)
+    .bind(await hashToken(bindings.SESSION_SECRET, 'session', session), Date.now(), Date.now() + 600000).run()
+  const cookie = `__Host-operator_session=${session}`
+  const request = (path, { body, method = body ? 'POST' : 'GET', headers = {} } = {}) =>
+    worker.dispatchFetch(origin + path, {
+      method, headers: { Host: new URL(origin).host, Origin: origin, 'Content-Type': 'application/json', ...headers },
+      ...(body && { body: JSON.stringify(body) }),
+    })
+  const policy = await request('/agents/api/policy', { method: 'PUT', headers: { Cookie: cookie }, body: { document: autonomousPolicy() } })
+  assert.equal(policy.status, 200)
+  async function authorize(id, scope, job = 'muslin-studio', status = 201) {
+    const iat = Math.floor(Date.now() / 1000)
+    const issued = await request('/api/rer/agent-grants', { body: { request: await signJws(keys.privateKey, 'fixture', INSTALLER_GRANT_TYPE, {
+      v: 1, aud: origin + '/api/rer/agent-grants', job,
+      scope, agent: { id, name: 'Media agent' },
+      expires_in: 3600, iat, exp: iat + 30, jti: crypto.randomUUID(),
+    }) } })
+    assert.equal(issued.status, status)
+    if (status !== 201) return (await issued.json()).code
+    return (await issued.json()).grant.token
+  }
+  const token = await authorize('media-agent', ['studio:read studio:edit studio:rights studio:delivery studio:removal', ...extraScopes].join(' '))
+  const reader = await authorize('read-agent', 'studio:resource:placement')
+
+  let next = 0
+  async function rpc(auth, method, params) {
+    const response = await request('/mcp', {
+      headers: { Authorization: `Bearer ${auth}` },
+      body: { jsonrpc: '2.0', id: ++next, method, params },
+    })
+    assert.ok(response.status < 500, method + ' failed with HTTP ' + response.status)
+    const reply = await response.json()
+    assert.ok(!/private-comment|private-note|private-contact|private-filming/.test(JSON.stringify(reply)), 'MCP returned private fixture text')
+    return { status: response.status, ...reply }
+  }
+  async function tool(action, payload, auth = token, refusal) {
+    const reply = await rpc(auth, 'tools/call', { name: 'muslin.' + action,
+      arguments: { payload, idempotency_key: auth === token ? action + '-' + next : undefined } })
+    const error = reply.result?._meta?.['com.runeditrun/error'] ?? reply.error?.data
+    if (refusal) {
+      assert.equal(error?.code, refusal)
+      assert.equal(reply.result?.structuredContent, undefined)
+      return error
+    }
+    assert.equal(error, undefined, action + ' ' + error?.code)
+    return reply.result.structuredContent
+  }
+  async function resource(id, auth = reader) {
+    const reply = await rpc(auth, 'resources/read', { uri: 'muslin://placement/' + id })
+    if (auth === token) {
+      assert.equal(reply.status, 403)
+      assert.equal(reply.error.data.code, 'insufficient_scope')
+      assert.equal(reply.result, undefined)
+      return
+    }
+    return JSON.parse(reply.result.contents[0].text)
+  }
+
+  async function upgradeSchema() {
+    for (const file of migrations.filter(file => file >= upgrade)) await migrate(file)
+  }
+  async function native(action, body) {
+    const response = await request('/api/studio/' + action, { body, headers: { Cookie: cookie } })
+    assert.equal(response.status, 200, action)
+    return response.json()
+  }
+  async function pair() {
+    const signer = { privateKey: keys.privateKey, kid: 'fixture', issuer: 'https://business.example.test', installationId: 'fixture' }
+    const business = { signer, origin, seq: 0, revision: 0, business: 'synthetic', consent: 'fixture',
+      person: { sub: 'owner-business', email: bindings.OWNER_EMAIL }, agentId: 'studio', surface: { specialist: 'media', tools: [] } }
+    await db.prepare("INSERT INTO bs_settings(singleton,document,owner_id) VALUES(1,?,?)")
+      .bind(JSON.stringify({ iss: signer.issuer, sub: signer.installationId, aud: origin, email: bindings.OWNER_EMAIL,
+        business: business.business, values: { display_name: 'Synthetic' } }), business.person.sub).run()
+    await db.prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at)
+      VALUES('admin','admin@example.test','Synthetic admin','admin','active',2)`).run()
+    await db.prepare(`INSERT INTO bs_team(email,operator_id,invite,state,business_id,business_role)
+      VALUES('admin@example.test','admin',1,'active','other','admin')`).run()
+    Object.assign(bindings, { RER_OWNER_CLAIM_ISSUER: signer.issuer, RER_OWNER_CLAIM_INSTALLATION_ID: signer.installationId,
+      RER_OWNER_CLAIM_PUBLIC_KEYS: bindings.RER_AGENT_INSTALLER_KEYS })
+    await start()
+    const { policy } = await policyEnvelope(business, autonomousPolicy())
+    assert.equal((await request('/api/rer/agent-policy', { body: { policy } })).status, 200)
+    return (scope, other = false) => accessToken(business, { scope, ...(other && { sub: 'other', email: 'admin@example.test',
+      act: { sub: 'second', name: 'Admin agent', specialist: 'media' } }) })
+  }
+  return { cookie, start, request, native, rpc, tool, resource, reader, token, authorize, upgradeSchema, pair }
+}

@@ -1,0 +1,147 @@
+import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { owned } from '../proof/data.ts'
+import { field, Refusal, type Input, type Store } from '../store.ts'
+import { isRecord } from './native.ts'
+
+type Scopes = readonly string[]
+
+function requireEvidence(scopes: Scopes, scope: string) {
+  if (!scopes.includes(scope)) throw new ToolRefusal('insufficient_scope',
+    `Reading this evidence needs ${scope}.`, { scope, next: 'Report the required scope to your sponsor.' })
+}
+
+// A known job ID must not turn a placement or rights read into draft access.
+// Include superseded selections so the original managed undo path stays usable.
+export async function checkCut(store: Store, id: string, scopes: Scopes) {
+  const cut = await store.db.prepare(`
+    SELECT EXISTS(SELECT 1 FROM studio_records
+      WHERE kind IN ('placement','managed-revision') AND json_extract(body,'$.cutId')=?) AS placed
+    FROM studio_records WHERE kind='cut' AND id=? AND actor=?
+  `).bind(id, id, store.actor).first<{ placed: number }>()
+  if (!cut) throw new Refusal('Unknown cut', 404)
+  if (!cut.placed) requireEvidence(scopes, 'studio:evidence:cut')
+}
+
+export async function checkRelatedRead(store: Store, action: string, input: Input, scopes: Scopes) {
+  if (action === 'placement.find' && input.requestId)
+    await owned(store.db, store.actor, input.requestId)
+  if (action === 'rights.check') {
+    if (input.requestId && !input.grantId) requireEvidence(scopes, 'studio:evidence:rights')
+    else if (input.cutId) await checkCut(store, field(input, 'cutId'), scopes)
+    else {
+      const asset = await store.db.prepare('SELECT request_id FROM studio_custody_assets WHERE asset_id=?')
+        .bind(field(input, 'assetId')).first<{ request_id: string }>()
+      if (asset) await owned(store.db, store.actor, asset.request_id)
+    }
+  }
+  if (action === 'job.status' && !input.captureId && !input.planId && !input.key)
+    await checkCut(store, field(input, 'jobId'), scopes)
+}
+
+// Unlike a read, a completed write replays its original JSON without running
+// the serializer again. Check the stored shape, never the age of the record.
+// Do not release the idempotency claim or repeat the effect.
+export async function checkSavedReceipt(store: Store, action: string, agent: string, key: string | null) {
+  const row = await store.db.prepare('SELECT outcome FROM agent_door_calls WHERE agent=? AND key=?')
+    .bind(agent, key).first<{ outcome: string }>()
+  const saved = row?.outcome && JSON.parse(row.outcome).result
+  // A write receipt must be safe even without any additional read grants.
+  if (isRecord(saved) && JSON.stringify(saved) === JSON.stringify(await agentResult(store, [], action, saved))) return
+  throw new ToolRefusal('private_receipt',
+    'The earlier operation completed. Its retained receipt cannot be shared.',
+    { next: 'Do not repeat the write. Verify the record with the authorized studio read or ask the sponsor.' })
+}
+
+// Apply at the agent boundary, before MCP serializes text, saves approvals or
+// returns structured content. Never modify the evidence used for native checks.
+const privateField = /^(token|keyMaterial|secret|privateKey|base64|bytesBase64|bearerToken|invitationUrl|objectKey|packet|contact|filmingNotes|comments?|notes?)$/i
+
+export function safeResult(value: unknown, requests = new Set<string>()): unknown {
+  const permitted = (ref: unknown) => isRecord(ref) && typeof ref.requestId === 'string' && requests.has(ref.requestId)
+  function project(row: unknown): unknown {
+    if (typeof row === 'string' && row.includes('/contribute/')) return undefined
+    if (Array.isArray(row)) return row.map(project)
+    if (!isRecord(row)) return row
+    const manifest = row.schema === 'muslin.handoff.v1'
+    const fields = []
+    for (const [key, item] of Object.entries(row)) {
+      if (privateField.test(key)) continue
+      // A quote card repeats the participant's words in its alt text. The
+      // native handoff retains those words and the grant's complete terms.
+      if (key === 'alt' && row.origin === 'customer') continue
+      let visible = item
+      if (manifest && key === 'grant' && isRecord(item)) {
+        const { terms, ...reference } = item
+        visible = reference
+      }
+      if (manifest && key === 'files' && Array.isArray(item) && Array.isArray(row.sources) &&
+          row.sources.some(source => isRecord(source) && source.kind === 'customer_evidence')) {
+        visible = item.map(({ alt, ...file }) => file)
+      }
+      if (key === 'custody') {
+        if (Array.isArray(item)) visible = item.filter(permitted)
+        else if (!permitted(item)) continue
+      }
+      if (key === 'bindings' && Array.isArray(item))
+        visible = item.filter(ref => !isRecord(ref) || !('requestId' in ref) || permitted(ref))
+      const projected = project(visible)
+      if (projected !== undefined) fields.push([key, projected])
+    }
+    return Object.fromEntries(fields)
+  }
+  return project(value)
+}
+
+export async function agentResult(store: Store, scopes: Scopes, action: string, value: unknown) {
+  const canRead = (kind: string) => scopes.includes('studio:evidence:' + kind)
+  const sourceVisible = (asset: unknown) => isRecord(asset) &&
+    (asset.origin !== 'customer' && !String(asset.source).startsWith('proof:') ||
+      canRead('source') && asset.actor === store.actor)
+  // brand.get has standard policy. Claims always go through a sensitive read.
+  const brief = (row: Input) => {
+    const { claimEvidence, ...fields } = row
+    return action === 'brief' && canRead('claim') && row.actor === store.actor ? row : fields
+  }
+  if (action === 'asset.search' && Array.isArray(value)) return safeResult(value.filter(sourceVisible))
+  if (action === 'source' && !sourceVisible(value)) return null
+  if (action === 'brand.get' && Array.isArray(value)) return safeResult(value.map(brief))
+  if (action === 'brief' && isRecord(value)) return safeResult(brief(value))
+
+  if (isRecord(value)) {
+    if (action === 'proof.request.status' || action === 'proof-request') {
+      const { requestId, state, links, answers, withdrawals } = value
+      return canRead('status') ? safeResult({ requestId, state, links, answers, withdrawals })
+        : { requestId, state, withdrawalCount: Array.isArray(withdrawals) ? withdrawals.length : 0 }
+    }
+    // Writes return stable references. Reading the attached participant text or
+    // an excerpt (including all omitted text) is a separately authorized read.
+    if (action === 'proof.source.attach') {
+      const { sourceId, sourceRevision, receiptId, attachedBy, attachedAt, gaps } = value
+      return { sourceId, sourceRevision, receiptId, attachedBy, attachedAt, gaps }
+    }
+    if (action === 'proof.story.edit') {
+      const { id, version, actor, at } = value
+      return { id, version, actor, at }
+    }
+  }
+
+  const grantRead = action === 'grant' || action === 'grant.find'
+  const rightsRead = canRead('rights') && ['rights.check', 'placement.find', 'placement', 'job.status', 'job'].includes(action)
+  // A participant grant names the speaker as actor. Check the native request
+  // owner, never the actor label or a caller-supplied participant ID.
+  const requests = new Set<string>()
+  if (grantRead || rightsRead) {
+    const rows = await store.db.prepare('SELECT id FROM proof_requests WHERE owner=?')
+      .bind(store.actor).all<{ id: string }>()
+    for (const row of rows.results) requests.add(row.id)
+  }
+  function visible(grant: unknown) {
+    if (!isRecord(grant)) return false
+    if (!grant.custody) return grant.actor === store.actor
+    return isRecord(grant.custody) && typeof grant.custody.requestId === 'string' && requests.has(grant.custody.requestId)
+  }
+  if (action === 'grant' && !visible(value)) return null
+  if (action === 'grant.find' && isRecord(value) && Array.isArray(value.items))
+    return safeResult({ items: value.items.filter(visible) }, requests)
+  return safeResult(value, requests)
+}
