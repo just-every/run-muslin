@@ -1,3 +1,4 @@
+import {managedTarget,changeLink,managedReceipt,linkState,LinkConflict,type LinkChange} from './managed.ts'
 import {requireViewer,type Viewer} from './viewer.ts'
 import {campaign,publicLink} from './campaign.ts'
 import type {Campaign,DeliveryRecord} from './delivery/index.ts'
@@ -83,11 +84,16 @@ export async function renderJob(store:Store,id:string){
  return current(store,id)
 }
 export async function place(store:Store,input:Input,kind:Placement['kind'],tourDestination?:string){
+ const target=kind==='managed'&&input.placementId!==undefined?await managedTarget(store,input):null
  const cut=await current(store,field(input,'cutId'))
- const destination=field(input,'destination'),controller=field(input,'controller')
+ const destination=target?.p.destination??field(input,'destination'),controller=target?.p.controller??field(input,'controller')
  const grants=(await permissions(store)).filter(g=>cut.grantIds.includes(g.id))
  if(kind==='managed'&&grants.some(g=>g.placements&&!g.placements.includes(tourDestination??destination)))
   throw new Refusal('Placement outside the recorded evidence',403)
+ if(target){
+  const old=await current(store,target.latest?.cutId??target.p.cutId)
+  return changeLink(store,target,old,cut)
+ }
  if(kind==='download'&&([destination,controller].some(s=>s.includes('/'))||!grants.length||grants.some(g=>!g.handoffs?.includes(destination+'/'+controller))))
   throw new Refusal('No permission for this destination and recipient',403)
  const attribution={...campaign(input),...(kind==='external'&&input.url!==undefined&&{url:publicLink(input,'url')})}
@@ -97,18 +103,35 @@ export async function place(store:Store,input:Input,kind:Placement['kind'],tourD
  const key=await hash(new TextEncoder().encode(JSON.stringify(identity)))
  const id=key.slice(0,40)
  const statement=store.db.prepare("SELECT id FROM studio_records WHERE kind='placement' AND id=?").bind(id)
- if(await statement.first())return store.get<Placement>('placement',id)
- try{return await store.save('placement',record,cut.use.assetIds,undefined,id)}
- catch(error){if(await statement.first())return store.get<Placement>('placement',id);throw error}
+ async function existing(){
+  const p=await store.get<Placement>('placement',id)
+  if(kind!=='managed')return p
+  const state=await linkState(store,id)
+  if(state.removed)throw new Refusal('Managed link permanently removed',410)
+  if(state.latest&&state.latest.cutId!==p.cutId)throw new LinkConflict(state.revision)
+  return {...p,revision:state.revision,url:'/share/'+id}
+ }
+ if(await statement.first())return existing()
+ try{
+  const saved=await store.save('placement',record,cut.use.assetIds,undefined,id)
+  return kind==='managed'?{...saved,revision:1,url:'/share/'+id}:saved
+ }catch(error){if(await statement.first())return existing();throw error}
 }
 export async function trace(store:Store,assetId?:string){
- const [grants,cuts,uses,removed,requests]=await Promise.all([permissions(store),store.all<Cut>('cut',assetId),store.all<Placement>('placement',assetId),
-  store.all<{placementId:string;evidence:string}>('removal'),store.all<{placementId:string;request:string}>('removal-request')])
+ const [grants,cuts,uses,removed,requests,changes]=await Promise.all([permissions(store),store.all<Cut>('cut',assetId),store.all<Placement>('placement',assetId),
+  store.all<{placementId:string;evidence:string}>('removal'),store.all<{placementId:string;request:string}>('removal-request'),store.all<LinkChange>('managed-revision',assetId)])
  const deliveryRows=await store.db.prepare('SELECT id,body FROM studio_delivery ORDER BY rowid DESC').all<{id:string;body:string}>()
  const deliveries=new Map(deliveryRows.results.map(r=>[r.id,JSON.parse(r.body) as DeliveryRecord]))
  const links=deliveryLinks(deliveries.values())
  const byId=new Map(cuts.map(c=>[c.id,c]))
- return uses.map(p=>{
+ const history=new Map<string,Row<LinkChange>[]>()
+ for(const change of changes.reverse()){
+  const entries=history.get(change.placementId)??[]
+  entries.push(change)
+  history.set(change.placementId,entries)
+ }
+ return uses.map(original=>{
+  const p=original.kind==='managed'?managedReceipt(original,history.get(original.id)??[]):original
   const cut=byId.get(p.cutId)
   const check=cut&&availability(grants,cut)
   const evidence=removed.find(item=>item.placementId===p.id)
@@ -132,12 +155,28 @@ export async function trace(store:Store,assetId?:string){
    ...(delivery?.manifest.cta&&{ctaUrl:delivery.manifest.cta.url})}
  })
 }
-export async function share(store:Store,id:string,who:Viewer){
+export async function share(store:Store,id:string,who:Viewer,ifNoneMatch?:string|null){
  const p=await store.get<Placement>('placement',id)
- if(p.kind!=='managed'||(await store.all<{placementId:string}>('removal')).some(r=>r.placementId===id))throw new Refusal('Unavailable',410)
- requireViewer(p.use,who)
- const bytes=await store.bytes(p.cutId,p.digest)
- const cut=await current(store,p.cutId)
- requireViewer(cut.use,who)
- return new Response(bytes,{headers:{'content-type':cut.mime??'image/png','cache-control':'private, no-store, max-age=0','cdn-cache-control':'no-store','cross-origin-resource-policy':'same-origin','content-security-policy':"frame-ancestors 'self'; default-src 'none'; media-src data:; style-src 'unsafe-inline'; sandbox",'x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
+ if(p.kind!=='managed')throw new Refusal('Unavailable',410)
+ let state=await linkState(store,id)
+ // Re-read once if a publication overtook the byte and rights checks.
+ for(let attempt=0;attempt<2;attempt++){
+  if(state.removed)throw new Refusal('Unavailable',410)
+  const release=state.latest??p
+  requireViewer(release.use,who)
+  const bytes=await store.bytes(release.cutId,release.digest)
+  const cut=await current(store,release.cutId)
+  requireViewer(cut.use,who)
+  const checked=await linkState(store,id)
+  if(checked.removed)throw new Refusal('Unavailable',410)
+  if(checked.revision!==state.revision){state=checked;continue}
+  const etag='"'+cut.digest+'"'
+  const match=ifNoneMatch?.split(',').some(tag=>tag.trim()==='*'||tag.trim().replace(/^W\//,'')===etag)
+  return new Response(match?null:bytes,{status:match?304:200,headers:{
+   etag,'content-type':cut.mime??'image/png','cache-control':'private, no-store, max-age=0','cdn-cache-control':'no-store',
+   'cross-origin-resource-policy':'same-origin','content-security-policy':"frame-ancestors 'self'; default-src 'none'; media-src data:; style-src 'unsafe-inline'; sandbox",
+   'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
+  }})
+ }
+ return new Response(null,{status:503,headers:{'cache-control':'no-store','retry-after':'1'}})
 }

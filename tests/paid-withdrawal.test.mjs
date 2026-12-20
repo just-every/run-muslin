@@ -201,7 +201,7 @@ async function fixture(t) {
     return { error: reply.result?._meta?.['com.runeditrun/error'] ?? reply.error?.data, result: reply.result?.structuredContent }
   }
   return {
-    controller, view: path => request(path),
+    controller, view: (path, headers) => request(path, { headers }),
     restart() {
       sqlite.close()
       sqlite = new DatabaseSync(dbPath)
@@ -536,4 +536,55 @@ test('an interrupted retirement needs current evidence, while withdrawal still r
   }
   assert.deepEqual(writes.slice(4), ['spring/removal', 'summer/removal', 'tile/removal'])
   assert.equal(f.controller.live.size, 0)
+})
+
+test('managed cut refresh and undo keep one URL, revalidate bytes and leave controller copies alone', async t => {
+  const { f, writes, old, revised, square, find, inspect } = await campaignFixture(t)
+  const controller = await inspect('spring')
+  const grant = await f.tool('rights.record_evidence', {
+    assetId: old.use.assetIds[0], holder: 'Example', terms: 'Web preview', evidence: 'Fixture terms',
+    channels: ['website'], publishers: [origin], purposes: ['Launch'], audiences: ['Public'],
+    territories: ['Worldwide'], edits: ['crop', 'text'], placements: ['Home'],
+  })
+  const web = cut => f.tool('project.edit', { cutId: cut.id, channel: 'website' })
+  const original = await web(old), updated = await web(revised)
+  const publish = (payload, key) => f.tool('placement.publish', payload, key)
+  const home = await publish({ cutId: original.id, destination: 'Home', controller: 'Desk', campaignId: 'spring' })
+  const tile = await publish({ cutId: square.id, destination: 'Tile', controller: 'Desk' })
+  const read = tag => f.view(home.url, tag ? { 'If-None-Match': tag } : {})
+  assert.equal((await find()).length, 4)
+  const before = await read()
+  const etag = before.headers.get('etag')
+  assert.equal(etag, '"' + original.digest + '"')
+  assert.equal((await opened(before)).sha256, original.digest)
+  assert.equal((await read(etag)).status, 304)
+  const edit = { placementId: home.id, expectedRevision: home.revision, cutId: updated.id }
+  await f.refused('placement.publish', { ...edit, placementId: controller.id })
+  await f.refused('placement.publish', { ...edit, cutId: (await web(square)).id })
+  const changed = await publish(edit, 'refresh-home')
+  assert.deepEqual([changed.id, changed.url, changed.revision, changed.campaignId], [home.id, home.url, 2, 'spring'])
+  f.restart()
+  assert.deepEqual(await publish(edit, 'refresh-home'), changed)
+  assert.equal((await f.refused('placement.publish', edit)).code, 'revision_conflict')
+  const after = await read(etag)
+  const currentTag = after.headers.get('etag')
+  assert.equal((await opened(after)).sha256, updated.digest)
+  assert.equal((await read(currentTag)).status, 304)
+  const link = await f.resource('muslin://placement/' + home.id)
+  assert.deepEqual(link.history.map(r => r.digest), [original.digest, updated.digest])
+  const undo = await publish({ placementId: link.id, cutId: link.history[0].cutId, expectedRevision: link.revision })
+  assert.equal((await opened(await read(currentTag))).sha256, original.digest)
+  assert.equal((await f.refused('placement.publish', edit)).code, 'revision_conflict')
+  await publish({ ...edit, expectedRevision: undo.revision })
+  assert.equal((await find()).length, 4)
+  const result = await f.tool('rights.record_withdrawal', { grantId: grant.id, channel: 'website', reason: 'Preview ended' })
+  assert.deepEqual(result.affected.map(p => [p.id, p.cutId, p.status]), [[home.id, updated.id, 'blocked']])
+  assert.equal((await read(currentTag)).status, 410)
+  assert.equal((await opened(await f.view(tile.url))).sha256, square.digest)
+  const newTile = await f.tool('project.edit', { cutId: square.id, hook: 'Another tile' })
+  await f.tool('placement.remove', { placementId: tile.id })
+  await f.refused('placement.publish', { placementId: tile.id, cutId: newTile.id, expectedRevision: 1 })
+  assert.equal((await f.view(tile.url)).status, 410)
+  assert.deepEqual(await inspect('spring'), controller)
+  assert.deepEqual(writes, ['tile', 'spring'])
 })
