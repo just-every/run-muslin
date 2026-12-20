@@ -1,5 +1,11 @@
 # Muslin releases
 
+## 0.1.7 — 2026-12-20
+
+Agents can link a new delivery to one controller placement and check its current rights and placement receipt before explicitly retiring the old copy. The placement history shows both deliveries and preserves the original receipt.
+
+No new migration is required. Use a controller that can serve both copies independently and confirm placement and removal. Reconcile pending replacements and removals before returning to v0.1.6. Keep the ledger, media and grants. To restore retired creative, verify rights and deliver the original cut under a fresh delivery ID.
+
 ## 0.1.6 — 2026-12-20
 
 Agents can reopen a placement with its campaign ID, UTM tags, confirmed URL and separate call-to-action link, then trace a paid withdrawal without disturbing the website copy.
