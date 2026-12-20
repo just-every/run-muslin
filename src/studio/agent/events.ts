@@ -48,7 +48,7 @@ export async function sendDueStudioEvent(env: Bindings): Promise<void> {
 }
 
 export function trackTransition(env:Bindings){
- return (kind:string,id:string,record:object,at:string)=>{
+ return (kind:string,id:string,record:object,at:string,afterInsert=false)=>{
   const data=record as Record<string,unknown>
   let event:StudioEvent
   if(kind==='cut')event={type:'render.completed',resource:{kind:'job',id}}
@@ -58,6 +58,6 @@ export function trackTransition(env:Bindings){
   else if(kind==='capture-event'&&data.state==='attached')event={type:'capture.completed',resource:{kind:'capture',id:String(data.captureId)}}
   else if(kind==='removal')event={type:'removal.acknowledged',resource:{kind:'placement',id:String(data.placementId)}}
   else return null
-  return studioEventStatement(env,{...event,eventId:id,occurredAt:at},kind==='managed-revision')
+  return studioEventStatement(env,{...event,eventId:id,occurredAt:at},afterInsert||kind==='managed-revision')
  }
 }

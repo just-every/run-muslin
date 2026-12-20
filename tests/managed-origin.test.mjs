@@ -2,28 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PNG } from 'pngjs'
 import { autonomousPolicy } from './agent-crypto.mjs'
-import { fixture, origin, sha } from './studio-worker.mjs'
+import { fixture, origin, sha, swatch } from './studio-worker.mjs'
 
 test('managed origin counts follow the served revision through refresh, restart and undo', async t => {
   const { cookie, start, request, tool, resource, token, upgradeSchema } = await fixture(t)
-  const png = new PNG({ width: 36, height: 32 })
-  for (let i = 0; i < png.data.length; i += 4) png.data.set([(i / 4 % 36) * 7, 127, 11, 255], i)
-  const { id: assetId } = await tool('asset.ingest', {
-    name: 'swatch.png', mime: 'image/png', origin: 'company', bytesBase64: PNG.sync.write(png).toString('base64'),
-    source: 'Synthetic gradient', rightsRef: 'Fixture terms',
-  })
-  const brief = await tool('brief.save', {
-    brand: 'Example', product: 'Swatch', colour: '#691948', audience: 'Public', channel: 'website', purpose: 'Launch',
-    claimEvidence: 'Fixture', hook: 'Spring colours', cta: 'See colours',
-  })
-  const grant = await tool('rights.record_evidence', {
-    assetId, holder: 'Example', terms: 'Website', evidence: 'Fixture terms', channels: ['website'],
-    publishers: [origin], purposes: ['Launch'], audiences: ['Public'], territories: ['Worldwide'], edits: ['crop', 'text'],
-  })
-  const withdraw = grantId => tool('rights.record_withdrawal', { grantId, channel: 'website', reason: 'Fixture ended' })
-  const original = await tool('variant.make', {
-    assetId, briefId: brief.id, channel: 'website', publisher: origin, purpose: 'Launch', territory: 'Worldwide', format: 'landscape', alt: 'Swatch',
-  })
+  const { assetId, grant, original, withdraw } = await swatch(tool)
   const publish = destination => tool('placement.publish', {
     cutId: original.id, destination, controller: 'Desk', campaignId: 'spring', utm: { utm_source: 'desk' },
   })
@@ -93,6 +76,84 @@ test('managed origin counts follow the served revision through refresh, restart 
   await withdraw(grant.id)
   assert.equal((await request(home.url, { headers: { 'If-None-Match': tag } })).status, 410)
   assert.deepEqual(await inspect(home), observed)
+})
+
+test('walkthrough publication reconciles lost replies and emits one change per managed step', async t => {
+  const { request, start, tool, resource, reader, token, upgradeSchema, pair, invoke } = await fixture(t, ['studio:resource:placement'])
+  await upgradeSchema()
+  const observer = await (await pair())('events:read studio:resource:placement')
+  const long = 'x'.repeat(469) // The generated destination fits through step 9 only.
+  const { assetId, grant, original, withdraw } = await swatch(tool, {
+    placements: ['Page', long], attribution: 'Studio', disclosure: 'Demo',
+  })
+  const edited = await tool('project.edit', { cutId: original.id, hook: 'Next colour' })
+  const target = { destination: 'Page', controller: 'Desk', campaignId: 'spring' }
+  const publish = (payload, key, refusal) => tool('placement.publish', payload, token, refusal, key)
+  const find = async () => (await tool('placement.find', { assetId })).items
+  const direct = await publish({ ...target, cutId: original.id }, 'regular')
+  assert.equal(direct.revision, 1)
+  assert.deepEqual(await publish({ ...target, cutId: original.id }, 'regular'), direct)
+  const expected = [direct.id], paths = [direct.url]
+  const verify = async (url, cut) => {
+    const response = await request(url)
+    assert.equal(response.status, 200)
+    assert.equal(sha(Buffer.from(await response.arrayBuffer())), cut.digest)
+  }
+  await verify(direct.url, original)
+  for (const length of [1, 21]) {
+    const steps = Array.from({ length }, (_, i) => i % 2 ? edited : original)
+    const { id: sequenceId } = await tool('walkthrough.edit', {
+      title: 'Colours', cuts: steps.map(c => c.id), cta: 'More', href: '/more',
+    })
+    const payload = { ...target, sequenceId }, key = 'tour-' + length
+    await tool('placement.publish', payload, reader, 'insufficient_scope')
+    await publish({ ...payload, destination: 'Other' }, 'outside-' + length, 'studio_refused')
+    await publish({ ...payload, cutId: original.id }, 'mixed-' + length, 'studio_refused')
+    if (length === 21) await publish({ ...payload, destination: long }, 'late', 'studio_refused')
+    assert.equal((await find()).length, expected.length)
+
+    // Lose the first reply. Recover from committed records before replaying the key.
+    await invoke('placement.publish', payload, token, key)
+    await start()
+    const { tours, items } = await tool('placement.find', { sequenceId })
+    assert.equal(tours.length, 1)
+    const [{ url, parts }] = tours
+    assert.equal(new Set(parts).size, length)
+    assert.equal(items.length, length)
+    const receipt = { sequenceId, url, parts, created: true }
+    const { result } = await invoke('placement.publish', payload, token, key)
+    assert.deepEqual(result.structuredContent, receipt)
+    assert.deepEqual(result.content.filter(c => c.type === 'resource_link').map(c => c.uri),
+      parts.map(id => 'muslin://placement/' + id))
+    assert.deepEqual(await publish(payload, key + '-again'), { ...receipt, created: false })
+    await publish({ ...payload, campaignId: 'other' }, key, 'idempotency_conflict')
+    await publish({ ...payload, campaignId: 'other' }, key + '-changed', 'studio_refused')
+    const page = await request(url)
+    assert.equal(page.status, 200)
+    assert.match(await page.text(), /Demo · Studio/)
+    paths.push(url)
+    for (const [index, id] of parts.entries()) {
+      const p = items.find(item => item.id === id), media = url + '/media/' + index
+      assert.equal(p.cutId, steps[index].id)
+      assert.equal(p.campaignId, target.campaignId)
+      assert.deepEqual(p.grantIds, [grant.id])
+      await verify(media, steps[index])
+      await verify(p.url, steps[index])
+      expected.push(id)
+      paths.push(media, p.url)
+    }
+    const { originDelivery } = await resource(parts.at(-1))
+    assert.equal(originDelivery.revisions[0].coverage, 'fromPublication')
+    assert.equal(originDelivery.revisions[0].days.reduce((sum, day) => sum + day.get200, 0), 1)
+  }
+  const changes = (await tool('events.list', {}, observer)).events.filter(e => e.type === 'placement.changed')
+  assert.deepEqual(changes.map(e => e.uri), expected.map(id => 'muslin://placement/' + id))
+  assert.ok(changes.every(e => e.actor.agent.id === 'installer:media-agent' && e.actor.for.id === 'owner-native'))
+  assert.equal((await find()).length, expected.length)
+  assert.equal((await withdraw(grant.id)).affected.length, expected.length)
+  await start()
+  assert.ok((await find()).every(p => p.status === 'blocked'))
+  for (const path of paths) assert.equal((await request(path)).status, 410)
 })
 
 test('managed horizon prioritizes current rights across assets without touching history or GET counts', async t => {
@@ -336,4 +397,33 @@ test('story reads every citation batch and keeps unsupported claims private', as
   assert.deepEqual(saved.material.factual, [])
   evidence[32].version++
   await tool('proof.story.edit', draft, token, 'not_found')
+})
+
+test('competing walkthrough keys commit a single set of placements', async t => {
+  const f = await fixture(t)
+  await f.upgradeSchema()
+  const { tools } = (await f.rpc(f.token, 'tools/list', {})).result
+  for (const name of ['walkthrough.edit', 'placement.publish', 'placement.find']) {
+    assert.match(tools.find(tool => tool.name === 'muslin.' + name).description, /sequenceId/)
+  }
+  const { original, assetId } = await swatch(f.tool)
+  const { id: sequenceId } = await f.tool('walkthrough.edit', {
+    title: 'Sample', cuts: Array(21).fill(original.id), cta: 'More', href: '/more',
+  })
+  const payload = { sequenceId, destination: 'Page', controller: 'Desk' }
+  const replies = await Promise.all(['first', 'second', 'third'].map(key =>
+    f.invoke('placement.publish', payload, f.token, key)))
+  await f.start()
+  const { tours, items } = await f.tool('placement.find', { sequenceId })
+  assert.equal(tours.length, 1)
+  assert.equal(items.length, 21)
+  assert.equal(new Set(tours[0].parts).size, 21)
+  assert.equal((await f.tool('placement.find', { assetId })).items.length, 21)
+  assert.equal(replies.filter(r => r.result?.structuredContent?.created).length, 1)
+  for (const { result, error } of replies) {
+    if (result?.structuredContent) assert.deepEqual(result.structuredContent.parts, tours[0].parts)
+    else assert.ok(['revision_conflict', 'studio_refused'].includes(result?._meta?.['com.runeditrun/error']?.code ?? error?.data?.code))
+  }
+  assert.deepEqual(await f.tool('placement.publish', payload),
+    { sequenceId, url: tours[0].url, parts: tours[0].parts, created: false })
 })

@@ -93,6 +93,11 @@ async function resource(store:Store,input:Input,scopes:readonly string[]){
 }
 function receipt(action:string,payload:unknown):NativeReceipt{
  const result=(payload&&typeof payload==='object'&&!Array.isArray(payload)?payload:{items:payload}) as Input
+ // Each step has its own placement. An existing release has links but no new changes.
+ if(action==='placement.publish'&&Array.isArray(result.parts)&&result.parts.length){
+  const resources=result.parts.map(id=>({kind:'placement' as const,id}))
+  return {result,resources,events:result.created===false?[]:resources.map(resource=>({type:'placement.changed',resource}))}
+ }
  const id=typeof result.id==='string'?result.id:''
  const event:StudioEvent|undefined=action==='rights.record_withdrawal'?{type:'rights.withdrawn',resource:{kind:'grant',id:String((result.event as Input).grantId)}}:
   action==='placement.publish'||action==='placement.record'?{type:'placement.changed',resource:{kind:'placement',id}}:

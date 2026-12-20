@@ -1,6 +1,9 @@
 import { type Tour,walkthrough } from './walkthrough/index.ts'
 import { requireManagedScope,requireViewer,type Viewer } from './viewer.ts'
-import { current,place,share } from './cuts.ts'
+import { campaign } from './campaign.ts'
+import { recordOrigin } from './origin.ts'
+import { permissions,requireUse } from './permissions.ts'
+import { current,preparePlacement,requireDestination,share,trace } from './cuts.ts'
 import { type Input,Store,Refusal,field } from './store.ts'
 
 interface Sequence {title:string;cta:string;href:string;frameOrigins:string[];cuts:string[]}
@@ -27,27 +30,98 @@ export async function saveSequence(store:Store,input:Input){
 function content(id:string,tour:Sequence,cuts:Awaited<ReturnType<typeof current>>[]):Tour{
  return {...tour,steps:cuts.map((c,i)=>({media:'/share/'+id+'/media/'+i,caption:[c.hook,c.disclosure].filter(Boolean).join(' · '),alt:c.alt}))}
 }
+export async function publishedTours(store:Store,sequenceId:string){
+ return (await store.all<Release>('tour')).filter(r=>r.sequenceId===sequenceId)
+  .map(({id,parts,destination,controller,actor,createdAt})=>({
+   sequenceId,url:'/share/'+id.slice(5),parts,destination,controller,actor,createdAt
+  }))
+}
+
+// Participant decisions are appended outside studio_records. Detect changes
+// for these requests between evaluating permission and committing the batch.
+const proofRevision=`WITH requests AS (
+ SELECT c.request_id FROM studio_ingredients i JOIN studio_custody_assets c USING(asset_id)
+ WHERE i.record_id=?
+), answers AS (SELECT id FROM proof_answers WHERE request_id IN requests)
+SELECT (SELECT count(*) FROM answers)
+ + (SELECT count(*) FROM proof_withdrawals WHERE answer_id IN answers)
+ + (SELECT count(*) FROM proof_grants WHERE request_id IN requests) AS revision`
+
 export async function publishSequence(store:Store,input:Input,origin:string,publisher:string){
  const tour=await store.get<Sequence>('sequence',field(input,'sequenceId'))
+ const destination=field(input,'destination'),controller=field(input,'controller')
  const cuts=await frames(store,tour.cuts)
  for(const cut of cuts)requireManagedScope(cut.use,publisher,origin)
+ const tags=campaign(input)
+ const matches=(await publishedTours(store,tour.id)).filter(r=>r.destination===destination&&r.controller===controller)
+ const revision=cuts.some(c=>'custody' in c)
+  ?await store.db.prepare(proofRevision).bind(tour.id).first<number>('revision'):null
+ const grants=await permissions(store)
+ const active=cuts.flatMap(cut=>{
+  const bound=grants.filter(g=>cut.grantIds.includes(g.id))
+  requireDestination(bound,destination)
+  return requireUse(bound,cut.use).grantIds
+ })
+ if(matches.length){
+  // A previous call may have committed before the agent received its answer.
+  const [release]=matches
+  const records=new Map((await trace(store)).map(p=>[p.id,p]))
+  const complete=release.parts.length===cuts.length&&new Set(release.parts).size===cuts.length
+  if(matches.length!==1||!complete||cuts.some((cut,i)=>{
+   const p=records.get(release.parts[i])
+   return !p||p.kind!=='managed'||p.status!=='available'||p.cutId!==cut.id||p.digest!==cut.digest||
+    JSON.stringify(p.grantIds)!==JSON.stringify(cut.grantIds)||p.controller!==controller||
+    p.campaignId!==tags.campaignId||JSON.stringify(p.utm)!==JSON.stringify(tags.utm)
+  }))throw new Refusal('Check the existing walkthrough and each placement with placement.find before continuing',409)
+  return {sequenceId:tour.id,url:release.url,parts:release.parts,created:false}
+ }
+
  const id=crypto.randomUUID()
- const previous=await store.all<Release & {sequenceId:string}>('tour')
- const existing=previous.find(r=>r.sequenceId===tour.id&&r.destination===input.destination&&r.controller===input.controller)
- if(existing)return {url:'/share/'+existing.id.slice(5),parts:existing.parts}
  const valid=walkthrough(new Request(origin+'/share/'+id,{method:'HEAD'}),content(id,tour,cuts))
  if(!valid.ok)throw new Refusal('Check the CTA and permitted embed origins')
- const parts=[]
- for(const [i,cut] of cuts.entries()){
-  const record=await place(store,{...input,destination:field(input,'destination')+' · '+id+' · '+(i+1),cutId:cut.id},'managed',field(input,'destination'))
-  parts.push(record.id)
+ const steps=await Promise.all(cuts.map((cut,i)=>{
+  const label=field({destination:destination+' · '+id+' · '+(i+1)},'destination')
+  return preparePlacement(cut,tags,'managed',label,controller)
+ }))
+ const parts=steps.map(step=>step.id)
+ const release:Release={sequenceId:tour.id,destination,controller,title:tour.title,cta:tour.cta,href:tour.href,
+  frameOrigins:tour.frameOrigins,cuts:tour.cuts,parts}
+ await commitTour(store,'tour_'+id,release,steps,active,revision)
+ return {sequenceId:tour.id,url:'/share/'+id,parts,created:true}
+}
+
+async function commitTour(store:Store,releaseId:string,release:Release,
+ steps:Awaited<ReturnType<typeof preparePlacement>>[],active:string[],revision:number|null){
+ const {sequenceId,destination,controller}=release
+ const at=new Date().toISOString()
+ // One transaction owns the release and all its links. A competing publication
+ // or withdrawal leaves no steps, ingredient references or outbox events behind.
+ const insert=store.db.prepare(`INSERT INTO studio_records(id,kind,actor,created_at,body)
+  SELECT ?,'tour',?,?,? FROM studio_records WHERE kind='sequence' AND id=?
+   AND (? IS NULL OR (${proofRevision})=?)
+   AND NOT EXISTS (SELECT 1 FROM studio_records WHERE kind='tour' AND json_extract(body,'$.sequenceId')=?
+    AND json_extract(body,'$.destination')=? AND json_extract(body,'$.controller')=?)
+   AND NOT EXISTS (SELECT 1 FROM studio_records WHERE kind='withdrawal' AND json_extract(body,'$.channel') IN ('*',?)
+    AND json_extract(body,'$.grantId') IN (SELECT value FROM json_each(?)))`)
+  .bind(releaseId,store.actor,at,JSON.stringify(release),sequenceId,revision,sequenceId,revision,sequenceId,destination,controller,
+   steps[0].record.channel,JSON.stringify([...new Set(active)]))
+ // The custody trigger also indexes each participant asset by proof request.
+ // Copying both references must preserve that index exactly once.
+ const ingredients=(target:string,source:string)=>store.db.prepare(`INSERT INTO studio_ingredients(record_id,asset_id)
+  SELECT ?,asset_id FROM studio_ingredients WHERE record_id=? AND EXISTS(SELECT 1 FROM studio_records WHERE id=?)
+  ON CONFLICT(record_id,asset_id) DO NOTHING`)
+  .bind(target,source,releaseId)
+ const commands=[insert,ingredients(releaseId,sequenceId)]
+ for(const step of steps){
+  commands.push(store.db.prepare(`INSERT INTO studio_records(id,kind,actor,created_at,body)
+   SELECT ?,'placement',actor,created_at,? FROM studio_records WHERE id=?`).bind(step.id,JSON.stringify(step.record),releaseId))
+  const event=store.transition?.('placement',step.id,step.record,at,true)
+  if(event)commands.push(event)
+  commands.push(ingredients(step.id,step.record.cutId))
  }
- const releaseId='tour_'+id
- if(!(await store.db.prepare('SELECT id FROM studio_records WHERE id=?').bind(releaseId).first())){
-  const release:Release={sequenceId:tour.id,destination:field(input,'destination'),controller:field(input,'controller'),title:tour.title,cta:tour.cta,href:tour.href,frameOrigins:tour.frameOrigins,cuts:tour.cuts,parts}
-  await store.save('tour',release,cuts.flatMap(c=>c.use.assetIds),undefined,releaseId)
- }
- return {url:'/share/'+id,parts}
+ const [written]=await store.db.batch(commands)
+ if(!written.meta.changes)throw new Refusal('Walkthrough or rights changed. Check placement.find before retrying.',409)
+ for(const part of release.parts)await recordOrigin(store,part,1,'publish',at)
 }
 export async function tourResponse(store:Store,request:Request,id:string,who:Viewer,index?:string){
  const tour=await store.get<Release>('tour','tour_'+id)

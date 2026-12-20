@@ -84,13 +84,24 @@ export async function renderJob(store:Store,id:string){
  if(!handle)throw new Refusal('Unknown cut',404)
  return current(store,id)
 }
-export async function place(store:Store,input:Input,kind:Placement['kind'],tourDestination?:string){
+export function requireDestination(grants:Grant[],destination:string){
+ if(grants.some(g=>g.placements&&!g.placements.includes(destination)))
+  throw new Refusal('Placement outside the recorded evidence',403)
+}
+export async function preparePlacement(cut:Row<Cut>,attribution:Campaign & {url?:string},kind:Placement['kind'],destination:string,controller:string){
+ const record:Placement={cutId:cut.id,kind,destination,controller,channel:cut.use.channel,use:cut.use,grantIds:cut.grantIds,digest:cut.digest,...attribution}
+ // Keep pre-campaign identities intact. Two copies at the same desk can have different URLs.
+ const identity=[cut.id,kind,destination,controller,...(Object.keys(attribution).length?[attribution]:[])]
+ const key=await hash(new TextEncoder().encode(JSON.stringify(identity)))
+ const id=key.slice(0,40)
+ return {id,record}
+}
+export async function place(store:Store,input:Input,kind:Placement['kind']){
  const target=kind==='managed'&&input.placementId!==undefined?await managedTarget(store,input):null
  const cut=await current(store,field(input,'cutId'))
  const destination=target?.p.destination??field(input,'destination'),controller=target?.p.controller??field(input,'controller')
  const grants=(await permissions(store)).filter(g=>cut.grantIds.includes(g.id))
- if(kind==='managed'&&grants.some(g=>g.placements&&!g.placements.includes(tourDestination??destination)))
-  throw new Refusal('Placement outside the recorded evidence',403)
+ if(kind==='managed')requireDestination(grants,destination)
  if(target){
   const old=await current(store,target.latest?.cutId??target.p.cutId)
   return changeLink(store,target,old,cut)
@@ -98,11 +109,7 @@ export async function place(store:Store,input:Input,kind:Placement['kind'],tourD
  if(kind==='download'&&([destination,controller].some(s=>s.includes('/'))||!grants.length||grants.some(g=>!g.handoffs?.includes(destination+'/'+controller))))
   throw new Refusal('No permission for this destination and recipient',403)
  const attribution={...campaign(input),...(kind==='external'&&input.url!==undefined&&{url:publicLink(input,'url')})}
- const record:Placement={cutId:cut.id,kind,destination,controller,channel:cut.use.channel,use:cut.use,grantIds:cut.grantIds,digest:cut.digest,...attribution}
- // Keep pre-campaign identities intact. Two copies at the same desk can have different URLs.
- const identity=[cut.id,kind,destination,controller,...(Object.keys(attribution).length?[attribution]:[])]
- const key=await hash(new TextEncoder().encode(JSON.stringify(identity)))
- const id=key.slice(0,40)
+ const {id,record}=await preparePlacement(cut,attribution,kind,destination,controller)
  const statement=store.db.prepare("SELECT id FROM studio_records WHERE kind='placement' AND id=?").bind(id)
  async function existing(){
   const p=await store.get<Placement>('placement',id)

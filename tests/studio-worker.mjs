@@ -1,3 +1,4 @@
+import { PNG } from 'pngjs'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
@@ -12,9 +13,9 @@ export const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 // Run after pnpm run build. Only the local bootstrap identity and D1 schema
 // are provisioned directly. All studio operations go through the emitted Worker.
 const INSTALLER_GRANT_TYPE = 'rer-agent-installer-grant+jwt'
-export async function fixture(t, extraScopes = []) {
+export async function fixture(t, extraScopes = [], initialBuild) {
   const dir = await mkdtemp(join(process.env.HOME, 'muslin-'))
-  let worker
+  let worker, db
   t.after(async () => { await worker?.dispose(); await rm(dir, { recursive: true }) })
   const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
   const bindings = {
@@ -22,8 +23,7 @@ export async function fixture(t, extraScopes = []) {
     INSTALLATION_KEY: sha(crypto.randomUUID()),
     RER_AGENT_INSTALLER_KEYS: JSON.stringify({ fixture: await crypto.subtle.exportKey('jwk', keys.publicKey) }),
   }
-  async function start() {
-    const root = resolve('dist/server')
+  async function start(root = resolve('dist/server')) {
     const assets = (await readdir(join(root, 'assets'))).filter(file => file.endsWith('.js'))
     const scripts = ['index.js', ...assets.map(file => 'assets/' + file)]
     await worker?.dispose()
@@ -35,9 +35,9 @@ export async function fixture(t, extraScopes = []) {
       outboundService: () => new Response(null, { status: 403 }),
     }))
     await worker.ready
+    db = await worker.getD1Database('DB')
   }
-  await start()
-  const db = await worker.getD1Database('DB')
+  await start(initialBuild)
   const migrate = async file => {
     const sql = await readFile(join('migrations/core', file), 'utf8')
     await db.batch(unstable_splitSqlQuery(sql).map(statement => db.prepare(statement)))
@@ -85,9 +85,12 @@ export async function fixture(t, extraScopes = []) {
     assert.ok(!/private-comment|private-note|private-contact|private-filming/.test(JSON.stringify(reply)), 'MCP returned private fixture text')
     return { status: response.status, ...reply }
   }
-  async function tool(action, payload, auth = token, refusal) {
-    const reply = await rpc(auth, 'tools/call', { name: 'muslin.' + action,
-      arguments: { payload, idempotency_key: auth === token ? action + '-' + next : undefined } })
+  function invoke(action, payload, auth, key) {
+    return rpc(auth, 'tools/call', { name: 'muslin.' + action, arguments: action === 'events.list' ? payload :
+      { payload, idempotency_key: auth === token ? key ?? action + '-' + next : undefined } })
+  }
+  async function tool(action, payload, auth = token, refusal, key) {
+    const reply = await invoke(action, payload, auth, key)
     const error = reply.result?._meta?.['com.runeditrun/error'] ?? reply.error?.data
     if (refusal) {
       assert.equal(error?.code, refusal)
@@ -135,5 +138,35 @@ export async function fixture(t, extraScopes = []) {
     return (scope, other = false) => accessToken(business, { scope, ...(other && { sub: 'other', email: 'admin@example.test',
       act: { sub: 'second', name: 'Admin agent', specialist: 'media' } }) })
   }
-  return { cookie, start, request, native, rpc, tool, resource, reader, token, authorize, upgradeSchema, pair }
+  async function checkRetainedResults() {
+    const { results } = await db.prepare(`
+      SELECT outcome AS body FROM agent_door_calls WHERE outcome IS NOT NULL
+      UNION ALL SELECT result FROM agent_door_approvals WHERE result IS NOT NULL
+    `).all()
+    assert.ok(results.length)
+    assert.doesNotMatch(JSON.stringify(results), /private-comment|private-note|private-contact|private-filming/)
+  }
+  return { storage: () => db, cookie, start, checkRetainedResults, request, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
+}
+
+export async function swatch(tool, terms = {}) {
+  const png = new PNG({ width: 36, height: 32 })
+  for (let i = 0; i < png.data.length; i += 4) png.data.set([(i / 4 % 36) * 7, 127, 11, 255], i)
+  const { id: assetId } = await tool('asset.ingest', {
+    name: 'swatch.png', mime: 'image/png', origin: 'company', bytesBase64: PNG.sync.write(png).toString('base64'),
+    source: 'Synthetic gradient', rightsRef: 'Fixture terms',
+  })
+  const brief = await tool('brief.save', {
+    brand: 'Example', product: 'Swatch', colour: '#691948', audience: 'Public', channel: 'website', purpose: 'Launch',
+    claimEvidence: 'Fixture', hook: 'Spring colours', cta: 'See colours',
+  })
+  const grant = await tool('rights.record_evidence', {
+    assetId, holder: 'Example', terms: 'Website', evidence: 'Fixture terms', channels: ['website'],
+    publishers: [origin], purposes: ['Launch'], audiences: ['Public'], territories: ['Worldwide'], edits: ['crop', 'text'], ...terms,
+  })
+  const withdraw = grantId => tool('rights.record_withdrawal', { grantId, channel: 'website', reason: 'Fixture ended' })
+  const original = await tool('variant.make', {
+    assetId, briefId: brief.id, channel: 'website', publisher: origin, purpose: 'Launch', territory: 'Worldwide', format: 'landscape', alt: 'Swatch',
+  })
+  return { assetId, grant, original, withdraw }
 }

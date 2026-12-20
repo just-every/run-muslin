@@ -144,6 +144,7 @@ test('a held read rechecks the grant and current withdrawal across restart, revi
   const audit = (await owner('audit')).rows.filter(row => row.tool === 'muslin.proof.response.read')
   assert.ok(audit.some(row => row.decision === 'review' && row.sponsor.id === 'owner-native' && row.scopes.includes(scope)))
   assert.ok(audit.some(row => row.decision === 'autonomous' && row.resource.id === requestId))
+  await f.checkRetainedResults()
   await owner('agents/installer%3Areader/revoke', {})
   await f.start()
   assert.equal((await call(auth)).status, 401)
@@ -238,4 +239,44 @@ test('restored history never matches private comments or notes in agent search',
     assert.equal((await f.tool('archive.search', { historyId, query }, reader)).total, 0)
   }
   assert.ok((await f.tool('archive.search', { historyId, query: f.receiptId }, reader)).total)
+})
+
+test('sequence discovery preserves participant custody boundaries through renewal and withdrawal', async t => {
+  const f = await populated(t)
+  const { requestId, sourceId, receiptId, native, tool, authorize } = f
+  const { id: assetId } = await native('asset.ingest', { requestId, sourceId, receiptId })
+  const brief = await native('brief.save', { ...use, brand: 'Paper', colour: '#555555', product: 'Paper',
+    hook: 'Example', cta: 'More', claimEvidence: 'Synthetic brief' })
+  const cut = await native('render.start', { ...use, assetId, briefId: brief.id, format: 'contribution', cardFormat: 'square' })
+  const { id: sequenceId } = await tool('walkthrough.edit', { title: 'Demo', cta: 'More', href: '/more', cuts: [cut.id] })
+  const publish = { sequenceId, destination: 'Page', controller: 'Desk' }
+  const { url, parts } = await tool('placement.publish', publish)
+  assert.equal((await f.request(url)).status, 200)
+  const consent = 'studio:proof studio:read studio:resource:placement'
+  const legacy = await authorize('legacy', consent)
+  const renewed = await authorize('legacy', consent)
+  assert.equal((await f.rpc(legacy, 'tools/list', {})).status, 401)
+  const issue = await f.pair()
+  const rights = consent + ' studio:evidence:rights'
+  const sponsor = await issue(rights)
+  const restricted = [renewed, await issue(consent + ' * studio:* studio:evidence:*'), await issue(rights, true)]
+  for (const auth of restricted) {
+    const { tours, items } = await tool('placement.find', { sequenceId }, auth)
+    assert.deepEqual(tours[0].parts, parts)
+    assert.deepEqual(items[0].custody, [])
+    assert.ok(!JSON.stringify(items).includes(receiptId))
+    await tool('proof.response.read', { requestId }, auth, 'insufficient_scope')
+    assert.ok(!JSON.stringify(await resource(f, auth, 'placement', parts[0])).includes(receiptId))
+  }
+  const find = async () => (await tool('placement.find', { sequenceId }, sponsor)).items[0]
+  assert.equal((await find()).custody[0].receiptId, receiptId)
+  assert.deepEqual((await tool('placement.find', { requestId }, sponsor)).items.map(p => p.id), parts)
+  assert.equal((await tool('placement.publish', publish)).created, false)
+  await f.withdraw()
+  await f.start()
+  assert.equal((await find()).status, 'blocked')
+  await tool('placement.publish', publish, f.token, 'studio_refused')
+  assert.equal((await f.request(url)).status, 410)
+  assert.equal((await f.request(url + '/media/0')).status, 410)
+  await f.checkRetainedResults()
 })

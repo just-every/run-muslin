@@ -59,7 +59,10 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
    const name=await publisher(env)
    if((input.expectedRevision!==undefined&&input.placementId===undefined)||(input.placementId!==undefined&&input.sequenceId!==undefined))
     throw new Refusal('Choose one managed placementId and expectedRevision to update a cut')
-   if(input.sequenceId)return publishSequence(store,input,env.AUTH_ORIGIN,name)
+   if(input.sequenceId!==undefined){
+    if(input.cutId!==undefined)throw new Refusal('Choose either a walkthrough sequenceId or a single cutId')
+    return publishSequence(store,input,env.AUTH_ORIGIN,name)
+   }
    requireManagedScope((await current(store,field(input,'cutId'))).use,name,env.AUTH_ORIGIN)
   }
   if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId&&!input.grantId)return contribution(store,env,action,input)
