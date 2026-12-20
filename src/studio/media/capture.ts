@@ -1,4 +1,4 @@
-import type { Range, Rect, Size } from './types.ts'
+import { maxScenes, type Range, type Rect, type Size } from './types.ts'
 
 export class CapturePlanError extends Error {}
 
@@ -152,7 +152,8 @@ export function checkPlan(value: unknown, runner: Runner): CapturePlan {
   }
   if (runner === 'browser') browserTarget(plan.target as BrowserTarget)
   else nativeTarget(plan.target as MacTarget)
-  requireCapture(Array.isArray(plan.steps) && plan.steps.length >= 1 && plan.steps.length <= 20, 'invalid_steps')
+  requireCapture(Array.isArray(plan.steps) && plan.steps.length >= 1 && plan.steps.length <= maxScenes,
+    `invalid_steps: supply 1 to ${maxScenes} ordered steps`)
   const seen = new Set()
   for (const step of plan.steps) {
     const common = ['id', 'caption', 'crop', 'trim', 'redact']

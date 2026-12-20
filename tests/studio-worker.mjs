@@ -150,7 +150,12 @@ export async function fixture(t, extraScopes = [], initialBuild) {
     assert.ok(results.length)
     assert.doesNotMatch(JSON.stringify(results), /private-comment|private-note|private-contact|private-filming/)
   }
-  return { storage: () => db, cookie, sessionFor, start, checkRetainedResults, request, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
+  async function superviseRender(task, folder) {
+    const { supervise } = await import('../scripts/supervise.mjs')
+    return supervise({ origin, installationKey: bindings.INSTALLATION_KEY,
+      readStatus: payload => tool('job.status', payload) }, task, folder, new AbortController())
+  }
+  return { superviseRender, storage: () => db, cookie, sessionFor, start, checkRetainedResults, request, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
 }
 
 export async function swatch(tool, terms = {}) {

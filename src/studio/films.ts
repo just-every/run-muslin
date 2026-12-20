@@ -1,7 +1,7 @@
 import type { Manifest, Timeline, Variant } from './media/types.ts'
 import { parseTimeline, RenderError, selectVariant } from './media/validate.ts'
 import { validateMedia } from './library/format.ts'
-import { ingest, read, type Asset } from './library/index.ts'
+import { ingest, readSelection, type Asset } from './library/index.ts'
 import { attachmentBytes, fingerprint, isDigest, matchesBytes, sameFacts } from './provenance.ts'
 import type { RenderPlan, ReplayRender } from './provenance-render.ts'
 import { Store, Refusal, field, hash, type Input, type Row } from './store.ts'
@@ -10,6 +10,9 @@ import type { Brief, Cut } from './cuts.ts'
 
 interface Edit { timeline: Timeline; briefId: string; assetIds: string[]; digest: string; document?: string }
 
+// Preserve the previous private editing budget (20 originals of 8 MiB).
+const editMiB = 160
+const renderMiB = 24
 const encoder = new TextEncoder()
 const formats = {
   'video.mp4': { mime: 'video/mp4', role: 'video', format: 'mp4' },
@@ -29,14 +32,20 @@ function timelineFrom(document: string) {
 export async function edit(store: Store, input: Input) {
   field(input, 'document', 250000)
   const document = input.document as string
+  const encoded = encoder.encode(document)
+  if (encoded.length > 512 * 1024) throw new Refusal('Timeline exceeds 512 KiB')
   const timeline = timelineFrom(document)
   if (!sameFacts(timeline, input.timeline)) throw new Refusal('Use the exact saved timeline document')
   const briefId = field(input, 'briefId')
   await store.get<Brief>('brief', briefId)
   const assetIds = [...new Set(Object.values(timeline.sources).map(source => source.revision))]
-  if (!assetIds.length || assetIds.length > 20) throw new Refusal('Select one to twenty exact source revisions')
-  for (const id of assetIds) await read(store.db, id)
-  return store.save<Edit>('edit', { briefId, assetIds, timeline, document, digest: await hash(encoder.encode(document)) }, assetIds)
+  if (!assetIds.length) throw new Refusal('Select at least one exact source revision')
+  const digests = new Map<string, string>()
+  for await (const { asset } of readSelection(store.db, assetIds, editMiB)) digests.set(asset.id, asset.digest)
+  for (const [key, source] of Object.entries(timeline.sources)) {
+    if (source.sha256 && source.sha256 !== digests.get(source.revision)) throw new Refusal('Resolve the source digest for ' + key)
+  }
+  return store.save<Edit>('edit', { briefId, assetIds, timeline, document, digest: await hash(encoded) }, assetIds)
 }
 
 function chooseVariant(timeline: Timeline, id: string) {
@@ -82,23 +91,22 @@ async function prepareRender(store: Store, input: Input, saved: Row<Edit>, brief
     throw new Refusal('Select an allowed still or video rendition for this destination')
   }
   const facts = new Map<string, RenderPlan['sources'][string]>()
-  for (const key of sourceKeys(saved.timeline, variant)) {
+  const keys = [...sourceKeys(saved.timeline, variant)]
+  const ids = keys.map(key => {
     if (!Object.hasOwn(saved.timeline.sources, key)) throw new Refusal('Unknown timeline source ' + key)
+    return saved.timeline.sources[key].revision
+  })
+  if (!ids.length) throw new Refusal('Select at least one original for verified rendering')
+  for await (const { asset } of readSelection(store.db, ids, renderMiB)) facts.set(asset.id, sourceFacts(asset))
+  for (const key of keys) {
     const source = saved.timeline.sources[key]
-    let asset = facts.get(source.revision)
-    if (!asset) {
-      asset = sourceFacts((await read(store.db, source.revision)).asset)
-      facts.set(source.revision, asset)
-    }
+    const asset = facts.get(source.revision)!
     const origin = asset.origin === 'product' ? 'product-capture' : asset.origin === 'customer' ? 'customer-recording' : asset.origin
     if (origin === 'unverified' || origin !== source.origin || (source.sha256 && source.sha256 !== asset.digest)) {
       throw new Refusal('Resolve the source origin and digest for ' + key)
     }
   }
   const sources = Object.fromEntries(facts)
-  if (!facts.size || Object.values(sources).reduce((total, item) => total + item.byteLength, 0) > 24 * 1024 * 1024) {
-    throw new Refusal('Select exact originals totaling at most 24 MiB for verified rendering')
-  }
   const edits = new Set(['edit', 'text'])
   for (const { id, shot, graphics } of saved.timeline.scenes) {
     if (graphics?.some(layer => layer.fit === 'cover')) edits.add('crop')
@@ -177,8 +185,8 @@ export async function attachRender(store: Store, input: Input, replay?: ReplayRe
   const document = saved.document ?? field(input, 'document', 250000)
   if (await fingerprint(plan) !== planSha256 || await hash(encoder.encode(document)) !== plan.timelineSha256) throw new Refusal('Supply the original timeline document')
   const originals = new Map<string, { bytes: Uint8Array; sha256: string }>()
-  for (const id of plan.use.assetIds) {
-    const { asset, bytes } = await read(store.db, id)
+  for await (const { asset, bytes } of readSelection(store.db, plan.use.assetIds, renderMiB)) {
+    const id = asset.id
     if (!sameFacts(sourceFacts(asset), plan.sources[id])) throw new Refusal('An authorized source changed', 409)
     originals.set(id, { bytes, sha256: asset.digest })
   }

@@ -1,5 +1,13 @@
 # Muslin releases
 
+## 0.1.14 — 2026-12-20
+
+Studio agents can prepare up to 24 ordered capture steps and edit films with up to 128 source entries across 24 scenes. Verified rendering checks exact originals and permissions for the selected use, including repeated sources. Saving now rejects mismatched digests and timelines over 120 seconds. A stopped or incomplete take cannot claim completion.
+
+Keep the exact timeline, source revisions, digests, restrictions and operation keys. Budget 120 seconds per film, 160 MiB of originals per edit and 24 MiB per verified render. Supplied captures without a trusted observation stay private and unverified. Refresh tools/list after authority changes. There is no subscription. Keep comments and notes in the signed-in studio. Keep evidence scopes explicit. Never repeat a private_receipt write or infer failure from missing events. Reconcile interrupted tours using placement.find with sequenceId and verify every record and authorized URL.
+
+No migration. Pause agents, decisions and runners, drain calls and reconcile pending effects before restoring 0.1.13 on unchanged stores and bindings. Retain migration 0032, media, histories, withdrawals, grants, counters and retirements. Hold projects above 20 revisions or 20 capture steps until re-upgrade. Recheck source digests, current authority, closed links and job state before resuming. For deeper returns follow the 0.1.13 queue and 0.1.12 evidence cautions in CHANGELOG.md.
+
 ## 0.1.13 — 2026-12-20
 
 Approval and review queues now page independently in /agents and the person APIs. MCP tools/list reflects current exact grants, sponsor role and Stop. Studio calls from members now report forbidden. Calls, approvals and effects still check native authority.

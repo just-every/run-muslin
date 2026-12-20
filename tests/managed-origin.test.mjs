@@ -112,22 +112,31 @@ test('walkthrough publication reconciles lost replies and emits one change per m
     if (length === 21) await publish({ ...payload, destination: long }, 'late', 'studio_refused')
     assert.equal((await find()).length, expected.length)
 
+    const empty = await tool('placement.find', { sequenceId })
+    assert.deepEqual(empty.tours, [])
+    assert.deepEqual(empty.items, [])
+
     // Lose the first reply. Recover from committed records before replaying the key.
-    await invoke('placement.publish', payload, token, key)
+    const lost = await request('/mcp', {
+      headers: { Authorization: 'Bearer ' + token },
+      body: { jsonrpc: '2.0', id: length, method: 'tools/call', params: {
+        name: 'muslin.placement.publish', arguments: { payload, idempotency_key: key },
+      } },
+    })
+    assert.equal(lost.status, 200)
+    await lost.body.cancel()
     await start()
     const { tours, items } = await tool('placement.find', { sequenceId })
     assert.equal(tours.length, 1)
     const [{ url, parts }] = tours
     assert.equal(new Set(parts).size, length)
     assert.equal(items.length, length)
-    const receipt = { sequenceId, url, parts, created: true }
-    const { result } = await invoke('placement.publish', payload, token, key)
-    assert.deepEqual(result.structuredContent, receipt)
-    assert.deepEqual(result.content.filter(c => c.type === 'resource_link').map(c => c.uri),
-      parts.map(id => 'muslin://placement/' + id))
-    assert.deepEqual(await publish(payload, key + '-again'), { ...receipt, created: false })
-    await publish({ ...payload, campaignId: 'other' }, key, 'idempotency_conflict')
-    await publish({ ...payload, campaignId: 'other' }, key + '-changed', 'studio_refused')
+    assert.equal(tours[0].sequenceId, sequenceId)
+    assert.equal(tours[0].destination, target.destination)
+    assert.equal(tours[0].controller, target.controller)
+    assert.equal(tours[0].actor, 'owner-native')
+    assert.ok(Number.isFinite(Date.parse(tours[0].createdAt)))
+    assert.equal(parts.length, length)
     const page = await request(url)
     assert.equal(page.status, 200)
     assert.match(await page.text(), /Demo · Studio/)
@@ -135,6 +144,12 @@ test('walkthrough publication reconciles lost replies and emits one change per m
     for (const [index, id] of parts.entries()) {
       const p = items.find(item => item.id === id), media = url + '/media/' + index
       assert.equal(p.cutId, steps[index].id)
+      assert.equal(p.digest, steps[index].digest)
+      assert.equal(p.controller, target.controller)
+      assert.equal(p.destination, target.destination + ' · ' + url.split('/').at(-1) + ' · ' + (index + 1))
+      assert.equal(p.status, 'available')
+      assert.equal(p.kind, 'managed')
+      assert.equal(p.revision, 1)
       assert.equal(p.campaignId, target.campaignId)
       assert.deepEqual(p.grantIds, [grant.id])
       await verify(media, steps[index])
@@ -145,6 +160,16 @@ test('walkthrough publication reconciles lost replies and emits one change per m
     const { originDelivery } = await resource(parts.at(-1))
     assert.equal(originDelivery.revisions[0].coverage, 'fromPublication')
     assert.equal(originDelivery.revisions[0].days.reduce((sum, day) => sum + day.get200, 0), 1)
+
+    // Only after every record and authorized byte matches, exercise replay.
+    const receipt = { sequenceId, url, parts, created: true }
+    const { result } = await invoke('placement.publish', payload, token, key)
+    assert.deepEqual(result.structuredContent, receipt)
+    assert.deepEqual(result.content.filter(c => c.type === 'resource_link').map(c => c.uri),
+      parts.map(id => 'muslin://placement/' + id))
+    assert.deepEqual(await publish(payload, key + '-again'), { ...receipt, created: false })
+    await publish({ ...payload, campaignId: 'other' }, key, 'idempotency_conflict')
+    await publish({ ...payload, campaignId: 'other' }, key + '-changed', 'studio_refused')
   }
   const changes = (await tool('events.list', {}, observer)).events.filter(e => e.type === 'placement.changed')
   assert.deepEqual(changes.map(e => e.uri), expected.map(id => 'muslin://placement/' + id))

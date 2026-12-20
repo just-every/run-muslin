@@ -44,7 +44,9 @@ export class Store {
  async save<T extends object>(kind:string,value:T,assets:string[]=[],bytes?:Uint8Array,id=crypto.randomUUID() as string){
   const createdAt=new Date().toISOString()
   const commands=[this.db.prepare('INSERT INTO studio_records(id,kind,actor,created_at,body) VALUES(?,?,?,?,?)').bind(id,kind,this.actor,createdAt,JSON.stringify(value))]
-  for(const asset of new Set(assets)) commands.push(this.db.prepare('INSERT INTO studio_ingredients VALUES(?,?)').bind(id,asset))
+  if(assets.length)commands.push(this.db.prepare(
+   'INSERT INTO studio_ingredients(record_id,asset_id) SELECT ?,value FROM json_each(?)'
+  ).bind(id,JSON.stringify([...new Set(assets)])))
   if(bytes)for(let at=0;at<bytes.length;at+=256000)commands.push(this.db.prepare('INSERT INTO studio_outputs VALUES(?,?,?)').bind(id,at,bytes.slice(at,at+256000).buffer))
   const event=this.transition?.(kind,id,value,createdAt)
   if(event)commands.push(event)

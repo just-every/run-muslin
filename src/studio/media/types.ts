@@ -1,3 +1,4 @@
+export const maxScenes = 24
 export const outputFormats = ['mp4', 'png', 'vtt'] as const
 export const sourceKinds = ['video', 'image', 'audio', 'font', 'transcript'] as const
 export const sourceOrigins = [

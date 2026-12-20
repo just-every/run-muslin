@@ -1,4 +1,4 @@
-import { outputFormats, sourceKinds, sourceOrigins } from './types.ts'
+import { maxScenes, outputFormats, sourceKinds, sourceOrigins } from './types.ts'
 import type { Range, Timeline, Variant } from './types.ts'
 
 export class RenderError extends Error {
@@ -200,7 +200,7 @@ function variant(value: unknown, path: string): void {
     if (item[key] !== undefined) number(item[key], `${path}.${key}`, 0, maxTime, true)
   }
   if (item.altText !== undefined) text(item.altText, `${path}.altText`)
-  if (item.framing !== undefined) map(item.framing, `${path}.framing`, 24,
+  if (item.framing !== undefined) map(item.framing, `${path}.framing`, maxScenes,
     (entry, label) => checkFraming(object(entry, label, framing), label))
   if (item.hook !== undefined) layer(item.hook, `${path}.hook`)
   if (item.cta !== undefined) layer(item.cta, `${path}.cta`, true)
@@ -217,7 +217,7 @@ export function parseTimeline(value: unknown): Timeline {
   id(item.revision, 'revision')
   if (item.fps !== undefined) choice(item.fps, 'fps', [24, 25, 30, 50, 60])
   map(item.sources, 'sources', 128, source)
-  each(item.scenes, 'scenes', 1, 24, scene)
+  each(item.scenes, 'scenes', 1, maxScenes, scene)
   map(item.destinations, 'destinations', 32, destination)
   each(item.variants, 'variants', 1, 32, variant)
   if (item.audio !== undefined) each(item.audio, 'audio', 0, 24, (value, path) => {
@@ -240,6 +240,8 @@ export function parseTimeline(value: unknown): Timeline {
     optional(original.transcript, `${path}.original.transcript`, id)
   })
   const timeline = value as Timeline
+  requireValue(timeline.scenes.reduce((sum, scene) => sum + scene.durationMs, 0) <= maxTime,
+    'An edit can be at most 120 seconds')
   for (const ids of [timeline.scenes.map(scene => scene.id), timeline.variants.map(variant => variant.id)]) {
     requireValue(new Set(ids).size === ids.length, 'Scene and variant IDs must be unique within their lists')
   }

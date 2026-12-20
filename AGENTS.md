@@ -56,6 +56,10 @@ Use only the [evidence reads](src/studio/agent/README.md#evidence-reads) explici
 the sponsor. Report a missing scope once. Keep private comments and notes in the signed-in studio.
 On `private_receipt`, verify the existing record with an authorized read and never repeat the write.
 
+For a [film or capture](src/studio/agent/README.md#make-a-film-or-capture), retain the exact document,
+ordered steps, source IDs and digests. Check the byte budgets before saving. Keep the decision and
+operation key for each write. Never drop a step, restriction or redaction to fit.
+
 For a [walkthrough](src/studio/agent/README.md#publish-and-recover-a-walkthrough), keep the sequence ID
 and original operation key. After a lost reply or `output_invalid`, use `muslin.placement.find` with
 `sequenceId` and verify the page and every recorded placement before considering another publication.

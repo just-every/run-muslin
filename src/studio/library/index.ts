@@ -37,17 +37,24 @@ function toAsset({ evidence, capturedAt, ...row }: AssetRow): Asset {
   return { ...row, ...facts, ...(capturedAt === null ? {} : { capturedAt }) };
 }
 
+// Use the same receipt predicate for single originals and film selections.
+const generationJob = `SELECT json_extract(job, '$.id') FROM studio_generation_jobs
+  WHERE state='completed' AND json_extract(job, '$.output.key')=a.source
+    AND json_extract(job, '$.output.sha256')=a.digest AND json_extract(job, '$.output.mime')=a.mime
+    AND json_extract(job, '$.output.origin.kind')='generated' LIMIT 1`;
+
+function classified(asset: Asset, jobId?: string | null): Asset {
+  if (asset.origin !== 'generated') return asset;
+  return jobId
+    ? { ...asset, provenance: { status: 'verified', kind: 'generation', jobId, outputSha256: asset.digest } }
+    : { ...asset, origin: 'unverified' };
+}
+
 async function classifyGeneration(db: D1Database, asset: Asset): Promise<Asset> {
   if (asset.origin !== 'generated') return asset;
-  const receipt = await db.prepare(`
-    SELECT json_extract(job, '$.id') AS id FROM studio_generation_jobs
-    WHERE state='completed' AND json_extract(job, '$.output.key')=?
-      AND json_extract(job, '$.output.sha256')=? AND json_extract(job, '$.output.mime')=?
-      AND json_extract(job, '$.output.origin.kind')='generated' LIMIT 1
-  `).bind(asset.source, asset.digest, asset.mime).first<{id: string}>();
-  return receipt?.id
-    ? { ...asset, provenance: { status: 'verified', kind: 'generation', jobId: receipt.id, outputSha256: asset.digest } }
-    : { ...asset, origin: 'unverified' };
+  const row = await db.prepare(`SELECT (${generationJob}) AS jobId FROM (SELECT ? AS source, ? AS digest, ? AS mime) a`)
+    .bind(asset.source, asset.digest, asset.mime).first<{ jobId: string | null }>();
+  return classified(asset, row?.jobId);
 }
 
 async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
@@ -191,6 +198,10 @@ export async function read(db: D1Database, id: string): Promise<{ asset: Asset; 
 
   const row = assets.results[0];
   if (!row) throw new LibraryError('asset_not_found', 'Original media was not found', 'id');
+  return verifyOriginal(row, chunks.results, asset => classifyGeneration(db, asset));
+}
+
+async function verifyOriginal(row: AssetRow, chunks: Chunk[], classify: (asset: Asset) => Asset | Promise<Asset>) {
   try {
     if (!Number.isInteger(row.byteLength) || row.byteLength < 1 || row.byteLength > MAX_ASSET_BYTES) {
       throw new Error('Invalid stored length');
@@ -198,7 +209,7 @@ export async function read(db: D1Database, id: string): Promise<{ asset: Asset; 
     const bytes = new Uint8Array(row.byteLength);
     const encodedLength = Math.ceil(bytes.length / 3) * 4;
     let offset = 0;
-    for (const [ordinal, chunk] of chunks.results.entries()) {
+    for (const [ordinal, chunk] of chunks.entries()) {
       const expected = Math.min(CHUNK_CHARS, encodedLength - ordinal * CHUNK_CHARS);
       if (chunk.ordinal !== ordinal || chunk.base64.length !== expected) throw new Error('Invalid chunk layout');
       const part = decodeBase64(chunk.base64);
@@ -206,9 +217,64 @@ export async function read(db: D1Database, id: string): Promise<{ asset: Asset; 
       offset += part.length;
     }
     if (offset !== bytes.length || await sha256(bytes) !== row.digest) throw new Error('Original digest mismatch');
-    return { asset: await classifyGeneration(db, toAsset(row)), bytes };
+    return { asset: await classify(toAsset(row)), bytes };
   } catch (cause) {
     throw new LibraryError('asset_corrupt', 'Stored original failed its integrity check', 'id', row.name, { cause });
+  }
+}
+
+async function selectionRows<T>(query: D1PreparedStatement) {
+  try {
+    const result = await query.all<T>();
+    if (!result.success) throw new Error('Original query failed');
+    return result.results;
+  } catch (cause) {
+    throw storageError('read the selected originals', cause);
+  }
+}
+
+// Originals are immutable. Preflight the whole selection before loading any
+// chunks, then verify each group against those exact lengths and digests.
+// The ingredient triggers fence concurrent erasure at the eventual write.
+export async function* readSelection(db: D1Database, ids: string[], maxMiB: number) {
+  const unique = [...new Set(ids)];
+  unique.forEach(validateId);
+  type Selected = AssetRow & { jobId: string | null };
+  const rows = await selectionRows<Selected>(db.prepare(`SELECT ${columns},
+    CASE WHEN origin='generated' THEN (${generationJob}) END AS jobId
+    FROM studio_library_assets a WHERE id IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(unique)));
+  const byId = new Map(rows.map(row => [row.id, row]));
+  const ordered = unique.map(id => {
+    const row = byId.get(id);
+    if (!row) throw new LibraryError('asset_not_found', 'Missing original revision ' + id, 'id');
+    return row;
+  });
+  if (ordered.reduce((sum, row) => sum + row.byteLength, 0) > maxMiB * 1024 ** 2) {
+    throw new LibraryError('asset_too_large', `Select exact originals totaling at most ${maxMiB} MiB`, 'sources');
+  }
+
+  // One D1 binding even for 128 IDs. Keep each base64 response
+  // within the same byte budget as a single maximum-sized original.
+  for (let at = 0; at < ordered.length;) {
+    const first = at;
+    let size = 0;
+    do {
+      size += ordered[at++].byteLength;
+    } while (at < ordered.length && size + ordered[at].byteLength <= MAX_ASSET_BYTES);
+    const group = ordered.slice(first, at);
+    const chunks = await selectionRows<Chunk & { asset_id: string }>(db.prepare(`
+      SELECT asset_id, ordinal, base64 FROM studio_library_chunks
+      WHERE asset_id IN (SELECT value FROM json_each(?)) ORDER BY asset_id, ordinal`)
+      .bind(JSON.stringify(group.map(row => row.id))));
+    const parts = new Map<string, Chunk[]>();
+    for (const chunk of chunks) {
+      if (!parts.has(chunk.asset_id)) parts.set(chunk.asset_id, []);
+      parts.get(chunk.asset_id)!.push(chunk);
+    }
+    for (const { jobId, ...row } of group) {
+      yield await verifyOriginal(row, parts.get(row.id) ?? [], asset => classified(asset, jobId));
+    }
   }
 }
 

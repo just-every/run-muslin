@@ -683,6 +683,7 @@
           "tests/creative.test.mjs",
           "tests/custody.test.mjs",
           "tests/delivery.test.mjs",
+          "tests/film-worker.test.mjs",
           "tests/generation.test.mjs",
           "tests/incremental-typecheck.test.mjs",
           "tests/library.test.mjs",
