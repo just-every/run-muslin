@@ -1,3 +1,4 @@
+import { originDelivery } from './origin.ts'
 import {ToolRefusal} from '../modules/agent-door/index.ts'
 import {agentAdmission,type Inspection,type NativeReceipt,type StudioEvent} from './agent/index.ts'
 import {resourceRef} from './agent/resources.ts'
@@ -51,7 +52,12 @@ async function resource(store:Store,input:Input){
  const {kind,id}=ref
  if(kind==='source')return (await search(store.db)).find(a=>a.id===id)??null
  if(kind==='grant')return (await permissions(store)).find(g=>g.id===id)??null
- if(kind==='placement')return (await trace(store)).find(p=>p.id===id)??null
+ if(kind==='placement'){
+  const placement=(await trace(store)).find(p=>p.id===id)
+  if(!placement)return null
+  if(placement.kind!=='managed'||!('revision' in placement)||typeof placement.revision!=='number')return placement
+  return {...placement,originDelivery:await originDelivery(store,id,placement.revision)}
+ }
  if(kind==='job'||kind==='capture'){
   try{
    if(kind==='job')return await renderJob(store,id)

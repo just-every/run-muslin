@@ -79,7 +79,7 @@ export async function studioResponse(request:Request,bindings:Bindings):Promise<
  const shared=/^\/share\/([0-9a-f]{40})$/.exec(path)
  try{
   if(tour)return await tourResponse(new Store(env.DB,'public'),request,tour[1],await viewer(env,request),tour[2])
-  if(shared&&request.method==='GET')return await share(new Store(env.DB,'public'),shared[1],await viewer(env,request),request.headers.get('If-None-Match'))
+  if(shared&&request.method==='GET')return await share(new Store(env.DB,'public'),shared[1],await viewer(env,request),request)
   if(path.startsWith('/contribute/')){
    if(new URL(request.url).origin!==env.AUTH_ORIGIN)return json({error:'Invalid participant origin'},403)
    return await participant(request,env.DB,env.AUTH_ORIGIN)

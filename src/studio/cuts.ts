@@ -1,3 +1,4 @@
+import { recordOrigin } from './origin.ts'
 import {managedTarget,changeLink,managedReceipt,linkState,LinkConflict,type LinkChange} from './managed.ts'
 import {requireViewer,type Viewer} from './viewer.ts'
 import {campaign,publicLink} from './campaign.ts'
@@ -114,6 +115,7 @@ export async function place(store:Store,input:Input,kind:Placement['kind'],tourD
  if(await statement.first())return existing()
  try{
   const saved=await store.save('placement',record,cut.use.assetIds,undefined,id)
+  if(kind==='managed')await recordOrigin(store,id,1,'publish',saved.createdAt)
   return kind==='managed'?{...saved,revision:1,url:'/share/'+id}:saved
  }catch(error){if(await statement.first())return existing();throw error}
 }
@@ -160,7 +162,7 @@ export async function trace(store:Store,assetId?:string){
    ...(delivery?.manifest.cta&&{ctaUrl:delivery.manifest.cta.url})}
  })
 }
-export async function share(store:Store,id:string,who:Viewer,ifNoneMatch?:string|null){
+export async function share(store:Store,id:string,who:Viewer,request?:Request){
  const p=await store.get<Placement>('placement',id)
  if(p.kind!=='managed')throw new Refusal('Unavailable',410)
  let state=await linkState(store,id)
@@ -176,12 +178,14 @@ export async function share(store:Store,id:string,who:Viewer,ifNoneMatch?:string
   if(checked.removed)throw new Refusal('Unavailable',410)
   if(checked.revision!==state.revision){state=checked;continue}
   const etag='"'+cut.digest+'"'
-  const match=ifNoneMatch?.split(',').some(tag=>tag.trim()==='*'||tag.trim().replace(/^W\//,'')===etag)
-  return new Response(match?null:bytes,{status:match?304:200,headers:{
+  const match=request?.headers.get('If-None-Match')?.split(',').some(tag=>tag.trim()==='*'||tag.trim().replace(/^W\//,'')===etag)
+  const response=new Response(match?null:bytes,{status:match?304:200,headers:{
    etag,'content-type':cut.mime??'image/png','cache-control':'private, no-store, max-age=0','cdn-cache-control':'no-store',
    'cross-origin-resource-policy':'same-origin','content-security-policy':"frame-ancestors 'self'; default-src 'none'; media-src data:; style-src 'unsafe-inline'; sandbox",
    'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
   }})
+  if(request?.method==='GET'&&!who.editor)await recordOrigin(store,id,checked.revision,match?304:200)
+  return response
  }
  return new Response(null,{status:503,headers:{'cache-control':'no-store','retry-after':'1'}})
 }
