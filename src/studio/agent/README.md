@@ -2,6 +2,20 @@
 
 Call `agentResponse(request, env, execute)` before ordinary app authentication or redirects. Return its response when it handles the path. Use the same canonical runtime bindings as the app and pass the dispatcher shared with the native studio routes. Base owns `/mcp`, protected-resource metadata, `/agents` and its person API, and the signed policy, grant, access-revocation and decision-relay routes. The specialist-event key challenge is served at `/api/rer/specialist-event-key`.
 
+## Find older approvals and reviews
+
+Sign in at `/agents`. Follow **Older approvals** or **Older reviews** even on an empty page. **Newest** returns just that queue to the start. Each link keeps the other queue’s position in `approvalsAfter` or `reviewsAfter`. The dashboard shows pending approvals and open or flagged reviews. Open the exact approval to check its sponsor, action and evidence before deciding. Mark the intended review directly on the dashboard.
+
+The person APIs at `/agents/api/approvals` and `/agents/api/reviews` include visible history. Keep the native session and follow each same-origin `Link` with `rel="next"` until absent, including on an empty array. Each request checks up to 200 stored rows, newest first, plus one lookahead for continuation. The exclusive `after` cursor tracks rows scanned. New arrivals appear at the head. Visibility and decisions use current authority. An invalid cursor or two values for the same cursor parameter return 400. Muslin passes the original request and response through `studioResponse` and `agentResponse` without rebuilding the query or list headers.
+
+### Local Worker check, 2026-12-20 10:14 UTC
+
+This delta starts at Muslin `b6da2ff3b635749686e34d1a84ffb0e1cfe70147` after 0.1.11. The recorded Agent Door range is Base `95f0b7ac84f91a45dacc883f738802c5ac16696c..270c0a32603162ce6a0ac1c945230a0d3fe2e419`. Keep #965’s `queue.ts`, `approvals.ts`, `reviews.ts` and `pages.ts` with #964’s `transport.ts`, `principal.ts`, `pipeline.ts` and the copy record. With only `studio:resource:placement`, `tools/list` previously advertised brief edits. It now returns an empty tool list. Wildcards still cannot substitute for explicit evidence scopes. The existing session, Business roster, Stop and studio checks remain in force. No package, grant, policy or schema change is required.
+
+After building, run `node --test tests/agent-queues.test.mjs`. Set `MUSLIN_PREVIOUS_WORKER` to the absolute path of the starting commit’s built `dist/server` to repeat the [upgrade and reversal](../../../tests/agent-queues.test.mjs) on one disposable D1. With 400 newer rows for other people in each queue, the starting dashboard had neither Older link. The approvals API stopped empty while reviews reached page three. After refresh both lists and both dashboard controls crossed two empty windows (202, then 2) and returned each authorized item once. New arrivals and restart preserved the positions. A roster conflict or Business Stop hid the older rows from the named reviewer and refused both actions. Stale revisions and mismatched summaries failed. The exact decision saved one brief and the review retained its reviewer.
+
+**Software reversal.** Pause agents, retain D1 and media, restore the starting Worker and its matching copy record, and reopen `/agents` without cursors. The old dashboard loses both Older links, the approval list stops after its first window and discovery can again advertise tools outside the current scopes. The paused reversal retained the executed approval, review and single brief. Check current access and decisions before resuming. Never replay work to undo a software update or roll back stored decisions.
+
 ## Native dispatcher
 
 The MCP arguments for an edit, for example, use this shape.
@@ -20,7 +34,7 @@ Save with `studio:edit` before gathering media. Include a stable `idempotency_ke
 
 ## Resume an authorized production
 
-Use `tools/list` to check which scopes the tools require. Discovery alone grants no access. The company decides which kinds of work may proceed and whether to require approval, review after execution or denial. Keep the same operation key on a retry. On a pending approval, retain its ID, continue independent permitted work and verify the decision and actual effect before proceeding. Respect Stop, expiry and revocation. Never change policy, sponsor or scope to finish a blocked call.
+Use `tools/list` to find tools that match your current scopes and have policy decisions for all their classes. Check the [studio surface](../../../agent-surface.json) for a missing tool’s required scope. Discovery alone grants no access. The company decides which kinds of work may proceed and whether to require approval, review after execution or denial. Keep the same operation key on a retry. On a pending approval, retain its ID, continue independent permitted work and verify the decision and actual effect before proceeding. Respect Stop, expiry and revocation. Never change policy, sponsor or scope to finish a blocked call.
 
 1. With `studio:read`, call `muslin.asset.search` and `muslin.brand.get` with empty payloads. Match the source digest, origin, rights reference and brief. Read `muslin://claim/<briefId>` with `studio:evidence:claim` for the saved claim source. For new company media use `muslin.asset.ingest` with `studio:edit` and `name, mime, origin, source, rightsRef, bytesBase64`. Only ingest authorized originals.
 2. With `studio:evidence:grant`, call `muslin.grant.find` with `assetId`. Compare exact versions, dates, channels, placements, attribution, disclosure and withdrawals. If documented terms are missing, use `muslin.rights.record_evidence` under `studio:rights` only from supplied authority. Preserve every named location and recipient. Never shorten a list by substituting a wildcard. An evidence reference alone cannot authorize publication.

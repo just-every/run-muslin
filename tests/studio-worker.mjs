@@ -48,11 +48,15 @@ export async function fixture(t, extraScopes = [], initialBuild) {
   await db.prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at)
     VALUES('owner-native','owner@example.test','Synthetic owner','owner','active',1)`).run()
   await db.prepare("INSERT INTO oa_bootstrap VALUES(1,'owner-native',1)").run()
-  const session = randomBytes(32).toString('base64url')
-  await db.prepare(`INSERT INTO oa_sessions(id,token_hash,operator_id,operator_version,kind,created_at,expires_at)
-      VALUES('fixture',?,'owner-native',1,'native',?,?)`)
-    .bind(await hashToken(bindings.SESSION_SECRET, 'session', session), Date.now(), Date.now() + 600000).run()
-  const cookie = `__Host-operator_session=${session}`
+  async function sessionFor(operatorId) {
+    const session = randomBytes(32).toString('base64url')
+    await db.prepare(`INSERT INTO oa_sessions(id,token_hash,operator_id,operator_version,kind,created_at,expires_at)
+        VALUES(?,?,?,1,'native',?,?)`)
+      .bind(crypto.randomUUID(), await hashToken(bindings.SESSION_SECRET, 'session', session), operatorId,
+        Date.now(), Date.now() + 600000).run()
+    return `__Host-operator_session=${session}`
+  }
+  const cookie = await sessionFor('owner-native')
   const request = (path, { body, method = body ? 'POST' : 'GET', headers = {} } = {}) =>
     worker.dispatchFetch(origin + path, {
       method, headers: { Host: new URL(origin).host, Origin: origin, 'Content-Type': 'application/json', ...headers },
@@ -119,7 +123,7 @@ export async function fixture(t, extraScopes = [], initialBuild) {
     assert.equal(response.status, 200, action)
     return response.json()
   }
-  async function pair() {
+  async function pair(document = autonomousPolicy(), root) {
     const signer = { privateKey: keys.privateKey, kid: 'fixture', issuer: 'https://business.example.test', installationId: 'fixture' }
     const business = { signer, origin, seq: 0, revision: 0, business: 'synthetic', consent: 'fixture',
       person: { sub: 'owner-business', email: bindings.OWNER_EMAIL }, agentId: 'studio', surface: { specialist: 'media', tools: [] } }
@@ -132,8 +136,8 @@ export async function fixture(t, extraScopes = [], initialBuild) {
       VALUES('admin@example.test','admin',1,'active','other','admin')`).run()
     Object.assign(bindings, { RER_OWNER_CLAIM_ISSUER: signer.issuer, RER_OWNER_CLAIM_INSTALLATION_ID: signer.installationId,
       RER_OWNER_CLAIM_PUBLIC_KEYS: bindings.RER_AGENT_INSTALLER_KEYS })
-    await start()
-    const { policy } = await policyEnvelope(business, autonomousPolicy())
+    await start(root)
+    const { policy } = await policyEnvelope(business, document)
     assert.equal((await request('/api/rer/agent-policy', { body: { policy } })).status, 200)
     return (scope, other = false) => accessToken(business, { scope, ...(other && { sub: 'other', email: 'admin@example.test',
       act: { sub: 'second', name: 'Admin agent', specialist: 'media' } }) })
@@ -146,7 +150,7 @@ export async function fixture(t, extraScopes = [], initialBuild) {
     assert.ok(results.length)
     assert.doesNotMatch(JSON.stringify(results), /private-comment|private-note|private-contact|private-filming/)
   }
-  return { storage: () => db, cookie, start, checkRetainedResults, request, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
+  return { storage: () => db, cookie, sessionFor, start, checkRetainedResults, request, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
 }
 
 export async function swatch(tool, terms = {}) {
