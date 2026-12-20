@@ -50,6 +50,8 @@ For automation use the [participant actions](src/studio/proof/README.md). Attach
 
 Use [the MCP door](src/studio/agent/README.md) at `/mcp` with an existing sponsor and the narrow scopes in [agent-surface.json](agent-surface.json). Set policy and Pause in `/agents`. Before distribution, research the destination’s current rules, check the exact use and skip prohibited promotion. Verify the returned file, link and receipt, then follow up on outstanding external copies. A missing integration never grants permission. Use another permitted route where one exists. If a service reserves a permitted act for a person, give them its specific reason, target and prepared material. Resume from observed evidence and check the outcome.
 
+[Review your generation costs and outstanding reservations](src/studio/agent/README.md#review-generation-costs) by UTC day with `studio:read`.
+
 Use the sponsored `muslin.generation.start` operation for paid submissions under the company policy. `muslin.job.status` reads local state only. `muslin.generation.reconcile` performs authorized provider readback and imports a completed result without resubmitting.
 
 Optional generation is restricted to decorative assets with a configured eligible company provider, an explicit cost ceiling and a stored-processing grant for each input. Generated material cannot establish product behaviour or testimony. See [operations](OPERATIONS.md) and the contract status for limitations.

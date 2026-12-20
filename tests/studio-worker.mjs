@@ -19,7 +19,8 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
   t.after(async () => { await worker?.dispose(); await rm(dir, { recursive: true }) })
   const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
   const bindings = {
-    ...(controller && { MUSLIN_DELIVERY: JSON.stringify(controller.destinations) }),
+    ...controller?.bindings,
+    ...(controller?.destinations && { MUSLIN_DELIVERY: JSON.stringify(controller.destinations) }),
     AUTH_ORIGIN: origin, OWNER_EMAIL: 'owner@example.test', SESSION_SECRET: crypto.randomUUID(),
     INSTALLATION_KEY: sha(crypto.randomUUID()),
     RER_AGENT_INSTALLER_KEYS: JSON.stringify({ fixture: await crypto.subtle.exportKey('jwk', keys.publicKey) }),

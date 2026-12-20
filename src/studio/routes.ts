@@ -1,3 +1,4 @@
+import {generationSpend} from './generation/spend.ts'
 import {publisher,requireManagedScope,viewer} from './viewer.ts'
 import {saveSequence,publishSequence,tourResponse} from './tours.ts'
 import {operatorAuth,runtimeBindings,type Bindings} from '../auth.server'
@@ -31,6 +32,7 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
   if(action.startsWith('capture.')||action.startsWith('job.')&&input.captureId)return capture(store,action,input,observedTake(store,env,input))
   if(action==='job.status'&&input.planId)return renderStatus(store,field(input,'planId'))
   if(action==='render.start'&&input.editId&&input.format!=='contribution')return attachRender(store,input,observedRender(store,env,input))
+  if(action==='generation.spend')return generationSpend(store,env.AUTH_ORIGIN,input)
   if(action==='generation.estimate')return ai().quote(input)
   if(action==='generation.start'||action==='generation.reconcile'){
    if(!agentAdmission(input))throw new Refusal('Use the sponsored agent operation under company policy.',403)

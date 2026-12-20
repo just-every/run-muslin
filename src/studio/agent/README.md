@@ -9,7 +9,7 @@ Call `tools/list` again after a grant, role or policy change. The list is privat
 | Delegation | What to expect |
 | --- | --- |
 | `studio:proof` | Prepare a request, attach a source or edit a story. The attachment and edit receipts carry references. |
-| `studio:read` | Includes request status, placement lookup, job status and rights checks. An unpublished cut needs `studio:evidence:cut` as well. A request-specific rights check can need `studio:evidence:rights`. |
+| `studio:read` | Includes request status, placement lookup, job status, generation spend and rights checks. An unpublished cut needs `studio:evidence:cut` as well. A request-specific rights check can need `studio:evidence:rights`. |
 | [Explicit evidence scopes](#evidence-reads) | The response, source, revision, rights, grant and cut tools each require their own scope. Grant scope also covers the grant resource. Status and claim scopes serve resources and do not add tools. Older proof, read and wildcard grants confer no additional evidence access. |
 | `studio:delivery` | Includes publication. `studio:edit` saves the ordered walkthrough and `studio:read` recovers its placements. A listed publish operation can still fail on destination, policy or current rights for any step. |
 | `events:read` | Business agents can poll `muslin.events.list`. The door checks each referenced resource separately. A member can still poll while studio records are inaccessible. |
@@ -31,6 +31,24 @@ On the same synthetic D1, demoting the native administrator under one Business t
 Both queue cursors crossed two empty windows independently over the update. The synthetic private receipt stayed sealed with one attachment. Withdrawal still blocked the walkthrough after restart. For atomic publication and lost replies, run `node --test tests/managed-origin.test.mjs` and follow [the recovery steps](#if-a-reply-is-missing-or-says-output_invalid) using the ordered placement IDs.
 
 **Reversal.** Pause agents, keep D1 and media, and restore the starting Worker with its matching source and copy record. This restores the older role and Stop listing limits. The paused reversal kept the narrowed grant, brief, approval and review. Verify current authority and withdrawals before resuming. Preserve completed operations and their keys. No grant, schema or package migration is involved.
+
+## Review generation costs
+
+With `studio:read`, send these `tools/call` parameters over the paired door. The first call selects December, from midnight UTC on December 1 up to midnight on January 1. Use the next call only if `nextCursor` is non-null. Replace the example key with the item's original `key`.
+
+```json
+{"name":"muslin.generation.spend","arguments":{"payload":{"from":"2026-12-01","until":"2027-01-01","limit":10}}}
+{"name":"muslin.generation.spend","arguments":{"payload":{"from":"2026-12-01","until":"2027-01-01","limit":10,"cursor":"<nextCursor>"}}}
+{"name":"muslin.job.status","arguments":{"payload":{"key":"winter-background"}}}
+```
+
+Count `totals` once. Every page covers the same sponsor's entire period across agents. Follow pages of 1–50 jobs (default 20), pending first. Restart without a cursor if stale. The original reservation day controls inclusion even after later readback. `excludedUndatedJobs` counts this sponsor's undated records across all time. Quotes without a reservation are absent.
+
+Amounts are millionths of a USD. For example, a 40,000 estimate and 170,000 original reserve with 30,000 still encumbered mean 140,000 released. A meter of 30,000 means $0.03 calculated at the saved tariff. Never add these figures. For each job the positive decrease is released and any increase above the original reserve is `aboveReserveMicros`. Pending (uncertain, running or importing) and unmetered amounts overlap within current encumbrance. A failed or completed job may still count against limits. Check `meteredJobs` and `unmeteredJobs`. Usage prices can be provisional, a missing meter is unknown and a measured zero is zero. Neither actual billing nor remaining company budget can be inferred.
+
+For an ambiguous job, retain `jobId` and `key`. Check local status by key. If `hasReference` is false, authorized reconciliation may need a verified matching reference. Never guess one or submit again. Only a separately authorized `muslin.generation.reconcile` with `studio:render` can request readback. Refresh the original period afterwards.
+
+To repeat the [synthetic Worker journey](../../../tests/generation-spend.test.mjs), save 0.1.15’s built `dist/server` outside the checkout, build 0.1.16 and run `MUSLIN_SPEND_PARENT=/absolute/path/to/saved/server node --test tests/generation-spend.test.mjs`. See [reversal instructions](../../../CHANGELOG.md).
 
 ## Find older approvals and reviews
 

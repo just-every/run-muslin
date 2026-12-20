@@ -1,5 +1,13 @@
 # Muslin releases
 
+## 0.1.16 — 2026-12-20
+
+Managers can use muslin.generation.spend to see their own generation reservations by UTC day, find unresolved submissions and compare estimates with recorded usage costs. Actual charges remain unknown.
+
+With studio:read, supply from inclusive and until exclusive as YYYY-MM-DD. Count totals once across pages. Keep each original key for job.status. Restart stale pages. Provider readback needs separate authority.
+
+No migration. Pause agents, decisions and runners, drain calls and restore 0.1.15 on the same bindings and stores. Suspend generation.spend calls. Preserve migration ledgers, jobs, keys, reservations, queues, grants, withdrawals, histories and media. On return refresh tools/list, verify authority and pending jobs, and restart the period without a cursor. Never resubmit to recover a receipt.
+
 ## 0.1.15 — 2026-12-20
 
 Studio managers can add copies="external" to a muslin.placement.find horizon to see their recorded outside uses across assets. The read shows rights deadlines, uncertain handoffs, replacement references and open removals without contacting a controller. A horizon alone still lists managed links.

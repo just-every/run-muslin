@@ -1,8 +1,8 @@
 {
-  "version": "0.1.15",
-  "previousVersion": "0.1.14",
-  "publicReleaseNotes": "Studio managers can add copies=\"external\" to a muslin.placement.find horizon to see their recorded outside uses across assets. The read shows rights deadlines, uncertain handoffs, replacement references and open removals without contacting a controller. A horizon alone still lists managed links.",
+  "version": "0.1.16",
+  "previousVersion": "0.1.15",
+  "publicReleaseNotes": "Managers can use muslin.generation.spend to see their own generation reservations by UTC day, find unresolved submissions and compare estimates with recorded usage costs. Actual charges remain unknown.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Use studio:read and the same horizon and copies value on every page. Restart stale pages. Retain the original deliveryId or custodian placement ID for authorized reconciliation. An acknowledgement cannot establish placement. Verify retirement separately. Never repeat a private_receipt write. No migration. Pause agents, decisions and runners, drain calls and reconcile pending effects before restoring 0.1.14 on the same stores and bindings. Disable external horizon calls on that build. Preserve migration 0032 and its ledger, media, grants, withdrawals, jobs, queues, histories, counts and retirements. On return refresh tools/list and restart the forecast. Recheck authority and closed links before resuming."
+  "agentUpdateInstructions": "With studio:read, supply from inclusive and until exclusive as YYYY-MM-DD. Count totals once across pages. Keep each original key for job.status. Restart stale pages. Provider readback needs separate authority. No migration. Pause agents, decisions and runners, drain calls and restore 0.1.15 on the same bindings and stores. Suspend generation.spend calls. Preserve migration ledgers, jobs, keys, reservations, queues, grants, withdrawals, histories and media. On return refresh tools/list, verify authority and pending jobs, and restart the period without a cursor. Never resubmit to recover a receipt."
 }
