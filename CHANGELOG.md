@@ -1,5 +1,13 @@
 # Muslin releases
 
+## 0.1.12 — 2026-12-20
+
+Studio agents now need explicit studio:evidence scopes for participant responses, revisions, permission history, grants and unpublished cuts. Private comments and notes stay in the native studio. Request status returns a summary and attachment and story writes return references. Walkthrough publication returns ordered placement IDs and emits a change per new step. Studio lists, walkthroughs and stories can exceed the previous editor limits.
+
+Preserve existing consent on renewal. Request each needed evidence scope separately. Never repeat a write after private_receipt. For a missing reply, event or output_invalid, use placement.find with sequenceId, match each ordered record and verify all authorized direct and step bytes before considering a retry.
+
+No new migration. Pause agents before restoring v0.1.11 and keep them paused until the protected Worker returns. Keep stores, bindings, grants, media, withdrawals, histories, counters, retirements and migration 0032 with its record. Recheck rights, digests and closed links. Pause oversized edits or prepare separate authorized versions within 60 entries per list, 20 steps, 12 quote ranges, 20 claims, 8 references per claim and 32 per story. Preserve every restriction and citation.
+
 ## 0.1.11 — 2026-12-20
 
 Agents with studio:read can pass a UTC horizon to muslin.placement.find to find current managed links across assets. The results put unavailable links first, then rights losses through the horizon, then unknown ends. Retired links stay closed. Use the current revision to refresh one link and recheck its coverage. Each page evaluates the whole studio. The limit bounds only the returned rows.
