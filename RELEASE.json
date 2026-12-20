@@ -1,8 +1,8 @@
 {
-  "version": "0.1.16",
-  "previousVersion": "0.1.15",
-  "publicReleaseNotes": "Managers can use muslin.generation.spend to see their own generation reservations by UTC day, find unresolved submissions and compare estimates with recorded usage costs. Actual charges remain unknown.",
+  "version": "0.1.17",
+  "previousVersion": "0.1.16",
+  "publicReleaseNotes": "An authorized operator can erase a heavily used asset or participant with hundreds of retained events in one native transaction. Managed links stay closed and unrelated evidence stays available.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "With studio:read, supply from inclusive and until exclusive as YYYY-MM-DD. Count totals once across pages. Keep each original key for job.status. Restart stale pages. Provider readback needs separate authority. No migration. Pause agents, decisions and runners, drain calls and restore 0.1.15 on the same bindings and stores. Suspend generation.spend calls. Preserve migration ledgers, jobs, keys, reservations, queues, grants, withdrawals, histories and media. On return refresh tools/list, verify authority and pending jobs, and restart the period without a cursor. Never resubmit to recover a receipt."
+  "agentUpdateInstructions": "Use proof.erase with the original assetId or, for participant evidence, the requestId as installation owner. Reconcile outside copies and check pendingRemoval. Keep the original operation key. Large requests can still exceed D1 limits. No migration. Pause agents, decisions and runners, drain calls and restore 0.1.16 on the same stores and bindings. Hold large erasures until returning to 0.1.17. Preserve keys, migration ledgers, grants, withdrawals, histories, queues and erasure checkpoints. Rolling back cannot undo erasure. Recheck authority, closed links and pending removals before resuming."
 }

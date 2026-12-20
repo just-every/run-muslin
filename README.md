@@ -38,6 +38,10 @@ Open **Collect a story** to prepare the request. For a returned contribution, us
 
 For automation use the [participant actions](src/studio/proof/README.md). Attach an original with `proof.source.attach`, pass its request, receipt and source IDs to `asset.ingest`, then use `variant.make` with `format` set to `contribution` and the permitted use. Copy permissions require the exact pairs in the participant's `scope.handoffs`. For erasure supply the original request ID to `proof.erase`. Follow the returned external removals to confirmation. **Search history** finds receipts in private restores without reactivating old links.
 
+## Erase an asset or participant
+
+Withdraw permission first when use must stop. Before permanent erasure, check the original ID and every known outside copy. Reconcile external asset placements first. Only the installation owner can erase participant evidence, using the original request ID. Follow [the worked calls and recovery checks](src/studio/agent/README.md#erase-a-busy-source) and keep unconfirmed removals open. Restoring older software cannot recover erased material.
+
 ## Production
 
 - **Record a demo** captures one tab or window in browsers with WebM support. Check the source and any private content before saving. For timed steps, retakes and a scoped Mac window use the [capture runner](scripts/capture/README.md). If the OS requires Screen Recording access, give the person the runner identity and selected window. Retry that exact take only after observing permission, then compare the recorded file digest and step map.

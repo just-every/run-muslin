@@ -1,5 +1,13 @@
 # Muslin releases
 
+## 0.1.17 — 2026-12-20
+
+An authorized operator can erase a heavily used asset or participant with hundreds of retained events in one native transaction. Managed links stay closed and unrelated evidence stays available.
+
+Use proof.erase with the original assetId or, for participant evidence, the requestId as installation owner. Reconcile outside copies and check pendingRemoval. Keep the original operation key. Large requests can still exceed D1 limits.
+
+No migration. Pause agents, decisions and runners, drain calls and restore 0.1.16 on the same stores and bindings. Hold large erasures until returning to 0.1.17. Preserve keys, migration ledgers, grants, withdrawals, histories, queues and erasure checkpoints. Rolling back cannot undo erasure. Recheck authority, closed links and pending removals before resuming.
+
 ## 0.1.16 — 2026-12-20
 
 Managers can use muslin.generation.spend to see their own generation reservations by UTC day, find unresolved submissions and compare estimates with recorded usage costs. Actual charges remain unknown.

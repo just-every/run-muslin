@@ -685,6 +685,8 @@
           "tests/creative.test.mjs",
           "tests/custody.test.mjs",
           "tests/delivery.test.mjs",
+          "tests/erasure-meter.mjs",
+          "tests/erasure.test.mjs",
           "tests/external-copies.test.mjs",
           "tests/film-worker.test.mjs",
           "tests/generation-spend.test.mjs",

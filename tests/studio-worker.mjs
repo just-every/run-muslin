@@ -28,10 +28,14 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
   async function start(root = resolve('dist/server')) {
     const assets = (await readdir(join(root, 'assets'))).filter(file => file.endsWith('.js'))
     const scripts = ['index.js', ...assets.map(file => 'assets/' + file)]
+    const modules = scripts.map(path => ({ type: 'ESModule', path: join(root, path) }))
+    if (controller?.d1Meter) modules.unshift({ type: 'ESModule', path: join(root, 'meter.mjs'),
+      contents: await readFile(new URL('./erasure-meter.mjs', import.meta.url), 'utf8') })
     await worker?.dispose()
     worker = new Miniflare(convertV4MiniflareOptions({
       upstream: origin, cf: false, unsafeLocalExplorer: false, telemetry: { enabled: false },
-      modulesRoot: root, modules: scripts.map(path => ({ type: 'ESModule', path: join(root, path) })),
+      modulesRoot: root, modules,
+      ...(controller?.d1Meter && { serviceBindings: { D1_METER: controller.d1Meter } }),
       compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'],
       d1Databases: ['DB'], resourcePersistencePath: dir, bindings,
       outboundService: controller?.fetch ?? (() => new Response(null, { status: 403 })),

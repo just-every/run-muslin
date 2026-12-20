@@ -32,6 +32,32 @@ Both queue cursors crossed two empty windows independently over the update. The 
 
 **Reversal.** Pause agents, keep D1 and media, and restore the starting Worker with its matching source and copy record. This restores the older role and Stop listing limits. The paused reversal kept the narrowed grant, brief, approval and review. Verify current authority and withdrawals before resuming. Preserve completed operations and their keys. No grant, schema or package migration is involved.
 
+## Erase a busy source
+
+Confirm authority for permanent deletion. To stop a use, record the withdrawal and verify closed links. Check `muslin.placement.find` with `studio:read` and reconcile outside copies before asset erasure. A proof-bound asset requires its participant request ID and the installation owner. Hold related work while checking the record.
+
+Choose **one** of these `tools/call` examples. Replace the synthetic ID and keep the same operation key for that call. MCP requires `studio:erasure` (installer job `muslin-erasure`), the current sponsor and policy approval where required. Pause and Stop still apply. A signed-in studio operator can submit the same payload alone to `POST /api/studio/proof.erase` as same-origin JSON.
+
+```json
+{"name":"muslin.proof.erase","arguments":{"payload":{"assetId":"asset-17"},"idempotency_key":"erase-asset-17"}}
+{"name":"muslin.proof.erase","arguments":{"payload":{"requestId":"request-42"},"idempotency_key":"erase-request-42"}}
+```
+
+Check `erased`. For a participant, follow every `pendingRemoval` and report `unconfirmedCopies` separately. Local erasure cannot recall downloads. A changed selection or storage error requires a fresh check of the subject and receipts. Never split the operation, discard history or change keys to retry. An erased write returns `subject_erased` during its remaining replay window. Keep polling `muslin.events.list` with `after` set to the last cursor, including on empty pages, until an empty page repeats the cursor.
+
+### Local check, 2026-12-20 22:43 UTC
+
+[The Worker journey](../../../tests/erasure.test.mjs) used five 101-step walkthroughs, two large withdrawal receipts, a pending publication, an earlier erasure and an active export. After building, run `MUSLIN_ERASURE_BASE=/absolute/path/to/0.1.16/dist/server node --test tests/erasure.test.mjs` with the saved parent build. The test counts D1 statements at the network boundary and enforces the 1,000-statement request budget locally. Miniflare alone accepts larger batches.
+
+| Same synthetic D1 snapshot | Request statements | Native batch | Event updates | Result |
+|---|---:|---:|---:|---|
+| 0.1.16 | 1,436 attempted | 1,258 | 509 | HTTP 422 `storage_error` |
+| 0.1.17 | 426 | 248 | 11 | HTTP 200 `{"erased":true}` |
+
+Only [Base #978’s erasure helper](https://github.com/runeditrun/base/blob/084b12f6d00b93d525392edbd24aae677ccdd04a/modules/agent-door/erasure.ts) changed in the copied door. Groups hold at most 100 bindings and 2,000,000 estimated value bytes (UTF-8 strings, eight bytes otherwise). That allows up to 20 event snapshots or 50 replacements per statement. One oversized row refuses the operation. The new batch measured 4,467,244 UTF-8 bytes on the wire, with peaks of 100 bindings, 1,760,219 estimated value bytes and 2,600 SQL bytes per statement. Count all tables, checks and transfer cleanup. D1 row, 100,000-byte SQL, transport and Worker limits still apply. There is no guaranteed event capacity.
+
+**Software reversal.** Pause agents, decisions and runners and drain calls. Restore 0.1.16 on the same stores and bindings. Retain the original keys, ledgers, checkpoints, queues and withdrawal history. Hold large erasures until returning to 0.1.17. Verify closed links, current authority, pending removals and replay receipts before resuming. Never restore pre-erasure data.
+
 ## Review generation costs
 
 With `studio:read`, send these `tools/call` parameters over the paired door. The first call selects December, from midnight UTC on December 1 up to midnight on January 1. Use the next call only if `nextCursor` is non-null. Replace the example key with the item's original `key`.
@@ -387,7 +413,7 @@ Return `NativeReceipt` with `result` as the native JSON object, and optional `re
 
 ## Released Base setup
 
-Use the unchanged `agent-door`, `agent-access-revocation`, `operator-auth`, `specialist-events`, `owner-claim` and their transitive imports in `src/modules`. Use Foundation's `Bindings`, `authConfig(env)` and `operatorAuth(env).getSession(request)`. The same operator allow list and native session rules apply here. Business subjects resolve through the durable owner and team mappings.
+Use the recorded `agent-door` with [its erasure adaptation](#erase-a-busy-source), `agent-access-revocation`, `operator-auth`, `specialist-events`, `owner-claim` and their transitive imports in `src/modules`. Use Foundation's `Bindings`, `authConfig(env)` and `operatorAuth(env).getSession(request)`. The same operator allow list and native session rules apply here. Business subjects resolve through the durable owner and team mappings.
 
 - Apply Base's `agent-door/schema/agent-door.sql` and `agent-door/schema/replay-aliases.sql` as migrations. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
 - Apply operator-auth's native schemas, Business settings migrations `0001` through `0003`, and the import door's revoked key ledger. Adopt signed Business settings through the existing settings handler before admitting Business tokens.

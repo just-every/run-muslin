@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "just-every/run-muslin",
-  "manifest": "a2fdddef4a6e30eaaeb2cd73da61e3f1bb559696b6ca8581c61f38826a158b09",
+  "manifest": "641d264339e9d338953c3ff23d40bbc3f8225f3bcbe994cdf1aa3c0c5322acc4",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -686,6 +686,8 @@
           "tests/creative.test.mjs",
           "tests/custody.test.mjs",
           "tests/delivery.test.mjs",
+          "tests/erasure-meter.mjs",
+          "tests/erasure.test.mjs",
           "tests/external-copies.test.mjs",
           "tests/film-worker.test.mjs",
           "tests/generation-spend.test.mjs",
@@ -747,7 +749,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "6a4da2dccd46ec73c4d77d3ae650911fbafe7ca650b09d76dcce6dd3443bdb97",
+      "sha256": "0a88d912dad34aada10239cd6f0d95561f298ede2a09772e84d006589bd99955",
       "executable": false
     },
     "BASELINE.md": {
@@ -755,7 +757,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "5be6251b091d4c4b6265a4cd990c0c37ba9cf0552621f1bab25c421499b3da72",
+      "sha256": "f22b993d144d3eed67f13260aa2e8cf3e668b8bb3893f16478c6f9a56983b2f0",
       "executable": false
     },
     "CONTRACT.md": {
@@ -811,7 +813,7 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "a2fdddef4a6e30eaaeb2cd73da61e3f1bb559696b6ca8581c61f38826a158b09",
+      "sha256": "641d264339e9d338953c3ff23d40bbc3f8225f3bcbe994cdf1aa3c0c5322acc4",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -967,7 +969,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "9f309cf9c2094a58c69eee7fe52c7b13049b76f0617c602b00223d974adf5f08",
+      "sha256": "de2454af93a1560f8b3931c06365a0c9e6c15c5609f20cd6c2cdbf0fdcfe5a4c",
       "executable": false
     },
     "packaging.json": {
@@ -1131,11 +1133,11 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "ffe6288316e06f577aab6ddd1c0bba3f58be578f35d4c86cf5e326d254e274c6",
+      "sha256": "bd3f4c10cee0caf4a5eb3e24df2101cb02e894dfb87576197369ba6e71cd24b7",
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "3b5294ab8a1c3d2296ac20f990baf29efb1432753955ccb00716de9dc632c069",
+      "sha256": "6daa611dd404325a222b37cb8dd384bf5d02bcc2fe1487bcbbe6dfd6f8548004",
       "executable": false
     },
     "rer-project.json": {
@@ -1403,7 +1405,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "7b2171621ed1c57cd25287dc0d82a5aa3df988122aa750dd8b5839963a314b11",
+      "sha256": "7b63b229e58e5c7317e1d2c4f128f0111735aca5965630b9bd2683e6786392e6",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -1679,7 +1681,7 @@
       "executable": false
     },
     "src/modules/agent-door/erasure.ts": {
-      "sha256": "2204be51bedb61a0d9c50b2e557ee5a5fa476887c5611c4f36e05403fd9bd3cb",
+      "sha256": "24bff6f4154fb1e12882f8da8d433abb2446933f7664f2c7dace0644e7301edb",
       "executable": false
     },
     "src/modules/agent-door/errors.ts": {
@@ -3063,7 +3065,7 @@
       "executable": false
     },
     "src/studio/agent/README.md": {
-      "sha256": "bfffa3710bee1fa1ddb2ac0e51d96675ed1de2c9090b9fedcd2116642cdf70a4",
+      "sha256": "a5cd584f41a91d47d7741e89d4663840d14dca2f1b0ce35196c050eaf8840a9b",
       "executable": false
     },
     "src/studio/agent/resources.ts": {
@@ -3618,6 +3620,14 @@
       "sha256": "3a8f647030d0a50280169acbcffeaeaafa0f76691d61000b0f0c00961b16124b",
       "executable": false
     },
+    "tests/erasure-meter.mjs": {
+      "sha256": "1ac0a62c3703442f539dfd13d09d25a52fc87a8413f98be4be1523d85efe9dd8",
+      "executable": false
+    },
+    "tests/erasure.test.mjs": {
+      "sha256": "3f249de09ec01563703b8e7d3700fbfb10a771e1e275477a9d0aa9cfb6f5a113",
+      "executable": false
+    },
     "tests/external-copies.test.mjs": {
       "sha256": "e29b7c8099602c7aa7d255494098a4f7e8864828625613dd40df8a57b1acf799",
       "executable": false
@@ -3695,7 +3705,7 @@
       "executable": false
     },
     "tests/studio-worker.mjs": {
-      "sha256": "3b65b250d9a7f0c42960096f1510b34f7c061c3edc6daacbf2166acda3348aec",
+      "sha256": "81e2c54568ab2ecec223baa8a4bb65bcab9836a5f936615ac9a55bee495664ca",
       "executable": false
     },
     "tests/typecheck-checks.mjs": {
