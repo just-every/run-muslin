@@ -1,5 +1,13 @@
 # Muslin releases
 
+## 0.1.13 — 2026-12-20
+
+Approval and review queues now page independently in /agents and the person APIs. MCP tools/list reflects current exact grants, sponsor role and Stop. Studio calls from members now report forbidden. Calls, approvals and effects still check native authority.
+
+Refresh stale clients. Follow each same-origin next Link even on empty pages and preserve both dashboard cursors. Refetch tools/list after changes. Muslin has no subscriptions. A missing name may reflect scope, role or policy. Check each record and explicit evidence permission. Never repeat a private_receipt write or retry publication from missing events alone.
+
+No migration. Pause agents and decision submissions, drain in-flight calls and reconcile uncertain effects by original key, decision and ordered placements. Restore 0.1.12 on unchanged stores and bindings with migration 0032 and all histories intact. Keep queue positions for the forward update. Reopen /agents without cursors. Older approvals may be unreachable and discovery may overstate authority. Verify holds, rights and closed links before resuming. Keep agents paused throughout any deeper reversal to 0.1.11.
+
 ## 0.1.12 — 2026-12-20
 
 Studio agents now need explicit studio:evidence scopes for participant responses, revisions, permission history, grants and unpublished cuts. Private comments and notes stay in the native studio. Request status returns a summary and attachment and story writes return references. Walkthrough publication returns ordered placement IDs and emits a change per new step. Studio lists, walkthroughs and stories can exceed the previous editor limits.
