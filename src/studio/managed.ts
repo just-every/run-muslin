@@ -1,3 +1,4 @@
+import { recordOrigin } from './origin.ts'
 import type { Cut, Placement } from './cuts.ts'
 import { evaluate, type Grant, type Use } from './rights/index.ts'
 import { instant } from './rights/grant.ts'
@@ -126,6 +127,7 @@ export async function changeLink(store: Store, target: Awaited<ReturnType<typeof
     if (state.revision !== revision) throw new LinkConflict(state.revision)
     throw new Refusal('The placement or its rights changed. Check placement.find before retrying.', 409)
   }
+  await recordOrigin(store, p.id, change.revision, 'publish', at)
   return { ...p, ...change, url: '/share/' + p.id, previousCutId: old.id, previousDigest: old.digest,
     changedAt: at, changedBy: store.actor }
 }

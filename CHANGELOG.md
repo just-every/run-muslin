@@ -1,5 +1,13 @@
 # Muslin releases
 
+## 0.1.10 — 2026-12-20
+
+Agents with studio:resource:placement can read recorded GET responses for a managed link by creative revision and UTC day. The placement resource separates 200 responses from 304 cache validations. Refresh and undo each start a new revision. Counts cannot establish impressions or unique viewers. Earlier coverage can be unknown, and older Workers or failed counter writes can leave gaps.
+
+Apply 0032_managed_origin.sql before switching Workers. To return to v0.1.9, leave 0032 and its ledger entry in place. Keep the same stores, media, placement history, grants, withdrawals and retirements. Check the current cut and confirm retired and withdrawn links remain closed. The older Worker serves without recording counts.
+
+<!-- hosted-d1-upgrade -->
+
 ## 0.1.9 — 2026-12-20
 
 Use muslin.placement.find to identify the cut selected at a campaign time by size, authorization interval and current rights. Reopen your authorized cut with muslin.job.status and use muslin.placement.publish with the latest expectedRevision to restore it as a new revision. Selection history cannot establish views. Retired links stay closed.

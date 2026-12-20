@@ -62,6 +62,25 @@ On timeout, repeat the exact call and operation key to retrieve its receipt. Rea
 
 Both cuts must still be authorized. Removal permanently closes the URL. A withdrawn cut stays blocked without automatic rollback. To exercise withdrawal only in an isolated trial with `studio:rights`, call `muslin.rights.record_withdrawal` with `{"grantId":"<grant>","channel":"website","reason":"Exercise ended"}` and a fresh key. Verify the affected link returns 410 even with its last ETag.
 
+### Compare origin delivery across revisions
+
+After finding the link, use `studio:resource:placement` to send this request to `/mcp`. The placement search alone does not return counts.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"muslin://placement/<link>"}}
+```
+
+Parse `result.contents[0].text` as JSON. For this placement only, join `originDelivery.revisions` to `history` by `revision`. Compare the same UTC days and account for differing time on the link. An undo starts a separate revision even when it restores identical bytes.
+
+Each `days` entry gives `utcDay` (YYYY-MM-DD), `get200` (asset responses) and `get304` (conditional responses without bytes). Keep the two measures separate. Only direct GETs to the managed URL count. HEAD, signed-in editor checks, private previews, walkthrough routes and refusals are excluded. Retries, automated requests and your own anonymous checks can count. These numbers establish neither humans, impressions, unique viewers nor external cache hits. They cannot show whether a client finished downloading.
+
+- `coverage: "unknown"` with `days: null` means there is no record. Never substitute zero.
+- `partial` means recording began after publication. Earlier traffic is unknown.
+- `fromPublication` means the publishing Worker recorded a starting zero. Days are sparse. Only the publication day and days with recorded responses appear.
+- `status: "recordedOnly"` applies even with a starting zero. Old Workers and failed counter writes can leave gaps. If the counter cannot be read, `status: "unavailable"` replaces the series.
+
+Apply additive migration `0032_managed_origin.sql` before upgrading Workers. The previous Worker can run with the table in place. Leave it intact on rollback to preserve recorded counts. Traffic served during rollback cannot be reconstructed.
+
 ### Identify a cut from a campaign time
 
 Read `muslin.placement.find` again or call `resources/read` on `muslin://placement/<link>` with `studio:resource:placement`. Match the managed URL, campaign and placement ID. Check `history[].format`, `width` and `height` for the intended size. The brief ID and edit ID are included when recorded. Two cuts can have identical copy, and one cut can appear in several revisions.
