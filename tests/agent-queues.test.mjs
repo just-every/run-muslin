@@ -4,6 +4,9 @@ import { heldPolicy } from './agent-crypto.mjs'
 import { fixture, origin } from './studio-worker.mjs'
 
 const previous = process.env.MUSLIN_PREVIOUS_WORKER
+// The discovery baseline already has both cursors. Cross the refresh after
+// the first window and keep the older pre-pagination assertions separate.
+const queueBase = previous ?? process.env.MUSLIN_DISCOVERY_BASE
 const queues = ['approvals', 'reviews']
 const api = queue => '/agents/api/' + queue
 
@@ -15,7 +18,7 @@ async function populate(f) {
   const headers = { Cookie: await f.sessionFor('reviewer') }
   const policy = heldPolicy()
   policy.rules[0].approver = policy.reviewers = ['person:selected']
-  const issue = await f.pair(policy, previous)
+  const issue = await f.pair(policy, queueBase)
   const auth = await issue('studio:edit studio:read')
   const brief = { brand: 'Example', product: 'Swatch', colour: '#691948', audience: 'Visitors',
     channel: 'website', purpose: 'Preview', claimEvidence: 'Fixture', hook: 'Spring colours', cta: 'See colours' }
@@ -70,7 +73,7 @@ function reviewer(f, headers) {
 }
 
 test('a named reviewer can reach and decide older studio work across two empty windows', async t => {
-  const f = await fixture(t, [], previous)
+  const f = await fixture(t, [], queueBase)
   await f.upgradeSchema()
   const { headers, ids, brief, replay, addNewer } = await populate(f)
   const { request, json, list, dashboard } = reviewer(f, headers)
@@ -182,10 +185,10 @@ test('a named reviewer can reach and decide older studio work across two empty w
   assert.equal(review.marked_by, 'reviewer')
 
   // Reversing software on the same D1 must retain both outcomes and the single native effect.
-  if (previous) {
+  if (queueBase) {
     const pause = paused => f.request('/agents/api/pause', { headers: { Cookie: f.cookie }, body: { paused } })
     assert.equal((await pause(true)).status, 200)
-    await f.start(previous)
+    await f.start(queueBase)
     assert.equal((await json(path)).approval.state, 'executed')
     assert.deepEqual((await json(paths.reviews)).reviews, [review])
     assert.equal((await f.native('brand.get', {})).length, 1)

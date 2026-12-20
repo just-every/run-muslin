@@ -8,8 +8,14 @@ const use = { publisher: origin, channel: 'website', purpose: 'Demo', territory:
 const choice = { id: 'site', language: 'I permit this website use only.',
   scope: { ...use, edits: ['verbatim', 'technical'], handoffs: ['files/desk'], attribution: 'By Speaker', disclosure: 'Synthetic demonstration' } }
 
-async function populated(t) {
-  const f = await fixture(t, ['studio:proof'])
+const previous = process.env.MUSLIN_DISCOVERY_BASE
+async function names(f, auth) {
+  const { result } = await f.rpc(auth, 'tools/list', {})
+  return result.tools.map(tool => tool.name)
+}
+
+async function populated(t, root) {
+  const f = await fixture(t, ['studio:proof'], root)
   await f.upgradeSchema()
   const { requestId, packet } = await f.native('proof.request.prepare', {
     key: 'sample', participant: { name, contact: 'private-contact@example.test' }, filmingNotes: 'private-filming',
@@ -35,7 +41,7 @@ async function populated(t) {
   assert.equal(quote.material, undefined)
   const revision = { id: quote.id, version: quote.version }
   const withdraw = () => submit(packet, 'withdraw', { key: 'withdraw', type: 'withdraw', choice: 'site', note: 'private-note' })
-  return { ...f, requestId, sourceId, receiptId, submit, withdraw, revision }
+  return { ...f, requestId, sourceId, receiptId, submit, withdraw, revision, attach }
 }
 
 async function resource(f, auth, kind, id, refusal) {
@@ -98,8 +104,32 @@ test('proof reads require separate delegations and preserve the native participa
   assert.equal((await f.native('rights.inspect', { requestId, subject })).participant.withdrawals[0].request.note, 'private-note')
 })
 
+test('discovery and a retry cannot release a historical private write receipt or repeat its effect', async t => {
+  const f = await populated(t, previous)
+  // Reproduce the old receipt shape on a real, completed attachment.
+  const changed = await f.storage().prepare(`UPDATE agent_door_calls
+    SET outcome=json_set(outcome,'$.result.evidence',json_object('originalText','Historical detail'))
+    WHERE key='attach' AND state='done'`).run()
+  assert.equal(changed.meta.changes, 1)
+  const snapshot = () => f.storage().prepare(`SELECT decision_id,outcome,
+    (SELECT count(*) FROM proof_sources) AS sources FROM agent_door_calls WHERE key='attach'`).first()
+  const saved = await snapshot()
+  assert.equal(saved.sources, 1)
+  async function check() {
+    assert.ok((await names(f, f.token)).includes('muslin.proof.source.attach'))
+    const retry = await f.attach()
+    assert.equal(retry.result._meta['com.runeditrun/error'].code, 'private_receipt')
+    assert.equal(retry.result.structuredContent, undefined)
+    assert.doesNotMatch(JSON.stringify(retry), /Historical detail/)
+    assert.deepEqual(await snapshot(), saved)
+  }
+  await check()
+  await f.start()
+  await check()
+})
+
 test('a held read rechecks the grant and current withdrawal across restart, review and Stop', async t => {
-  const f = await populated(t)
+  const f = await populated(t, previous)
   const { requestId, receiptId, authorize } = f
   async function owner(path, body, method) {
     const reply = await f.request('/agents/api/' + path, { headers: { Cookie: f.cookie }, body, method })
@@ -125,18 +155,26 @@ test('a held read rechecks the grant and current withdrawal across restart, revi
     return (await owner(path + '/approve', { revision: approval.revision, summary_sha256: approval.summary_sha256 })).approval
   }
   await policy({ do: 'approval', approver: ['sponsor'], wait: 'PT1H' })
+  assert.deepEqual(await names(f, auth), ['muslin.proof.response.read'])
   const pending = await call(auth)
   assert.equal((await approve(pending)).state, 'executed')
-  const held = await call(await authorize('other', scope))
-  await authorize('other', 'studio:read')
+  const old = await authorize('other', scope)
+  const held = await call(old)
+  const renewed = await authorize('other', 'studio:read')
   await f.withdraw()
   await f.start()
+  assert.equal((await f.rpc(old, 'tools/list', {})).status, 401)
+  assert.equal((await call(old)).status, 401)
+  assert.ok(!(await names(f, renewed)).includes('muslin.proof.response.read'))
+  await f.tool('proof.response.read', { requestId }, renewed, 'insufficient_scope')
   assert.equal((await approve(held)).code, 'insufficient_scope')
+  assert.deepEqual(await names(f, auth), ['muslin.proof.response.read'])
   const replay = await call(auth, pending.result.requestState)
   assert.deepEqual(replay.result.structuredContent.withdrawals[0].request, { type: 'withdraw' })
   await policy({ do: 'review' })
   assert.ok((await call(auth)).result._meta['com.runeditrun/review'])
   await owner('pause', { paused: true })
+  assert.deepEqual(await names(f, auth), [])
   await f.tool('proof.response.read', { requestId }, auth, 'agents_paused')
   await owner('pause', { paused: false })
   await policy()
@@ -147,6 +185,7 @@ test('a held read rechecks the grant and current withdrawal across restart, revi
   await f.checkRetainedResults()
   await owner('agents/installer%3Areader/revoke', {})
   await f.start()
+  assert.equal((await f.rpc(auth, 'tools/list', {})).status, 401)
   assert.equal((await call(auth)).status, 401)
 })
 
@@ -163,6 +202,13 @@ test('neither wildcard authority nor a different sponsor can recover participant
   const scopes = 'studio:read studio:evidence:grant studio:evidence:cut studio:evidence:response studio:evidence:revision studio:evidence:status studio:evidence:source studio:evidence:rights studio:resource:job'
   const other = await issue(scopes, true)
   const sponsor = await issue(scopes)
+  const legacy = await names(f, old)
+  assert.ok(legacy.includes('muslin.proof.source.attach') && legacy.includes('muslin.rights.check'))
+  const eligible = await names(f, sponsor)
+  assert.deepEqual(await names(f, other), eligible)
+  for (const action of ['proof.response.read', 'proof.revision.read', 'proof.rights.inspect', 'proof.source.describe', 'grant.find', 'cut.find']) {
+    assert.ok(eligible.includes('muslin.' + action) && !legacy.includes('muslin.' + action))
+  }
   await tool('proof.response.read', { requestId }, old, 'insufficient_scope')
   await tool('grant.find', { assetId }, old, 'insufficient_scope')
   await tool('cut.find', { assetId }, old, 'insufficient_scope')
@@ -242,7 +288,7 @@ test('restored history never matches private comments or notes in agent search',
 })
 
 test('sequence discovery preserves participant custody boundaries through renewal and withdrawal', async t => {
-  const f = await populated(t)
+  const f = await populated(t, previous)
   const { requestId, sourceId, receiptId, native, tool, authorize } = f
   const { id: assetId } = await native('asset.ingest', { requestId, sourceId, receiptId })
   const brief = await native('brief.save', { ...use, brand: 'Paper', colour: '#555555', product: 'Paper',
@@ -250,17 +296,22 @@ test('sequence discovery preserves participant custody boundaries through renewa
   const cut = await native('render.start', { ...use, assetId, briefId: brief.id, format: 'contribution', cardFormat: 'square' })
   const { id: sequenceId } = await tool('walkthrough.edit', { title: 'Demo', cta: 'More', href: '/more', cuts: [cut.id] })
   const publish = { sequenceId, destination: 'Page', controller: 'Desk' }
+  const available = await names(f, f.token)
+  assert.ok(available.includes('muslin.placement.publish'))
   const { url, parts } = await tool('placement.publish', publish)
   assert.equal((await f.request(url)).status, 200)
   const consent = 'studio:proof studio:read studio:resource:placement'
   const legacy = await authorize('legacy', consent)
   const renewed = await authorize('legacy', consent)
   assert.equal((await f.rpc(legacy, 'tools/list', {})).status, 401)
-  const issue = await f.pair()
+  const issue = await f.pair(autonomousPolicy(), previous)
   const rights = consent + ' studio:evidence:rights'
   const sponsor = await issue(rights)
   const restricted = [renewed, await issue(consent + ' * studio:* studio:evidence:*'), await issue(rights, true)]
   for (const auth of restricted) {
+    const tools = await names(f, auth)
+    assert.ok(tools.includes('muslin.placement.find') && !tools.includes('muslin.placement.publish'))
+    await tool('placement.publish', publish, auth, 'insufficient_scope')
     const { tours, items } = await tool('placement.find', { sequenceId }, auth)
     assert.deepEqual(tours[0].parts, parts)
     assert.deepEqual(items[0].custody, [])
@@ -273,7 +324,10 @@ test('sequence discovery preserves participant custody boundaries through renewa
   assert.deepEqual((await tool('placement.find', { requestId }, sponsor)).items.map(p => p.id), parts)
   assert.equal((await tool('placement.publish', publish)).created, false)
   await f.withdraw()
+  assert.deepEqual(await names(f, f.token), available)
+  assert.equal((await find()).status, 'blocked')
   await f.start()
+  assert.deepEqual(await names(f, f.token), available)
   assert.equal((await find()).status, 'blocked')
   await tool('placement.publish', publish, f.token, 'studio_refused')
   assert.equal((await f.request(url)).status, 410)
