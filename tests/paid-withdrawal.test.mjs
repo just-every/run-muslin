@@ -588,3 +588,93 @@ test('managed cut refresh and undo keep one URL, revalidate bytes and leave cont
   assert.deepEqual(await inspect('spring'), controller)
   assert.deepEqual(writes, ['tile', 'spring'])
 })
+
+test('trace the authorized managed cut at a campaign time and reopen that exact revision', async t => {
+  const f = await fixture(t)
+  const png = new PNG({ width: 36, height: 32 })
+  for (let i = 0; i < png.data.length; i += 4) png.data.set([(i / 4 % 36) * 7, 127, 11, 255], i)
+  const { id: assetId } = await f.tool('asset.ingest', {
+    name: 'swatch.png', mime: 'image/png', origin: 'company', bytesBase64: PNG.sync.write(png).toString('base64'),
+    source: 'Synthetic gradient', rightsRef: 'Fixture terms',
+  })
+  const brief = await f.tool('brief.save', {
+    brand: 'Example', product: 'Swatch', colour: '#691948', audience: 'Public', channel: 'website', purpose: 'Launch',
+    claimEvidence: 'Fixture', hook: 'Spring colours', cta: 'See colours',
+  })
+  const grant = () => f.tool('rights.record_evidence', {
+    assetId, holder: 'Example', terms: 'Website', evidence: 'Fixture terms', channels: ['website'],
+    publishers: [origin], purposes: ['Launch'], audiences: ['Public'], territories: ['Worldwide'], edits: ['crop', 'text'],
+  })
+  const withdraw = grantId => f.tool('rights.record_withdrawal', { grantId, channel: 'website', reason: 'Fixture ended' })
+  const make = format => f.tool('variant.make', {
+    assetId, briefId: brief.id, channel: 'website', publisher: origin, purpose: 'Launch', territory: 'Worldwide', format, alt: 'Swatch',
+  })
+  const publish = cut => f.tool('placement.publish', {
+    cutId: cut.id, destination: 'Home', controller: 'Desk', campaignId: 'spring', utm: { utm_source: 'desk' },
+  })
+  const first = await grant()
+  const original = await make('landscape')
+  const home = await publish(original)
+  const second = await grant()
+  const edit = x => f.tool('project.edit', { cutId: original.id, crop: { x, y: 0, width: 0.5, height: 1 } })
+  const left = await edit(0), right = await edit(0.5)
+  const change = (cutId, expectedRevision) => ({ placementId: home.id, cutId, expectedRevision })
+  const refresh = () => f.tool('placement.publish', change(left.id, 1), 'left-crop')
+  const campaign = await refresh()
+  const check = async (link, cut) => {
+    assert.deepEqual(await opened(await f.view(link.url)), {
+      status: 200, sha256: cut.digest, width: cut.width, height: cut.height,
+    })
+  }
+  await check(home, left)
+  const latest = await f.tool('placement.publish', change(right.id, 2))
+  await check(home, right)
+  await grant()
+  const square = await make('square'), tile = await publish(square)
+  f.restart()
+  assert.deepEqual(await refresh(), campaign)
+  const inspect = link => f.resource('muslin://placement/' + link.id)
+  const before = await inspect(home)
+  await withdraw(first.id)
+  const items = (await f.tool('placement.find', { assetId })).items
+  assert.equal(items.length, 2)
+  const link = items.find(p => p.id === home.id)
+  assert.deepEqual(link.history, (await inspect(home)).history)
+  assert.deepEqual(link.history.map(r => r.authorization), before.history.map(r => r.authorization))
+  assert.deepEqual(link.history.map(r => [r.cutId, r.digest, r.grantIds, r.format, r.width, r.height, r.briefId]),
+    [original, left, right].map(c => [c.id, c.digest, c.grantIds, c.format, c.width, c.height, brief.id]))
+  assert.deepEqual(link.history.map(r => r.rightsNow.allowed), [false, true, true])
+  assert.deepEqual(link.history.map(r => r.selectedUntil), [campaign.changedAt, latest.changedAt, null])
+  const [selected] = link.history.filter(({ authorization: a }) =>
+    a.from <= campaign.changedAt && (!a.until || campaign.changedAt < a.until))
+  assert.deepEqual(selected.authorization, { from: campaign.changedAt, until: latest.changedAt,
+    endedBy: 'superseded', grantIdsAtStart: left.grantIds })
+  assert.deepEqual(selected.rightsNow.grantIds, [second.id])
+  assert.deepEqual((await f.tool('job.status', { jobId: selected.cutId })).crop, left.crop)
+  await f.refused('placement.publish', change(original.id, link.revision))
+  const undo = await f.tool('placement.publish', change(selected.cutId, link.revision))
+  assert.equal(undo.revision, 4)
+  await check(home, left)
+
+  const { event } = await withdraw(second.id)
+  assert.equal((await f.view(home.url, { 'If-None-Match': '"' + left.digest + '"' })).status, 410)
+  await f.refused('job.status', { jobId: selected.cutId })
+  await check(tile, square)
+  const remove = link => f.tool('placement.remove', { placementId: link.id })
+  const retired = await remove(tile)
+  await remove(tile)
+  await remove(home)
+  f.restart()
+  const ended = await inspect(home), sibling = await inspect(tile)
+  assert.equal(ended.status, 'removed')
+  assert.deepEqual(ended.history[1].authorization, selected.authorization)
+  assert.deepEqual(ended.history[3].authorization, { from: undo.changedAt, until: event.at,
+    endedBy: 'rights', grantIdsAtStart: [second.id] })
+  assert.equal(ended.history[3].selectedUntil, ended.removedAt)
+  assert.equal(sibling.history.length, 1)
+  const [only] = sibling.history
+  assert.deepEqual([only.format, only.width, only.height], ['square', square.width, square.height])
+  assert.deepEqual([only.authorization.endedBy, only.authorization.until, only.rightsNow.allowed],
+    ['removed', retired.createdAt, true])
+  assert.equal((await f.view(tile.url)).status, 410)
+})

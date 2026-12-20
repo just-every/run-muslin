@@ -49,8 +49,8 @@ export async function restrict(store:Store,input:Input){
  if(channel!=='*'&&!grant.channels.includes('*')&&!grant.channels.includes(channel))throw new Refusal('Channel outside this grant')
  return store.save('withdrawal',{grantId:grant.id,assetId:grant.assetId,channel,reason:field(input,'reason',2000),at:new Date().toISOString()},[grant.assetId])
 }
-export function decision(grants:Grant[],use:Use){
- const result=evaluate(grants,use,new Date().toISOString())
+export function decision(grants:Grant[],use:Use,now=new Date().toISOString()){
+ const result=evaluate(grants,use,now)
  return {...result,bindings:grants.filter((grant):grant is CustodyGrant=>'custody' in grant&&result.grantIds.includes(grant.id))
   .map(grant=>({grantId:grant.id,assetId:grant.assetId,...grant.custody}))}
 }

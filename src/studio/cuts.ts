@@ -58,10 +58,10 @@ export async function makeCut(store:Store,input:Input){
  return store.save('cut',cut,[assetId],output,revision)
 }
 // Releases stay bound to their recorded grants. A later grant cannot relight an old URL.
-export function availability(grants:Grant[],cut:Cut){
+export function availability(grants:Grant[],cut:Cut,now?:string){
  if(cut.manifest&&(!cut.provenance||cut.provenance.outputSha256!==cut.digest))
   return {allowed:false,reasons:['Missing verified rendition'],disclosures:[],grantIds:[],bindings:[]}
- return decision(grants.filter(g=>cut.grantIds.includes(g.id)),cut.use)
+ return decision(grants.filter(g=>cut.grantIds.includes(g.id)),cut.use,now)
 }
 export async function current(store:Store,cutId:string){
  const cut=await store.get<Cut>('cut',cutId)
@@ -124,6 +124,10 @@ export async function trace(store:Store,assetId?:string){
  const deliveries=new Map(deliveryRows.results.map(r=>[r.id,JSON.parse(r.body) as DeliveryRecord]))
  const links=deliveryLinks(deliveries.values())
  const byId=new Map(cuts.map(c=>[c.id,c]))
+ // Store.all is newest first. Keep the first removal even after repeated retirement.
+ const removedAt=new Map(removed.map(r=>[r.placementId,r.createdAt]))
+ // Use one instant for current status and every historical grant check in this read.
+ const now=new Date().toISOString()
  const history=new Map<string,Row<LinkChange>[]>()
  for(const change of changes.reverse()){
   const entries=history.get(change.placementId)??[]
@@ -131,9 +135,10 @@ export async function trace(store:Store,assetId?:string){
   history.set(change.placementId,entries)
  }
  return uses.map(original=>{
-  const p=original.kind==='managed'?managedReceipt(original,history.get(original.id)??[]):original
+  const p=original.kind==='managed'?managedReceipt(original,history.get(original.id)??[],
+   byId,grants,removedAt.get(original.id)??null,now):original
   const cut=byId.get(p.cutId)
-  const check=cut&&availability(grants,cut)
+  const check=cut&&availability(grants,cut,now)
   const evidence=removed.find(item=>item.placementId===p.id)
   const request=requests.find(item=>item.placementId===p.id)
   const delivery=p.deliveryId?deliveries.get(p.deliveryId):undefined
