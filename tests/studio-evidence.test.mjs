@@ -239,8 +239,20 @@ test('neither wildcard authority nor a different sponsor can recover participant
   assert.equal((await f.request(link.url)).status, 200)
   assert.deepEqual((await tool('placement.find', { assetId }, old)).items[0].custody, [])
   assert.equal((await tool('placement.find', { assetId }, sponsor)).items[0].custody[0].receiptId, receiptId)
+  const copy = await native('placement.record', { cutId: cut.id, destination: 'Offsite', controller: 'Desk' })
+  const payload = { copies: 'external', horizon: new Date(Date.now() + 86400000).toISOString() }
+  const inspect = async auth => {
+    const reply = await f.invoke('placement.find', payload, auth)
+    for (const evidence of [requestId, sourceId, receiptId, choice.language, 'A synthetic example.', name])
+      assert.ok(!JSON.stringify(reply).includes(evidence))
+    return reply.result.structuredContent.items.map(i => [i.id, i.status, i.allowedNow])
+  }
+  assert.deepEqual(await inspect(other), [])
+  assert.deepEqual(await inspect(old), [[copy.id, 'unverified', null]])
+  assert.deepEqual(await inspect(sponsor), await inspect(old))
   await f.withdraw()
   await f.start()
+  assert.deepEqual(await inspect(sponsor), [[copy.id, 'withdrawn', false]])
   assert.equal((await f.request(link.url)).status, 410)
   assert.equal((await tool('rights.check', { cutId: cut.id }, sponsor)).allowed, false)
   assert.equal((await resource(f, sponsor, 'grant', grantId)).withdrawals[0].channel, 'website')

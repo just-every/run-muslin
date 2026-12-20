@@ -1,5 +1,5 @@
 import {publishedTours} from './tours.ts'
-import {managedHorizon} from './horizon.ts'
+import {placementHorizon} from './horizon.ts'
 import {eraseCopies} from './agent/erase.ts'
 import {edit,attachRender} from './films.ts'
 import {ingest,search,read,erase} from './library/index.ts'
@@ -107,7 +107,7 @@ export async function run(store:Store,action:string,input:Input,secret?:string){
   case 'placement.publish':return placeForUse(store,input,'managed')
   case 'placement.record':return placeForUse(store,input,'external')
   case 'placement.find':
-   if(input.horizon!==undefined||input.cursor!==undefined||input.limit!==undefined)return managedHorizon(store,input)
+   if(input.copies!==undefined||input.horizon!==undefined||input.cursor!==undefined||input.limit!==undefined)return placementHorizon(store,input)
    if(input.sequenceId!==undefined){
     if(input.assetId!==undefined||input.requestId!==undefined)throw new Refusal('Find a walkthrough by sequenceId alone')
     const tours=await publishedTours(store,field(input,'sequenceId'))

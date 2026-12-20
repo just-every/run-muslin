@@ -64,6 +64,11 @@ For a [walkthrough](src/studio/agent/README.md#publish-and-recover-a-walkthrough
 and original operation key. After a lost reply or `output_invalid`, use `muslin.placement.find` with
 `sequenceId` and verify the page and every recorded placement before considering another publication.
 
+For [outside copies](src/studio/agent/README.md#find-outside-copies-before-rights-lapse), use
+`muslin.placement.find` with `copies:"external"` and a UTC `horizon`. Follow every page. Keep the
+original controller delivery ID or recorded custodian placement ID. Reconciliation needs separate
+authority. Never infer placement from acknowledgement or retirement from a removal request.
+
 ## Work on Muslin
 
 The company setup sequence is available in this checkout. Start with [the studio workflow](README.md)

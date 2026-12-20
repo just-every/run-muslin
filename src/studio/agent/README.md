@@ -190,9 +190,29 @@ For each authorized cut, call `muslin.delivery.prepare` with its own delivery ID
 
 Use only public campaign references. The optional `campaignId` and `utm` go to the controller. They do not rewrite the CTA or establish performance or permission. See [allowed tags](../delivery/PROTOCOL.md#campaign-references). Use the same fields with `muslin.placement.publish` for a managed cut or `muslin.placement.record` with the exact public `url` of an existing external copy. Supply `cutId`, `destination` and `controller` for either. Repeat with the same fields to recover the same placement.
 
-Call `muslin.delivery.send` with `deliveryId`. A replay of its operation key returns the original receipt. After an uncertain result, use a fresh key with the same delivery ID to read back before any retry. Use `muslin.placement.find` with `assetId` or read `muslin://placement/<id>` with `studio:resource:placement`. Match `cutId`, `digest`, `grantIds` (immutable versions), `campaignId` and `utm`. For a connected delivery, `url` is the controller-confirmed placement and `ctaUrl` is the click destination. A null URL means no public location was established.
+Call `muslin.delivery.send` with `deliveryId`. A replay of its operation key returns the original receipt. After an uncertain result, keep the original delivery ID. Find the recorded attempt first and reconcile separately under current authority before considering any retry. Use `muslin.placement.find` with `assetId` or read `muslin://placement/<id>` with `studio:resource:placement`. Match `cutId`, `digest`, `grantIds` (immutable versions), `campaignId` and `utm`. For a connected delivery, `url` is the controller-confirmed placement and `ctaUrl` is the click destination. A null URL means no public location was established.
 
 After `muslin.rights.record_withdrawal` for the grant and channel, use `affected` to identify copies. Pass an affected controller's `deliveryId` to `muslin.placement.remove` and check `muslin.placement.reconcile` for confirmation. Check the other channel separately.
+
+## Find outside copies before rights lapse
+
+With `studio:read`, send these `tools/call` parameters to `/mcp`. Use a current or future UTC deadline ending in Z.
+
+```jsonl
+{"name":"muslin.placement.find","arguments":{"payload":{"copies":"external","horizon":"2030-07-01T00:00:00Z","limit":10}}}
+{"name":"muslin.placement.find","arguments":{"payload":{"copies":"external","horizon":"2030-07-01T00:00:00Z","limit":10,"cursor":"<nextCursor>"}}}
+```
+
+Follow `nextCursor` until null. Restart on a stale cursor. Keep the same sponsor, horizon and mode. Each page checks all recorded outside uses against the current storage snapshot. The limit of 1–50 (default 20) bounds the response only. Omit `copies` for managed links. Use asset, request or sequence lookups separately.
+
+- Handle `withdrawn` and `expired` first. Then check `unresolved` handoffs, issues and removal work, including rows with a `later` end. Review `upcoming` losses through the inclusive horizon. Match `cutId`, `digest`, `grantIds`, channel, destination and size for **each** use.
+- Coverage runs from the recorded use through the instant **before** `until`. A controller packet also stops at its prepared permission deadline. New terms cannot extend a previously issued revision. With `unknown` there is no recorded end. With `unverified`, `allowedNow` is null. This includes participant coverage requiring private review. A direct withdrawal can block use without establishing an earlier window. A forecast never grants permission or verifies live bytes.
+- For `controller` rows, retain the original `deliveryId` and `manifestSha256`. A lost response can leave `handoff` unknown. Only placed readback establishes `controllerPlacement` and any reported URL. An acknowledgement alone leaves placement unconfirmed. `predecessor` and `replacements` link attempts. `replacementDeliveryId` identifies the proposed successor for retirement. Only confirmed retirement establishes `supersedes`. Keep each unresolved copy open. Preparation alone is excluded. Clean absent readbacks count separately in `absent`.
+- For `custodian` and `download` rows, keep `id` as `placementId`. A recorded URL or download cannot prove publication. A logged request stays open until the custodian's actual confirmation is recorded. Confirmed retirements count in `retired`. Disappearance alone proves nothing.
+
+This read contacts nobody and retrieves no private documents, original bytes, request text or receipt bodies. It covers uses recorded by the sponsor for their own cuts. It cannot detect untracked copies. If separately authorized, `muslin.placement.reconcile` takes `{"deliveryId":"<original>"}` for a controller and can continue removal. For a custodian it takes `{"placementId":"<id>","custodianReceipt":"<actual confirmation>"}`. Never infer a receipt, repeat a `private_receipt` write or resend after a lost reply. Preserve original decisions and keys. See [controller refresh](#refresh-one-controller-placement) for readback and verification.
+
+**Local reversal check.** Save the built `dist/server` from `4264117c61facad9635d70c02568be3a56ab0e47` outside the checkout, build this candidate and run `MUSLIN_COPIES_PARENT=/absolute/path/to/saved/server node --test tests/external-copies.test.mjs`. The journey reuses one synthetic database across upgrade, paused reversal and return. Keep all stores and bindings intact. Disable external queries on 0.1.14, which refuses this mode. Follow the pause and return steps in [CHANGELOG.md](../../../CHANGELOG.md).
 
 ## Check managed links before a campaign ends
 

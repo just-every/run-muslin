@@ -13,12 +13,13 @@ export const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 // Run after pnpm run build. Only the local bootstrap identity and D1 schema
 // are provisioned directly. All studio operations go through the emitted Worker.
 const INSTALLER_GRANT_TYPE = 'rer-agent-installer-grant+jwt'
-export async function fixture(t, extraScopes = [], initialBuild) {
+export async function fixture(t, extraScopes = [], initialBuild, controller) {
   const dir = await mkdtemp(join(process.env.HOME, 'muslin-'))
   let worker, db
   t.after(async () => { await worker?.dispose(); await rm(dir, { recursive: true }) })
   const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
   const bindings = {
+    ...(controller && { MUSLIN_DELIVERY: JSON.stringify(controller.destinations) }),
     AUTH_ORIGIN: origin, OWNER_EMAIL: 'owner@example.test', SESSION_SECRET: crypto.randomUUID(),
     INSTALLATION_KEY: sha(crypto.randomUUID()),
     RER_AGENT_INSTALLER_KEYS: JSON.stringify({ fixture: await crypto.subtle.exportKey('jwk', keys.publicKey) }),
@@ -32,7 +33,7 @@ export async function fixture(t, extraScopes = [], initialBuild) {
       modulesRoot: root, modules: scripts.map(path => ({ type: 'ESModule', path: join(root, path) })),
       compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'],
       d1Databases: ['DB'], resourcePersistencePath: dir, bindings,
-      outboundService: () => new Response(null, { status: 403 }),
+      outboundService: controller?.fetch ?? (() => new Response(null, { status: 403 })),
     }))
     await worker.ready
     db = await worker.getD1Database('DB')
@@ -158,9 +159,9 @@ export async function fixture(t, extraScopes = [], initialBuild) {
   return { superviseRender, storage: () => db, cookie, sessionFor, start, checkRetainedResults, request, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
 }
 
-export async function swatch(tool, terms = {}) {
+export async function swatch(tool, terms = {}, green = 127) {
   const png = new PNG({ width: 36, height: 32 })
-  for (let i = 0; i < png.data.length; i += 4) png.data.set([(i / 4 % 36) * 7, 127, 11, 255], i)
+  for (let i = 0; i < png.data.length; i += 4) png.data.set([(i / 4 % 36) * 7, green, 11, 255], i)
   const { id: assetId } = await tool('asset.ingest', {
     name: 'swatch.png', mime: 'image/png', origin: 'company', bytesBase64: PNG.sync.write(png).toString('base64'),
     source: 'Synthetic gradient', rightsRef: 'Fixture terms',

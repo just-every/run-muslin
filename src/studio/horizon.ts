@@ -1,4 +1,5 @@
 import { availability, type Cut, type Placement } from './cuts.ts'
+import { externalCopies } from './external-copies.ts'
 import { firstLoss, type LinkChange } from './managed.ts'
 import { permissions } from './permissions.ts'
 import { evaluate, type Grant } from './rights/index.ts'
@@ -62,19 +63,33 @@ function forecast(row: Link, grants: Map<string, Grant>, now: string, horizon: n
   return { ...item, status: 'upcoming', reasons: loss.reasons }
 }
 
-export async function managedHorizon(store: Store, input: Input) {
+export async function placementHorizon(store: Store, input: Input) {
   const { horizon, limit = 20, cursor } = input
-  if (Object.keys(input).some(key => !['horizon', 'limit', 'cursor'].includes(key)))
-    throw new Refusal('Use only horizon, limit and cursor for the studio-wide managed link read')
+  const external = input.copies === 'external'
+  if ((input.copies !== undefined && !external) ||
+      Object.keys(input).some(key => !['horizon', 'limit', 'cursor', 'copies'].includes(key)))
+    throw new Refusal('Use horizon, limit and cursor alone for managed links or add copies="external" for outside copies')
   if (typeof horizon !== 'string' || !horizon.endsWith('Z') || !Number.isFinite(instant(horizon)))
     throw new Refusal('Supply a UTC horizon ending in Z')
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 50)
     throw new Refusal('Use a limit from 1 to 50')
-  if (cursor !== undefined && (typeof cursor !== 'string' || !/^[a-f0-9]{64}\.[a-f0-9]{40}$/.test(cursor)))
+  const cursorPattern = external ? /^[a-f0-9]{64}\.[1-9][0-9]*$/ : /^[a-f0-9]{64}\.[a-f0-9]{40}$/
+  if (cursor !== undefined && (typeof cursor !== 'string' || !cursorPattern.test(cursor)))
     throw new Refusal('Use nextCursor from the preceding page')
   const end = instant(horizon)
   const asOf = new Date().toISOString()
   if (end < instant(asOf)) throw new Refusal('Supply a current or future horizon')
+  if (external) {
+    const { items, retired, absent } = await externalCopies(store, asOf, end)
+    // Bind the page to this sponsor and the entire visible state, including
+    // readbacks and removals that can change without a new studio record.
+    const snapshot = await hash(new TextEncoder().encode(JSON.stringify(['external', store.actor, end, retired, absent, items])))
+    const start = cursor === undefined ? 0 : Number(cursor.split('.')[1])
+    if (cursor !== undefined && (cursor !== snapshot + '.' + start || start >= items.length))
+      throw new Refusal('Invalid or stale cursor. Restart the external horizon without a cursor.')
+    return { copies: 'external', asOf, horizon: new Date(end).toISOString(), retired, absent, total: items.length,
+      items: items.slice(start, start + limit), nextCursor: start + limit < items.length ? snapshot + '.' + (start + limit) : null }
+  }
   const [rows, grants] = await Promise.all([store.db.prepare(currentLinks).all<Link>(), permissions(store)])
   const byId = new Map(grants.map(g => [g.id, g]))
   const items = []

@@ -6,18 +6,20 @@ import { field,list,Store,Refusal,type Input } from './store.ts'
 export {privateStudioSource}
 export interface Restriction {grantId:string;channel:string;at:string;reason:string;assetId?:string}
 
+export const eligibleGrants=`FROM studio_records g
+   JOIN studio_ingredients i ON i.record_id=g.id AND i.asset_id=json_extract(g.body,'$.assetId')
+   JOIN studio_library_assets a ON a.id=i.asset_id
+   WHERE g.kind='grant' AND a.origin<>'customer' AND a.source NOT GLOB 'proof:*'
+    AND NOT EXISTS(SELECT 1 FROM studio_erased e WHERE e.asset_id=a.id)
+    AND NOT EXISTS(SELECT 1 FROM studio_custody_assets c WHERE c.asset_id=a.id)
+    AND NOT EXISTS(SELECT 1 FROM proof_protected_digests p WHERE p.digest=a.digest)`
+
 export async function permissions(store:Store,assetId?:string){
  const db=store.db
  // D1 calls outside a session run on the primary, even when replicas are enabled.
  const [events,rows,participant]=await Promise.all([
   store.all<Restriction>('withdrawal',assetId),
-  db.prepare(`SELECT g.id,g.actor,g.body FROM studio_records g
-   JOIN studio_ingredients i ON i.record_id=g.id AND i.asset_id=json_extract(g.body,'$.assetId')
-   JOIN studio_library_assets a ON a.id=i.asset_id
-   WHERE g.kind='grant' AND (? IS NULL OR a.id=?) AND a.origin<>'customer' AND a.source NOT GLOB 'proof:*'
-    AND NOT EXISTS(SELECT 1 FROM studio_erased e WHERE e.asset_id=a.id)
-    AND NOT EXISTS(SELECT 1 FROM studio_custody_assets c WHERE c.asset_id=a.id)
-    AND NOT EXISTS(SELECT 1 FROM proof_protected_digests p WHERE p.digest=a.digest)
+  db.prepare(`SELECT g.id,g.actor,g.body ${eligibleGrants} AND (? IS NULL OR a.id=?)
    ORDER BY g.rowid DESC`).bind(assetId??null,assetId??null).all<{id:string;actor:string;body:string}>(),
   custodyGrants(store,assetId),
  ])

@@ -1,5 +1,13 @@
 # Muslin releases
 
+## 0.1.15 — 2026-12-20
+
+Studio managers can add copies="external" to a muslin.placement.find horizon to see their recorded outside uses across assets. The read shows rights deadlines, uncertain handoffs, replacement references and open removals without contacting a controller. A horizon alone still lists managed links.
+
+Use studio:read and the same horizon and copies value on every page. Restart stale pages. Retain the original deliveryId or custodian placement ID for authorized reconciliation. An acknowledgement cannot establish placement. Verify retirement separately. Never repeat a private_receipt write.
+
+No migration. Pause agents, decisions and runners, drain calls and reconcile pending effects before restoring 0.1.14 on the same stores and bindings. Disable external horizon calls on that build. Preserve migration 0032 and its ledger, media, grants, withdrawals, jobs, queues, histories, counts and retirements. On return refresh tools/list and restart the forecast. Recheck authority and closed links before resuming.
+
 ## 0.1.14 — 2026-12-20
 
 Studio agents can prepare up to 24 ordered capture steps and edit films with up to 128 source entries across 24 scenes. Verified rendering checks exact originals and permissions for the selected use, including repeated sources. Saving now rejects mismatched digests and timelines over 120 seconds. A stopped or incomplete take cannot claim completion.

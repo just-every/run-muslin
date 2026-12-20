@@ -1,8 +1,8 @@
 {
-  "version": "0.1.14",
-  "previousVersion": "0.1.13",
-  "publicReleaseNotes": "Studio agents can prepare up to 24 ordered capture steps and edit films with up to 128 source entries across 24 scenes. Verified rendering checks exact originals and permissions for the selected use, including repeated sources. Saving now rejects mismatched digests and timelines over 120 seconds. A stopped or incomplete take cannot claim completion.",
+  "version": "0.1.15",
+  "previousVersion": "0.1.14",
+  "publicReleaseNotes": "Studio managers can add copies=\"external\" to a muslin.placement.find horizon to see their recorded outside uses across assets. The read shows rights deadlines, uncertain handoffs, replacement references and open removals without contacting a controller. A horizon alone still lists managed links.",
   "migrations": [],
-  "breaking": true,
-  "agentUpdateInstructions": "Keep the exact timeline, source revisions, digests, restrictions and operation keys. Budget 120 seconds per film, 160 MiB of originals per edit and 24 MiB per verified render. Supplied captures without a trusted observation stay private and unverified. Refresh tools/list after authority changes. There is no subscription. Keep comments and notes in the signed-in studio. Keep evidence scopes explicit. Never repeat a private_receipt write or infer failure from missing events. Reconcile interrupted tours using placement.find with sequenceId and verify every record and authorized URL. No migration. Pause agents, decisions and runners, drain calls and reconcile pending effects before restoring 0.1.13 on unchanged stores and bindings. Retain migration 0032, media, histories, withdrawals, grants, counters and retirements. Hold projects above 20 revisions or 20 capture steps until re-upgrade. Recheck source digests, current authority, closed links and job state before resuming. For deeper returns follow the 0.1.13 queue and 0.1.12 evidence cautions in CHANGELOG.md."
+  "breaking": false,
+  "agentUpdateInstructions": "Use studio:read and the same horizon and copies value on every page. Restart stale pages. Retain the original deliveryId or custodian placement ID for authorized reconciliation. An acknowledgement cannot establish placement. Verify retirement separately. Never repeat a private_receipt write. No migration. Pause agents, decisions and runners, drain calls and reconcile pending effects before restoring 0.1.14 on the same stores and bindings. Disable external horizon calls on that build. Preserve migration 0032 and its ledger, media, grants, withdrawals, jobs, queues, histories, counts and retirements. On return refresh tools/list and restart the forecast. Recheck authority and closed links before resuming."
 }

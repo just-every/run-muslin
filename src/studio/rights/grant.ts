@@ -41,6 +41,31 @@ export function grantFailures(grant: Grant, use: Use, now: number): string[] {
     if (!concrete(grant[field])) failures.push(`is missing its ${label}`)
   }
 
+  failures.push(...scopeFailures(grant, use, now))
+  if (grant.withdrawals !== undefined && !Array.isArray(grant.withdrawals)) {
+    failures.push("has invalid withdrawal history")
+    return failures
+  }
+  for (const withdrawal of grant.withdrawals ?? []) {
+    if (!withdrawal || (withdrawal.channel !== "*" && !concrete(withdrawal.channel))) {
+      failures.push("has a withdrawal with missing or invalid channel")
+      continue
+    }
+    if (withdrawal.channel !== "*" && withdrawal.channel !== use.channel) continue
+    const at = instant(withdrawal.at)
+    const scope = withdrawal.channel === "*" ? "all channels" : `channel ${JSON.stringify(use.channel)}`
+    if (Number.isNaN(at)) failures.push(`has a withdrawal for ${scope} with invalid effective time`)
+    if (at <= now) failures.push(`was withdrawn for ${scope} at ${withdrawal.at} (${withdrawal.reason})`)
+  }
+  return failures
+}
+
+// A forecast can check the scope of an already issued revision without
+// retrieving its evidence. This alone can never authorize a release.
+export type GrantScope = Omit<Grant, "holder" | "actor" | "terms" | "evidence" | "withdrawals" | "attribution" | "disclosure">
+
+export function scopeFailures(grant: GrantScope, use: Use, now: number): string[] {
+  const failures: string[] = []
   const recorded = instant(grant.recordedAt)
   const start = grant.startsAt === undefined ? -Infinity : instant(grant.startsAt)
   const end = grant.endsAt === undefined ? Infinity : instant(grant.endsAt)
@@ -65,22 +90,6 @@ export function grantFailures(grant: Grant, use: Use, now: number): string[] {
   }
   if (grant.revision !== undefined && grant.revision !== "*" && grant.revision !== use.revision) {
     failures.push(`does not cover deliverable revision ${JSON.stringify(use.revision)}`)
-  }
-
-  if (grant.withdrawals !== undefined && !Array.isArray(grant.withdrawals)) {
-    failures.push("has invalid withdrawal history")
-    return failures
-  }
-  for (const withdrawal of grant.withdrawals ?? []) {
-    if (!withdrawal || (withdrawal.channel !== "*" && !concrete(withdrawal.channel))) {
-      failures.push("has a withdrawal with missing or invalid channel")
-      continue
-    }
-    if (withdrawal.channel !== "*" && withdrawal.channel !== use.channel) continue
-    const at = instant(withdrawal.at)
-    const scope = withdrawal.channel === "*" ? "all channels" : `channel ${JSON.stringify(use.channel)}`
-    if (Number.isNaN(at)) failures.push(`has a withdrawal for ${scope} with invalid effective time`)
-    if (at <= now) failures.push(`was withdrawn for ${scope} at ${withdrawal.at} (${withdrawal.reason})`)
   }
   return failures
 }
