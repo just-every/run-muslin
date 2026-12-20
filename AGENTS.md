@@ -52,6 +52,10 @@ kind of work, respect company review, denial, Stop and revocation, and never app
 Production needs authorized source media, customer stories need genuine contributions and consent,
 and release needs permission for the specific use.
 
+For a [walkthrough](src/studio/agent/README.md#publish-and-recover-a-walkthrough), keep the sequence ID
+and original operation key. After a lost reply or `output_invalid`, use `muslin.placement.find` with
+`sequenceId` and verify the page and every recorded placement before considering another publication.
+
 ## Work on Muslin
 
 The company setup sequence is available in this checkout. Start with [the studio workflow](README.md)

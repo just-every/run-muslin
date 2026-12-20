@@ -1,3 +1,4 @@
+import {publishedTours} from './tours.ts'
 import {managedHorizon} from './horizon.ts'
 import {eraseCopies} from './agent/erase.ts'
 import {edit,attachRender} from './films.ts'
@@ -107,6 +108,13 @@ export async function run(store:Store,action:string,input:Input,secret?:string){
   case 'placement.record':return placeForUse(store,input,'external')
   case 'placement.find':
    if(input.horizon!==undefined||input.cursor!==undefined||input.limit!==undefined)return managedHorizon(store,input)
+   if(input.sequenceId!==undefined){
+    if(input.assetId!==undefined||input.requestId!==undefined)throw new Refusal('Find a walkthrough by sequenceId alone')
+    const tours=await publishedTours(store,field(input,'sequenceId'))
+    const parts=new Set(tours.flatMap(t=>t.parts))
+    const items=(await placementsWithCustody(store)).filter(p=>parts.has(p.id))
+    return {tours,items}
+   }
    return placementsWithCustody(store,input.requestId?'proof:'+key(input.requestId,'Request ID'):input.assetId?field(input,'assetId'):undefined)
   case 'placement.reconcile':{
    const p=await store.get<Placement>('placement',field(input,'placementId'))

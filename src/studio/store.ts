@@ -24,7 +24,7 @@ interface Stored {id:string;actor:string;created_at:string;body:string}
 function decode<T>(row:Stored):Row<T>{
  return {...JSON.parse(row.body),id:row.id,actor:row.actor,createdAt:row.created_at}
 }
-export type Transition=(kind:string,id:string,record:object,at:string)=>D1PreparedStatement|null
+export type Transition=(kind:string,id:string,record:object,at:string,afterInsert?:boolean)=>D1PreparedStatement|null
 export class Store {
  readonly db:D1Database
  readonly actor:string

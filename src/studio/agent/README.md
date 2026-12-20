@@ -48,6 +48,35 @@ At `8873dcb` the two existing managed-origin journeys passed. A synthetic `musli
 
 The shared agent door defaults to a 1 MiB JSON request and 600 requests per minute. Base installer grants accept one hour through 90 days. The issuer chooses the actual lifetime. No action extends a grant. Worker memory, D1 row and query limits, source file validation and delivery constraints still apply. A successful walkthrough edit does not establish that a large release fits one Worker invocation. Only the participant or rights holder can supply their evidence, and only the external controller can confirm removal of its copy.
 
+## Publish and recover a walkthrough
+
+Save the ordered still cut IDs with `studio:edit`. Keep the returned sequence `id`, the cut digests and the operation key for each write. Check current rights for every step, including the named destination. Publish only with `studio:delivery` under the sponsor's policy.
+
+```jsonl
+{"name":"muslin.walkthrough.edit","arguments":{"payload":{"title":"Colours","cuts":["<first-cut>","<next-cut>"],"cta":"More","href":"/more"},"idempotency_key":"colours-edit-1"}}
+{"name":"muslin.placement.publish","arguments":{"payload":{"sequenceId":"<sequence>","destination":"Page","controller":"Desk"},"idempotency_key":"colours-page-1"}}
+{"name":"muslin.placement.find","arguments":{"payload":{"sequenceId":"<sequence>"}}}
+```
+
+A successful publish returns `sequenceId`, the page `url`, ordered `parts` and `created`. Each part is a real managed placement ID, even when two steps use the same cut. A new release produces a `placement.changed` event per step. With `studio:resource:placement`, open each returned `muslin://placement/<id>` link. The page has no separate placement ID. A single-cut publication still returns its own `id` and `url`.
+
+### If a reply is missing or says output_invalid
+
+1. Keep the original arguments, key, decision ID and error. A retained `output_invalid` on older builds can mean the whole tour is already live. A replay can return that same error. A dropped call can leave `call_in_progress` before or after the publication commits. Do not issue another publish to discover what happened.
+2. With `studio:read`, call `placement.find` with `sequenceId` alone on the updated Worker. Match exactly one entry in `tours` by destination and controller. Compare its actor and time to the operation. Join its ordered `parts` to `items` by `id`. Check the count, cut IDs, digests, grant versions, campaign tags and current status. The order of `items` can differ from the step order.
+3. For authorized available copies, check the page, disclosure and attribution. Compare each `<page-url>/media/<zero-based-index>` and each direct placement URL to the intended cut digest. Anonymous direct GETs count toward origin delivery. Walkthrough routes do not. Report the verified release with the original error. A missing event or counter cannot establish that nothing ran.
+4. If a match is missing, partial or ambiguous, check `placement.find` by each `assetId` for independent links left by earlier interrupted releases. Preserve the placement IDs and report the unresolved operation. Never infer a page from a label or automatically republish. Respect Stop and pending reviews. For authorized cleanup, remove each unwanted managed placement by its own ID and verify all affected paths. Removing one step closes the walkthrough while other direct placements can remain available.
+
+For an ordinary timeout, replay only the identical call and key when permitted. The saved receipt describes the original effect. A separately admitted call for the same sequence, destination and controller verifies the current records and returns `created: false` for an intact matching release, without a second change event. Conflicting campaign tags or closed links require inspection. A changed step needs a new sequence. Never refresh a walkthrough part in place.
+
+### Local Worker evidence, 2026-12-20 09:09 UTC
+
+At `93f84e7`, one and 21 steps returned `output_invalid` even on replay. All 22 direct placements and media paths served the expected bytes. Only the regular placement emitted a visible MCP change. The [updated journey](../../../tests/managed-origin.test.mjs) checks 23 placement events for the same three cases, replay, refusal, restart and withdrawal. Interrupted local requests left zero or all 21 placements. Three competing keys produced one release. The native batch commits before MCP saves the reply and events, so a hard interruption can leave a release without a complete event history. Reconciliation does not manufacture missing events.
+
+A separate review-policy run used 21 distinct cuts and verified both paths against every digest. A 469-character destination overflowed the generated step label at step 10. The original Worker refused after writing nine placements. The updated Worker refused without creating any, and the old links were found by asset and individually removed.
+
+No migration is required. To reverse the software, stop new publication, retain the current store and restore the previous build. Its sequence publication error returns and it lacks the sequence lookup. Keep the verified URLs and IDs. In a local reversal with both builds' releases, the original Worker served 4 pages, 44 media paths and 45 direct links before withdrawal and refused every path with 410 afterward. Never restore a pre-withdrawal snapshot to undo a software change.
+
 ## Reopen a campaign placement
 
 For each authorized cut, call `muslin.delivery.prepare` with its own delivery ID and the exact permitted destination and recipient. For example, the following payload identifies a paid portrait.
