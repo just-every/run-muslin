@@ -2,6 +2,36 @@
 
 Call `agentResponse(request, env, execute)` before ordinary app authentication or redirects. Return its response when it handles the path. Use the same canonical runtime bindings as the app and pass the dispatcher shared with the native studio routes. Base owns `/mcp`, protected-resource metadata, `/agents` and its person API, and the signed policy, grant, access-revocation and decision-relay routes. The specialist-event key challenge is served at `/api/rer/specialist-event-key`.
 
+## Discover the sponsor’s tools
+
+Call `tools/list` again after a grant, role or policy change. The list is private and has zero cache lifetime. The door checks effective exact scopes and answered policy classes. Muslin uses the current native operator’s role and the studio pause check to narrow those candidates. Only active owners and administrators can operate the studio. Discovery performs no studio action, creates no decision and changes no grant. Base still accounts for the request against the agent’s rate limit.
+
+| Delegation | What to expect |
+| --- | --- |
+| `studio:proof` | Prepare a request, attach a source or edit a story. The attachment and edit receipts carry references. |
+| `studio:read` | Includes request status, placement lookup, job status and rights checks. An unpublished cut needs `studio:evidence:cut` as well. A request-specific rights check can need `studio:evidence:rights`. |
+| [Explicit evidence scopes](#evidence-reads) | The response, source, revision, rights, grant and cut tools each require their own scope. Grant scope also covers the grant resource. Status and claim scopes serve resources and do not add tools. Older proof, read and wildcard grants confer no additional evidence access. |
+| `studio:delivery` | Includes publication. `studio:edit` saves the ordered walkthrough and `studio:read` recovers its placements. A listed publish operation can still fail on destination, policy or current rights for any step. |
+| `events:read` | Business agents can poll `muslin.events.list`. The door checks each referenced resource separately. A member can still poll while studio records are inaccessible. |
+
+A direct call missing its primary scope returns HTTP 403 with `insufficient_scope`. Report the exact scope once. A scoped studio call from a member returns `forbidden`. More scopes cannot repair that role. Two eligible sponsors with the same scopes can see the same names and receive different results for a particular record. Ownership, evidence, approval, revision, erasure and live rights checks still apply to the arguments and effect. Withdrawal can block a page and all its media while the publisher can still publish other eligible work.
+
+Muslin advertises `tools.listChanged: false` and refuses `subscriptions/listen` with `capability_not_declared`. The copied door uses the same filter for listing and subscription polling where enabled. The [isolated transport test](../../../tests/agent.test.mjs) enables subscriptions only in its fixture, observes a list change on promotion and demotion, and checks closure on Business Stop.
+
+### Local discovery check, 2026-12-20 10:39 UTC
+
+The starting Worker at `e72e007fc61a4d4901f77048f3bac3e91d64a986` already included #964 scope filtering and #965 queue paging. The recorded door moves from `270c0a32603162ce6a0ac1c945230a0d3fe2e419` to Base #967 `3964f76b29405d0099b0c2f28637044201cf0b04`. To compare built Workers, save the starting `dist/server` outside the checkout, build the new Worker and run the following with the saved directory’s absolute path. Leave `MUSLIN_PREVIOUS_WORKER` unset. That variable tests the earlier pre-pagination build.
+
+```sh
+MUSLIN_DISCOVERY_BASE=/absolute/path/to/saved/server node --test tests/studio-discovery.test.mjs tests/studio-evidence.test.mjs tests/agent-queues.test.mjs
+```
+
+On the same synthetic D1, demoting the native administrator under one Business token previously left all 15 names visible and `brand.get` returned HTTP 500. Now only event polling remains, the placement event disappears and restoring the role restores both views. The held cut read was refused on approval after restart. Base reports that early execution refusal as `execution_failed`. A held read under a superseded installer grant instead returned `insufficient_scope`. Renewing a grant never adds evidence automatically. Business Stop rejects Business credentials with HTTP 401. A valid installer grant previously listed studio operations during Stop despite `agents_paused` on calls. Its list now empties.
+
+Both queue cursors crossed two empty windows independently over the update. The synthetic private receipt stayed sealed with one attachment. Withdrawal still blocked the walkthrough after restart. For atomic publication and lost replies, run `node --test tests/managed-origin.test.mjs` and follow [the recovery steps](#if-a-reply-is-missing-or-says-output_invalid) using the ordered placement IDs.
+
+**Reversal.** Pause agents, keep D1 and media, and restore the starting Worker with its matching source and copy record. This restores the older role and Stop listing limits. The paused reversal kept the narrowed grant, brief, approval and review. Verify current authority and withdrawals before resuming. Preserve completed operations and their keys. No grant, schema or package migration is involved.
+
 ## Find older approvals and reviews
 
 Sign in at `/agents`. Follow **Older approvals** or **Older reviews** even on an empty page. **Newest** returns just that queue to the start. Each link keeps the other queue’s position in `approvalsAfter` or `reviewsAfter`. The dashboard shows pending approvals and open or flagged reviews. Open the exact approval to check its sponsor, action and evidence before deciding. Mark the intended review directly on the dashboard.

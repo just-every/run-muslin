@@ -1,8 +1,9 @@
 import {
-  ToolRefusal, type ApprovalSummary, type ClassAndFacts, type ClassId,
+  ToolRefusal, type AgentDoorOptions, type ApprovalSummary, type ClassAndFacts, type ClassId,
   type NativeTarget, type ToolContext, type ToolDefinition,
 } from '../../modules/agent-door/index.ts'
 import surface from '../../../agent-surface.json' with { type: 'json' }
+import { paused, isStudioRole } from '../access.ts'
 import { eventRef, type StudioEvent } from './events.ts'
 import { executeAs, isRecord, payloadOf, type Execute } from './native.ts'
 import { resourceName, resourceRef, resourceScope, resourceUri, type ResourceRef } from './resources.ts'
@@ -50,6 +51,15 @@ function inspection(value: unknown, readOnly: boolean): Inspection {
     throw new ToolRefusal('native_inspection_invalid','Muslin answered this call\'s inspection in a shape the door cannot read; nothing ran.',{next:'Report native_inspection_invalid with the tool name to the person you work for and carry on with other tools.'})
   }
   return value as Inspection
+}
+
+// Base has already resolved the active operator, effective scopes and policy.
+// Its events reader checks each resource separately, even for non-editors.
+export function studioToolFilter(db: D1Database): NonNullable<AgentDoorOptions['filterTools']> {
+  return async ({ person }, names) => {
+    if (isStudioRole(person.role) && !await paused({ db })) return names
+    return names.filter(name => name === 'muslin.events.list')
+  }
 }
 
 export function studioTools(execute: Execute): ToolDefinition[] {

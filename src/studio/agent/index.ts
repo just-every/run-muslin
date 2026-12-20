@@ -10,7 +10,7 @@ import { eventPairing, eventRef, type StudioEvent } from './events.ts'
 import { executeAs, isRecord, payloadOf, type Execute } from './native.ts'
 import { prompts } from './prompts.ts'
 import { resourceUri, studioResources } from './resources.ts'
-import { studioTools } from './tools.ts'
+import { studioToolFilter, studioTools } from './tools.ts'
 
 export { agentAdmission } from './native.ts'
 export { sendDueStudioEvent, studioEventStatement } from './events.ts'
@@ -52,6 +52,7 @@ function studioDoor(env: Bindings, execute: Execute) {
     tools: studioTools(execute), resources, prompts,
     notTools: surface.notTools as AgentDoorOptions['notTools'],
     installer,
+    filterTools: studioToolFilter(env.DB),
     // Approval execution has a saved principal, without the original bearer.
     // Recheck the exact grant, including supersession, before a held read runs.
     async currentScopes(principal) {

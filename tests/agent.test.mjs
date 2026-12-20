@@ -4,7 +4,9 @@ import { readdir, readFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { agentAdmission, agentResponse, sendDueStudioEvent, studioEventStatement } from '../src/studio/agent/index.ts'
-import { INSTALLER_GRANT_TYPE, ToolRefusal } from '../src/modules/agent-door/index.ts'
+import { agentPeople, agentTrust } from '../src/studio/agent/bindings.ts'
+import { studioToolFilter, studioTools } from '../src/studio/agent/tools.ts'
+import { CORE_CAPABILITIES, createAgentDoor, INSTALLER_GRANT_TYPE, ToolRefusal } from '../src/modules/agent-door/index.ts'
 import { accessToken, autonomousPolicy, policyEnvelope, signJws } from './agent-crypto.mjs'
 import { hashToken } from '../src/modules/operator-auth/crypto.mjs'
 function d1(sqlite) {
@@ -241,6 +243,53 @@ test('installer grants run scoped canonical arguments under native Pause and Bas
   assert.equal(refusal(await f.tool(token, 'brief.save', args)), 'agents_paused')
   assert.equal(refusal(await f.tool(token, 'brief.save', mutation('Paused', 'paused', 2))), 'agents_paused')
   assert.equal(f.executions, 1)
+})
+
+// Muslin itself omits subscriptions. Exercise the copied transport separately
+// with the same studio registry, sponsor resolution, filter and signed policy.
+test('a subscription-enabled door signals changes to the sponsor’s own list', { timeout: 15000 }, async t => {
+  const f = await fixture(t, { paired: true })
+  await f.adopt(autonomousPolicy())
+  const member = { sub: 'member-business', email: 'member@example.test' }
+  const token = await f.token({ ...member, scope: 'studio:evidence:cut events:read' })
+  const eventsOnly = await f.token({ ...member, scope: 'events:read' })
+  const door = createAgentDoor({
+    seed: 'muslin', name: 'Muslin', specialist: 'media', origin, db: f.env.DB,
+    trust: agentTrust(f.env), people: agentPeople(f.env),
+    capabilities: [...CORE_CAPABILITIES, 'events', 'subscriptions'],
+    tools: studioTools(() => assert.fail('Discovery dispatched a studio operation')),
+    filterTools: studioToolFilter(f.env.DB),
+  })
+  const rpc = (auth, method, params = {}) => door.handle(new Request(origin + '/mcp', {
+    method: 'POST', headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 12, method, params }),
+  }))
+  async function listen(auth) {
+    const stream = await rpc(auth, 'subscriptions/listen', { notifications: { toolsListChanged: true } })
+    assert.equal(stream.headers.get('content-type'), 'text/event-stream')
+    const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader()
+    t.after(() => reader.cancel())
+    const next = async () => JSON.parse((await reader.read()).value.slice('data: '.length))
+    assert.equal((await next()).method, 'notifications/subscriptions/acknowledged')
+    return { next, reader }
+  }
+  const list = async () => (await (await rpc(token, 'tools/list')).json()).result.tools.map(tool => tool.name)
+  assert.deepEqual(await list(), ['muslin.events.list'])
+  const unchanged = await listen(eventsOnly)
+  const visible = await listen(token)
+  for (const role of ['admin', 'member']) {
+    f.sqlite.prepare("UPDATE oa_operators SET role=? WHERE id='member-native'").run(role)
+    const change = await visible.next()
+    assert.equal(change.method, 'notifications/tools/list_changed')
+    assert.deepEqual(change.params, { _meta: { 'io.modelcontextprotocol/subscriptionId': 12 } })
+    assert.deepEqual(await list(), role === 'admin' ? ['muslin.cut.find', 'muslin.events.list'] : ['muslin.events.list'])
+  }
+  f.sqlite.exec('UPDATE bs_settings SET stopped=1')
+  // The events-only stream must go straight from acknowledgment to closure.
+  for (const { next, reader } of [unchanged, visible]) {
+    assert.equal((await next()).result.resultType, 'complete')
+    assert.equal((await reader.read()).done, true)
+  }
 })
 
 test('signed Business policy, native authority and rights gate publishing and its events', async t => {

@@ -108,7 +108,12 @@ function receipt(action:string,payload:unknown):NativeReceipt{
 }
 export async function admit(store:Store,action:string,input:Input,effect:()=>Promise<unknown>,estimate:(input:Input)=>Promise<number>){
  const agent=agentAdmission(input)
- await active(store)
+ try{
+  await active(store)
+ }catch(error){
+  if(agent&&error instanceof Refusal)throw new ToolRefusal('forbidden',error.message)
+  throw error
+ }
  if(!agent){
   if(action.startsWith('agent.'))throw new Refusal('Agent authentication required',403)
   return effect()
