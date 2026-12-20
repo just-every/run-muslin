@@ -38,6 +38,42 @@ Call `muslin.delivery.send` with `deliveryId`. A replay of its operation key ret
 
 After `muslin.rights.record_withdrawal` for the grant and channel, use `affected` to identify copies. Pass an affected controller's `deliveryId` to `muslin.placement.remove` and check `muslin.placement.reconcile` for confirmation. Check the other channel separately.
 
+## Check managed links before a campaign ends
+
+With `studio:read`, POST these JSON-RPC requests to `/mcp`. Start with only a current or future UTC horizon. Use your own date ending in Z. The example pages one link at a time for inspection.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"muslin.placement.find","arguments":{"payload":{"horizon":"2026-12-27T04:49:25.799Z","limit":1}}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"muslin.placement.find","arguments":{"payload":{"horizon":"2026-12-27T04:49:25.799Z","limit":1,"cursor":"<nextCursor>"}}}}
+```
+
+Read `result.structuredContent.items`. Repeat with the same horizon and returned `nextCursor` until null. The default limit is 20, with integers 1–50 accepted. Each page recomputes current rights across the studio at `asOf`. Restart from page one on a stale cursor or after making changes. Omit horizon, cursor and limit for the ordinary history search. Do not mix the studio-wide query with asset or request filters.
+
+1. Escalate `withdrawn`, `expired` and other `unavailable` links first. Check `reasons` and stop using blocked material. A later grant cannot reopen the old cut. Permanently removed links contribute only to `retired` and stay closed. Managed removal is immediate with no pending phase.
+2. Refresh `upcoming` links in order of earliest loss. The selected revision's coverage starts at `from` inclusive and ends at `until` exclusive. A loss exactly at the horizon is included. For these rows `reasons` explains what fails **at that future boundary**. Check `allowedNow` separately. All ingredients must remain covered by the cut's bound grant versions. Known later losses are omitted.
+3. Review `unknown` rows last. A missing start or no known end cannot establish a guaranteed window. Equal deadlines sort by placement ID. `total` includes unknowns.
+
+To verify a replacement, rerun the query with a later horizon if necessary. Disappearance alone cannot verify success. Use the returned asset ID for the full placement history, then reopen your own authorized job. Compare the placement ID, URL, campaign, revision, current cut ID, digest, grant IDs, format and dimensions. An undo creates another revision. The separate placement resource below needs `studio:resource:placement` and includes recorded response counts.
+
+```jsonl
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"muslin.placement.find","arguments":{"payload":{"assetId":"<assetIds[0]>"}}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"muslin.job.status","arguments":{"payload":{"jobId":"<cutId>"}}}}
+{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"muslin://placement/<id>"}}
+```
+
+This forecasts recorded rights only. It cannot predict new restrictions, establish audience access, verify stored bytes, or inspect external copies. Walkthrough steps (`walkthroughStep`) require a new walkthrough. The query reads current records and grants on every page, so the page limit bounds output, not database work. Concurrent changes can require another read.
+
+### Local Worker evidence — Sun Dec 20 04:50:10 UTC 2026
+
+After the pinned build, run `"$HOME/reap" node --test tests/managed-origin.test.mjs` in the Cloud builder. The fixture uses synthetic PNGs, local D1 and MCP against the emitted Worker with outbound traffic refused. Its dates move with the clock.
+
+- On base `a0bdfe1`, the seven-day query with limit 1 returned all three links, including the one beyond the horizon. Current authorization had no projected end.
+- At 2026-12-20T04:49:26.878Z the updated read returned two matches across two pages. The 1920×1080 landscape ended December 22 at 04:49:25.799Z. The 1080×1080 square ended exactly at the example horizon. The portrait ended one millisecond later and the external record was excluded. Before and after paging, the placement resource matched exactly, including one GET 200 and one GET 304. A resource-only agent received `insufficient_scope`. Invalid limits, dates and cursors were refused.
+- A second grant left revision 1 unchanged. After a local refresh only the square remained in range. With horizon `2026-12-30T04:49:25.799Z`, revision 2 appeared once with two grants and coverage through December 29 at 04:49:25.799Z. Job digest and resource history matched. Undo restored the original deadline at revision 3. The old cursor was refused.
+- Website withdrawal moved the square ahead of the landscape. After permanent landscape removal a refresh was refused. An undated grant appeared last as unknown. A six-second grant passed from upcoming to expired. The withdrawn, retired and expired URLs each returned HTTP 410.
+
+The read creates no placement changes to reverse. For an authorized edit, follow the undo procedure below while both cuts are permitted. To roll back the feature, revert the change and rebuild. No migration or counter repair is needed. Stop sending horizon queries to the old Worker because it ignores these fields.
+
 ## Refresh or undo a managed link
 
 Use `studio:read`, `studio:edit` and `studio:delivery`. A managed placement keeps its URL, destination, controller, campaign and UTM tags. Choose the same source assets, use, format and dimensions. Walkthrough steps belong to their release. For a controller delivery use the [controller workflow](#refresh-one-controller-placement).

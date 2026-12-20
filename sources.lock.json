@@ -734,7 +734,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "2f841d89d8eba1862f42324fffde66a6a4d1ee1e151d5c8c9f45f398f93e90e5",
+      "sha256": "e0b0972b44620099108d31390103f5dea12f6f591b207dfef824995baa4867df",
       "executable": false
     },
     "AGENTS.md": {
@@ -3014,7 +3014,7 @@
       "executable": false
     },
     "src/studio/actions.ts": {
-      "sha256": "0f0318c96415fc4c207154d8617e8acb97b9a8db68b23d455a4b73636bfd8d22",
+      "sha256": "91dfb710a25f5020fc85a6efa516be55f39026dfdbc69df32d04c68427502860",
       "executable": false
     },
     "src/studio/admission.ts": {
@@ -3046,7 +3046,7 @@
       "executable": false
     },
     "src/studio/agent/README.md": {
-      "sha256": "8cdb96baece24a3a5ba4269919555b45bbfbc8ad374b480b359bc04c581f4fb8",
+      "sha256": "e776f988f39698c949f76385b9e043d686dd490dea9130741b70beba3b453af8",
       "executable": false
     },
     "src/studio/agent/resources.ts": {
@@ -3233,6 +3233,10 @@
       "sha256": "8f17ca09e924a679d9e38ce8498abf76861a8be3442e46b80f54377bfe0858d7",
       "executable": false
     },
+    "src/studio/horizon.ts": {
+      "sha256": "ee052f95ad8b439485a0c4e87f5d67f8fae46850827f28261a7f029ec9334525",
+      "executable": false
+    },
     "src/studio/jobs.ts": {
       "sha256": "56a63dee2f348631b0ef0cb8522069d8310de050d4de58b8788eb22d28d6a1b1",
       "executable": false
@@ -3286,7 +3290,7 @@
       "executable": false
     },
     "src/studio/managed.ts": {
-      "sha256": "cede858f7f626c3aba8547e7054e7d6b65db9347d679039901e7ecfc0a0bc8f5",
+      "sha256": "53253ed527d48d813bfd223abb839199809a606295d6e36f11eb48b072638c32",
       "executable": false
     },
     "src/studio/media/capture.ts": {
@@ -3602,7 +3606,7 @@
       "executable": false
     },
     "tests/managed-origin.test.mjs": {
-      "sha256": "8ab43cdf5a282d4cbdf2d0c176c02a5520e868bdb837c721f62122682015ea29",
+      "sha256": "dc8b62b4cea0b2cd140d65e805ec2d0e8c14532f0bfe994829743e5b272782d9",
       "executable": false
     },
     "tests/move.test.mjs": {

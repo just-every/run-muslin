@@ -1,3 +1,4 @@
+import {managedHorizon} from './horizon.ts'
 import {eraseCopies} from './agent/erase.ts'
 import {edit,attachRender} from './films.ts'
 import {ingest,search,read,erase} from './library/index.ts'
@@ -98,7 +99,9 @@ export async function run(store:Store,action:string,input:Input,secret?:string){
   }
   case 'placement.publish':return placeForUse(store,input,'managed')
   case 'placement.record':return placeForUse(store,input,'external')
-  case 'placement.find':return placementsWithCustody(store,input.requestId?'proof:'+key(input.requestId,'Request ID'):input.assetId?field(input,'assetId'):undefined)
+  case 'placement.find':
+   if(input.horizon!==undefined||input.cursor!==undefined||input.limit!==undefined)return managedHorizon(store,input)
+   return placementsWithCustody(store,input.requestId?'proof:'+key(input.requestId,'Request ID'):input.assetId?field(input,'assetId'):undefined)
   case 'placement.reconcile':{
    const p=await store.get<Placement>('placement',field(input,'placementId'))
    if(p.kind==='managed'||p.deliveryId)throw new Refusal('Check the managed or provider receipt instead')

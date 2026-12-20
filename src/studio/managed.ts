@@ -22,20 +22,27 @@ function authorization(grants: Grant[], use: Use, from: string, selectedUntil: s
   const atRelease = evaluate(grants, use, from)
   if (!atRelease.allowed) return null
 
+  const loss = firstLoss(grants, use, instant(from), instant(selectedUntil ?? now))
+  if (loss) return { from, until: loss.until, endedBy: 'rights', grantIdsAtStart: atRelease.grantIds }
+  return { from, until: selectedUntil, endedBy: superseded ? 'superseded' : selectedUntil ? 'removed' : null,
+    grantIdsAtStart: atRelease.grantIds }
+}
+
+// Coverage can only lapse at an end or withdrawal. Recheck the whole use
+// there because another bound grant may still cover the same ingredient.
+export function firstLoss(grants: Grant[], use: Use, start: number, limit: number) {
   const boundaries = new Set<number>()
   for (const grant of grants) {
     if (grant.endsAt) boundaries.add(instant(grant.endsAt))
     for (const event of grant.withdrawals ?? []) boundaries.add(instant(event.at))
   }
-  const start = instant(from), limit = instant(selectedUntil ?? now)
   for (const time of [...boundaries].sort((a, b) => a - b)) {
     if (!(time > start && time <= limit)) continue
     const until = new Date(time).toISOString()
-    if (!evaluate(grants, use, until).allowed)
-      return { from, until, endedBy: 'rights', grantIdsAtStart: atRelease.grantIds }
+    const check = evaluate(grants, use, until)
+    if (!check.allowed) return { until, reasons: check.reasons }
   }
-  return { from, until: selectedUntil, endedBy: superseded ? 'superseded' : selectedUntil ? 'removed' : null,
-    grantIdsAtStart: atRelease.grantIds }
+  return null
 }
 
 // The immutable placement is revision one, including for links issued before tracking changes.
