@@ -10,7 +10,7 @@ export function field(input: Input, key: string, max=512) {
 }
 export function list(input: Input, key:string) {
  const items=input[key]
- if (!Array.isArray(items) || !items.length || items.length>60) throw new Refusal('Check '+key)
+ if (!Array.isArray(items) || !items.length) throw new Refusal('Check '+key)
  return [...new Set(items.map(value=>field({[key]:value}, key)))]
 }
 export function json(data:unknown, status=200) {

@@ -45,9 +45,12 @@ with those fields in `payload` and a stable `idempotency_key` alongside it. Retu
 the brief’s `structuredContent.id`. If access or the save is refused, report the exact code and reason.
 If approval is pending, surface the approval request and leave the save unconfirmed.
 
-Stop at the private brief. Production needs authorized source media, customer stories need genuine
-contributions and consent, and release needs permission for the specific use. Do not capture, render
-or deliver anything for this step.
+For a brief-only task, finish with the private receipt. For an authorized production task, continue
+through the [studio workflow](src/studio/agent/README.md#resume-an-authorized-production).
+Use the company’s existing delegation for each permitted step. Keep the first permission for each
+kind of work, respect company review, denial, Stop and revocation, and never approve your own work.
+Production needs authorized source media, customer stories need genuine contributions and consent,
+and release needs permission for the specific use.
 
 ## Work on Muslin
 

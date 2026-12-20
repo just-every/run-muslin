@@ -67,6 +67,12 @@ export async function run(store:Store,action:string,input:Input,secret?:string){
   case 'brand.get': return store.all<Brief>('brief')
   case 'brief.save': return saveBrief(store,input)
   case 'asset.search': return search(store.db)
+  case 'grant.find':return {items:await permissions(store,field(input,'assetId'))}
+  case 'cut.find':{
+   const cuts=await store.all<Cut>('cut',field(input,'assetId'))
+   return {items:cuts.filter(c=>c.actor===store.actor).map(({id,briefId,format,digest,createdAt,grantIds})=>
+    ({id,briefId,format,digest,createdAt,grantIds}))}
+  }
   case 'asset.ingest': return ingestSource(store,input)
   case 'rights.record_evidence': {
    await privateStudioSource(store,field(input,'assetId'))

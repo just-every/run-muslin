@@ -18,6 +18,36 @@ The MCP arguments for an edit, for example, use this shape.
 
 Save with `studio:edit` before gathering media. Include a stable `idempotency_key` on mutations and supply `expected_revision` only when you know the current revision. Keep the returned `structuredContent.id`. To verify the brief independently, use `resources/read` with `studio:resource:brief` and URI `muslin://brief/<id>`. Compare the saved fields, including `destination`, which defaults to `channel` when omitted.
 
+## Resume an authorized production
+
+Use `tools/list` to check the available scopes. The company decides which kinds of work may proceed and whether to require approval, review after execution or denial. Keep the same operation key on a retry. On a pending approval, retain its ID, continue independent permitted work and verify the decision and actual effect before proceeding. Respect Stop, expiry and revocation. Never change policy, sponsor or scope to finish a blocked call.
+
+1. With `studio:read`, call `muslin.asset.search` and `muslin.brand.get` with empty payloads. Match the source digest, origin, rights reference and brief. Read `muslin://claim/<briefId>` with `studio:resource:claim` for the saved claim source. For new company media use `muslin.asset.ingest` with `studio:edit` and `name, mime, origin, source, rightsRef, bytesBase64`. Only ingest authorized originals.
+2. With `studio:resource:grant`, call `muslin.grant.find` with `assetId`. Compare exact versions, dates, channels, placements, attribution, disclosure and withdrawals. If documented terms are missing, use `muslin.rights.record_evidence` under `studio:rights` only from supplied authority. Preserve every named location and recipient. Never shorten a list by substituting a wildcard. An evidence reference alone cannot authorize publication.
+3. With `studio:read`, call `muslin.rights.check` for the proposed use. With `studio:edit`, make a variant from a saved brief. Use the same audience as the brief. To recover unpublished output, use `muslin.cut.find` with `assetId` for your sponsor's revision IDs. Reopen with `muslin.job.status` and check rights again with `cutId`.
+4. With `studio:delivery`, publish the permitted placement. Verify the URL and digest. Read [origin counts](#compare-origin-delivery-across-revisions) with `studio:resource:placement`, then [check upcoming losses](#check-managed-links-before-a-campaign-ends). Refresh or undo while both cuts are authorized. On withdrawal stop use, record the actual restriction and verify each affected placement. A new permission needs a new cut and a fresh link if the old link closed.
+
+Example `tools/call` parameters for an already authorized source and a public website brief follow. Substitute the recorded publisher, purpose, territory, audience and placement.
+
+```jsonl
+{"name":"muslin.grant.find","arguments":{"payload":{"assetId":"<asset>"}}}
+{"name":"muslin.rights.check","arguments":{"payload":{"assetId":"<asset>","channel":"website","publisher":"<publisher>","purpose":"Launch","audience":"Public","territory":"Worldwide"}}}
+{"name":"muslin.variant.make","arguments":{"payload":{"assetId":"<asset>","briefId":"<brief>","channel":"website","publisher":"<publisher>","purpose":"Launch","territory":"Worldwide","format":"square","alt":"White paper"},"idempotency_key":"paper-square-1"}}
+{"name":"muslin.cut.find","arguments":{"payload":{"assetId":"<asset>"}}}
+{"name":"muslin.rights.check","arguments":{"payload":{"cutId":"<cut>"}}}
+{"name":"muslin.placement.publish","arguments":{"payload":{"cutId":"<cut>","destination":"Page 60","controller":"Desk"},"idempotency_key":"paper-page60-1"}}
+```
+
+For participant material, use `muslin://proof-request/<requestId>` with `studio:resource:proof-request` for your sponsor's request status. Under `studio:proof`, read `muslin.proof.response.read` with `requestId` and the applicable `reviewId` and `receiptId`. A missing answer, decline or unverified source supplies no permission. Attach the actual returned receipt with `muslin.proof.source.attach`, then call `muslin.proof.source.describe` with `requestId, sourceId`. Check the saved edit using `muslin.proof.revision.read` with `requestId, id, version`. Inspect `muslin.proof.rights.inspect` with `requestId` and `subject: {kind: "source", id: "<sourceId>"}`. Pass each returned `beforeVersion` until null. Check the exact [use and revision](../proof/README.md) with `muslin.rights.check`. Keep private intake, participant confirmation and release permission separate.
+
+### Disposable Worker check, 2026-12-20 07:32 UTC
+
+At `8873dcb` the two existing managed-origin journeys passed. A synthetic `muslin.rights.record_evidence` call with `placements` set to Page 0 through Page 60 failed with `studio_refused` and `Check placements`. The updated Worker retained all 61 names, refused an unlisted page and served Page 60 after company approval. The same publication under a live block returned `policy_blocked`. An agent attempting the approval received HTTP 403. Company review allowed revision 2 and recorded it for review. Pause held the undo. Autonomous undo after resume appended revision 3 with the original digest. After revocation and restart the attempted removal returned HTTP 401.
+
+[The Worker tests](../../../tests/managed-origin.test.mjs) contain the exact synthetic calls, including a 21-step walkthrough edit, a 33-citation story, missing evidence, the old counter schema, inclusive horizon pages, expiry and withdrawal. Rebuild before running `node --test tests/managed-origin.test.mjs`. These changes need no migration. To roll back the software, restore the prior build and keep the data. Older editors may refuse new drafts beyond their previous limits. Preserve recorded versions and restrictions.
+
+The shared agent door defaults to a 1 MiB JSON request and 600 requests per minute. Base installer grants accept one hour through 90 days. The issuer chooses the actual lifetime. No action extends a grant. Worker memory, D1 row and query limits, source file validation and delivery constraints still apply. A successful walkthrough edit does not establish that a large release fits one Worker invocation. Only the participant or rights holder can supply their evidence, and only the external controller can confirm removal of its copy.
+
 ## Reopen a campaign placement
 
 For each authorized cut, call `muslin.delivery.prepare` with its own delivery ID and the exact permitted destination and recipient. For example, the following payload identifies a paid portrait.

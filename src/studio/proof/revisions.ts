@@ -73,7 +73,7 @@ function disclosed(request: RequestRow): string {
 }
 
 function quote(original: string, sourceId: string, input: Record<string, unknown>, disclosure: string): Quote {
-  const ranges = list(input.ranges, "Quotation ranges", 1, 12).map(value => {
+  const ranges = list(input.ranges, "Quotation ranges", 1, original.length).map(value => {
     const range = object(value, "Quotation range")
     const start = integer(range.start, "Range start", 0, original.length)
     const end = integer(range.end, "Range end", start + 1, original.length)
@@ -156,17 +156,21 @@ export function citationKey(id: string, version: number): string {
 export async function citations(db: Db, requestId: string, references: { id: string; version: number }[]) {
   const requested = new Map(references.map(ref => [citationKey(ref.id, ref.version), ref]))
   const found = new Map<string, CitationRow>()
-  if (!requested.size) return found
-  const results = await db.batch<CitationRow>([...requested.values()].map(ref => db.prepare(`
-    SELECT r.*, s.evidence AS source_evidence
-    FROM proof_revisions r LEFT JOIN proof_sources s
-      ON s.id = json_extract(r.body, '$.sourceId') AND s.request_id = r.request_id
-    WHERE r.request_id = ? AND r.id = ? AND r.version = ?
-  `).bind(requestId, ref.id, ref.version)))
-  for (const result of results) {
-    const row = result.results[0]
-    if (!row) return missing()
-    found.set(citationKey(row.id, row.version), row)
+  // Revisions are immutable. Bound each D1 batch and check every distinct
+  // reference, including citations shared across claims.
+  const refs = [...requested.values()]
+  for (let start = 0; start < refs.length; start += 32) {
+    const results = await db.batch<CitationRow>(refs.slice(start, start + 32).map(ref => db.prepare(`
+      SELECT r.*, s.evidence AS source_evidence
+      FROM proof_revisions r LEFT JOIN proof_sources s
+        ON s.id = json_extract(r.body, '$.sourceId') AND s.request_id = r.request_id
+      WHERE r.request_id = ? AND r.id = ? AND r.version = ?
+    `).bind(requestId, ref.id, ref.version)))
+    for (const result of results) {
+      const row = result.results[0]
+      if (!row) return missing()
+      found.set(citationKey(row.id, row.version), row)
+    }
   }
   return found
 }
@@ -176,7 +180,7 @@ function readClaim(value: Record<string, unknown>) {
     section: oneOf(value.section, sections, "Claim section"),
     statement: text(value.statement, "Claim wording", 2_000),
     measurement: measurement(value.measurement),
-    evidence: list(value.evidence ?? [], "Claim evidence", 0, 8).map(entry => {
+    evidence: list(value.evidence ?? [], "Claim evidence", 0).map(entry => {
       const item = object(entry, "Evidence reference")
       return {
         id: key(item.id, "Evidence excerpt ID"),
@@ -225,10 +229,8 @@ function groundClaim(input: ReturnType<typeof readClaim>, found: Map<string, Cit
 }
 
 async function story(db: Db, request: RequestRow, input: Record<string, unknown>): Promise<Story> {
-  // Bound D1 work independently of the sizes of the individual claims.
-  const inputs = list(input.claims, "Story claims", 1, 20).map(value => readClaim(object(value, "Claim")))
+  const inputs = list(input.claims, "Story claims", 1).map(value => readClaim(object(value, "Claim")))
   const references = inputs.flatMap(item => item.evidence)
-  if (references.length > 32) return invalid("A story revision may cite up to 32 excerpts.")
   const found = await citations(db, request.id, references)
   const claims = inputs.map(value => groundClaim(value, found))
   const factual = claims.filter(value => value.issues.length === 0).map(({ section, statement, measurement }) =>

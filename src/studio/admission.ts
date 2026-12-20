@@ -3,6 +3,8 @@ import {ToolRefusal} from '../modules/agent-door/index.ts'
 import {agentAdmission,type Inspection,type NativeReceipt,type StudioEvent} from './agent/index.ts'
 import {resourceRef} from './agent/resources.ts'
 import {Store,Refusal,field,hash,type Input} from './store.ts'
+import {ProofError} from './proof/data.ts'
+import {requestStatus} from './proof/requests.ts'
 import {permissions} from './permissions.ts'
 import {linkState,LinkConflict} from './managed.ts'
 import {trace,renderJob} from './cuts.ts'
@@ -50,6 +52,16 @@ async function resource(store:Store,input:Input){
  const ref=resourceRef(input)
  if(!ref)return null
  const {kind,id}=ref
+ if(kind==='claim'){
+  const brief=await store.get<{claimEvidence:string}>('brief',id)
+  return {briefId:id,claimEvidence:brief.claimEvidence}
+ }
+ if(kind==='proof-request'){
+  try{
+   const {requestId,state,links,answers}=await requestStatus(store.db.withSession('first-primary'),store.actor,{requestId:id})
+   return {requestId,state,links,answers}
+  }catch(error){if(error instanceof ProofError&&error.status===404)return null;throw error}
+ }
  if(kind==='source')return (await search(store.db)).find(a=>a.id===id)??null
  if(kind==='grant')return (await permissions(store)).find(g=>g.id===id)??null
  if(kind==='placement'){
@@ -127,6 +139,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   if(e instanceof LinkConflict)throw new ToolRefusal('revision_conflict',e.message,{current_revision:e.revision})
   if(e instanceof DeliveryError&&e.code!=='persistence_unavailable')
    throw new ToolRefusal('delivery_'+e.code,e.message,{reason:e.message})
+  if(e instanceof ProofError)throw new ToolRefusal(e.code,e.message,{reason:e.message})
   if(e instanceof LibraryError)throw new ToolRefusal(e.code,e.message,{reason:e.message,...(e.field?{field:e.field}:{})})
   if(e instanceof Refusal&&e.message==='budget_exhausted')throw new ToolRefusal('budget_exhausted','The provider spend budget for this agent or day is used up; nothing was generated.',{next:'Carry on with work that needs no generation; spend opens again when the day\'s budget resets.'})
   // The native reason is what the agent acts on; the bare code alone says nothing.

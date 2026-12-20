@@ -488,6 +488,9 @@ test('eligible sponsors in one studio see only their own job handles, keys and r
  const brief=await native('brief.save',{brand:'Museum',product:'Exhibit',colour:'#192845',hook:'Visit the museum',cta:'Visit',claimEvidence:'Programme',audience:'Public',purpose:'Preview',channel:'website'})
  await native('rights.record_evidence',{assetId:asset.id,holder:'Gallery',evidence:'Loan form',terms:'Website',channels:['website'],publishers:['Muslin'],audiences:['Public'],territories:['Worldwide'],purposes:['Preview'],edits:['crop','text']})
  const {id:jobId}=await native('variant.make',{assetId:asset.id,briefId:brief.id,channel:'website',publisher:'Muslin',territory:'Worldwide',purpose:'Preview',format:'landscape',alt:'Visit the museum'})
+ const findCuts=async token=>(await rpc(token,'tools/call',{name:'muslin.cut.find',arguments:{payload:{assetId:asset.id}}})).result.structuredContent.items
+ assert.deepEqual((await findCuts(owner)).map(c=>c.id),[jobId])
+ assert.deepEqual(await findCuts(admin),[])
  assert.equal((await status(owner,{jobId})).result?.structuredContent?.id,jobId)
  const missing=await status(admin,{jobId:crypto.randomUUID()})
  assert.ok(refusal(missing))

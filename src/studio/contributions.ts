@@ -8,6 +8,7 @@ import {Refusal,Store,type Input} from './store.ts'
 
 export async function contribution(store:Store,env:Bindings,action:string,input:Input){
  const perform=(name:string,data:Input)=>proof(env.DB,store.actor,name,data,env.AUTH_ORIGIN)
+ if(action==='proof.rights.inspect')return perform('rights.inspect',input)
  if(action==='proof.story.edit'&&(input.kind==='clip'||input.kind==='quote'))return perform('proof.excerpt.edit',input)
  if(action==='proof.request.reconcile'){
   const observed=await perform('proof.request.recheck',input) as {state:string}

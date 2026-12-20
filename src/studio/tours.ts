@@ -5,9 +5,19 @@ import { type Input,Store,Refusal,field } from './store.ts'
 
 interface Sequence {title:string;cta:string;href:string;frameOrigins:string[];cuts:string[]}
 interface Release extends Sequence {parts:string[];sequenceId:string;destination:string;controller:string}
+// Bound concurrent D1 reads independently of the number of steps.
+async function frames(store:Store,ids:string[]){
+ const unique=[...new Set(ids)]
+ const checked=new Map<string,Awaited<ReturnType<typeof current>>>()
+ for(let i=0;i<unique.length;i+=8){
+  const batch=await Promise.all(unique.slice(i,i+8).map(id=>current(store,id)))
+  for(const cut of batch)checked.set(cut.id,cut)
+ }
+ return ids.map(id=>checked.get(id)!)
+}
 export async function saveSequence(store:Store,input:Input){
- if(!Array.isArray(input.cuts)||!input.cuts.length||input.cuts.length>20)throw new Refusal('Select between one and twenty cuts')
- const cuts=await Promise.all(input.cuts.map(id=>current(store,field({id},'id'))))
+ if(!Array.isArray(input.cuts)||!input.cuts.length)throw new Refusal('Select at least one cut')
+ const cuts=await frames(store,input.cuts.map(id=>field({id},'id')))
  if(cuts.some(c=>c.mime&&!c.mime.startsWith('image/')))throw new Refusal('Select still frames for walkthrough steps')
  if(!cuts.every(c=>JSON.stringify({...c.use,assetIds:[],revision:''})===JSON.stringify({...cuts[0].use,assetIds:[],revision:''})))throw new Refusal('Choose cuts covered for the same use')
  const sequence:Sequence={title:field(input,'title'),cta:field(input,'cta'),href:field(input,'href'),cuts:cuts.map(c=>c.id),
@@ -19,7 +29,7 @@ function content(id:string,tour:Sequence,cuts:Awaited<ReturnType<typeof current>
 }
 export async function publishSequence(store:Store,input:Input,origin:string,publisher:string){
  const tour=await store.get<Sequence>('sequence',field(input,'sequenceId'))
- const cuts=await Promise.all(tour.cuts.map(id=>current(store,id)))
+ const cuts=await frames(store,tour.cuts)
  for(const cut of cuts)requireManagedScope(cut.use,publisher,origin)
  const id=crypto.randomUUID()
  const previous=await store.all<Release & {sequenceId:string}>('tour')
@@ -41,7 +51,7 @@ export async function publishSequence(store:Store,input:Input,origin:string,publ
 }
 export async function tourResponse(store:Store,request:Request,id:string,who:Viewer,index?:string){
  const tour=await store.get<Release>('tour','tour_'+id)
- const cuts=await Promise.all(tour.cuts.map(c=>current(store,c)))
+ const cuts=await frames(store,tour.cuts)
  for(const cut of cuts)requireViewer(cut.use,who)
  const removed=await store.all<{placementId:string}>('removal')
  if(removed.some(r=>tour.parts.includes(r.placementId)))throw new Refusal('Walkthrough removed',410)

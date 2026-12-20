@@ -61,9 +61,9 @@ export function integer(value: unknown, label: string, min: number, max = Number
   return value
 }
 
-export function list(value: unknown, label: string, min: number, max: number): unknown[] {
-  if (!Array.isArray(value) || value.length < min || value.length > max) {
-    return invalid(label + " must contain " + min + " to " + max + " items.")
+export function list(value: unknown, label: string, min: number, max?: number): unknown[] {
+  if (!Array.isArray(value) || value.length < min || (max !== undefined && value.length > max)) {
+    return invalid(label + " must contain " + (max === undefined ? "at least " + min : min + " to " + max) + " items.")
   }
   return value
 }

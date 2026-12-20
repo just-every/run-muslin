@@ -14,7 +14,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 // Run after pnpm run build. Only the local bootstrap identity and D1 schema
 // are provisioned directly. All studio operations go through the emitted Worker.
 const INSTALLER_GRANT_TYPE = 'rer-agent-installer-grant+jwt'
-async function fixture(t) {
+async function fixture(t, extraScopes = []) {
   const dir = await mkdtemp(join(process.env.HOME, 'muslin-'))
   let worker
   t.after(async () => { await worker?.dispose(); await rm(dir, { recursive: true }) })
@@ -72,7 +72,7 @@ async function fixture(t) {
     assert.equal(issued.status, 201)
     return (await issued.json()).grant.token
   }
-  const token = await authorize('media-agent', 'studio:read studio:edit studio:rights studio:delivery studio:removal')
+  const token = await authorize('media-agent', ['studio:read studio:edit studio:rights studio:delivery studio:removal', ...extraScopes].join(' '))
   const reader = await authorize('read-agent', 'studio:resource:placement')
 
   let next = 0
@@ -88,7 +88,7 @@ async function fixture(t) {
     if (refusal) {
       assert.equal(error?.code, refusal)
       assert.equal(reply.result?.structuredContent, undefined)
-      return
+      return error
     }
     assert.equal(error, undefined, action + ' ' + error?.code)
     return reply.result.structuredContent
@@ -307,4 +307,133 @@ test('managed horizon prioritizes current rights across assets without touching 
   assert.deepEqual([expired.allowedNow, expired.status, expired.until], [false, 'expired', endsAt])
   assert.equal((await request(short.url)).status, 410)
   assert.equal((await request(home.url)).status, 410)
+})
+
+test('delegated studio recovers documented uses and unpublished work across review and revocation', async t => {
+  const { request, cookie, tool, token, authorize, start } = await fixture(t)
+  const headers = { Cookie: cookie }
+  const owner = (path, body, method) => request('/agents/api/' + path, { headers, body, method })
+  async function policy(rule) {
+    const document = autonomousPolicy()
+    if (rule) document.rules.push({ id: 'company', ...rule })
+    if (rule?.do === 'review') document.reviewers = ['sponsor']
+    assert.equal((await owner('policy', { document }, 'PUT')).status, 200)
+  }
+  const png = new PNG({ width: 32, height: 32 })
+  png.data.fill(255)
+  const { id: assetId } = await tool('asset.ingest', {
+    name: 'white.png', mime: 'image/png', origin: 'company', bytesBase64: PNG.sync.write(png).toString('base64'),
+    source: 'Synthetic sample', rightsRef: 'Fixture terms',
+  })
+  const placements = Array.from({ length: 61 }, (_, i) => 'Page ' + i)
+  const evidence = {
+    assetId, holder: 'Example', terms: 'Website', evidence: 'Fixture terms', channels: ['website'],
+    publishers: [origin], purposes: ['Launch'], audiences: ['Public'], territories: ['Worldwide'], edits: ['crop', 'text'],
+    placements, attribution: 'Studio', disclosure: 'Demo', endsAt: new Date(Date.now() + 600000).toISOString(),
+  }
+  const grant = await tool('rights.record_evidence', evidence)
+  const inspector = await authorize('rights-reader', 'studio:resource:grant')
+  await tool('grant.find', { assetId }, token, 'insufficient_scope')
+  const [saved] = (await tool('grant.find', { assetId }, inspector)).items
+  assert.deepEqual(saved.placements, placements)
+  assert.equal(saved.endsAt, evidence.endsAt)
+  assert.equal(saved.id, grant.id)
+  const use = { assetId, channel: 'website', publisher: origin, purpose: 'Launch', territory: 'Worldwide', audience: 'Public' }
+  assert.equal((await tool('rights.check', use)).allowed, true)
+  assert.equal((await tool('rights.check', { ...use, channel: 'paid' })).allowed, false)
+  const brief = await tool('brief.save', { ...use, brand: 'Example', product: 'Paper', colour: '#691948',
+    claimEvidence: 'Sample sheet', hook: 'White paper', cta: 'See paper' })
+  const cut = await tool('variant.make', { ...use, briefId: brief.id, format: 'square', alt: 'Paper' })
+  assert.match(cut.disclosure, /Studio/)
+  assert.match(cut.disclosure, /Demo/)
+  await start()
+  const cuts = await tool('cut.find', { assetId })
+  assert.deepEqual(cuts.items.map(row => row.id), [cut.id])
+  const steps = Array(21).fill(cut.id)
+  const tour = await tool('walkthrough.edit', { title: 'Paper', cuts: steps, cta: 'More', href: '/more' })
+  assert.deepEqual(tour.cuts, steps)
+  const release = { cutId: cut.id, destination: placements.at(-1), controller: 'Desk' }
+  await tool('placement.publish', { ...release, destination: 'Unlisted' }, token, 'studio_refused')
+  await policy({ class: 'live', do: 'blocked' })
+  await tool('placement.publish', release, token, 'policy_blocked')
+  await policy({ class: 'live', do: 'approval', approver: ['sponsor'], wait: 'PT1H' })
+  const held = await tool('placement.publish', release, token, 'approval_required')
+  assert.equal((await tool('placement.find', { assetId })).items.length, 0)
+  const path = 'approvals/' + held.approval.id
+  const { approval } = await (await owner(path)).json()
+  const body = { revision: approval.revision, summary_sha256: approval.summary_sha256 }
+  assert.equal((await request('/agents/api/' + path + '/approve', { body, headers: { Authorization: 'Bearer ' + token } })).status, 403)
+  assert.equal((await (await owner(path + '/approve', body)).json()).approval.state, 'executed')
+  const [link] = (await tool('placement.find', { assetId })).items
+  assert.equal((await request(link.url)).status, 200)
+  await policy({ class: 'live', do: 'review' })
+  const edited = await tool('project.edit', { cutId: cut.id, hook: 'Revised' })
+  const change = { placementId: link.id, expectedRevision: 1, cutId: edited.id }
+  assert.equal((await tool('placement.publish', change)).revision, 2)
+  assert.ok((await (await owner('reviews')).json()).reviews.some(row => row.tool === 'muslin.placement.publish'))
+  await policy()
+  const undo = { ...change, expectedRevision: 2, cutId: cut.id }
+  await owner('pause', { paused: true })
+  await tool('placement.publish', undo, token, 'agents_paused')
+  await owner('pause', { paused: false })
+  assert.equal((await tool('placement.publish', undo)).revision, 3)
+  assert.equal((await owner('agents/installer%3Amedia-agent/revoke', {})).status, 200)
+  await start()
+  const denied = await request('/mcp', { headers: { Authorization: 'Bearer ' + token },
+    body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'muslin.placement.remove',
+      arguments: { payload: { placementId: link.id }, idempotency_key: 'revoked' } } } })
+  assert.equal(denied.status, 401)
+  assert.equal(sha(Buffer.from(await (await request(link.url)).arrayBuffer())), cut.digest)
+})
+
+test('scoped agent resources resolve real briefs and private request status without invitation material', async t => {
+  const { request, tool, authorize } = await fixture(t, ['studio:proof'])
+  const reader = await authorize('evidence-reader', 'studio:resource:claim studio:resource:proof-request studio:proof')
+  async function read(uri) {
+    const response = await request('/mcp', { headers: { Authorization: 'Bearer ' + reader },
+      body: { jsonrpc: '2.0', id: 1, method: 'resources/read', params: { uri } } })
+    const reply = await response.json()
+    assert.equal(response.status, 200, reply.error?.data?.code)
+    return JSON.parse(reply.result.contents[0].text)
+  }
+  const brief = await tool('brief.save', { brand: 'Studio', product: 'Paper', colour: '#691948',
+    audience: 'Public', channel: 'website', purpose: 'Launch', claimEvidence: 'Sample sheet', hook: 'Paper', cta: 'See paper' })
+  assert.deepEqual(await read('muslin://claim/' + brief.id), { briefId: brief.id, claimEvidence: brief.claimEvidence })
+  const { requestId } = await tool('proof.request.prepare', { key: 'sample', participant: {
+    name: 'Fixture', contact: 'fixture@example.test' }, choices: [], prompts: ['What did you see?'], recordingTerms: 'Private intake' })
+  const status = await read('muslin://proof-request/' + requestId)
+  assert.equal(status.state, 'prepared')
+  assert.equal((await tool('proof.response.read', { requestId }, reader)).response, null)
+  await tool('proof.response.read', { requestId, receiptId: 'invented' }, reader, 'not_found')
+  assert.doesNotMatch(JSON.stringify(status), /contribute|packet|fixture@example|token/i)
+  const { sourceId } = await tool('proof.source.attach', { requestId, key: 'reference', kind: 'unverified', text: 'Sample' })
+  const description = await tool('proof.source.describe', { requestId, sourceId }, reader)
+  assert.ok(description.gaps.length)
+  const history = await tool('proof.rights.inspect', { requestId, subject: { kind: 'source', id: sourceId } }, reader)
+  assert.deepEqual(history.records, [])
+  assert.equal(history.participant, null)
+  assert.equal(history.beforeVersion, null)
+})
+
+test('story reads every citation batch and keeps unsupported claims private', async t => {
+  const { tool, token, authorize } = await fixture(t, ['studio:proof'])
+  const reader = await authorize('proof-reader', 'studio:proof')
+  const { requestId } = await tool('proof.request.prepare', { key: 'story', participant: {
+    name: 'Fixture', contact: 'fixture@example.test' }, choices: [], prompts: ['What happened?'], recordingTerms: 'Private intake' })
+  const { sourceId } = await tool('proof.source.attach', { requestId, key: 'draft', kind: 'unverified', text: 'Sample' })
+  const evidence = []
+  for (let i = 0; i < 33; i++) {
+    const { id, version } = await tool('proof.story.edit', { requestId, sourceId, kind: 'quote', ranges: [{ start: 0, end: 6 }] })
+    evidence.push({ id, version, stance: 'supports' })
+  }
+  const claim = { section: 'use', statement: 'Sample' }
+  const draft = { requestId, title: 'Sample', customer: 'Example',
+    claims: [{ ...claim, evidence }, ...Array(20).fill(claim)] }
+  const { id, version } = await tool('proof.story.edit', draft)
+  const saved = await tool('proof.revision.read', { requestId, id, version }, reader)
+  assert.equal(saved.material.claims.length, 21)
+  assert.equal(saved.material.claims[0].evidence.length, 33)
+  assert.deepEqual(saved.material.factual, [])
+  evidence[32].version++
+  await tool('proof.story.edit', draft, token, 'not_found')
 })
