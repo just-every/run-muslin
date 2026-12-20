@@ -10,8 +10,19 @@ export async function capture(store: Store, action: string, input: Input, observ
  const capture = await store.get<Capture>('capture', id)
  if (capture.actor !== store.actor) throw new Refusal('Unknown capture', 404)
  if (!capture.plan) throw new Refusal('Prepare a scoped capture plan for this take', 409)
- const events = () => store.all<{captureId: string; state: string}>('capture-event')
- const history = (await events()).filter(event => event.captureId === id)
+ // Only the newest event of each state can affect status. Keep an earlier
+ // cancellation visible even when later attachment receipts exist.
+ const events = async () => {
+  const rows = await store.db.prepare(`SELECT id, actor, created_at, body FROM studio_records
+   WHERE rowid IN (SELECT max(rowid) FROM studio_records
+    WHERE kind='capture-event' AND json_extract(body,'$.captureId')=?
+    GROUP BY json_extract(body,'$.state')) ORDER BY rowid DESC`).bind(id)
+   .all<{id:string;actor:string;created_at:string;body:string}>()
+  return rows.results.map(row => ({
+   ...JSON.parse(row.body) as {state:string}, id:row.id, actor:row.actor, createdAt:row.created_at,
+  }))
+ }
+ const history = await events()
  const cancelled = history.some(event => event.state === 'cancelled')
  const authorizedRun = async (startId: string) => {
   const start = await store.get<{captureId: string; state: string; planSha256: string}>('capture-event', startId)
@@ -58,7 +69,7 @@ export async function capture(store: Store, action: string, input: Input, observ
  const observed = await observation(startId)
  const verified = observed !== undefined
  if (verified && !sameFacts(observed, manifest)) throw new Refusal('Attachment differs from the scoped runner observation', 409)
- if ((await events()).some(event => event.captureId === id && event.state === 'cancelled')) {
+ if ((await events()).some(event => event.state === 'cancelled')) {
   throw new Refusal('Capture cancelled', 409)
  }
 

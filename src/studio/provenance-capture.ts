@@ -59,6 +59,9 @@ export function captureReceipt(expected: Capture, input: unknown): Manifest {
       manifest.steps.some((step, index) => step?.id !== plan.steps[index].id)) {
     throw new Refusal('Capture receipt differs from the selected target, session or ordered steps')
   }
+  if (manifest.state === 'complete' && (manifest.stop || manifest.steps.some(step => step.state !== 'verified'))) {
+    throw new Refusal('A complete take requires every ordered step to be verified without a stop')
+  }
   return manifest
 }
 
