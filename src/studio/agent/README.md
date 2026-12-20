@@ -62,6 +62,28 @@ On timeout, repeat the exact call and operation key to retrieve its receipt. Rea
 
 Both cuts must still be authorized. Removal permanently closes the URL. A withdrawn cut stays blocked without automatic rollback. To exercise withdrawal only in an isolated trial with `studio:rights`, call `muslin.rights.record_withdrawal` with `{"grantId":"<grant>","channel":"website","reason":"Exercise ended"}` and a fresh key. Verify the affected link returns 410 even with its last ETag.
 
+### Identify a cut from a campaign time
+
+Read `muslin.placement.find` again or call `resources/read` on `muslin://placement/<link>` with `studio:resource:placement`. Match the managed URL, campaign and placement ID. Check `history[].format`, `width` and `height` for the intended size. The brief ID and edit ID are included when recorded. Two cuts can have identical copy, and one cut can appear in several revisions.
+
+For a past UTC instant, choose the row whose `authorization.from` is at or before that instant and whose `authorization.until` is later or null. Compare instants in the same time zone. If the campaign spans a change, keep every overlapping interval. Use revision order to distinguish changes recorded in the same millisecond.
+
+- `createdAt` and `selectedUntil` bound the selection at that URL. The next revision or first permanent removal (`removedAt`) closes it.
+- `authorization` narrows that interval to recorded permission. Its `endedBy` is `superseded`, `removed`, `rights` or null. Coverage can end while a cut is still selected. A null end means no end observed yet. A null authorization means the available records cannot establish coverage at publication.
+- `grantIds` preserves the cut's original binding. `authorization.grantIdsAtStart` identifies the versions covering publication. `rightsNow` checks those bound grants for the cut's use at read time, independently of removal. A later unrelated grant cannot extend an old cut.
+
+These records show the studio's selection and permission history. They cannot establish requests, views, campaign performance or availability to a particular viewer.
+
+For example, to undo revision 3 with the cut selected during revision 2, take its `cutId` from the matching row. With `studio:read`, reopen your own still-authorized job and compare its ID, digest, format and crop. The equivalent `muslin://job/<cutId>` read needs `studio:resource:job`. The job remains subject to the original operator and current rights checks. Stop if the link is no longer available or the intended cut is blocked.
+
+```jsonl
+{"name":"muslin.job.status","arguments":{"payload":{"jobId":"<revision-2-cutId>"}}}
+{"name":"muslin.rights.check","arguments":{"payload":{"cutId":"<revision-2-cutId>"}}}
+{"name":"muslin.placement.publish","arguments":{"payload":{"placementId":"<link>","expectedRevision":3,"cutId":"<revision-2-cutId>"},"idempotency_key":"undo-2"}}
+```
+
+Use the latest link revision for `expectedRevision`. Check revision 4 and hash a fresh GET against revision 2. A replayed publication receipt describes the earlier operation. It cannot confirm current access.
+
 ### Local Worker evidence, 2026-12-20 UTC
 
 The base Worker at `a99b4e5` issued two links for a synthetic PNG. Publishing an edited cut there created a third placement. In a separate run the updated Worker opened the original two links on the same local database. Refresh, replay after restart and undo kept two placements. Two edits against revision 3 produced one revision 4 and one conflict. Website withdrawal affected one placement, with zero pending removals. The organic square still served its original bytes. Refreshing it with hook `Revised square` and undoing advanced it from revision 1 to 3. Removing it permanently closed that URL. A fresh website grant could not reopen the withdrawn URL.
@@ -72,6 +94,14 @@ The base Worker at `a99b4e5` issued two links for a synthetic PNG. Publishing an
 | Website 1920×1080, revised | `ba2265442707724a3d3cc1252042ebb54c4d4b35565e9c898fe48526c4fd48db` |
 | Organic 1080×1080, original and undo | `ebb72fc57589ad417e1aea8fded363365668024494ef669189bfcb9b1e6bce8b` |
 | Organic 1080×1080, revised | `4580e1e43cadc508aaaecd01fb9afd1d1f4a2d9304ed818f4ff099f6a0e76bcd` |
+
+### Campaign history check, 2026-12-20 UTC
+
+On the disposable built Worker at `c38aaa7`, `placement.find` and the placement resource returned the same history before and after the oldest grant expired. The trace lacked size, permission end times and per-cut current rights. The job read and authorized undo already worked.
+
+With the updated Worker, the same synthetic copy and campaign on two sizes produced separate histories. On the 1920×1080 link, revision 2 covered 01:20:25.719Z up to 01:20:25.942Z. Replaying its publish after restart left revision 3 selected. The first grant expired at 01:20:33.596Z. Revision 1 could no longer be used. Revision 2 still had a second covering grant. Undoing to its left crop produced revision 4 with the same 48,750 bytes and SHA-256 `d2144edf8dc99821d5ea22e6fbb7ddd3fdf00cee60360759bda668acf310dfab`.
+
+Its authorization ended at 01:20:40.596Z, before retirement at 01:20:42.156Z. GET with the last ETag returned 410 even after replay. The 1080×1080 square retained its own bytes until removal. Repeating removal preserved its first end time. Both URLs returned 410 after restart.
 
 ## Refresh one controller placement
 

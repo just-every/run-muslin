@@ -1,4 +1,6 @@
 import type { Cut, Placement } from './cuts.ts'
+import { evaluate, type Grant, type Use } from './rights/index.ts'
+import { instant } from './rights/grant.ts'
 import { permissions, requireUse } from './permissions.ts'
 import { campaign } from './campaign.ts'
 import { field, Refusal, type Input, type Row, type Store } from './store.ts'
@@ -12,13 +14,47 @@ export class LinkConflict extends Refusal {
   }
 }
 
+// A selection can outlast its authority. Check only the grant versions bound to
+// this release, including when a second grant still covers the same ingredient.
+function authorization(grants: Grant[], use: Use, from: string, selectedUntil: string | null,
+  superseded: boolean, now: string) {
+  const atRelease = evaluate(grants, use, from)
+  if (!atRelease.allowed) return null
+
+  const boundaries = new Set<number>()
+  for (const grant of grants) {
+    if (grant.endsAt) boundaries.add(instant(grant.endsAt))
+    for (const event of grant.withdrawals ?? []) boundaries.add(instant(event.at))
+  }
+  const start = instant(from), limit = instant(selectedUntil ?? now)
+  for (const time of [...boundaries].sort((a, b) => a - b)) {
+    if (!(time > start && time <= limit)) continue
+    const until = new Date(time).toISOString()
+    if (!evaluate(grants, use, until).allowed)
+      return { from, until, endedBy: 'rights', grantIdsAtStart: atRelease.grantIds }
+  }
+  return { from, until: selectedUntil, endedBy: superseded ? 'superseded' : selectedUntil ? 'removed' : null,
+    grantIdsAtStart: atRelease.grantIds }
+}
+
 // The immutable placement is revision one, including for links issued before tracking changes.
-export function managedReceipt(p: Row<Placement>, changes: Row<LinkChange>[]) {
+export function managedReceipt(p: Row<Placement>, changes: Row<LinkChange>[], cuts: Map<string, Row<Cut>>,
+  grants: Grant[], removedAt: string | null, now: string) {
   const releases = [{ ...p, revision: 1 }, ...changes]
-  const history = releases.map(({ revision, cutId, digest, grantIds, createdAt, actor }) =>
-    ({ revision, cutId, digest, grantIds, createdAt, actor }))
+  const history = releases.map(({ revision, cutId, digest, grantIds, createdAt, actor, use }, index) => {
+    const cut = cuts.get(cutId)
+    const next = releases[index + 1]
+    const selectedUntil = next?.createdAt ?? removedAt
+    const bound = grants.filter(g => grantIds.includes(g.id))
+    const { allowed, grantIds: active } = evaluate(bound, use, now)
+    return { revision, cutId, digest, grantIds, createdAt, actor, selectedUntil,
+      format: cut?.format, width: cut?.width ?? cut?.manifest?.size.width,
+      height: cut?.height ?? cut?.manifest?.size.height, briefId: cut?.briefId || undefined, editId: cut?.editId,
+      authorization: authorization(bound, use, createdAt, selectedUntil, !!next, now),
+      rightsNow: { allowed, grantIds: active } }
+  })
   const { revision, cutId, digest, grantIds, use } = releases[releases.length - 1]
-  return { ...p, revision, cutId, digest, grantIds, use, history }
+  return { ...p, revision, cutId, digest, grantIds, use, history, removedAt }
 }
 
 export async function linkState(store: Store, id: string) {

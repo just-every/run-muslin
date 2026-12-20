@@ -1,5 +1,11 @@
 # Muslin releases
 
+## 0.1.9 — 2026-12-20
+
+Use muslin.placement.find to identify the cut selected at a campaign time by size, authorization interval and current rights. Reopen your authorized cut with muslin.job.status and use muslin.placement.publish with the latest expectedRevision to restore it as a new revision. Selection history cannot establish views. Retired links stay closed.
+
+No migrations. To return to v0.1.8, retain the same storage, migration ledger, media, revision history, grants, withdrawals and retirement records. Check the current cut and verify retired links still return 410. The older Worker omits the expanded history fields.
+
 ## 0.1.8 — 2026-12-20
 
 Agents can refresh a managed URL with a compatible cut and undo the change using a previous cut and the latest revision. Both cuts need current rights. Removed links stay closed. External controller deliveries and walkthroughs use their existing workflows.
