@@ -3,6 +3,7 @@ import {agentAdmission,type Inspection,type NativeReceipt,type StudioEvent} from
 import {resourceRef} from './agent/resources.ts'
 import {Store,Refusal,field,hash,type Input} from './store.ts'
 import {permissions} from './permissions.ts'
+import {linkState,LinkConflict} from './managed.ts'
 import {trace,renderJob} from './cuts.ts'
 import {LibraryError,search} from './library/index.ts'
 import {DeliveryError,type DeliveryRecord} from './delivery/index.ts'
@@ -27,6 +28,8 @@ async function inspect(store:Store,action:string,input:Input,estimate:(input:Inp
   (SELECT COUNT(*) FROM studio_erased) AS erasures,
   (SELECT document FROM bs_settings WHERE singleton=1) AS policy`).first<{revision:number}>()
  const subject=target(input)
+ const revision=action==='placement.publish'&&subject.kind==='placement'
+  ?(await linkState(store,subject.id)).revision:row?.revision??0
  const guard=await hash(new TextEncoder().encode(JSON.stringify([store.actor,action,subject,row])))
  const classes:Inspection['classes']=[]
  if(entry.classes.includes('sensitive'))classes.push({class:'sensitive',facts:{kind:subject.kind,measure:1}})
@@ -40,7 +43,7 @@ async function inspect(store:Store,action:string,input:Input,estimate:(input:Inp
   {subject:subject.id,widens:action!=='rights.record_withdrawal'}:null
  if(authority)classes.push({class:'access',facts:{measure:1,direction:authority.widens?'widens':'narrows'}})
  if(action==='brief.save'||!classes.length)classes.push({class:'standard',facts:{measure:1}})
- return {revision:row?.revision??0,guard,classes,authority,target:subject,summary:{target:{id:subject.id},items:[action,subject.kind]}}
+ return {revision,guard,classes,authority,target:subject,summary:{target:{id:subject.id},items:[action,subject.kind]}}
 }
 async function resource(store:Store,input:Input){
  const ref=resourceRef(input)
@@ -115,6 +118,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   return receipt(action,await effect())
  }catch(e){
   if(e instanceof ToolRefusal)throw e
+  if(e instanceof LinkConflict)throw new ToolRefusal('revision_conflict',e.message,{current_revision:e.revision})
   if(e instanceof DeliveryError&&e.code!=='persistence_unavailable')
    throw new ToolRefusal('delivery_'+e.code,e.message,{reason:e.message})
   if(e instanceof LibraryError)throw new ToolRefusal(e.code,e.message,{reason:e.message,...(e.field?{field:e.field}:{})})

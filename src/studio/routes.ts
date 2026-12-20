@@ -57,6 +57,8 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
   if(action==='walkthrough.edit')return saveSequence(store,input)
   if(action==='placement.publish'){
    const name=await publisher(env)
+   if((input.expectedRevision!==undefined&&input.placementId===undefined)||(input.placementId!==undefined&&input.sequenceId!==undefined))
+    throw new Refusal('Choose one managed placementId and expectedRevision to update a cut')
    if(input.sequenceId)return publishSequence(store,input,env.AUTH_ORIGIN,name)
    requireManagedScope((await current(store,field(input,'cutId'))).use,name,env.AUTH_ORIGIN)
   }
@@ -77,7 +79,7 @@ export async function studioResponse(request:Request,bindings:Bindings):Promise<
  const shared=/^\/share\/([0-9a-f]{40})$/.exec(path)
  try{
   if(tour)return await tourResponse(new Store(env.DB,'public'),request,tour[1],await viewer(env,request),tour[2])
-  if(shared&&request.method==='GET')return await share(new Store(env.DB,'public'),shared[1],await viewer(env,request))
+  if(shared&&request.method==='GET')return await share(new Store(env.DB,'public'),shared[1],await viewer(env,request),request.headers.get('If-None-Match'))
   if(path.startsWith('/contribute/')){
    if(new URL(request.url).origin!==env.AUTH_ORIGIN)return json({error:'Invalid participant origin'},403)
    return await participant(request,env.DB,env.AUTH_ORIGIN)

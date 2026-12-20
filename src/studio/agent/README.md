@@ -38,6 +38,41 @@ Call `muslin.delivery.send` with `deliveryId`. A replay of its operation key ret
 
 After `muslin.rights.record_withdrawal` for the grant and channel, use `affected` to identify copies. Pass an affected controller's `deliveryId` to `muslin.placement.remove` and check `muslin.placement.reconcile` for confirmation. Check the other channel separately.
 
+## Refresh or undo a managed link
+
+Use `studio:read`, `studio:edit` and `studio:delivery`. A managed placement keeps its URL, destination, controller, campaign and UTM tags. Choose the same source assets, use, format and dimensions. Walkthrough steps belong to their release. For a controller delivery use the [controller workflow](#refresh-one-controller-placement).
+
+Send these `tools/call` params to `/mcp`, substituting the IDs from each result and using fresh operation keys for a new exercise. Select an available `kind: "managed"` item from `structuredContent.items`. Save its URL, cut ID, digest and numeric `revision`. Existing links start at 1. GET that URL and compare the SHA-256 of the response body to the saved digest.
+
+```jsonl
+{"name":"muslin.placement.find","arguments":{"payload":{"assetId":"<asset>"}}}
+{"name":"muslin.project.edit","arguments":{"payload":{"cutId":"<original>","hook":"Revised"},"idempotency_key":"edit-home"}}
+{"name":"muslin.placement.publish","arguments":{"payload":{"placementId":"<link>","expectedRevision":1,"cutId":"<edited>"},"idempotency_key":"publish-revised"}}
+```
+
+Check the returned `id`, `url`, `revision`, `digest` and `grantIds`. GET the same URL with the old ETag in `If-None-Match`. Changed bytes return 200 and a new quoted digest. A matching validator returns 304 only while access is allowed. Responses retain `no-store`. Check the other size independently.
+
+On timeout, repeat the exact call and operation key to retrieve its receipt. Read `placement.find` again for live state. On `revision_conflict`, inspect the winning cut before deciding whether to make a new change. The required `payload.expectedRevision` guards the link even if its original bytes have since been restored.
+
+**Undo** by selecting the original `cutId` from `history` and using the current revision (2 here) with a fresh key. Verify the original digest on GET. This appends revision 3. Both cuts and earlier receipts remain intact.
+
+```json
+{"name":"muslin.placement.publish","arguments":{"payload":{"placementId":"<link>","expectedRevision":2,"cutId":"<original>"},"idempotency_key":"undo-home"}}
+```
+
+Both cuts must still be authorized. Removal permanently closes the URL. A withdrawn cut stays blocked without automatic rollback. To exercise withdrawal only in an isolated trial with `studio:rights`, call `muslin.rights.record_withdrawal` with `{"grantId":"<grant>","channel":"website","reason":"Exercise ended"}` and a fresh key. Verify the affected link returns 410 even with its last ETag.
+
+### Local Worker evidence, 2026-12-20 UTC
+
+The base Worker at `a99b4e5` issued two links for a synthetic PNG. Publishing an edited cut there created a third placement. In a separate run the updated Worker opened the original two links on the same local database. Refresh, replay after restart and undo kept two placements. Two edits against revision 3 produced one revision 4 and one conflict. Website withdrawal affected one placement, with zero pending removals. The organic square still served its original bytes. Refreshing it with hook `Revised square` and undoing advanced it from revision 1 to 3. Removing it permanently closed that URL. A fresh website grant could not reopen the withdrawn URL.
+
+| GET body | SHA-256 |
+| --- | --- |
+| Website 1920×1080, original and undo | `a7010ee62e7eb7f3618d8b3b36b14d3af92573046f31e0681207c3ce69abc090` |
+| Website 1920×1080, revised | `ba2265442707724a3d3cc1252042ebb54c4d4b35565e9c898fe48526c4fd48db` |
+| Organic 1080×1080, original and undo | `ebb72fc57589ad417e1aea8fded363365668024494ef669189bfcb9b1e6bce8b` |
+| Organic 1080×1080, revised | `4580e1e43cadc508aaaecd01fb9afd1d1f4a2d9304ed818f4ff099f6a0e76bcd` |
+
 ## Refresh one controller placement
 
 Use the existing `muslin.*` tools with `studio:read`, `studio:edit`, `studio:delivery` and `studio:removal`. Check [controller support](../delivery/PROTOCOL.md#linked-replacements) first. Both copies can serve during the change.

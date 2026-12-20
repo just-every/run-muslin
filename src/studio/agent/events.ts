@@ -53,10 +53,11 @@ export function trackTransition(env:Bindings){
   let event:StudioEvent
   if(kind==='cut')event={type:'render.completed',resource:{kind:'job',id}}
   else if(kind==='withdrawal')event={type:'rights.withdrawn',resource:{kind:'grant',id:String(data.grantId)}}
+  else if(kind==='managed-revision')event={type:'placement.changed',resource:{kind:'placement',id:String(data.placementId)}}
   else if(kind==='placement')event={type:'placement.changed',resource:{kind:'placement',id}}
   else if(kind==='capture-event'&&data.state==='attached')event={type:'capture.completed',resource:{kind:'capture',id:String(data.captureId)}}
   else if(kind==='removal')event={type:'removal.acknowledged',resource:{kind:'placement',id:String(data.placementId)}}
   else return null
-  return studioEventStatement(env,{...event,eventId:id,occurredAt:at})
+  return studioEventStatement(env,{...event,eventId:id,occurredAt:at},kind==='managed-revision')
  }
 }

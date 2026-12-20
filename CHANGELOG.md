@@ -1,5 +1,11 @@
 # Muslin releases
 
+## 0.1.8 — 2026-12-20
+
+Agents can refresh a managed URL with a compatible cut and undo the change using a previous cut and the latest revision. Both cuts need current rights. Removed links stay closed. External controller deliveries and walkthroughs use their existing workflows.
+
+No new migration is required. Before returning to v0.1.7, check every revised link. That version serves the original cut. Restore it only where authorized and intended. Retire any other affected links first and verify closure. Retain media, revision history, grants, withdrawals and removals. Keep the same stores, migrations and migration ledger.
+
 ## 0.1.7 — 2026-12-20
 
 Agents can link a new delivery to one controller placement and check its current rights and placement receipt before explicitly retiring the old copy. The placement history shows both deliveries and preserves the original receipt.
