@@ -1,5 +1,11 @@
 # Muslin releases
 
+## 0.1.11 — 2026-12-20
+
+Agents with studio:read can pass a UTC horizon to muslin.placement.find to find current managed links across assets. The results put unavailable links first, then rights losses through the horizon, then unknown ends. Retired links stay closed. Use the current revision to refresh one link and recheck its coverage. Each page evaluates the whole studio. The limit bounds only the returned rows.
+
+No new migration. Before returning to v0.1.10, disable horizon queries. The older Worker ignores horizon, limit and cursor and can return unfiltered history. Keep the same stores, bindings, media, history, grants, withdrawals, retirements, GET counts, migration 0032 and its ledger entry. Verify the selected revisions and confirm closed links still return 410.
+
 ## 0.1.10 — 2026-12-20
 
 Agents with studio:resource:placement can read recorded GET responses for a managed link by creative revision and UTC day. The placement resource separates 200 responses from 304 cache validations. Refresh and undo each start a new revision. Counts cannot establish impressions or unique viewers. Earlier coverage can be unknown, and older Workers or failed counter writes can leave gaps.

@@ -38,6 +38,31 @@ Call `muslin.delivery.send` with `deliveryId`. A replay of its operation key ret
 
 After `muslin.rights.record_withdrawal` for the grant and channel, use `affected` to identify copies. Pass an affected controller's `deliveryId` to `muslin.placement.remove` and check `muslin.placement.reconcile` for confirmation. Check the other channel separately.
 
+## Check managed links before a campaign ends
+
+With `studio:read`, POST these JSON-RPC requests to `/mcp`. Start with only a current or future UTC horizon. Use your own date ending in Z. The example pages one link at a time for inspection.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"muslin.placement.find","arguments":{"payload":{"horizon":"2030-07-01T00:00:00Z","limit":1}}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"muslin.placement.find","arguments":{"payload":{"horizon":"2030-07-01T00:00:00Z","limit":1,"cursor":"<nextCursor>"}}}}
+```
+
+Read `result.structuredContent.items`. Repeat with the same horizon and returned `nextCursor` until null. The default limit is 20, with integers 1–50 accepted. Each page recomputes current rights across the studio at `asOf`. Restart from page one on a stale cursor or after making changes. Omit horizon, cursor and limit for the ordinary history search. Do not mix the studio-wide query with asset or request filters.
+
+1. Escalate `withdrawn`, `expired` and other `unavailable` links first. Check `reasons` and stop using blocked material. A later grant cannot reopen the old cut. Permanently removed links contribute only to `retired` and stay closed. Managed removal is immediate with no pending phase.
+2. Refresh `upcoming` links in order of earliest loss. The selected revision's coverage starts at `from` inclusive and ends at `until` exclusive. A loss exactly at the horizon is included. For these rows `reasons` explains what fails **at that future boundary**. Check `allowedNow` separately. All ingredients must remain covered by the cut's bound grant versions. Known later losses are omitted.
+3. Review `unknown` rows last. A missing start or no known end cannot establish a guaranteed window. Equal deadlines sort by placement ID. `total` includes unknowns.
+
+For an authorized [refresh or undo](#refresh-or-undo-a-managed-link), use the selected link ID and its current revision as `expectedRevision`. To verify a replacement, rerun the query with a later horizon if necessary. Disappearance alone cannot verify success. Use the returned asset ID for the full placement history, then reopen your own authorized job. Compare the placement ID, URL, campaign, revision, current cut ID, digest, grant IDs, format and dimensions. An undo creates another revision. The separate placement resource below needs `studio:resource:placement` and includes recorded response counts.
+
+```jsonl
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"muslin.placement.find","arguments":{"payload":{"assetId":"<assetIds[0]>"}}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"muslin.job.status","arguments":{"payload":{"jobId":"<cutId>"}}}}
+{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"muslin://placement/<id>"}}
+```
+
+This forecasts recorded rights only. It cannot predict new restrictions, establish audience access, verify stored bytes, or inspect external copies. Walkthrough steps (`walkthroughStep`) require a new walkthrough. The limit bounds only the returned rows. Every page reads the studio’s managed links and grants, evaluates the recorded boundaries and sorts the matches. Large studios can hit database or Worker limits even with a small page. Concurrent changes can require another read.
+
 ## Refresh or undo a managed link
 
 Use `studio:read`, `studio:edit` and `studio:delivery`. A managed placement keeps its URL, destination, controller, campaign and UTM tags. Choose the same source assets, use, format and dimensions. Walkthrough steps belong to their release. For a controller delivery use the [controller workflow](#refresh-one-controller-placement).

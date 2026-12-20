@@ -14,7 +14,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 // Run after pnpm run build. Only the local bootstrap identity and D1 schema
 // are provisioned directly. All studio operations go through the emitted Worker.
 const INSTALLER_GRANT_TYPE = 'rer-agent-installer-grant+jwt'
-test('managed origin counts follow the served revision through refresh, restart and undo', async t => {
+async function fixture(t) {
   const dir = await mkdtemp(join(process.env.HOME, 'muslin-'))
   let worker
   t.after(async () => { await worker?.dispose(); await rm(dir, { recursive: true }) })
@@ -76,15 +76,20 @@ test('managed origin counts follow the served revision through refresh, restart 
   const reader = await authorize('read-agent', 'studio:resource:placement')
 
   let next = 0
-  async function tool(action, payload) {
+  async function tool(action, payload, auth = token, refusal) {
     const response = await request('/mcp', {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${auth}` },
       body: { jsonrpc: '2.0', id: ++next, method: 'tools/call',
-        params: { name: `muslin.${action}`, arguments: { payload, idempotency_key: `${action}-${next}` } } },
+        params: { name: `muslin.${action}`, arguments: { payload, idempotency_key: auth === token ? `${action}-${next}` : undefined } } },
     })
     assert.ok(response.status < 500, action + ' failed with HTTP ' + response.status)
     const reply = await response.json()
     const error = reply.result?._meta?.['com.runeditrun/error'] ?? reply.error?.data
+    if (refusal) {
+      assert.equal(error?.code, refusal)
+      assert.equal(reply.result?.structuredContent, undefined)
+      return
+    }
     assert.equal(error, undefined, action + ' ' + error?.code)
     return reply.result.structuredContent
   }
@@ -103,6 +108,14 @@ test('managed origin counts follow the served revision through refresh, restart 
     return JSON.parse(reply.result.contents[0].text)
   }
 
+  async function upgradeSchema() {
+    for (const file of migrations.filter(file => file >= upgrade)) await migrate(file)
+  }
+  return { cookie, start, request, tool, resource, reader, token, authorize, upgradeSchema }
+}
+
+test('managed origin counts follow the served revision through refresh, restart and undo', async t => {
+  const { cookie, start, request, tool, resource, token, upgradeSchema } = await fixture(t)
   const png = new PNG({ width: 36, height: 32 })
   for (let i = 0; i < png.data.length; i += 4) png.data.set([(i / 4 % 36) * 7, 127, 11, 255], i)
   const { id: assetId } = await tool('asset.ingest', {
@@ -139,7 +152,7 @@ test('managed origin counts follow the served revision through refresh, restart 
   const legacy = await publish('Legacy')
   await read(legacy, original)
   assert.deepEqual(await inspect(legacy), { status: 'unavailable' })
-  for (const file of migrations.filter(file => file >= upgrade)) await migrate(file)
+  await upgradeSchema()
   assert.equal((await publish('Legacy')).id, legacy.id)
   assert.deepEqual((await inspect(legacy)).revisions, [{ revision: 1, coverage: 'unknown', days: null }])
   await read(legacy, original)
@@ -190,4 +203,108 @@ test('managed origin counts follow the served revision through refresh, restart 
   await withdraw(grant.id)
   assert.equal((await request(home.url, { headers: { 'If-None-Match': tag } })).status, 410)
   assert.deepEqual(await inspect(home), observed)
+})
+
+test('managed horizon prioritizes current rights across assets without touching history or GET counts', async t => {
+  const { tool, request, resource, reader, authorize, upgradeSchema } = await fixture(t)
+  await upgradeSchema()
+  const read = await authorize('campaign-agent', 'studio:read')
+  const brief = await tool('brief.save', {
+    brand: 'Example', product: 'Swatch', colour: '#691948', audience: 'Public', channel: 'website', purpose: 'Launch',
+    claimEvidence: 'Fixture', hook: 'Spring colours', cta: 'See colours',
+  })
+  const grant = (assetId, endsAt) => tool('rights.record_evidence', {
+    assetId, holder: 'Example', terms: 'Website', evidence: 'Fixture terms', channels: ['website'],
+    publishers: [origin], purposes: ['Launch'], audiences: ['Public'], territories: ['Worldwide'], edits: ['crop', 'text'], endsAt,
+  })
+  async function issue(format, colour, endsAt) {
+    const png = new PNG({ width: 36, height: 32 })
+    for (let i = 0; i < png.data.length; i += 4) png.data.set([colour, 127, 11, 255], i)
+    const { id } = await tool('asset.ingest', {
+      name: format + '.png', mime: 'image/png', origin: 'company', bytesBase64: PNG.sync.write(png).toString('base64'),
+      source: 'Synthetic swatch', rightsRef: 'Fixture terms',
+    })
+    await grant(id, endsAt)
+    const cut = await tool('variant.make', {
+      assetId: id, briefId: brief.id, channel: 'website', publisher: origin, purpose: 'Launch', territory: 'Worldwide', format, alt: 'Swatch',
+    })
+    return tool('placement.publish', { cutId: cut.id, destination: format, controller: 'Desk', campaignId: 'spring' })
+  }
+  const now = Date.now()
+  const day = n => new Date(now + n * 86400000).toISOString()
+  const horizon = day(7)
+  const find = (args = {}, auth = read, refusal) => tool('placement.find', { horizon, ...args }, auth, refusal)
+  const home = await issue('landscape', 1, day(2))
+  const edge = await issue('square', 2, horizon)
+  const laterEnd = new Date(Date.parse(horizon) + 1).toISOString()
+  const later = await issue('portrait', 3, laterEnd)
+  await tool('placement.record', { cutId: home.cutId, destination: 'Outside', controller: 'Desk', url: 'https://example.org/swatch' })
+  const served = await request(home.url)
+  assert.equal(sha(Buffer.from(await served.arrayBuffer())), home.digest)
+  assert.equal((await request(home.url, { headers: { 'If-None-Match': served.headers.get('etag') } })).status, 304)
+  const before = await resource(home.id)
+  const { days } = before.originDelivery.revisions[0]
+  assert.deepEqual(days.reduce(([ok, cached], d) => [ok + d.get200, cached + d.get304], [0, 0]), [1, 1])
+  const page = await find({ limit: 1 })
+  assert.equal(page.items.length, 1)
+  assert.equal(page.items[0].id, home.id)
+  assert.equal(page.total, 2)
+  t.diagnostic(JSON.stringify({ asOf: page.asOf, firstEnd: day(2), horizon, laterEnd, replacementEnd: day(9) }))
+  const [first] = page.items
+  assert.deepEqual([first.status, first.from, first.until, first.width, first.height, first.revision],
+    ['upcoming', home.createdAt, day(2), 1920, 1080, 1])
+  assert.match(first.reasons.join(), /expired at/)
+  assert.equal(first.originDelivery, undefined)
+  assert.equal(first.history, undefined)
+  const last = await find({ cursor: page.nextCursor, limit: 1 })
+  assert.equal(last.nextCursor, null)
+  assert.deepEqual(last.items.map(i => [i.id, i.width, i.height, i.until]), [[edge.id, 1080, 1080, horizon]])
+  assert.deepEqual(await resource(home.id), before)
+  await find({}, reader, 'insufficient_scope')
+  for (const args of [{ limit: 0 }, { limit: 51 }, { limit: 1.5 }, { horizon: '2032-02-31T12:00Z' },
+    { horizon: '2032-01-01T12:00' }, { cursor: 'bad' }, { assetId: first.assetIds[0] }])
+    await find(args, read, 'studio_refused')
+
+  // New terms cannot extend the old cut. The replacement binds both grants.
+  await grant(first.assetIds[0], day(9))
+  const edited = await tool('project.edit', { cutId: first.cutId, hook: 'Summer colours' })
+  assert.equal((await find()).items[0].until, day(2))
+  const swap = (cutId, expectedRevision) => tool('placement.publish', { placementId: home.id, cutId, expectedRevision })
+  await swap(edited.id, 1)
+  await find({ cursor: page.nextCursor }, read, 'studio_refused')
+  assert.deepEqual((await find()).items.map(i => i.id), [edge.id])
+  const extended = await find({ horizon: day(10) })
+  assert.deepEqual(extended.items.map(i => [i.id, i.revision]), [[edge.id, 1], [later.id, 1], [home.id, 2]])
+  const replacement = extended.items[2]
+  assert.equal(replacement.until, day(9))
+  assert.equal(replacement.grantIds.length, 2)
+  const job = await tool('job.status', { jobId: replacement.cutId }, read)
+  assert.equal(job.digest, replacement.digest)
+  assert.equal(replacement.url, home.url)
+  const trace = await resource(home.id)
+  assert.equal(trace.history[1].cutId, job.id)
+  await swap(trace.history[0].cutId, 2)
+  const undone = await resource(home.id)
+  assert.deepEqual((await find()).items.map(i => [i.id, i.revision, i.until]), [[home.id, 3, day(2)], [edge.id, 1, horizon]])
+  assert.deepEqual(await resource(home.id), undone)
+
+  await tool('rights.record_withdrawal', { grantId: edge.grantIds[0], channel: 'website', reason: 'Fixture ended' })
+  const [blocked] = (await find()).items
+  assert.equal(blocked.id, edge.id)
+  assert.equal(blocked.status, 'withdrawn')
+  assert.match(blocked.reasons.join(), /Fixture ended/)
+  assert.equal((await request(edge.url)).status, 410)
+  await tool('placement.remove', { placementId: home.id })
+  await tool('placement.publish', { placementId: home.id, expectedRevision: 3, cutId: edited.id }, undefined, 'studio_refused')
+  const open = await issue('square', 4)
+  const endsAt = new Date(Date.now() + 6000).toISOString()
+  const short = await issue('landscape', 5, endsAt)
+  const pending = await find()
+  assert.equal(pending.retired, 1)
+  assert.deepEqual(pending.items.map(i => [i.id, i.status]), [[edge.id, 'withdrawn'], [short.id, 'upcoming'], [open.id, 'unknown']])
+  await new Promise(resolve => setTimeout(resolve, Date.parse(endsAt) - Date.now() + 50))
+  const expired = (await find()).items.find(i => i.id === short.id)
+  assert.deepEqual([expired.allowedNow, expired.status, expired.until], [false, 'expired', endsAt])
+  assert.equal((await request(short.url)).status, 410)
+  assert.equal((await request(home.url)).status, 410)
 })
