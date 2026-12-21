@@ -1,5 +1,11 @@
 # Muslin releases
 
+## 0.1.19 — 2026-12-21
+
+A delegated agent can read studio records while its Business settings and policy match. Muslin checks authority again before returning a read. An approved reread needs both the original and current authority.
+
+Isolate ingress, Pause and drain calls, decisions and runners. Reconcile outstanding work by original keys and receipts. Deliver matching signed settings before policy. Keep rer 0.2.262, migrations 0033 and 0034 and all ledgers. No new migration. Protect D1, backups and audit access even during Stop. Approved results can remain in storage and audit can show generation keys. Use opaque keys. Keep 0.1.18 offline on retained stores and bindings for undo. Preserve withdrawals, erasure fences, retirements, usage, queues and histories. Never replay effects or infer permission from Resume. Verify the pairing and current authority before reopening. See src/studio/agent/README.md.
+
 ## 0.1.18 — 2026-12-21
 
 Delegated agents can recover the original approved decision and receipt after a lost reply. Pending and refused calls withhold report values. Stop and retirement close outstanding Business approvals.
