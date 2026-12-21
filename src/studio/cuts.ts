@@ -50,7 +50,7 @@ export async function makeCut(store:Store,input:Input){
  if(format!=='portrait'&&format!=='landscape'&&format!=='square')throw new Refusal('Unknown format')
  const hook=input.hook?field(input,'hook',108):brief.hook
  const disclosure=notice(grants,grantIds,disclosures)
- const card:Card={crop:input.crop as Card['crop'],image:bytes,mime:asset.mime,format,hook,cta:brief.cta,brand:brief.brand,colour:brief.colour,disclosure}
+ const card:Card={crop:(input.crop??undefined) as Card['crop'],image:bytes,mime:asset.mime,format,hook,cta:brief.cta,brand:brief.brand,colour:brief.colour,disclosure}
  const output=await renderCard(card)
  const {width,height}=getCardLayout(format)
  const cut:Cut={use,briefId:brief.id,hook,format,width,height,alt:field(input,'alt',1000),cta:card.cta,disclosure,grantIds,

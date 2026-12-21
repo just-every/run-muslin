@@ -5,15 +5,18 @@ type Payload = { description: string; fields: Fields }
 
 const text = (description: string): JsonSchema => ({ type: 'string', description })
 const texts = (description: string): JsonSchema => ({ type: 'array', items: { type: 'string' }, description })
+// The studio reads null here as left out. Agents often send every optional field that way.
+const optional = (schema: JsonSchema): JsonSchema =>
+  typeof schema === 'object' ? { ...schema, type: [schema.type, 'null'] } : schema
 
 const campaign: Fields = {
   campaignId: text('Public campaign reference.'),
   utm: { type: 'object', description: 'Public UTM tags such as {"utm_source":"newsletter"}.' },
 }
-const crop: JsonSchema = {
+const crop = optional({
   type: 'object', description: 'Part of the source to show, as fractions of it: x, y, width and height between 0 and 1.',
   properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } },
-}
+})
 
 /**
  * What each tool on the still-creative path takes, for tools/list. The door
@@ -32,11 +35,11 @@ export function payloadFields(origin: string): Record<string, Payload> {
     description: 'Required: assetId, briefId, channel, publisher, purpose, territory, format, alt. For a second version call again with another hook.',
     fields: {
       assetId: text('Original from asset.ingest or asset.search.'),
-      briefId: text('Brief from brief.save. Its audience, colour and call to action are used.'),
+      briefId: optional(text('Brief from brief.save. Its audience, colour and call to action are used.')),
       ...use,
       format: text('landscape (1920×1080), square (1080×1080) or portrait (1080×1920).'),
-      alt: text('Description for people who cannot see the image, up to 1000 characters.'),
-      hook: text('Headline for this version, up to 108 characters. Defaults to the brief\'s hook.'),
+      alt: optional(text('Description for people who cannot see the image, up to 1000 characters.')),
+      hook: optional(text('Headline for this version, up to 108 characters. Defaults to the brief\'s hook.')),
       crop,
     },
   }
@@ -78,14 +81,17 @@ export function payloadFields(origin: string): Record<string, Payload> {
         edits: texts('A still creative needs ["crop","text"].'),
         placements: texts('Optional. Limits managed links to these exact destinations.'),
         handoffs: texts('Optional. Exact destination/recipient pairs for downloads and deliveries.'),
-        startsAt: text('Optional ISO date with time zone.'), endsAt: text('Optional ISO date with time zone.'),
-        attribution: text('Optional credit shown on the creative.'), disclosure: text('Optional disclosure shown on the creative.'),
+        startsAt: optional(text('Optional ISO date with time zone.')), endsAt: optional(text('Optional ISO date with time zone.')),
+        attribution: optional(text('Optional credit shown on the creative.')),
+        disclosure: optional(text('Optional disclosure shown on the creative.')),
       },
     },
     'rights.check': {
       description: 'Either cutId, or assetId with channel, publisher, purpose, audience and territory. managedIssue says why this use could not be a managed link, or is null.',
-      fields: { cutId: text('A saved version.'), assetId: text('An original, to check a use before making a version.'), ...use,
-        audience: text('Public or Studio editors for a managed link.') },
+      fields: Object.fromEntries(Object.entries<JsonSchema>({
+        cutId: text('A saved version.'), assetId: text('An original, to check a use before making a version.'), ...use,
+        audience: text('Public or Studio editors for a managed link.'),
+      }).map(([name, schema]) => [name, optional(schema)])),
     },
     'grant.find': { description: 'Required: assetId.', fields: { assetId: text('Original whose permissions to list.') } },
     'cut.find': { description: 'Required: assetId.', fields: { assetId: text('Original whose versions to list.') } },
@@ -94,7 +100,8 @@ export function payloadFields(origin: string): Record<string, Payload> {
     'variant.make': variant,
     'project.edit': {
       description: 'For a still: cutId and what changes. For a film see the capture and film guide.',
-      fields: { cutId: text('Version to revise. The original stays saved.'), hook: text('New headline, up to 108 characters.'), alt: text('New description.'), crop },
+      fields: { cutId: optional(text('Version to revise. The original stays saved.')), hook: optional(text('New headline, up to 108 characters.')),
+        alt: optional(text('New description.')), crop },
     },
     'placement.publish': {
       description: 'Required for a new link: cutId, destination, controller. To change an existing link: placementId, expectedRevision, cutId.',
@@ -110,9 +117,9 @@ export function payloadFields(origin: string): Record<string, Payload> {
     'placement.find': {
       description: 'assetId, placementId, sequenceId or horizon. Add serves:true to compare how often each version was loaded.',
       fields: {
-        assetId: text('Every placement of this original.'), placementId: text('One placement.'),
-        serves: { type: 'boolean', description: 'Adds originDelivery to each managed link: get200 (image sent) and get304 (already cached) by revision and UTC day. Needs studio:resource:placement. Loads, not people or clicks. Not with horizon.' },
-        sequenceId: text('A walkthrough. Use alone.'), requestId: text('A participant request.'),
+        assetId: optional(text('Every placement of this original.')), placementId: optional(text('One placement.')),
+        serves: { type: ['boolean', 'null'], description: 'Adds originDelivery to each managed link: get200 (image sent) and get304 (already cached) by revision and UTC day. Needs studio:resource:placement. Loads, not people or clicks. Not with horizon.' },
+        sequenceId: text('A walkthrough. Use alone.'), requestId: optional(text('A participant request.')),
         horizon: text('UTC time ending in Z. Lists links by when permission ends.'),
         copies: text('external, with horizon, for copies outside this studio.'),
         limit: { type: 'number', description: 'Integer from 1 to 50, with horizon.' }, cursor: text('nextCursor from the last page, with horizon.'),
@@ -120,8 +127,8 @@ export function payloadFields(origin: string): Record<string, Payload> {
     },
     'placement.remove': {
       description: 'placementId for a managed link, which closes at once and for good. deliveryId for a connected controller.',
-      fields: { placementId: text('Link or outside copy.'), deliveryId: text('Connected delivery.'),
-        request: text('For an outside copy: what you asked its custodian.'), replacementDeliveryId: text('Placed replacement for deliveryId.') },
+      fields: { placementId: text('Link or outside copy.'), deliveryId: optional(text('Connected delivery.')),
+        request: optional(text('For an outside copy: what you asked its custodian.')), replacementDeliveryId: text('Placed replacement for deliveryId.') },
     },
     'rights.record_withdrawal': {
       description: 'Required: grantId, channel, reason. Every link that relied on it stops serving.',

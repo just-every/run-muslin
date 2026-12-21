@@ -134,7 +134,7 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
     return {tours,items:await withServes(store,input,items)}
    }
    const items=await placementsWithCustody(store,input.requestId?'proof:'+key(input.requestId,'Request ID'):input.assetId?field(input,'assetId'):undefined)
-   const id=input.placementId===undefined?undefined:field(input,'placementId')
+   const id=input.placementId?field(input,'placementId'):undefined
    return withServes(store,input,id?items.filter(p=>p.id===id):items)
   }
   case 'placement.reconcile':{

@@ -23,7 +23,7 @@ test('an agent takes one product capture to two live versions and compares their
   const use = { channel: 'website', publisher: origin, purpose: 'Launch', territory: 'Worldwide' }
   const grant = await tool('rights.record_evidence', { assetId, holder: 'Tidewater', terms: 'Website', evidence: 'Memo',
     channels: ['website'], publishers: [origin, 'Tidewater'], purposes: ['Launch'], audiences: ['Public'],
-    territories: ['Worldwide'], edits: ['crop', 'text'] })
+    territories: ['Worldwide'], edits: ['crop', 'text'], endsAt: null })
   const check = publisher => tool('rights.check', { assetId, ...use, publisher, audience: 'Public' })
   const named = await check('Tidewater')
   assert.equal(named.allowed, true)
@@ -33,7 +33,7 @@ test('an agent takes one product capture to two live versions and compares their
   const version = { assetId, briefId: brief.id, ...use, format: 'landscape', alt: 'Planner' }
   const wide = await tool('variant.make', { ...version, hook: 'WWWWWWWWWWWW '.repeat(8).trim() }, token, 'text_overflow')
   assert.equal(wide.field, 'hook')
-  const cuts = [await tool('variant.make', version), await tool('variant.make', { ...version, hook: 'Swap a shift' })]
+  const cuts = [await tool('variant.make', { ...version, hook: null, crop: null }), await tool('variant.make', { ...version, hook: 'Swap a shift' })]
   const links = []
   for (const cut of cuts) links.push(await tool('placement.publish', { cutId: cut.id, destination: 'Hero', controller: 'Desk' }))
   for (const [index, loads] of [2, 5].entries()) for (let i = 0; i < loads; i++) {
@@ -47,6 +47,8 @@ test('an agent takes one product capture to two live versions and compares their
   assert.deepEqual((await tool('placement.find', { placementId: links[1].id })).items.map(item => item.id), [links[1].id])
   const library = await authorize('library-agent', 'studio:read')
   assert.equal((await tool('placement.find', find, library, 'insufficient_scope')).scope, 'studio:resource:placement')
+  const uncounted = await tool('placement.find', { ...find, placementId: null, serves: false }, library)
+  assert.deepEqual(uncounted.items.map(item => item.originDelivery), [undefined, undefined])
 
   await tool('placement.remove', { placementId: links[0].id })
   assert.equal((await request(links[0].url)).status, 410)
