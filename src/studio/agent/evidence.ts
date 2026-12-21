@@ -5,7 +5,7 @@ import { isRecord } from './native.ts'
 
 type Scopes = readonly string[]
 
-function requireEvidence(scopes: Scopes, scope: string) {
+export function requireEvidence(scopes: Scopes, scope: string) {
   if (!scopes.includes(scope)) throw new ToolRefusal('insufficient_scope',
     `Reading this evidence needs ${scope}.`, { scope, next: 'Report the required scope to your sponsor.' })
 }

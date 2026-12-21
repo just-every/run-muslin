@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "just-every/run-muslin",
-  "manifest": "5e71cac9c713a18ae43a91cef6fb330176f4000ccdb1a01337264e3ebb44c988",
+  "manifest": "5c026d28829dcc2ab11f421ec06c230cef99adc5528f58e5826550e2169a7f49",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -557,6 +557,8 @@
           "src/studio/agent/events.ts",
           "src/studio/agent/index.ts",
           "src/studio/agent/inputs.ts",
+          "src/studio/agent/look.ts",
+          "src/studio/agent/production-inputs.ts",
           "src/studio/agent/native.ts",
           "src/studio/agent/prompts.ts",
           "src/studio/agent/resources.ts",
@@ -691,6 +693,7 @@
           "tests/erasure.test.mjs",
           "tests/external-copies.test.mjs",
           "tests/film-worker.test.mjs",
+          "tests/agent-look.test.mjs",
           "tests/first-creative.test.mjs",
           "tests/generation-spend.test.mjs",
           "tests/generation.test.mjs",
@@ -743,7 +746,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "54d128fac509c80eae316c479378368d39bc4d6b88235d8974e89bbc9696f36b",
+      "sha256": "cfe493b5372b261cf6fe0f36b644ff6afadd217a1486f13f247577d646a69dc4",
       "executable": false
     },
     "AGENTS.md": {
@@ -815,7 +818,7 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "5e71cac9c713a18ae43a91cef6fb330176f4000ccdb1a01337264e3ebb44c988",
+      "sha256": "5c026d28829dcc2ab11f421ec06c230cef99adc5528f58e5826550e2169a7f49",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -3075,7 +3078,7 @@
       "executable": false
     },
     "src/studio/admission.ts": {
-      "sha256": "f82b275a2331386c2dbb8f1f88d561c6ba81f19143c33d5f1797432774b79946",
+      "sha256": "122d53d83e6eaccfaf0e3aeff7b923501c7a6909f3853b5bb40deb11f9888da9",
       "executable": false
     },
     "src/studio/agent/bindings.ts": {
@@ -3091,19 +3094,27 @@
       "executable": false
     },
     "src/studio/agent/evidence.ts": {
-      "sha256": "b02f99772bdd090065b8edcdceefea2f020f166aca29c8a35b899b0881805735",
+      "sha256": "20e3deb759903221153bc16602923af05b1fb8cead76dd3f982f6217793d1bcb",
       "executable": false
     },
     "src/studio/agent/index.ts": {
-      "sha256": "5e4e5897d053833951354e38f8a5c253102cea46ae755e9d58a5c3564b26ea78",
+      "sha256": "2f0a082d60fd8d6f3314acce342ad4a6966f36ebee41e02e153295ce0684ee40",
       "executable": false
     },
     "src/studio/agent/inputs.ts": {
-      "sha256": "496f61df56aca40602609b23a88f196855b2cb7dcac0481708d8507805dc63db",
+      "sha256": "8aea47c4e516d2e8e980da08faf02439816ae4f2b3349af736c5e7fdf054c1c2",
+      "executable": false
+    },
+    "src/studio/agent/look.ts": {
+      "sha256": "b80bb85c26bd160f9545d22f22f98b58dca596db63b7a764f7100a46d98ae7b3",
       "executable": false
     },
     "src/studio/agent/native.ts": {
       "sha256": "e1a5b43df9fb1b139a621a3d26c4cc520789af78b820742296476b3b3a31ab8e",
+      "executable": false
+    },
+    "src/studio/agent/production-inputs.ts": {
+      "sha256": "7ee489392c8cdcc0bfa2fcdd1780143b6cd356ce8c6649ceaafd44e4b2c03de1",
       "executable": false
     },
     "src/studio/agent/prompts.ts": {
@@ -3111,7 +3122,7 @@
       "executable": false
     },
     "src/studio/agent/README.md": {
-      "sha256": "224aecb7db13aeddcf095f41e81a8f0e0d11923827622d6a46a7035709daf162",
+      "sha256": "273111c0c3e0570cad1204163feb07bb7c627c0cbcaa3227389381306bcb961a",
       "executable": false
     },
     "src/studio/agent/resources.ts": {
@@ -3119,7 +3130,7 @@
       "executable": false
     },
     "src/studio/agent/tools.ts": {
-      "sha256": "db29a14dc75597a6ab5b043f533309bf9a7aebf9171cd6bb94b765001b7d0e99",
+      "sha256": "0045fd18ea4c0a55338a6a51bd525f8bc567d937f9a524a6c54577dbf2a08593",
       "executable": false
     },
     "src/studio/campaign.ts": {
@@ -3626,6 +3637,10 @@
       "sha256": "118bcb575fdf5648b915a28c13dcf27f261a9eeba58e9aa37195199afe399355",
       "executable": false
     },
+    "tests/agent-look.test.mjs": {
+      "sha256": "f0a7975ab95b19c68c9a4c8e0375eb794b1eed68c87226cba6af9e433c95957d",
+      "executable": false
+    },
     "tests/agent-queues.test.mjs": {
       "sha256": "b7a892076de7794b77706080fc31e299c3dc150f654172a7a59aee8b0ced9894",
       "executable": false
@@ -3759,7 +3774,7 @@
       "executable": false
     },
     "tests/studio-evidence.test.mjs": {
-      "sha256": "b985519da735d4d65eaabd4aa8d8913614ab4c1bdd3668ce8d31483229c37c1c",
+      "sha256": "41b544d8c7243be34cdb0f004924612cccc82e973a9dd34707d77c5841a6891e",
       "executable": false
     },
     "tests/studio-network.mjs": {
@@ -3791,7 +3806,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "c3c241057ca90c3f7f005ffa113aa749577f276760f1d21e5d427c16110b2d2b",
+      "sha256": "76497fa6834aee5e279c1a40d30e9733fbb80934746f8639c9fab40c26f7c780",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

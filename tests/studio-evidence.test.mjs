@@ -271,6 +271,12 @@ test('quote cards keep the original words and terms out of job and delivery rece
   const job = await tool('job.status', { jobId: cut.id }, reader)
   assert.equal(job.alt, undefined)
   assert.equal(job.disclosure, cut.disclosure)
+  // The card shows the participant's words, so looking takes the source delegation too.
+  const look = { jobId: cut.id, look: true }
+  assert.equal((await tool('job.status', look, reader, 'insufficient_scope')).scope, 'studio:evidence:source')
+  const viewer = await authorize('viewer', 'studio:read studio:evidence:cut studio:evidence:source')
+  const [, picture] = (await f.invoke('job.status', look, viewer)).result.content
+  assert.equal(picture.mimeType, 'image/png')
   const payload = { cutId: cut.id, deliveryId: 'card', destination: 'files', recipientId: 'desk', ctaUrl: origin + '/paper' }
   const original = await native('delivery.prepare', payload)
   assert.equal(original.manifest.files[0].alt, cut.alt)

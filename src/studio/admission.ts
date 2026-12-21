@@ -2,13 +2,14 @@ import { originDelivery } from './origin.ts'
 import {ToolRefusal} from '../modules/agent-door/index.ts'
 import {agentAdmission,type Inspection,type NativeReceipt,type StudioEvent} from './agent/index.ts'
 import {agentResult,checkRelatedRead,checkCut,checkSavedReceipt,safeResult} from './agent/evidence.ts'
+import {lookAt} from './agent/look.ts'
 import {resourceRef} from './agent/resources.ts'
-import {Store,Refusal,field,hash,type Input} from './store.ts'
+import {Store,Refusal,field,hash,type Input,type Row} from './store.ts'
 import {ProofError} from './proof/data.ts'
 import {requestStatus} from './proof/requests.ts'
 import {permissions} from './permissions.ts'
 import {linkState,LinkConflict} from './managed.ts'
-import {trace,renderJob} from './cuts.ts'
+import {trace,renderJob,type Cut} from './cuts.ts'
 import {LibraryError,search} from './library/index.ts'
 import {CardError} from './creative/index.ts'
 import {DeliveryError,type DeliveryRecord} from './delivery/index.ts'
@@ -147,7 +148,13 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   const facts=await inspect(store,action,input,estimate)
   if(agent.guard!==facts.guard||agent.revision!==facts.revision)throw new ToolRefusal('revision_conflict','The studio changed between this call\'s inspection and its run; nothing ran.',{next:'Send the same call again; it is inspected at the current revision.'})
   await checkRelatedRead(store,action,input,agent.scopes)
-  return receipt(action,await agentResult(store,agent.scopes,action,await effect()))
+  const looking=action==='job.status'&&input.look===true
+  if(looking&&(input.captureId||input.planId||input.key))throw new Refusal('Look at one saved version by its jobId')
+  const value=await effect()
+  const done=receipt(action,await agentResult(store,agent.scopes,action,value))
+  if(!looking)return done
+  const {picture,look}=await lookAt(store,value as Row<Cut>,agent.scopes)
+  return {...done,result:{...done.result,look},picture}
  }catch(e){
   if(e instanceof ToolRefusal)throw e
   if(e instanceof LinkConflict)throw new ToolRefusal('revision_conflict',e.message,{current_revision:e.revision})

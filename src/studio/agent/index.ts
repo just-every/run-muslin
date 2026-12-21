@@ -7,6 +7,7 @@ import { specialistKeyPath, specialistKeyResponse } from '../../modules/speciali
 import surface from '../../../agent-surface.json' with { type: 'json' }
 import { agentPeople, agentTrust, installerRing } from './bindings.ts'
 import { eventPairing, eventRef, type StudioEvent } from './events.ts'
+import { withPicture, type Picture } from './look.ts'
 import { executeAs, isRecord, payloadOf, type Execute } from './native.ts'
 import { prompts } from './prompts.ts'
 import { resourceUri, studioResources } from './resources.ts'
@@ -17,7 +18,7 @@ export { sendDueStudioEvent, studioEventStatement } from './events.ts'
 export type { Inspection, NativeReceipt } from './tools.ts'
 export type { StudioEvent } from './events.ts'
 
-function studioDoor(env: Bindings, execute: Execute) {
+function studioDoor(env: Bindings, execute: Execute, show?: (picture: Picture) => void) {
   const people = agentPeople(env)
   const resources = studioResources(execute)
   const installer: NonNullable<AgentDoorOptions['installer']> = {
@@ -47,11 +48,11 @@ function studioDoor(env: Bindings, execute: Execute) {
   return createAgentDoor({
     seed: surface.seed, name: 'Muslin', specialist: surface.specialist,
     instructions: 'Prepare and release product demos and permissioned customer evidence through the sponsoring operator. Use the current rights and destination receipts, and skip prohibited promotion. '
-      + 'To turn a product capture into a live creative: asset.ingest, brief.save, rights.record_evidence from permission you were given, rights.check, variant.make once per version, then placement.publish for each. '
-      + 'A returned url is relative to this origin. Open it and look before placing it anywhere. Compare versions with placement.find and serves:true. Each tool lists its payload fields in inputSchema.',
+      + 'To turn a product capture into a live creative: asset.ingest, brief.save, rights.record_evidence from permission you were given, rights.check, variant.make once per version, job.status with look:true to see each one, then placement.publish for the ones worth showing. '
+      + 'Looking makes nothing public. A returned url is relative to this origin and anyone can open it. Compare versions with placement.find and serves:true. Each tool lists its payload fields in inputSchema.',
     origin: env.AUTH_ORIGIN, db: env.DB, trust: agentTrust(env), people,
     capabilities: surface.capabilities as Capability[],
-    tools: studioTools(execute, env.AUTH_ORIGIN), resources, prompts,
+    tools: studioTools(execute, env.AUTH_ORIGIN, show), resources, prompts,
     notTools: surface.notTools as AgentDoorOptions['notTools'],
     installer,
     filterTools: studioToolFilter(env.DB),
@@ -97,7 +98,9 @@ export async function agentResponse(request: Request, env: Bindings, execute: Ex
   const path = new URL(request.url).pathname
   if (path === specialistKeyPath) return specialistKeyResponse(request, eventPairing(env))
   if (doorPaths.has(path) || path.startsWith('/agents/api/') || /^\/agents\/approvals\/[^/]+$/.test(path)) {
-    return studioDoor(env, execute).handle(request)
+    let picture: Picture | undefined
+    const response = await studioDoor(env, execute, shown => { picture = shown }).handle(request)
+    return response && path === '/mcp' ? withPicture(response, picture) : response
   }
   return null
 }

@@ -1,4 +1,5 @@
 import type { JsonSchema } from '../../modules/agent-door/index.ts'
+import { extraFields, productionFields } from './production-inputs.ts'
 
 type Fields = Record<string, JsonSchema>
 type Payload = { description: string; fields: Fields }
@@ -19,7 +20,8 @@ const crop = optional({
 })
 
 /**
- * What each tool on the still-creative path takes, for tools/list. The door
+ * What each tool takes, for tools/list. The still-creative path is here and the
+ * rest is in production-inputs.ts. The door
  * answers any schema mismatch with only "payload is invalid". The studio names
  * the field, so required fields and allowed values are described, not asserted.
  */
@@ -43,7 +45,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
       crop,
     },
   }
-  return {
+  const still: Record<string, Payload> = {
     'asset.ingest': {
       description: 'Required: name, mime, origin, source, rightsRef, bytesBase64.',
       fields: {
@@ -135,6 +137,8 @@ export function payloadFields(origin: string): Record<string, Payload> {
       fields: { grantId: text('Permission from grant.find.'), channel: text('One of its channels, or * for all.'), reason: text('Who withdrew it and why.') },
     },
   }
+  for (const [action, fields] of Object.entries(extraFields)) still[action].fields = { ...still[action].fields, ...fields }
+  return { ...still, ...productionFields }
 }
 
 export function payloadSchema(field?: Payload): JsonSchema {

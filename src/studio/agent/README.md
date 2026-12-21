@@ -21,7 +21,7 @@ Use the address `rer dev` printed as `RER_READY`. Keep the key and grant files o
 
 ### Make two versions and compare them
 
-`tools/list` describes the payload fields of each tool below. Replace `<origin>` with the studio's address and use a fresh `idempotency_key` for each write.
+`tools/list` describes the payload fields of every tool. Replace `<origin>` with the studio's address and use a fresh `idempotency_key` for each write.
 
 ```jsonl
 {"name":"muslin.asset.ingest","arguments":{"payload":{"name":"planner.png","mime":"image/png","origin":"company","source":"Planner crew board, build 42","rightsRef":"Brand permission memo 12","bytesBase64":"<base64>"},"idempotency_key":"planner-source"}}
@@ -30,6 +30,8 @@ Use the address `rer dev` printed as `RER_READY`. Keep the key and grant files o
 {"name":"muslin.rights.check","arguments":{"payload":{"assetId":"<asset>","channel":"website","publisher":"<origin>","purpose":"Launch","audience":"Public","territory":"Worldwide"}}}
 {"name":"muslin.variant.make","arguments":{"payload":{"assetId":"<asset>","briefId":"<brief>","channel":"website","publisher":"<origin>","purpose":"Launch","territory":"Worldwide","format":"landscape","alt":"Planner crew board"},"idempotency_key":"planner-a"}}
 {"name":"muslin.variant.make","arguments":{"payload":{"assetId":"<asset>","briefId":"<brief>","channel":"website","publisher":"<origin>","purpose":"Launch","territory":"Worldwide","format":"landscape","alt":"Planner crew board","hook":"Swap a shift in seconds"},"idempotency_key":"planner-b"}}
+{"name":"muslin.job.status","arguments":{"payload":{"jobId":"<cut a>","look":true}}}
+{"name":"muslin.job.status","arguments":{"payload":{"jobId":"<cut b>","look":true}}}
 {"name":"muslin.placement.publish","arguments":{"payload":{"cutId":"<cut a>","destination":"Homepage hero","controller":"Web desk"},"idempotency_key":"planner-place-a"}}
 {"name":"muslin.placement.publish","arguments":{"payload":{"cutId":"<cut b>","destination":"Homepage hero","controller":"Web desk"},"idempotency_key":"planner-place-b"}}
 {"name":"muslin.placement.find","arguments":{"payload":{"assetId":"<asset>","serves":true}}}
@@ -38,9 +40,22 @@ Use the address `rer dev` printed as `RER_READY`. Keep the key and grant files o
 - Record only permission you were given. `rights.check` should return `allowed: true` and `managedIssue: null` before you make a version. Otherwise it names the term or the publisher, audience or territory to fix.
 - `origin: "product"` is for a take from the [capture runner](#make-a-film-or-capture). An agent upload with that label is refused before it is stored.
 - Requests are limited to 1 MiB. Save a capture over about 750 KB as JPEG, or ask a person to add it in the studio.
-- Open `<origin>` plus the returned `url` and look at the image before anyone places the link. The link is public but listed nowhere.
+- [Look at each version](#look-at-a-version) before you publish it, and publish only those that pass. To fix one, call `muslin.project.edit` with its `cutId` and the new `hook` or `crop`, then look again.
+- Publishing makes `<origin>` plus the returned `url` open to anyone. It is listed nowhere.
 - `originDelivery` counts loads of each link by revision and day. Your own checks count. It cannot tell people apart or record clicks, so give both versions the same exposure and judge the click-through where the image is shown.
 - To drop a version call `muslin.placement.remove` with its `placementId`. The link closes for good.
+
+### Look at a version
+
+`muslin.job.status` with a version's ID as `jobId` and `look:true` returns the rendered image as an MCP `image` block (base64 with its `mimeType`) beside the usual text. Open the block. Check that the subject is inside the frame, that no text covers what matters, and that the headline, credit and disclosure read correctly.
+
+- It creates no link, changes no record and counts no load.
+- `structuredContent.look` gives `mimeType`, `bytes` and `exact`. A file up to 1 MiB arrives exactly, and its SHA-256 equals `digest`. A larger one arrives as a full-size JPEG copy with `exact: false`. Published bytes are always the original.
+- The authority is the one that reads the version: `studio:read`, and `studio:evidence:cut` until it is published, for your own sponsor's versions. A version made from a participant's answer shows their words, so it also needs `studio:evidence:source`.
+- A version whose permission was withdrawn or has ended, or whose source was erased, returns `studio_refused`. Pause and Stop close looking with every other call.
+- Only still images can be looked at. A film or contribution page is refused.
+- The door limits requests to 1 MiB. It does not limit replies. Some clients cap what a tool may return, so raise that limit if the image is missing.
+- Under company approval the image comes with the approved call when you repeat it with `requestState`. The saved approval never holds it.
 
 ## Save exact policy limits
 
@@ -375,7 +390,7 @@ Use `tools/list` to find tools that match your current scopes and have policy de
 
 1. With `studio:read`, call `muslin.asset.search` and `muslin.brand.get` with empty payloads. Match the source digest, origin, rights reference and brief. Read `muslin://claim/<briefId>` with `studio:evidence:claim` for the saved claim source. For new company media use `muslin.asset.ingest` with `studio:edit` and `name, mime, origin, source, rightsRef, bytesBase64`. Only ingest authorized originals.
 2. With `studio:evidence:grant`, call `muslin.grant.find` with `assetId`. Compare exact versions, dates, channels, placements, attribution, disclosure and withdrawals. If documented terms are missing, use `muslin.rights.record_evidence` under `studio:rights` only from supplied authority. Preserve every named location and recipient. Never shorten a list by substituting a wildcard. An evidence reference alone cannot authorize publication.
-3. With `studio:read`, call `muslin.rights.check` for the proposed use. With `studio:edit`, make a variant from a saved brief. Use the same audience as the brief. With `studio:evidence:cut`, recover unpublished output using `muslin.cut.find` with `assetId` for your sponsor's revision IDs. Reopen with `muslin.job.status` and check rights again with `cutId`.
+3. With `studio:read`, call `muslin.rights.check` for the proposed use. With `studio:edit`, make a variant from a saved brief. Use the same audience as the brief. With `studio:evidence:cut`, recover unpublished output using `muslin.cut.find` with `assetId` for your sponsor's revision IDs. Reopen with `muslin.job.status`, adding `look:true` to [see it](#look-at-a-version), and check rights again with `cutId`.
 4. With `studio:delivery`, publish the permitted placement. Verify the URL and digest. Read [origin counts](#compare-origin-delivery-across-revisions) with `studio:resource:placement`, then [check upcoming losses](#check-managed-links-before-a-campaign-ends). Refresh or undo while both cuts are authorized. On withdrawal stop use, record the actual restriction and verify each affected placement. A new permission needs a new cut and a fresh link if the old link closed.
 
 Example `tools/call` parameters for an already authorized source and a public website brief follow. Substitute the recorded publisher, purpose, territory, audience and placement.

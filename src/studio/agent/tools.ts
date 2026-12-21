@@ -6,6 +6,7 @@ import surface from '../../../agent-surface.json' with { type: 'json' }
 import { paused, isStudioRole } from '../access.ts'
 import { eventRef, type StudioEvent } from './events.ts'
 import { payloadFields, payloadSchema } from './inputs.ts'
+import type { Picture } from './look.ts'
 import { businessBatch, executeAs, isRecord, payloadOf, type Execute } from './native.ts'
 import { resourceName, resourceRef, resourceScope, resourceUri, type ResourceRef } from './resources.ts'
 
@@ -24,6 +25,8 @@ export type NativeReceipt = {
   result: Record<string, unknown>
   resources?: ResourceRef[]
   events?: StudioEvent[]
+  /** Shown beside this one reply. Kept out of result, which the door can retain. */
+  picture?: Picture
 }
 
 const fixedClasses: Partial<Record<string, ClassId[]>> = {
@@ -57,7 +60,7 @@ export function studioToolFilter(db: D1Database): NonNullable<AgentDoorOptions['
   }
 }
 
-export function studioTools(execute: Execute, origin = 'this installation\'s origin'): ToolDefinition[] {
+export function studioTools(execute: Execute, origin = 'this installation\'s origin', show?: (picture: Picture) => void): ToolDefinition[] {
   const fields = payloadFields(origin)
   return surface.tools.flatMap(({ name, scope, readOnly, description, classes, clauses }) => {
     if (name === 'muslin.events.list') return []
@@ -116,6 +119,7 @@ export function studioTools(execute: Execute, origin = 'this installation\'s ori
         for (const event of events) {
           if (event) ctx.emit(event.type, resourceUri(event.resource))
         }
+        if (response.picture) show?.(response.picture as Picture)
         return { result: response.result, resources }
       },
     }

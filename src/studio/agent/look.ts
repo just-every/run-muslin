@@ -1,0 +1,46 @@
+import { encode as encodeJpeg } from 'jpeg-js'
+import { current, type Cut } from '../cuts.ts'
+import { decodePng } from '../creative/png.ts'
+import { Refusal, type Row, type Store } from '../store.ts'
+import { encode } from '../move/archive-bytes.ts'
+import { requireEvidence } from './evidence.ts'
+
+export type Picture = { data: string; mimeType: 'image/png' | 'image/jpeg' }
+
+// The door caps requests, not replies. Agent clients still limit the images
+// they open, so a larger rendition travels as a full-size JPEG copy.
+const exactBytes = 1024 * 1024
+
+/** The rendered image of a version the caller may already read. Creates no link and counts no load. */
+export async function lookAt(store: Store, cut: Row<Cut>, scopes: readonly string[]) {
+  // A quote card shows the participant's words, which job.status leaves out.
+  if (cut.origin === 'customer') requireEvidence(scopes, 'studio:evidence:source')
+  const mime = cut.mime ?? 'image/png'
+  if (mime !== 'image/png') throw new Refusal('Only a still image can be looked at here. This version is ' + mime.split(';')[0])
+  const exact = new Uint8Array(await store.bytes(cut.id, cut.digest))
+  let bytes = exact
+  if (exact.length > exactBytes) {
+    const { width, height, data } = await decodePng(exact)
+    bytes = new Uint8Array(encodeJpeg({ width, height, data }, 90).data)
+  }
+  const picture: Picture = { data: encode(bytes), mimeType: bytes === exact ? 'image/png' : 'image/jpeg' }
+  // Permission can end while the image is being read.
+  await current(store, cut.id)
+  return { picture, look: { mimeType: picture.mimeType, bytes: bytes.length, exact: bytes === exact } }
+}
+
+/**
+ * Adds the picture to a finished tools/call reply as an MCP image. It never enters
+ * the tool's result, which the door keeps with an approval. A refused or held call
+ * has no structuredContent and carries no picture.
+ */
+export async function withPicture(response: Response, picture: Picture | undefined): Promise<Response> {
+  if (!picture || response.status !== 200) return response
+  const reply = await response.json<{ result?: { isError?: boolean; structuredContent?: unknown; content?: unknown[] } }>()
+  const result = reply.result
+  if (result?.structuredContent && !result.isError && Array.isArray(result.content))
+    result.content.push({ type: 'image', ...picture })
+  const headers = new Headers(response.headers)
+  headers.delete('content-length')
+  return new Response(JSON.stringify(reply), { status: 200, headers })
+}
