@@ -1,5 +1,11 @@
 # Muslin releases
 
+## 0.1.21 — 2026-12-21
+
+An agent can take one product capture to two live versions and compare how often each was loaded, using only tools/list and the agent guide. The 14 tools on that path now describe their fields, limits and allowed values. rights.check says why a use could not be a managed link before a version is made. placement.find with serves:true returns recorded origin counts for every link it lists, to callers with studio:resource:placement. A headline that does not fit or a crop outside the image is refused with the field to fix instead of an unknown outcome. An agent upload labelled origin product is refused before anything is stored.
+
+Read First creative, start to finish in src/studio/agent/README.md. Agents that uploaded screenshots with origin product must send origin company for the company's own files, or record a verified take with capture.prepare. Bytes stored earlier as unverified stay unverified, so export the capture again. In a described field a value of the wrong JSON type now returns invalid_arguments instead of studio_refused or invalid_input. Null in an optional field still means left out where 0.1.20 accepted it. Counts are loads, not people or clicks. No migration, data change or new scope. Keep rer 0.2.262 and migrations 0033 and 0034. The 0.1.20 holds still apply: keep affected approvals, actions and paid reads held, reload every policy editor, never round, convert, reissue or replay, use opaque generation keys, and protect retained D1 results and owner and admin audit access. Isolate reads and writes externally and drain through Stop, undo and return. Keep signed 0.1.20 on the same stores and bindings for undo. It ignores serves, so agents go back to reading muslin://placement/<id>.
+
 ## 0.1.20 — 2026-12-21
 
 The Muslin policy editor now sends the text you entered. Owner saves and signed deliveries reject limits that would round to a different value and reject duplicate JSON names, including escaped spellings. A refusal leaves the previous policy in force. Exact integer limits and existing units are unchanged.
