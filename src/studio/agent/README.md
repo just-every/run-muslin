@@ -2,6 +2,89 @@
 
 Call `agentResponse(request, env, execute)` before ordinary app authentication or redirects. Return its response when it handles the path. Use the same canonical runtime bindings as the app and pass the dispatcher shared with the native studio routes. Base owns `/mcp`, protected-resource metadata, `/agents` and its person API, and the signed policy, grant, access-revocation and decision-relay routes. The specialist-event key challenge is served at `/api/rer/specialist-event-key`.
 
+## Pairing and returning a delegated read
+
+Worker integration note, 2026-12-21T07:11:09Z UTC. Start from signed Muslin
+0.1.18 (`29dccdd723514158ed2604865136b1b85dc24609`). The door moves from
+`8f6d62fa569828ad87d1a920e490cfd1cd3a4f39` to
+[Base #984](https://github.com/runeditrun/base/commit/1435e2eb2884e97153e736e4d038c153f3d0a8d8).
+The intervening [receipt accounting change](https://github.com/runeditrun/base/commit/24e6ce5140a323c5caf5308c82c0aac4ebe01c6d)
+requires both pipeline and audit. A matching completed effect counts once
+against daily limits. Keep its usage row. Keep Muslin's event projection,
+the settings theme import, the revocation ledger and the existing CLI.
+
+### Worked calls
+
+The installation receives signed settings at `POST /api/rer/business-settings`
+before signed policy at `POST /api/rer/agent-policy`. Match issuer, canonical
+application origin, installation subject and Business in both. The MCP
+audience includes `/mcp`. Delivery expiry does not erase applied settings.
+A wrong first Business or a later subject mismatch can produce HTTP 409
+`policy_stale`. Compare the retained identities with the owner in isolation.
+A higher policy sequence alone cannot repair the mismatch.
+
+With delegated `studio:read`, send this JSON to `POST /mcp` under the agent's
+own authorization. Keep credentials out of examples, storage and logs.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"muslin.brand.get","arguments":{"payload":{}}}}
+```
+
+In the synthetic journey, an authorized studio administrator can see the shared
+brief in `structuredContent.items`, including brand and hook. Claim evidence
+is omitted. With separate approval to read the sponsor's own evidence and
+`studio:evidence:claim`, substitute the brief ID in this request.
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"muslin://claim/<briefId>"}}
+```
+
+On a held tool call, leave the decision to the designated person. Poll with
+the exact returned state beside the original arguments after approval.
+
+```json
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"muslin.brand.get","arguments":{"payload":{}},"requestState":"<returned state>"}}
+```
+
+The Worker reads again with the original scope ceiling. Both the saved and
+polling credentials must still authorize the call. A narrower poll can give
+`insufficient_scope` even if it retains the tool scope. A retired poll can
+give `unauthenticated` while another authorized poll succeeds. A retired
+original closes that approval with `approval_authority_lost`. A fresh consent
+can authorize a new read. Neither consent replacement nor Resume supplies a
+missing approval. For a completed write follow the receipt procedure below.
+
+### Limits and isolated software return
+
+- Business checks surround execution and run again after MCP audit. A late
+  refusal withholds content, links and receipt. Decision IDs, rule names,
+  disposition, error codes and required scopes can still be visible. Private
+  D1 can retain a successful approved read result, approval arguments and
+  audit evidence even when a later poll fails. Protect the store and backups.
+  Native visibility is evaluated when selecting the record. These checks
+  cannot recall delivered bytes, cancel an outside request, detect an
+  undelivered withdrawal or close the interval after the last check.
+  Independent installer grants have their own checks. Isolate all ingress.
+- Before switching, block external access and scheduled dispatch, Pause and
+  drain reads, approvals, writes, retries and runners. Reconcile uncertain
+  effects against original IDs and receipts. Retain the current store, media,
+  usage, queues, erasure fences, aliases, exclusions, Stop and retirement
+  history. Verify 0033 and 0034 including their triggers. This topic adds no
+  schema step. Never backfill authority, widen scope or rewind data.
+- For undo, drain again. Keep signed 0.1.18 isolated on the retained store
+  with traffic and background work blocked outside the Worker. Its read
+  checks predate this protection. Never replay work there. Return to the
+  rebuilt matched Worker and verify settings, policy, sponsor, consent,
+  scopes, pending decisions and ledger before authorizing any reopening.
+  Keep Stop intact and accept matching signed controls. Leave unresolved
+  pairings closed. Recheck concurrent changes to these files and regenerate
+  the edition lock last on the integrated tree.
+- Build both revisions separately. Run
+  `MUSLIN_READ_PARENT=/absolute/path/to/0.1.18/dist/server node --test tests/agent-read.test.mjs`
+  from the candidate. The disposable local Worker uses signed synthetic
+  deliveries and delays real D1 HTTP requests or responses. The old build
+  receives no traffic during undo. No live grant or provider is involved.
+
 ## Recover an approved operation in 0.1.18
 
 On a lost reply, use the same agent, sponsor, client, arguments and original
@@ -18,7 +101,7 @@ evidence. Event classes carry names only, including older approvals and flags.
 A refusal after approval does not undo the effect. Reconcile using the original
 native job or placement ID before considering any new work.
 
-### Upgrade and isolated return
+### Historical upgrade from 0.1.17 to signed 0.1.18
 
 The installed rer 0.2.262 verifier dispatches through `cli/agent-door.mjs` to
 its packaged conformance suite. The built Worker enters through

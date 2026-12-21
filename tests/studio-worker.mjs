@@ -31,6 +31,8 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
     const modules = scripts.map(path => ({ type: 'ESModule', path: join(root, path) }))
     if (controller?.d1Meter) modules.unshift({ type: 'ESModule', path: join(root, 'meter.mjs'),
       contents: await readFile(new URL('./erasure-meter.mjs', import.meta.url), 'utf8') })
+    if (controller?.readEdge) modules.unshift({ type: 'ESModule', path: join(root, 'read-edge.mjs'),
+      contents: await readFile(new URL('./agent-read-edge.mjs', import.meta.url), 'utf8') })
     if (controller?.beforeReservation) modules.unshift({ type: 'ESModule', path: join(root, 'reservation.mjs'),
       contents: await readFile(new URL('./agent-write-edge.mjs', import.meta.url), 'utf8') })
     await worker?.dispose()
@@ -39,6 +41,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       modulesRoot: root, modules,
       serviceBindings: {
         ...(controller?.d1Meter && { D1_METER: controller.d1Meter }),
+        ...(controller?.readEdge && { READ_EDGE: controller.readEdge }),
         ...(controller?.beforeReservation && { BEFORE_RESERVATION: controller.beforeReservation }),
       },
       compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'],
@@ -138,22 +141,44 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
     const signer = { privateKey: keys.privateKey, kid: 'fixture', issuer: 'https://business.example.test', installationId: 'fixture' }
     const business = { signer, origin, seq: 0, revision: 0, business: 'synthetic', consent: 'fixture',
       person: { sub: 'owner-business', email: bindings.OWNER_EMAIL }, agentId: 'studio', surface: { specialist: 'media', tools: [] } }
-    await db.prepare("INSERT INTO bs_settings(singleton,document,owner_id) VALUES(1,?,?)")
-      .bind(JSON.stringify({ iss: signer.issuer, sub: signer.installationId, aud: origin, email: bindings.OWNER_EMAIL,
-        business: business.business, values: { display_name: 'Synthetic' } }), business.person.sub).run()
     await db.prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at)
       VALUES('admin','admin@example.test','Synthetic admin','admin','active',2)`).run()
     await db.prepare(`INSERT INTO bs_team(email,operator_id,invite,state,business_id,business_role)
       VALUES('admin@example.test','admin',1,'active','other','admin')`).run()
     Object.assign(bindings, { RER_OWNER_CLAIM_ISSUER: signer.issuer, RER_OWNER_CLAIM_INSTALLATION_ID: signer.installationId,
       RER_OWNER_CLAIM_PUBLIC_KEYS: bindings.RER_AGENT_INSTALLER_KEYS })
-    await start(root)
-    async function adopt(document, options) {
-      const { policy, payload } = await policyEnvelope(business, document, options)
-      assert.equal((await request('/api/rer/agent-policy', { body: { policy } })).status, 200)
+    let revision = 0
+    async function trustSettings(subject) {
+      const trust = { v: 1, issuer: signer.issuer, audience: origin, subject,
+        keys: JSON.parse(bindings.RER_AGENT_INSTALLER_KEYS) }
+      if (bindings.RER_BUSINESS_TRUST !== JSON.stringify(trust)) {
+        bindings.RER_BUSINESS_TRUST = JSON.stringify(trust)
+        await start(root)
+      }
+    }
+    async function settings({ subject = signer.installationId, detached = false } = {}) {
+      await trustSettings(subject)
+      const iat = Math.floor(Date.now() / 1000)
+      const signed = await signJws(keys.privateKey, signer.kid, 'rer-business-settings+jwt', {
+        v: 1, iss: signer.issuer, aud: origin, sub: subject, business: business.business,
+        email: bindings.OWNER_EMAIL, owner_id: business.person.sub, jti: crypto.randomUUID(),
+        rev: ++revision, iat, exp: iat + 60, values: { display_name: 'Synthetic' }, team: null, logo: null,
+        ...(detached && { detached: true }),
+      })
+      const response = await request('/api/rer/business-settings', { body: { settings: signed } })
+      assert.equal(response.status, 200)
+      assert.equal((await response.json()).rev, revision)
+    }
+    await settings()
+    async function adopt(document, options, expected = 200, company = business.business) {
+      const { policy, payload } = await policyEnvelope({ ...business, business: company }, document, options)
+      const response = await request('/api/rer/agent-policy', { body: { policy } })
+      assert.equal(response.status, expected)
+      if (expected !== 200) return (await response.json()).code
       business.seq = payload.seq
       business.revision = payload.revision
     }
+    await controller?.beforePolicy?.(adopt)
     await adopt(document)
     const issue = (scope, other = false, overrides = {}) => accessToken(business, { scope, ...overrides,
       ...(other && { sub: 'other', email: 'admin@example.test', act: { sub: 'second', name: 'Admin agent', specialist: 'media' } }) })
@@ -165,7 +190,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       })
       assert.equal((await request('/api/rer/agent-access/revoke', { body: { revocation } })).status, 200)
     }
-    return Object.assign(issue, { adopt, retire })
+    return Object.assign(issue, { adopt, retire, settings, trustSettings })
   }
   async function checkRetainedResults() {
     const { results } = await db.prepare(`

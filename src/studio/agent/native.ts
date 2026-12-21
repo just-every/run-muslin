@@ -1,3 +1,4 @@
+import { runningPair } from '../../modules/agent-door/pairing.ts'
 import { prepareBearerWrite, ToolRefusal, type Principal, type ToolContext } from '../../modules/agent-door/index.ts'
 
 export type Execute = (actor: string, action: string, input: Record<string, unknown>) => Promise<unknown>
@@ -26,7 +27,7 @@ export function businessBatch(ctx: ToolContext): ToolContext['approvalBatch'] {
   return async (primary, dependents = []) => {
     const guard = prepareBearerWrite(ctx, `SELECT json_extract('[]','$[studio_authority_lost')
       WHERE NOT EXISTS (SELECT 1 FROM oa_operators WHERE id=? AND status='active' AND role IN ('owner','admin'))
-        OR NOT EXISTS (SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)
+        OR NOT ${runningPair}
         OR EXISTS (SELECT 1 FROM agent_door_state WHERE local_paused=1 OR json_extract(envelope,'$.paused')=1)
         OR NOT`, ctx.person.id)
     try {
