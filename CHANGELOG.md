@@ -1,5 +1,11 @@
 # Muslin releases
 
+## 0.1.20 — 2026-12-21
+
+The Muslin policy editor now sends the text you entered. Owner saves and signed deliveries reject limits that would round to a different value and reject duplicate JSON names, including escaped spellings. A refusal leaves the previous policy in force. Exact integer limits and existing units are unchanged.
+
+Hold affected approvals, actions and paid reads. Reload every editor. Older clients and signers can lose digits before delivery. Reconcile original documents, units, authority and compact receipts privately. Never round, convert, reissue or replay. Keep signed settings before policy, rer 0.2.262 and migrations 0033 and 0034. No new migration. Isolate affected reads and writes externally, pause and drain through Stop, undo and return. Protect retained D1 results and owner and admin audit access. Use opaque generation keys. Keep signed 0.1.19 offline on the same stores and bindings for undo. Preserve withdrawals, retirements, erasures, histories, queues, usage and ledgers. Recheck controls in isolation before any authorized reopening. See src/studio/agent/README.md.
+
 ## 0.1.19 — 2026-12-21
 
 A delegated agent can read studio records while its Business settings and policy match. Muslin checks authority again before returning a read. An approved reread needs both the original and current authority.
