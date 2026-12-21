@@ -5,7 +5,7 @@ import {
 import surface from '../../../agent-surface.json' with { type: 'json' }
 import { paused, isStudioRole } from '../access.ts'
 import { eventRef, type StudioEvent } from './events.ts'
-import { executeAs, isRecord, payloadOf, type Execute } from './native.ts'
+import { businessBatch, executeAs, isRecord, payloadOf, type Execute } from './native.ts'
 import { resourceName, resourceRef, resourceScope, resourceUri, type ResourceRef } from './resources.ts'
 
 type Authority = { subject: string; widens: boolean }
@@ -99,7 +99,7 @@ export function studioTools(execute: Execute): ToolDefinition[] {
       },
       async run(args, ctx) {
         const { revision, guard } = await plan(args, ctx)
-        const response = await executeAs(execute, action, payloadOf(args), ctx, { revision, guard })
+        const response = await executeAs(execute, action, payloadOf(args), ctx, { revision, guard, writeBatch: readOnly ? undefined : businessBatch(ctx) })
         // An invalid native receipt can follow a committed effect. Return an
         // output-schema failure so Base retains the idempotency claim.
         const invalid = { result: null }

@@ -1,5 +1,11 @@
 # Muslin releases
 
+## 0.1.18 — 2026-12-21
+
+Delegated agents can recover the original approved decision and receipt after a lost reply. Pending and refused calls withhold report values. Stop and retirement close outstanding Business approvals.
+
+Keep the original operation key or read requestState. Check current authority and native evidence before relying on the receipt. Never resubmit to recover a result. Drain all writers and decisions, reconcile outstanding effects, then apply 0033 and 0034 in order. Do not backfill authority or reopen closed holds. For a software return isolate the old door outside the Worker even under Stop. Preserve the upgraded schema, ledgers, evidence, erasure fences, revocations, jobs and placement counts. Correct forward on incompatibility. See src/studio/agent/README.md.
+
 ## 0.1.17 — 2026-12-20
 
 An authorized operator can erase a heavily used asset or participant with hundreds of retained events in one native transaction. Managed links stay closed and unrelated evidence stays available.

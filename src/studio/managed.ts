@@ -128,7 +128,7 @@ export async function changeLink(store: Store, target: Awaited<ReturnType<typeof
   const ingredients = store.db.prepare(`INSERT INTO studio_ingredients(record_id,asset_id)
     SELECT ?,asset_id FROM studio_ingredients WHERE record_id=? AND EXISTS(SELECT 1 FROM studio_records WHERE id=?)`)
     .bind(id, p.id, id)
-  const [written] = await store.db.batch([insert, ...(event ? [event] : []), ingredients])
+  const [written] = await store.commit([insert, ...(event ? [event] : []), ingredients])
   if (!written.meta.changes) {
     const state = await linkState(store, p.id)
     if (state.revision !== revision) throw new LinkConflict(state.revision)

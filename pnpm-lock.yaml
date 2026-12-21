@@ -45,8 +45,8 @@ importers:
         specifier: 1.63.0
         version: 1.63.0
       '@runeditrun/rer':
-        specifier: 0.2.248
-        version: 0.2.248
+        specifier: 0.2.262
+        version: 0.2.262
       '@types/opentype.js':
         specifier: 1.3.8
         version: 1.3.8
@@ -657,8 +657,8 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@runeditrun/rer@0.2.248':
-    resolution: {integrity: sha512-ZjLOJlCEDGeqeLSIWrUegWcF7F+2zBrWV7ne/WtKkUsHFlyOm6q8wAGZnoNqvEGLcrlyfpjH0B2yRh36U/7U9A==}
+  '@runeditrun/rer@0.2.262':
+    resolution: {integrity: sha512-3VSiU4D6eA8ncvMchY4WX/4oIpFtgz3C9g5WzguqGjVheeheAh0bFp4UWBLuWX9JPIvjXjSg+wh4hzhlBs/abA==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1795,7 +1795,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@runeditrun/rer@0.2.248': {}
+  '@runeditrun/rer@0.2.262': {}
 
   '@sindresorhus/is@7.2.0': {}
 

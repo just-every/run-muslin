@@ -2,6 +2,58 @@
 
 Call `agentResponse(request, env, execute)` before ordinary app authentication or redirects. Return its response when it handles the path. Use the same canonical runtime bindings as the app and pass the dispatcher shared with the native studio routes. Base owns `/mcp`, protected-resource metadata, `/agents` and its person API, and the signed policy, grant, access-revocation and decision-relay routes. The specialist-event key challenge is served at `/api/rer/specialist-event-key`.
 
+## Recover an approved operation in 0.1.18
+
+On a lost reply, use the same agent, sponsor, client, arguments and original
+idempotency key. For an approved read retain `requestState` and the original
+consent and scopes. The read runs again against current visibility. A mutation
+returns its saved result only after current admission and the native evidence
+checks. Do not issue a fresh key, reconstruct a missing receipt or infer delivery.
+
+On success compare `_meta["com.runeditrun/receipt"].decision` with the original
+decision ID, revision, classes and disposition. The separate
+`_meta["com.runeditrun/decision"]` describes admission now. Pending and refused
+calls disclose no class facts or receipt. Use the authorized person view for
+evidence. Event classes carry names only, including older approvals and flags.
+A refusal after approval does not undo the effect. Reconcile using the original
+native job or placement ID before considering any new work.
+
+### Upgrade and isolated return
+
+The installed rer 0.2.262 verifier dispatches through `cli/agent-door.mjs` to
+its packaged conformance suite. The built Worker enters through
+`src/studio/agent/index.ts` and the local door and revocation copies at Base
+`8f6d62fa569828ad87d1a920e490cfd1cd3a4f39`. The previous door at `3964f76`
+and revocation copy at `95ba3ad` already had installer grants and the retirement
+ledger in 0019. Base now contains the .17 batched erasure implementation.
+Muslin projects class names in `events.ts` at storage and delivery. Keep
+authority bindings out of audit, events, logs and portable exports.
+
+1. Isolate ingress, Pause and drain MCP, approvals, review marks, native
+   writers, scheduled work and runners. Reconcile executing and uncertain
+   effects by original decision, operation, grant and native receipt. Keep
+   unknown results closed. Capture an installation-private backup.
+2. Verify the ledger and `PRAGMA table_info(agent_door_reviews)`. On .17
+   apply 0033 (Base 0051) once for the missing version, then 0034 (0052)
+   with Business Stop triggers. Existing marks start at zero. Discard old
+   snapshots. Never backfill bindings. Unbound pending Business holds close
+   and interrupted executions remain uncertain. Resume cannot revive them.
+3. Switch the Worker, erasure inventory and CLI together. Check current roles,
+   grants, signed policy, retirement ledger, queues, private evidence, usage,
+   provider reservations, closed links and placement counts. Expire overdue
+   holds and remove completed read bindings after their deadline during
+   maintenance. Keep executing rows for reconciliation.
+4. For a return, drain again. Block the old door **outside** the Worker even
+   under Stop, including installer access, decisions, reads, retries and all
+   writes. Keep .17 offline on unchanged bindings and stores. Preserve migration
+   ledgers, versions, holds, withdrawals, revocations, erasure checkpoints,
+   replay aliases, media, jobs and counts. Never rewind schema or data, replay
+   effects or restore old authority. If incompatible, keep traffic isolated
+   and correct forward. Reopen only after verified enforcement on every writer.
+
+After building both editions, run `MUSLIN_RECEIPT_PARENT=/absolute/path/to/0.1.17/dist/server node --test tests/agent-receipts.test.mjs`
+to exercise retained local D1 and the isolated return with a synthetic paid edge.
+
 ## Discover the sponsor’s tools
 
 Call `tools/list` again after a grant, role or policy change. The list is private and has zero cache lifetime. The door checks effective exact scopes and answered policy classes. Muslin uses the current native operator’s role and the studio pause check to narrow those candidates. Only active owners and administrators can operate the studio. Discovery performs no studio action, creates no decision and changes no grant. Base still accounts for the request against the agent’s rate limit.
@@ -413,9 +465,9 @@ Return `NativeReceipt` with `result` as the native JSON object, and optional `re
 
 ## Released Base setup
 
-Use the recorded `agent-door` with [its erasure adaptation](#erase-a-busy-source), `agent-access-revocation`, `operator-auth`, `specialist-events`, `owner-claim` and their transitive imports in `src/modules`. Use Foundation's `Bindings`, `authConfig(env)` and `operatorAuth(env).getSession(request)`. The same operator allow list and native session rules apply here. Business subjects resolve through the durable owner and team mappings.
+Use the recorded `agent-door` with [batched erasure](#erase-a-busy-source) and the Muslin event projection, `agent-access-revocation`, `operator-auth`, `specialist-events`, `owner-claim` and their transitive imports in `src/modules`. Use Foundation's `Bindings`, `authConfig(env)` and `operatorAuth(env).getSession(request)`. The same operator allow list and native session rules apply here. Business subjects resolve through the durable owner and team mappings.
 
-- Apply Base's `agent-door/schema/agent-door.sql` and `agent-door/schema/replay-aliases.sql` as migrations. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
+- Use the numbered Muslin migrations, including 0019, 0024, 0033 and 0034. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
 - Apply operator-auth's native schemas, Business settings migrations `0001` through `0003`, and the import door's revoked key ledger. Adopt signed Business settings through the existing settings handler before admitting Business tokens.
 - Supply the canonical `AUTH_ORIGIN`, `DB`, `OWNER_EMAIL` and the existing `SESSION_SECRET` used by Foundation. Paired installs use `RER_OWNER_CLAIM_ISSUER`, `RER_OWNER_CLAIM_INSTALLATION_ID`, `RER_OWNER_CLAIM_PUBLIC_KEYS` and optional matching `RER_OWNER_CLAIM_APP_ORIGIN`.
 - Supply `RER_AGENT_INSTALLER_KEYS` only where the deployer issues installer grants. For a Business-managed installer, use `muslin-studio` as the studio job in deployment configuration. Archive and erasure have separate jobs and scopes. Request the subset needed for the job. In this Base release, retained event polling uses a Business token with `events:read` and the relevant resource scopes because installer job validation covers native tool and resource scopes.

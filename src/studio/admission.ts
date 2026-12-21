@@ -153,9 +153,15 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   if(e instanceof DeliveryError&&e.code!=='persistence_unavailable')
    throw new ToolRefusal('delivery_'+e.code,e.message,{reason:e.message})
   if(e instanceof ProofError)throw new ToolRefusal(e.code,e.message,{reason:e.message})
-  if(e instanceof LibraryError)throw new ToolRefusal(e.code,e.message,{reason:e.message,...(e.field?{field:e.field}:{})})
+  if(e instanceof LibraryError){
+   // Native diagnostics can name a private original. Keep only the validation instruction.
+   const reason=e.code==='asset_not_found'?'Missing original revision':e.reason
+   throw new ToolRefusal(e.code,reason,{reason,...(e.field?{field:e.field}:{})})
+  }
   if(e instanceof Refusal&&e.message==='budget_exhausted')throw new ToolRefusal('budget_exhausted','The provider spend budget for this agent or day is used up; nothing was generated.',{next:'Carry on with work that needs no generation; spend opens again when the day\'s budget resets.'})
-  // The native reason is what the agent acts on; the bare code alone says nothing.
+  // A native report may describe rows the caller cannot currently read.
+  if(e instanceof Refusal&&['generation.spend','placement.find'].includes(action))
+   throw new ToolRefusal('studio_refused','The report is unavailable.',{next:'Check access and the requested period, then restart without a cursor.'})
   if(e instanceof Refusal)throw new ToolRefusal('studio_refused',e.message,{reason:e.message})
   throw e
  }

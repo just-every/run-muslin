@@ -17,6 +17,7 @@ export type LibraryErrorCode =
 
 export class LibraryError extends Error {
   readonly code: LibraryErrorCode;
+  readonly reason: string;
   readonly field: string | undefined;
   readonly assetName: string | undefined;
 
@@ -30,6 +31,7 @@ export class LibraryError extends Error {
     super(assetName === undefined ? message : `${JSON.stringify(assetName)}: ${message}`, options);
     this.name = 'LibraryError';
     this.code = code;
+    this.reason = message;
     this.field = field;
     this.assetName = assetName;
   }

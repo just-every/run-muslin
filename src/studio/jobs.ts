@@ -12,7 +12,7 @@ type Config=Bindings&CompanyAiEnvironment&{MUSLIN_GENERATION?:string}
 export function generator(store:Store,env:Config){
  const scope={companyId:env.AUTH_ORIGIN,workspaceId:'studio:'+store.actor}
  const settings=env.MUSLIN_GENERATION&&JSON.parse(env.MUSLIN_GENERATION)
- const service=createGeneration({db:store.db,authority:{
+ const service=createGeneration({db:store.db,writeBatch:store.writeBatch,authority:{
   async configuration(){return settings?generationConfigFromEnvironment(env,settings):null},
   async authorize(request,action){
    if(action.operation==='submit'&&request.budget){

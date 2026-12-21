@@ -117,7 +117,7 @@ export async function attachParticipantAsset(store:Store,input:Input):Promise<As
  const prior=await replay()
  if(!prior){
   try{
-   await db.batch([
+   await store.commit([
     db.prepare(`INSERT INTO studio_custody_assets VALUES(?,?,?,?,?,?,?,?,?)`)
      .bind(id,requestId,sourceId,answerId,medium,sha,material.seal,selection.revision_id,selection.revision_version),
     db.prepare(`INSERT INTO studio_library_assets

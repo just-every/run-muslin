@@ -39,7 +39,7 @@ async function ingestSource(store:Store,input:Input){
  if(input.origin==='customer'||typeof input.source==='string'&&input.source.startsWith('proof:')){
   throw new Refusal('Attach customer material through the exact participant proof receipt',403)
  }
- try{return await ingest(store.db,store.actor,input)}
+ try{return await ingest(store.db,store.actor,input,store.writeBatch)}
  catch(error){
   const base64=input.bytesBase64
   if(error instanceof Error&&'code' in error&&['source_conflict','storage_error'].includes(String(error.code))&&typeof base64==='string'){
@@ -139,11 +139,12 @@ export async function run(store:Store,action:string,input:Input,secret?:string){
    await read(store.db,id)
    if((await trace(store,id)).some(p=>p.kind!=='managed'&&p.status!=='removed'))throw new Refusal('Reconcile external copies before erasing placement details',409)
    const at=new Date().toISOString()
-   await erase(store.db,id,[
-    ...await eraseCopies(store,input,secret,at,id),
-    store.db.prepare('INSERT OR IGNORE INTO studio_erased VALUES(?,?)').bind(id,at),
-    store.db.prepare('DELETE FROM studio_records WHERE id IN (SELECT record_id FROM studio_ingredients WHERE asset_id=?)').bind(id)
-   ])
+   const fence=store.db.prepare('INSERT OR IGNORE INTO studio_erased VALUES(?,?)').bind(id,at)
+   const copies=await eraseCopies(store,input,secret,at,id)
+   const remove=store.db.prepare('DELETE FROM studio_records WHERE id IN (SELECT record_id FROM studio_ingredients WHERE asset_id=?)').bind(id)
+   if(store.writeBatch){
+    await store.writeBatch(fence,[...copies,remove,store.db.prepare('DELETE FROM studio_library_assets WHERE id=?').bind(id)])
+   }else await erase(store.db,id,[...copies,fence,remove])
    return {erased:true}
   }
   default:throw new Refusal('Unknown studio action',404)

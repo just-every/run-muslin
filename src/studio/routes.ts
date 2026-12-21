@@ -24,7 +24,7 @@ import {agentAdmission} from './agent/native.ts'
 import {agentResponse} from './agent/index.ts'
 
 async function execute(env:Bindings,actor:string,action:string,input:Input){
- const store=new Store(env.DB,actor,trackTransition(env))
+ const store=new Store(env.DB,actor,trackTransition(env),agentAdmission(input)?.writeBatch)
  const ai=()=>generator(store,env)
  return admit(store,action,input,async()=>{
   if(input.promotion==='prohibited'||input.termsPermitPromotion===false)throw new Refusal('Prohibited promotion',403)

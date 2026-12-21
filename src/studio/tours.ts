@@ -119,7 +119,7 @@ async function commitTour(store:Store,releaseId:string,release:Release,
   if(event)commands.push(event)
   commands.push(ingredients(step.id,step.record.cutId))
  }
- const [written]=await store.db.batch(commands)
+ const [written]=await store.commit(commands)
  if(!written.meta.changes)throw new Refusal('Walkthrough or rights changed. Check placement.find before retrying.',409)
  for(const part of release.parts)await recordOrigin(store,part,1,'publish',at)
 }

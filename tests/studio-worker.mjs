@@ -31,11 +31,16 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
     const modules = scripts.map(path => ({ type: 'ESModule', path: join(root, path) }))
     if (controller?.d1Meter) modules.unshift({ type: 'ESModule', path: join(root, 'meter.mjs'),
       contents: await readFile(new URL('./erasure-meter.mjs', import.meta.url), 'utf8') })
+    if (controller?.beforeReservation) modules.unshift({ type: 'ESModule', path: join(root, 'reservation.mjs'),
+      contents: await readFile(new URL('./agent-write-edge.mjs', import.meta.url), 'utf8') })
     await worker?.dispose()
     worker = new Miniflare(convertV4MiniflareOptions({
       upstream: origin, cf: false, unsafeLocalExplorer: false, telemetry: { enabled: false },
       modulesRoot: root, modules,
-      ...(controller?.d1Meter && { serviceBindings: { D1_METER: controller.d1Meter } }),
+      serviceBindings: {
+        ...(controller?.d1Meter && { D1_METER: controller.d1Meter }),
+        ...(controller?.beforeReservation && { BEFORE_RESERVATION: controller.beforeReservation }),
+      },
       compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'],
       d1Databases: ['DB'], resourcePersistencePath: dir, bindings,
       outboundService: controller?.fetch ?? (() => new Response(null, { status: 403 })),
@@ -121,8 +126,8 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
     return JSON.parse(reply.result.contents[0].text)
   }
 
-  async function upgradeSchema() {
-    for (const file of migrations.filter(file => file >= upgrade)) await migrate(file)
+  async function upgradeSchema(from = upgrade, until = '9999') {
+    for (const file of migrations.filter(file => file >= from && file < until)) await migrate(file)
   }
   async function native(action, body) {
     const response = await request('/api/studio/' + action, { body, headers: { Cookie: cookie } })
@@ -143,10 +148,24 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
     Object.assign(bindings, { RER_OWNER_CLAIM_ISSUER: signer.issuer, RER_OWNER_CLAIM_INSTALLATION_ID: signer.installationId,
       RER_OWNER_CLAIM_PUBLIC_KEYS: bindings.RER_AGENT_INSTALLER_KEYS })
     await start(root)
-    const { policy } = await policyEnvelope(business, document)
-    assert.equal((await request('/api/rer/agent-policy', { body: { policy } })).status, 200)
-    return (scope, other = false) => accessToken(business, { scope, ...(other && { sub: 'other', email: 'admin@example.test',
-      act: { sub: 'second', name: 'Admin agent', specialist: 'media' } }) })
+    async function adopt(document, options) {
+      const { policy, payload } = await policyEnvelope(business, document, options)
+      assert.equal((await request('/api/rer/agent-policy', { body: { policy } })).status, 200)
+      business.seq = payload.seq
+      business.revision = payload.revision
+    }
+    await adopt(document)
+    const issue = (scope, other = false, overrides = {}) => accessToken(business, { scope, ...overrides,
+      ...(other && { sub: 'other', email: 'admin@example.test', act: { sub: 'second', name: 'Admin agent', specialist: 'media' } }) })
+    async function retire(token_id, token_exp) {
+      const iat = Math.floor(Date.now()/1000)
+      const revocation = await signJws(keys.privateKey, signer.kid, 'rer-agent-access-revocation+jwt', {
+        iss: signer.issuer, aud: origin, business: business.business, installation_id: signer.installationId,
+        token_id, token_exp, iat, exp: iat + 60,
+      })
+      assert.equal((await request('/api/rer/agent-access/revoke', { body: { revocation } })).status, 200)
+    }
+    return Object.assign(issue, { adopt, retire })
   }
   async function checkRetainedResults() {
     const { results } = await db.prepare(`

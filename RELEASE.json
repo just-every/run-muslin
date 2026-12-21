@@ -1,8 +1,11 @@
 {
-  "version": "0.1.17",
-  "previousVersion": "0.1.16",
-  "publicReleaseNotes": "An authorized operator can erase a heavily used asset or participant with hundreds of retained events in one native transaction. Managed links stay closed and unrelated evidence stays available.",
-  "migrations": [],
-  "breaking": false,
-  "agentUpdateInstructions": "Use proof.erase with the original assetId or, for participant evidence, the requestId as installation owner. Reconcile outside copies and check pendingRemoval. Keep the original operation key. Large requests can still exceed D1 limits. No migration. Pause agents, decisions and runners, drain calls and restore 0.1.16 on the same stores and bindings. Hold large erasures until returning to 0.1.17. Preserve keys, migration ledgers, grants, withdrawals, histories, queues and erasure checkpoints. Rolling back cannot undo erasure. Recheck authority, closed links and pending removals before resuming."
+  "version": "0.1.18",
+  "previousVersion": "0.1.17",
+  "publicReleaseNotes": "Delegated agents can recover the original approved decision and receipt after a lost reply. Pending and refused calls withhold report values. Stop and retirement close outstanding Business approvals.",
+  "migrations": [
+    "0033_agent_review_version.sql",
+    "0034_agent_saved_authority.sql"
+  ],
+  "breaking": true,
+  "agentUpdateInstructions": "Keep the original operation key or read requestState. Check current authority and native evidence before relying on the receipt. Never resubmit to recover a result. Drain all writers and decisions, reconcile outstanding effects, then apply 0033 and 0034 in order. Do not backfill authority or reopen closed holds. For a software return isolate the old door outside the Worker even under Stop. Preserve the upgraded schema, ledgers, evidence, erasure fences, revocations, jobs and placement counts. Correct forward on incompatibility. See src/studio/agent/README.md."
 }

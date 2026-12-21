@@ -25,11 +25,18 @@ function decode<T>(row:Stored):Row<T>{
  return {...JSON.parse(row.body),id:row.id,actor:row.actor,createdAt:row.created_at}
 }
 export type Transition=(kind:string,id:string,record:object,at:string,afterInsert?:boolean)=>D1PreparedStatement|null
+export type WriteBatch = NonNullable<import('../modules/agent-door/index.ts').ToolContext['approvalBatch']>
 export class Store {
  readonly db:D1Database
  readonly actor:string
  readonly transition?:Transition
- constructor(db:D1Database,actor:string,transition?:Transition){this.db=db;this.actor=actor;this.transition=transition}
+ readonly writeBatch?:WriteBatch
+ constructor(db:D1Database,actor:string,transition?:Transition,writeBatch?:WriteBatch){
+  this.db=db;this.actor=actor;this.transition=transition;this.writeBatch=writeBatch
+ }
+ commit([primary,...dependents]:D1PreparedStatement[]){
+  return this.writeBatch?this.writeBatch(primary,dependents):this.db.batch([primary,...dependents])
+ }
  async get<T>(kind:string,id:string){
   const row=await this.db.prepare('SELECT * FROM studio_records WHERE id=? AND kind=?').bind(id,kind).first<Stored>()
   if(!row)throw new Refusal('Unknown '+kind,404)
@@ -50,7 +57,7 @@ export class Store {
   if(bytes)for(let at=0;at<bytes.length;at+=256000)commands.push(this.db.prepare('INSERT INTO studio_outputs VALUES(?,?,?)').bind(id,at,bytes.slice(at,at+256000).buffer))
   const event=this.transition?.(kind,id,value,createdAt)
   if(event)commands.push(event)
-  await this.db.batch(commands)
+  await this.commit(commands)
   return {...value,id,actor:this.actor,createdAt}
  }
  async bytes(id:string,digest:string){

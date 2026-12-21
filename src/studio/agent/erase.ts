@@ -40,9 +40,11 @@ const map: AgentArtifactMap = {artifacts:[
   { table: 'agent_door_calls', columns: ['agent','key','digest','decision_id','created_at','state','outcome','expires_at'], match: match('calls',"decision_id"+selected) },
   { table: 'agent_door_audit', columns: ['sequence','id','at','agent','classes','row','evidence'], match: match('audit',"id"+selected+" OR json_extract(row,'$.decision_id')"+selected+" OR json_extract(row,'$.replay_of')"+selected) },
   { table: 'agent_door_approvals', columns: ['id','state','saved','approvals','result','version'], match: match('approvals',"json_extract(saved,'$.decision_id')"+selected) },
-  { table: 'agent_door_reviews', columns: ['id','state','saved','marked_by','marked_at'], match: match('reviews',"json_extract(saved,'$.decision_id')"+selected) },
+  { table: 'agent_door_reviews', columns: ['id','state','saved','marked_by','marked_at','version'], match: match('reviews',"json_extract(saved,'$.decision_id')"+selected) },
   { table: 'agent_door_events', columns: ['sequence','id','uri','event'], match: match('events',"json_extract(event,'$.decision_id')"+selected+" OR EXISTS(SELECT 1 FROM target WHERE instr(event,ref) OR instr(uri,ref))") },
-  { table: 'agent_door_usage', columns: ['decision_id','at','seed','specialist','agent','classes'], match: match('usage',"decision_id"+selected) },
+  // Approved work charges usage to its execution audit, not the original hold.
+  { table: 'agent_door_usage', columns: ['decision_id','at','seed','specialist','agent','classes'],
+    match: match('usage',"decision_id"+selected+" OR decision_id IN (SELECT id FROM agent_door_audit WHERE json_extract(row,'$.decision_id')"+selected+")") },
   { table: 'agent_door_replay_aliases', columns: ['agent','alias','call_id','tombstone'], unrelated: 'Installation-private, value-free replay aliases; excluded from archives and exports.' },
   { table: 'agent_door_installer_grants', columns: ['id','token_hash','request_jti','kid','agent','agent_name','job','scopes','sponsor','issued_at','expires_at','revoked_at','revoked_by','revoked_person'], unrelated: 'Installer agent grants and native operator sponsors; customer subjects are not operators. Excluded from archives and exports.' },
 ]}

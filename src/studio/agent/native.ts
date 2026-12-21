@@ -1,9 +1,10 @@
-import { ToolRefusal, type Principal, type ToolContext } from '../../modules/agent-door/index.ts'
+import { prepareBearerWrite, ToolRefusal, type Principal, type ToolContext } from '../../modules/agent-door/index.ts'
 
 export type Execute = (actor: string, action: string, input: Record<string, unknown>) => Promise<unknown>
 
 type Admission = Pick<ToolContext, 'person' | 'agent' | 'scopes' | 'consent' | 'clientId'
   | 'idempotencyKey' | 'approvers'> & {
+  readonly writeBatch?: ToolContext['approvalBatch']
   readonly operationId?: string
   readonly revision?: number | null
   readonly guard?: string
@@ -18,9 +19,33 @@ export function agentAdmission(input: Record<string, unknown>): Readonly<Admissi
   return (input as AgentInput)[admissionKey]
 }
 
+// Only a live mutation context can prepare the original bearer predicate.
+// A failed assertion rolls back the entire D1 batch, including dependent rows.
+export function businessBatch(ctx: ToolContext): ToolContext['approvalBatch'] {
+  if (!ctx.consent && !ctx.approvalBatch) return undefined
+  return async (primary, dependents = []) => {
+    const guard = prepareBearerWrite(ctx, `SELECT json_extract('[]','$[studio_authority_lost')
+      WHERE NOT EXISTS (SELECT 1 FROM oa_operators WHERE id=? AND status='active' AND role IN ('owner','admin'))
+        OR NOT EXISTS (SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)
+        OR EXISTS (SELECT 1 FROM agent_door_state WHERE local_paused=1 OR json_extract(envelope,'$.paused')=1)
+        OR NOT`, ctx.person.id)
+    try {
+      if (ctx.approvalBatch) {
+        const [result, , ...rest] = await ctx.approvalBatch(primary, [guard, ...dependents])
+        return [result, ...rest]
+      }
+      return (await ctx.db.batch([guard, primary, ...dependents])).slice(1)
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('$[studio_authority_lost'))
+        throw new ToolRefusal('write_refused', 'Access changed before the studio write. Check current authority.')
+      throw error
+    }
+  }
+}
+
 export function executeAs(
   execute: Execute, action: string, payload: Record<string, unknown>, ctx: Identity | ToolContext,
-  check?: { revision: number | null; guard: string },
+  check?: { revision: number | null; guard: string; writeBatch?: ToolContext['approvalBatch'] },
 ): Promise<unknown> {
   const input: AgentInput = { ...payload }
   const admission = Object.freeze({

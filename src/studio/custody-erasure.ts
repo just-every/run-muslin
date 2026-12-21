@@ -148,7 +148,11 @@ export async function eraseParticipant(store:Store,input:Input,secret?:string){
    SELECT text FROM (${originalText}) WHERE COALESCE(text,'')<>'' EXCEPT SELECT value FROM json_each(?)
   ) THEN json_extract('[]','intake changed') ELSE 1 END`).bind(id,id,JSON.stringify(text))
   const at=new Date().toISOString()
-  await db.batch([owner,unchanged,...await eraseCopies(store,input,secret,at,id,true),...fence(db,id,at,textDigests),...removeProof(db,id),...removeStudio(db,id,at)])
+  const [claim,...digests]=fence(db,id,at,textDigests)
+  const guards=[owner,unchanged,...await eraseCopies(store,input,secret,at,id,true)]
+  const deletes=[...digests,...removeProof(db,id),...removeStudio(db,id,at)]
+  if(store.writeBatch)await store.writeBatch(claim,[...guards,...deletes])
+  else await db.batch([...guards,claim,...deletes])
  }
  const text=await readText()
  try{await commit(text)}

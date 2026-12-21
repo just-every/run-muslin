@@ -32,14 +32,15 @@ async function populate(f) {
   }
   const ids = await open('older-brief', brief)
 
-  // Only the newer rows are synthetic copies. The two older decisions belong to real Worker calls.
+  // Give each synthetic row its own decision. Stop closes calls by decision,
+  // so a clone must never point to the real older operation.
   for (const queue of queues) {
     const refs = queue === 'approvals' ? 'approvers' : 'reviewers'
     const inserted = await f.storage().prepare(`WITH RECURSIVE seq(n) AS (
       VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<400)
       INSERT INTO agent_door_${queue}(id,state,saved)
       SELECT 'hidden-'||n,state,json_set(saved,'$.${refs}',json_array('person:elsewhere-'||n),
-        '$.summary.target.id','hidden-target') FROM agent_door_${queue},seq WHERE id=?`).bind(ids[queue]).run()
+        '$.decision_id','hidden-'||n,'$.summary.target.id','hidden-target') FROM agent_door_${queue},seq WHERE id=?`).bind(ids[queue]).run()
     assert.equal(inserted.meta.changes, 400)
   }
   return { headers, ids, brief, replay: () => save('older-brief', brief),
@@ -169,11 +170,6 @@ test('a named reviewer can reach and decide older studio work across two empty w
   await f.storage().prepare("UPDATE bs_team SET state='conflict' WHERE operator_id='reviewer'").run()
   await inaccessible()
   await f.storage().prepare("UPDATE bs_team SET state='active' WHERE operator_id='reviewer'").run()
-  await f.storage().prepare('UPDATE bs_settings SET stopped=1').run()
-  await f.start()
-  await inaccessible()
-  await f.storage().prepare('UPDATE bs_settings SET stopped=0').run()
-
   assert.deepEqual(await f.native('brand.get', {}), [])
   const result = (await json(approve, choice)).approval
   assert.equal(result.state, 'executed', result.code)
@@ -183,6 +179,23 @@ test('a named reviewer can reach and decide older studio work across two empty w
   assert.equal(review.id, ids.reviews)
   assert.equal(review.state, 'reviewed')
   assert.equal(review.marked_by, 'reviewer')
+
+  // Stop permanently withdraws pending Business approvals. Exercise the same
+  // saved links while stopped and prove the newer hold cannot be revived.
+  const pendingPath = api('approvals') + '/' + newer.approvals
+  const pending = (await json(pendingPath)).approval
+  assert.equal(pending.state, 'pending')
+  const pendingChoice = { revision: pending.revision, summary_sha256: pending.summary_sha256 }
+  await f.storage().prepare('UPDATE bs_settings SET stopped=1').run()
+  await f.start()
+  await inaccessible()
+  await request(pendingPath + '/approve', pendingChoice, 403)
+  await f.storage().prepare('UPDATE bs_settings SET stopped=0').run()
+
+  const closed = (await json(pendingPath + '/approve', pendingChoice)).approval
+  assert.equal(closed.state, 'refused')
+  assert.equal(closed.code, 'sponsor_unavailable')
+  assert.equal(closed.decision_id, pending.decision_id)
 
   // Reversing software on the same D1 must retain both outcomes and the single native effect.
   if (queueBase) {
@@ -199,7 +212,7 @@ test('a named reviewer can reach and decide older studio work across two empty w
   assert.deepEqual((await json(approve, choice)).approval, result)
   assert.deepEqual((await json(paths.reviews)).reviews, [review])
   assert.ok(!/data-(approval|review)-id=/.test(await dashboard(position)))
-  assert.equal((await json(api('approvals') + '/' + newer.approvals)).approval.state, 'pending')
+  assert.deepEqual((await json(pendingPath)).approval, closed)
   assert.equal((await json(api('reviews'))).reviews[0].state, 'open')
   const saved = (await replay()).result.structuredContent
   const briefs = await f.native('brand.get', {})

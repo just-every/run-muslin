@@ -20,6 +20,7 @@ export type * from './types.ts';
 
 export interface GenerationDependencies {
   readonly db: GenerationDatabase;
+  readonly writeBatch?: import('../store.ts').WriteBatch;
   readonly objects: GenerationObjects;
   readonly authority: GenerationAuthority;
   readonly fetch?: GenerationFetch;
@@ -85,7 +86,7 @@ export function createGeneration(deps: GenerationDependencies) {
       id: crypto.randomUUID(), request, estimate: quote, inputs, inputSha256, useTerms: config.useTerms,
       state: 'uncertain', issue: 'awaiting_provider_receipt', encumberedMicros: quote.reserveMicros,
     };
-    const claim = await reserve(db, scope, fingerprint, config.credentialId, config.ceilingMicros, job);
+    const claim = await reserve(db, scope, fingerprint, config.credentialId, config.ceilingMicros, job, deps.writeBatch);
     if (!claim) {
       const winner = await loadJob(db, scope, request.key);
       if (winner) return existing(winner, fingerprint);

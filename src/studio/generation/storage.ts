@@ -41,9 +41,9 @@ export async function hasPending(db: GenerationDatabase, scope: GenerationScope,
 /** Single SQLite write serializes key ownership and reservations across workspaces. */
 export async function reserve(
   db: GenerationDatabase, scope: GenerationScope, fingerprint: string,
-  credentialId: string, ceiling: number, job: GenerationJob,
+  credentialId: string, ceiling: number, job: GenerationJob, writeBatch?: import('../store.ts').WriteBatch,
 ) {
-  return db.prepare(`
+  const insert = db.prepare(`
     INSERT INTO studio_generation_jobs
       (company_id, workspace_id, request_key, fingerprint, credential_id, state, encumbered_micros, job)
     SELECT ?, ?, ?, ?, ?, ?, ?, ?
@@ -66,7 +66,11 @@ export async function reserve(
     scope.budget?.seedMicros??null, job.encumberedMicros, scope.budget?.seedMicros??null, scope.companyId, scope.budget?.day??null,
     scope.budget?.agentMicros??null, job.encumberedMicros, scope.budget?.agentMicros??null, scope.companyId, scope.budget?.day??null, scope.budget?.agent??null,
     scope.companyId, scope.workspaceId, fingerprint,
-  ).first<{ version: number }>();
+  );
+  if (!writeBatch) return insert.first<{ version: number }>();
+  // Consume the held authorization with the budget reservation, before submission.
+  const [claim] = await writeBatch(insert as D1PreparedStatement);
+  return claim.results[0] as { version: number } | undefined;
 }
 
 /** Stale polls lose the compare-and-swap. A receipt cannot belong to two jobs. */

@@ -1,3 +1,4 @@
+import type { WriteBatch } from '../store.ts';
 import { validateMedia } from './format.ts';
 import { CHUNK_CHARS, decodeBase64, LibraryError, MAX_ASSET_BYTES, parseInput } from './input.ts';
 import type { Evidence, Origin } from './input.ts';
@@ -66,8 +67,8 @@ function storageError(action: string, cause?: unknown, name?: string): LibraryEr
   return new LibraryError('storage_error', `Private media storage failed to ${action}`, undefined, name, { cause });
 }
 
-export function ingest(db: D1Database, actor: string, input: Record<string, unknown>): Promise<Asset> {
-  return writeAsset(db, actor, input);
+export function ingest(db: D1Database, actor: string, input: Record<string, unknown>, writeBatch?: WriteBatch): Promise<Asset> {
+  return writeAsset(db, actor, input, undefined, writeBatch);
 }
 
 // This entry point receives evidence from trusted server-side capture code.
@@ -77,7 +78,7 @@ export function ingestObservedCapture(db: D1Database, actor: string, input: Reco
 }
 
 async function writeAsset(db: D1Database, actor: string, input: Record<string, unknown>,
-  observation?: VerifiedCapture): Promise<Asset> {
+  observation?: VerifiedCapture, writeBatch?: WriteBatch): Promise<Asset> {
   const parsed = parseInput(actor, input);
   const claimedOrigin = parsed.origin;
   const supplied = parsed.evidence === null ? undefined : JSON.parse(parsed.evidence) as Evidence;
@@ -122,16 +123,23 @@ async function writeAsset(db: D1Database, actor: string, input: Record<string, u
         SELECT id, ?, ? FROM studio_library_assets WHERE id = ?`)
         .bind(start / CHUNK_CHARS, data.base64.slice(start, start + CHUNK_CHARS), id));
     }
-    statements.push(db.prepare(`SELECT ${columns} FROM studio_library_assets WHERE source = ? AND digest = ? ${captureOpen}`)
-      .bind(data.source, digest, ...captureArgs));
-
-    const results = await db.batch<AssetRow>(statements);
-    if (results.length !== statements.length || results.some((result) => !result.success)) {
-      throw new Error('Incomplete ingest transaction');
+    const lookup = db.prepare(`SELECT ${columns} FROM studio_library_assets WHERE source = ? AND digest = ? ${captureOpen}`)
+      .bind(data.source, digest, ...captureArgs);
+    // A matching original needs only a read and the provenance checks below.
+    // A concurrent insert after this lookup must still fail the guarded write.
+    if (writeBatch) stored = await lookup.first<AssetRow>() ?? undefined;
+    if (!stored) {
+      statements.push(lookup);
+      const results = writeBatch
+        ? await writeBatch(statements[0]!, statements.slice(1))
+        : await db.batch<AssetRow>(statements);
+      if (results.length !== statements.length || results.some(result => !result.success)) {
+        throw new Error('Incomplete ingest transaction');
+      }
+      stored = results[results.length - 1]?.results[0] as AssetRow | undefined;
     }
-    stored = results[results.length - 1]?.results[0];
-
   } catch (cause) {
+    if (writeBatch) throw cause;
     throw storageError('ingest the original', cause, data.name);
   }
 
