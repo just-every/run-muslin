@@ -1,5 +1,7 @@
 import {publishedTours} from './tours.ts'
 import {placementHorizon} from './horizon.ts'
+import {originDelivery} from './origin.ts'
+import {agentAdmission} from './agent/native.ts'
 import {eraseCopies} from './agent/erase.ts'
 import {edit,attachRender} from './films.ts'
 import {ingest,search,read,erase} from './library/index.ts'
@@ -24,6 +26,14 @@ async function placementsWithCustody(store:Store,assetId?:string){
  })
 }
 
+// The same origin counts as muslin://placement/<id>, for every managed link in one read.
+async function withServes<T extends Awaited<ReturnType<typeof trace>>[number]>(store:Store,input:Input,items:T[]){
+ if(input.serves!==true)return items
+ const links=items.flatMap(p=>p.kind==='managed'&&'revision' in p&&typeof p.revision==='number'?[{id:p.id,revision:p.revision}]:[])
+ const counts=await originDelivery(store,links)
+ return items.map(p=>counts.has(p.id)?{...p,originDelivery:counts.get(p.id)}:p)
+}
+
 export async function placeForUse(store:Store,input:Input,kind:Placement['kind']){
  const cut=await current(store,field(input,'cutId'))
  if('custody' in cut){
@@ -36,6 +46,10 @@ export async function placeForUse(store:Store,input:Input,kind:Placement['kind']
 
 async function ingestSource(store:Store,input:Input){
  if(['requestId','sourceId','receiptId'].some(key=>input[key]!==undefined))return attachParticipantAsset(store,input)
+ // Stored first, these bytes would stay unverified for good and could never carry a permission.
+ if(input.origin==='product'&&agentAdmission(input)){
+  throw new Refusal('An uploaded file cannot prove it is a product capture, so nothing was stored. Use origin company for a screenshot the company made, or capture.prepare to record a verified take')
+ }
  if(input.origin==='customer'||typeof input.source==='string'&&input.source.startsWith('proof:')){
   throw new Refusal('Attach customer material through the exact participant proof receipt',403)
  }
@@ -62,7 +76,7 @@ export async function studioView(store:Store,managed?:(use:Cut['use'])=>string|n
  return {requests:requests.results,assets,briefs,grants,placements,cuts:cuts.map(c=>({...c,recordedGrants:c.grantIds,managedIssue:managed?.(c.use),...availability(grants,c)}))}
 }
 
-export async function run(store:Store,action:string,input:Input,secret?:string){
+export async function run(store:Store,action:string,input:Input,secret?:string,managed?:(use:Cut['use'])=>string|null){
  switch(action){
   case 'studio': return studioView(store)
   case 'brand.get': return store.all<Brief>('brief')
@@ -78,15 +92,19 @@ export async function run(store:Store,action:string,input:Input,secret?:string){
   case 'rights.record_evidence': {
    await privateStudioSource(store,field(input,'assetId'))
    const {asset}=await read(store.db,field(input,'assetId'))
-   if(asset.origin==='unverified')throw new Refusal('Verify source identity first')
+   if(asset.origin==='unverified')throw new Refusal('Verify source identity first. This original is unverified and cannot carry a permission. If the company made it, export it again and ingest that file with origin company')
    return recordGrant(store,input)
   }
   case 'rights.check': {
-   if(input.cutId)return availability(await permissions(store),await store.get<Cut>('cut',field(input,'cutId')))
+   if(input.cutId){
+    const cut=await store.get<Cut>('cut',field(input,'cutId'))
+    return {...availability(await permissions(store),cut),managedIssue:managed?.(cut.use)}
+   }
    const id=field(input,'assetId')
    const asset=await custodyAsset(store,id)
    const edits=asset?[asset.revision_id?'excerpt':'verbatim',...input.cardFormat?['technical']:[]]:['crop','text']
-   return decision(await permissions(store,id),useFor(input,[id],'prospective',edits))
+   const use=useFor(input,[id],'prospective',edits)
+   return {...decision(await permissions(store,id),use),managedIssue:managed?.(use)}
   }
   case 'rights.record_withdrawal': {
    const event=await restrict(store,input)
@@ -106,16 +124,19 @@ export async function run(store:Store,action:string,input:Input,secret?:string){
   }
   case 'placement.publish':return placeForUse(store,input,'managed')
   case 'placement.record':return placeForUse(store,input,'external')
-  case 'placement.find':
+  case 'placement.find':{
    if(input.copies!==undefined||input.horizon!==undefined||input.cursor!==undefined||input.limit!==undefined)return placementHorizon(store,input)
    if(input.sequenceId!==undefined){
     if(input.assetId!==undefined||input.requestId!==undefined)throw new Refusal('Find a walkthrough by sequenceId alone')
     const tours=await publishedTours(store,field(input,'sequenceId'))
     const parts=new Set(tours.flatMap(t=>t.parts))
     const items=(await placementsWithCustody(store)).filter(p=>parts.has(p.id))
-    return {tours,items}
+    return {tours,items:await withServes(store,input,items)}
    }
-   return placementsWithCustody(store,input.requestId?'proof:'+key(input.requestId,'Request ID'):input.assetId?field(input,'assetId'):undefined)
+   const items=await placementsWithCustody(store,input.requestId?'proof:'+key(input.requestId,'Request ID'):input.assetId?field(input,'assetId'):undefined)
+   const id=input.placementId===undefined?undefined:field(input,'placementId')
+   return withServes(store,input,id?items.filter(p=>p.id===id):items)
+  }
   case 'placement.reconcile':{
    const p=await store.get<Placement>('placement',field(input,'placementId'))
    if(p.kind==='managed'||p.deliveryId)throw new Refusal('Check the managed or provider receipt instead')

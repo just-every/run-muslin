@@ -52,6 +52,8 @@ Withdraw permission first when use must stop. Before permanent erasure, check th
 
 ## Operate by agent
 
+New here? [Connect an agent and take one capture to two live versions](src/studio/agent/README.md#first-creative-start-to-finish).
+
 Use [the MCP door](src/studio/agent/README.md) at `/mcp` with an existing sponsor and the narrow scopes in [agent-surface.json](agent-surface.json). Set policy and Pause in `/agents`. Before distribution, research the destination’s current rules, check the exact use and skip prohibited promotion. Verify the returned file, link and receipt, then follow up on outstanding external copies. A missing integration never grants permission. Use another permitted route where one exists. If a service reserves a permitted act for a person, give them its specific reason, target and prepared material. Resume from observed evidence and check the outcome.
 
 [Review your generation costs and outstanding reservations](src/studio/agent/README.md#review-generation-costs) by UTC day with `studio:read`.

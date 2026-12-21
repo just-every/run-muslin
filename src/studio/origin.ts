@@ -21,24 +21,27 @@ export async function recordOrigin(store: Store, id: string, revision: number, e
 type Day = { utcDay: string; get200: number; get304: number }
 type Bucket = Day & { revision: number; published: number }
 
-export async function originDelivery(store: Store, id: string, latest: number) {
-  const revisions = Array.from({ length: latest }, (_, index) => ({
-    revision: index + 1, recordedAtPublication: false, days: [] as Day[],
-  }))
+type Series = { status: string; revisions?: { revision: number; coverage: string; days: Day[] | null }[] }
+
+export async function originDelivery(store: Store, links: { id: string; revision: number }[]) {
+  const buckets = new Map<string, Bucket[]>(links.map(link => [link.id, []]))
   try {
-    const rows = await store.db.prepare(`SELECT revision, published, utc_day AS utcDay,
+    const rows = await store.db.prepare(`SELECT placement_id AS id, revision, published, utc_day AS utcDay,
       get_200 AS get200, get_304 AS get304 FROM studio_managed_origin
-      WHERE placement_id=? AND revision<=? ORDER BY revision, utc_day`).bind(id, latest).all<Bucket>()
-    for (const { revision, published, ...day } of rows.results) {
-      const entry = revisions[revision - 1]
-      if (published) entry.recordedAtPublication = true
-      entry.days.push(day)
-    }
+      WHERE placement_id IN (SELECT value FROM json_each(?)) ORDER BY placement_id, revision, utc_day`)
+      .bind(JSON.stringify([...buckets.keys()])).all<Bucket & { id: string }>()
+    for (const { id, ...bucket } of rows.results) buckets.get(id)!.push(bucket)
   } catch {
-    return { status: 'unavailable' }
+    return new Map<string, Series>(links.map(link => [link.id, { status: 'unavailable' }]))
   }
-  return { status: 'recordedOnly', revisions: revisions.map(({ revision, recordedAtPublication, days }) => ({
-    revision, coverage: recordedAtPublication ? 'fromPublication' : days.length ? 'partial' : 'unknown',
-    days: days.length ? days : null,
-  })) }
+  return new Map<string, Series>(links.map(({ id, revision: latest }) => [id, {
+    status: 'recordedOnly',
+    revisions: Array.from({ length: latest }, (_, index) => {
+      const own = buckets.get(id)!.filter(bucket => bucket.revision === index + 1)
+      const days = own.map(({ utcDay, get200, get304 }) => ({ utcDay, get200, get304 }))
+      return { revision: index + 1,
+        coverage: own.some(bucket => bucket.published) ? 'fromPublication' : days.length ? 'partial' : 'unknown',
+        days: days.length ? days : null }
+    }),
+  }]))
 }

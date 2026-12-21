@@ -2,6 +2,46 @@
 
 Call `agentResponse(request, env, execute)` before ordinary app authentication or redirects. Return its response when it handles the path. Use the same canonical runtime bindings as the app and pass the dispatcher shared with the native studio routes. Base owns `/mcp`, protected-resource metadata, `/agents` and its person API, and the signed policy, grant, access-revocation and decision-relay routes. The specialist-event key challenge is served at `/api/rer/specialist-event-key`.
 
+## First creative, start to finish
+
+### Connect an agent to a local studio
+
+`rer dev` starts without an agent key. Make one, give the public half to the app and restart:
+
+```sh
+rer agent-grant key --out ../muslin-key.json > ../muslin-ring.json
+printf "RER_AGENT_INSTALLER_KEYS='%s'\n" "$(cat ../muslin-ring.json)" >> .dev.vars
+rer dev --stop && rer dev
+rer agent-grant issue --origin http://127.0.0.1:8787 --key ../muslin-key.json --job muslin-studio \
+  --agent-id media-agent --agent-name "Media agent" --out ../muslin-grant.json \
+  --scope "studio:read studio:edit studio:rights studio:delivery studio:removal studio:evidence:cut studio:evidence:grant studio:resource:placement"
+```
+
+Use the address `rer dev` printed as `RER_READY`. Keep the key and grant files outside the checkout. Send the grant's `token` as `Authorization: Bearer` to `/mcp`. The owner sees the grant in `/agents` and can revoke it, change policy or Pause there. A hosted studio gets its key from the deployment (see [Released Base setup](#released-base-setup)).
+
+### Make two versions and compare them
+
+`tools/list` describes the payload fields of each tool below. Replace `<origin>` with the studio's address and use a fresh `idempotency_key` for each write.
+
+```jsonl
+{"name":"muslin.asset.ingest","arguments":{"payload":{"name":"planner.png","mime":"image/png","origin":"company","source":"Planner crew board, build 42","rightsRef":"Brand permission memo 12","bytesBase64":"<base64>"},"idempotency_key":"planner-source"}}
+{"name":"muslin.brief.save","arguments":{"payload":{"brand":"Tidewater","product":"Planner","colour":"#14342b","hook":"Every crew covered","cta":"See the planner","audience":"Public","channel":"website","purpose":"Launch","claimEvidence":"Planner page: shows open shifts by crew"},"idempotency_key":"planner-brief"}}
+{"name":"muslin.rights.record_evidence","arguments":{"payload":{"assetId":"<asset>","holder":"Tidewater","terms":"<exact terms>","evidence":"Brand permission memo 12","channels":["website"],"publishers":["<origin>"],"purposes":["Launch"],"audiences":["Public"],"territories":["Worldwide"],"edits":["crop","text"]},"idempotency_key":"planner-permission"}}
+{"name":"muslin.rights.check","arguments":{"payload":{"assetId":"<asset>","channel":"website","publisher":"<origin>","purpose":"Launch","audience":"Public","territory":"Worldwide"}}}
+{"name":"muslin.variant.make","arguments":{"payload":{"assetId":"<asset>","briefId":"<brief>","channel":"website","publisher":"<origin>","purpose":"Launch","territory":"Worldwide","format":"landscape","alt":"Planner crew board"},"idempotency_key":"planner-a"}}
+{"name":"muslin.variant.make","arguments":{"payload":{"assetId":"<asset>","briefId":"<brief>","channel":"website","publisher":"<origin>","purpose":"Launch","territory":"Worldwide","format":"landscape","alt":"Planner crew board","hook":"Swap a shift in seconds"},"idempotency_key":"planner-b"}}
+{"name":"muslin.placement.publish","arguments":{"payload":{"cutId":"<cut a>","destination":"Homepage hero","controller":"Web desk"},"idempotency_key":"planner-place-a"}}
+{"name":"muslin.placement.publish","arguments":{"payload":{"cutId":"<cut b>","destination":"Homepage hero","controller":"Web desk"},"idempotency_key":"planner-place-b"}}
+{"name":"muslin.placement.find","arguments":{"payload":{"assetId":"<asset>","serves":true}}}
+```
+
+- Record only permission you were given. `rights.check` should return `allowed: true` and `managedIssue: null` before you make a version. Otherwise it names the term or the publisher, audience or territory to fix.
+- `origin: "product"` is for a take from the [capture runner](#make-a-film-or-capture). An agent upload with that label is refused before it is stored.
+- Requests are limited to 1 MiB. Save a capture over about 750 KB as JPEG, or ask a person to add it in the studio.
+- Open `<origin>` plus the returned `url` and look at the image before anyone places the link. The link is public but listed nowhere.
+- `originDelivery` counts loads of each link by revision and day. Your own checks count. It cannot tell people apart or record clicks, so give both versions the same exposure and judge the click-through where the image is shown.
+- To drop a version call `muslin.placement.remove` with its `placementId`. The link closes for good.
+
 ## Save exact policy limits
 
 Worker adoption, 2026-12-21T09:24:32Z UTC. From Muslin 0.1.19
@@ -321,7 +361,7 @@ The MCP arguments for an edit, for example, use this shape.
 {
   "name": "muslin.brief.save",
   "arguments": {
-    "payload": { "product": "Exhibition", "brand": "Gallery", "colour": "#691948", "hook": "Spring collection", "cta": "Visit", "audience": "Visitors", "channel": "website", "purpose": "Preview", "claimEvidence": "Exhibit catalogue" },
+    "payload": { "product": "Exhibition", "brand": "Gallery", "colour": "#691948", "hook": "Spring collection", "cta": "Visit", "audience": "Public", "channel": "website", "purpose": "Preview", "claimEvidence": "Exhibit catalogue" },
     "idempotency_key": "sample-edit-4"
   }
 }
@@ -532,7 +572,7 @@ Both cuts must still be authorized. Removal permanently closes the URL. A withdr
 
 ### Compare origin delivery across revisions
 
-After finding the link, use `studio:resource:placement` to send this request to `/mcp`. The placement search alone does not return counts.
+After finding the link, use `studio:resource:placement` to send this request to `/mcp`. To compare several links at once, call `muslin.placement.find` with `assetId` and `serves: true` under the same scope. Without `serves` the search returns no counts.
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"muslin://placement/<link>"}}

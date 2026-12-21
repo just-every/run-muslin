@@ -36,7 +36,8 @@ Use the studio import operations and [backup-and-restore](https://github.com/run
 ## Save a first private creative brief
 
 Choose one product feature shown on the company’s own public site. Draft a short `hook` and `cta` for a
-specific `audience`, `channel` and `purpose`. Use the site’s `brand`, `product` and `colour` (`#RRGGBB`).
+specific `channel` and `purpose`. Use the site’s `brand`, `product` and `colour` (`#RRGGBB`).
+`audience` says who may open the result: `Public` for a link anyone can open. Put a market segment in `purpose`.
 In `claimEvidence`, cite the page URL and the detail that supports the message. Never invent customer
 quotes or results.
 
@@ -45,7 +46,8 @@ with those fields in `payload` and a stable `idempotency_key` alongside it. Retu
 the brief’s `structuredContent.id`. If access or the save is refused, report the exact code and reason.
 If approval is pending, surface the approval request and leave the save unconfirmed.
 
-For a brief-only task, finish with the private receipt. For an authorized production task, continue
+For a brief-only task, finish with the private receipt. To go from a product capture to live versions
+you can compare, follow [the first creative](src/studio/agent/README.md#first-creative-start-to-finish). For an authorized production task, continue
 through the [studio workflow](src/studio/agent/README.md#resume-an-authorized-production).
 Use the company’s existing delegation for each permitted step. Keep the first permission for each
 kind of work, respect company review, denial, Stop and revocation, and never approve your own work.

@@ -4,6 +4,7 @@ import {saveSequence,publishSequence,tourResponse} from './tours.ts'
 import {operatorAuth,runtimeBindings,type Bindings} from '../auth.server'
 import {Store,json,Refusal,field,type Input} from './store.ts'
 import {run,placeForUse,studioView} from './actions.ts'
+import type {Use} from './rights/index.ts'
 import {privateStudioSource} from './permissions.ts'
 import {current,share,renderJob} from './cuts.ts'
 import {admit} from './admission.ts'
@@ -42,13 +43,14 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
    if('reconcile' in input||'reference' in input)throw new Refusal('Use generation.reconcile for provider readback.',403)
    return ai().execute(action,input)
   }
-  if(action==='studio'){
+  const managedIssue=async()=>{
    const name=await publisher(env)
-   return studioView(store,use=>{
+   return (use:Use)=>{
     try{requireManagedScope(use,name,env.AUTH_ORIGIN);return null}
     catch(error){if(error instanceof Refusal)return error.message;throw error}
-   })
+   }
   }
+  if(action==='studio')return studioView(store,await managedIssue())
   if(action==='job.status')return renderJob(store,field(input,'jobId'))
   if(action==='job.cancel')throw new Refusal('Render completed or already submitted. Check the receipt before changing a release.',409)
   if(input.predecessorDeliveryId!==undefined&&action!=='delivery.prepare')
@@ -68,7 +70,7 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
    requireManagedScope((await current(store,field(input,'cutId'))).use,name,env.AUTH_ORIGIN)
   }
   if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId&&!input.grantId)return contribution(store,env,action,input)
-  return run(store,action,input,env.SESSION_SECRET)
+  return run(store,action,input,env.SESSION_SECRET,action==='rights.check'?await managedIssue():undefined)
  },async request=>(await ai().quote(request)).reserveMicros)
 }
 const privateFile=(data:ArrayBuffer,type:string,download?:string)=>new Response(data,{headers:{

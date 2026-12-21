@@ -10,6 +10,7 @@ import {permissions} from './permissions.ts'
 import {linkState,LinkConflict} from './managed.ts'
 import {trace,renderJob} from './cuts.ts'
 import {LibraryError,search} from './library/index.ts'
+import {CardError} from './creative/index.ts'
 import {DeliveryError,type DeliveryRecord} from './delivery/index.ts'
 import {deliveryLinks} from './delivery/replacement.ts'
 import surface from '../../agent-surface.json' with {type:'json'}
@@ -68,7 +69,7 @@ async function resource(store:Store,input:Input,scopes:readonly string[]){
   const placement=(await trace(store)).find(p=>p.id===id)
   if(!placement)return null
   if(placement.kind!=='managed'||!('revision' in placement)||typeof placement.revision!=='number')return placement
-  return {...placement,originDelivery:await originDelivery(store,id,placement.revision)}
+  return {...placement,originDelivery:(await originDelivery(store,[{id,revision:placement.revision}])).get(id)}
  }
  if(kind==='job'||kind==='capture'){
   try{
@@ -153,6 +154,8 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   if(e instanceof DeliveryError&&e.code!=='persistence_unavailable')
    throw new ToolRefusal('delivery_'+e.code,e.message,{reason:e.message})
   if(e instanceof ProofError)throw new ToolRefusal(e.code,e.message,{reason:e.message})
+  // A card is drawn before anything is saved, so a layout refusal has no effect to reconcile.
+  if(e instanceof CardError)throw new ToolRefusal(e.code,e.message,{reason:e.message,field:e.field})
   if(e instanceof LibraryError){
    // Native diagnostics can name a private original. Keep only the validation instruction.
    const reason=e.code==='asset_not_found'?'Missing original revision':e.reason

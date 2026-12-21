@@ -27,9 +27,9 @@ export async function viewer(env: Bindings, request: Request): Promise<Viewer> {
 
 export function requireManagedScope(use: Use, name: string, origin: string) {
   if (use.publisher !== name && use.publisher !== origin)
-    throw new Refusal('The publisher must match this installation’s name or origin.')
+    throw new Refusal(`The publisher must match this installation’s name or origin. Use “${name}” or ${origin} in both the permission and the version, if the terms allow it.`)
   if (!['public', 'studio editors'].includes(use.audience.toLowerCase()))
-    throw new Refusal('This link cannot verify the requested audience. Public or Studio editors require matching evidence.')
+    throw new Refusal('This link cannot verify the requested audience. Public or Studio editors require matching evidence. Save the brief with one of those as its audience, then make the version again.')
   if (!/^(worldwide|[a-z]{2})$/i.test(use.territory))
     throw new Refusal('Managed links require Worldwide or a two-letter country code in the evidence.')
 }

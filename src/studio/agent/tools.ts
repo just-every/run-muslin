@@ -5,6 +5,7 @@ import {
 import surface from '../../../agent-surface.json' with { type: 'json' }
 import { paused, isStudioRole } from '../access.ts'
 import { eventRef, type StudioEvent } from './events.ts'
+import { payloadFields, payloadSchema } from './inputs.ts'
 import { businessBatch, executeAs, isRecord, payloadOf, type Execute } from './native.ts'
 import { resourceName, resourceRef, resourceScope, resourceUri, type ResourceRef } from './resources.ts'
 
@@ -25,12 +26,6 @@ export type NativeReceipt = {
   events?: StudioEvent[]
 }
 
-const inputSchema = {
-  type: 'object' as const,
-  properties: { payload: { type: 'object', description: 'Native action arguments as a JSON object.' } },
-  required: ['payload'],
-  additionalProperties: false,
-}
 const fixedClasses: Partial<Record<string, ClassId[]>> = {
   'generation.start': ['external', 'money'],
   'generation.reconcile': ['external'],
@@ -62,7 +57,8 @@ export function studioToolFilter(db: D1Database): NonNullable<AgentDoorOptions['
   }
 }
 
-export function studioTools(execute: Execute): ToolDefinition[] {
+export function studioTools(execute: Execute, origin = 'this installation\'s origin'): ToolDefinition[] {
+  const fields = payloadFields(origin)
   return surface.tools.flatMap(({ name, scope, readOnly, description, classes, clauses }) => {
     if (name === 'muslin.events.list') return []
     const action = name.slice('muslin.'.length)
@@ -80,7 +76,10 @@ export function studioTools(execute: Execute): ToolDefinition[] {
     const tool: ToolDefinition = {
       name, scope, readOnly, clauses, classes: classes as ClassId[],
       title: description!, description: description!,
-      inputSchema, outputSchema: { type: 'object' }, untrusted: true,
+      inputSchema: {
+        type: 'object', properties: { payload: payloadSchema(fields[action]) }, required: ['payload'], additionalProperties: false,
+      },
+      outputSchema: { type: 'object' }, untrusted: true,
       async target(args, ctx) { return (await plan(args, ctx)).target },
       async classify(args, ctx, completed) {
         if (completed) {

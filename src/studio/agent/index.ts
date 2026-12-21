@@ -46,10 +46,12 @@ function studioDoor(env: Bindings, execute: Execute) {
   }
   return createAgentDoor({
     seed: surface.seed, name: 'Muslin', specialist: surface.specialist,
-    instructions: 'Prepare and release product demos and permissioned customer evidence through the sponsoring operator. Use the current rights and destination receipts, and skip prohibited promotion.',
+    instructions: 'Prepare and release product demos and permissioned customer evidence through the sponsoring operator. Use the current rights and destination receipts, and skip prohibited promotion. '
+      + 'To turn a product capture into a live creative: asset.ingest, brief.save, rights.record_evidence from permission you were given, rights.check, variant.make once per version, then placement.publish for each. '
+      + 'A returned url is relative to this origin. Open it and look before placing it anywhere. Compare versions with placement.find and serves:true. Each tool lists its payload fields in inputSchema.',
     origin: env.AUTH_ORIGIN, db: env.DB, trust: agentTrust(env), people,
     capabilities: surface.capabilities as Capability[],
-    tools: studioTools(execute), resources, prompts,
+    tools: studioTools(execute, env.AUTH_ORIGIN), resources, prompts,
     notTools: surface.notTools as AgentDoorOptions['notTools'],
     installer,
     filterTools: studioToolFilter(env.DB),

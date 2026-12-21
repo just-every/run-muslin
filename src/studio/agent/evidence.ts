@@ -23,6 +23,7 @@ export async function checkCut(store: Store, id: string, scopes: Scopes) {
 }
 
 export async function checkRelatedRead(store: Store, action: string, input: Input, scopes: Scopes) {
+  if (action === 'placement.find' && input.serves !== undefined) requireEvidence(scopes, 'studio:resource:placement')
   if (action === 'placement.find' && input.requestId)
     await owned(store.db, store.actor, input.requestId)
   if (action === 'rights.check') {

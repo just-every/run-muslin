@@ -1,0 +1,136 @@
+import type { JsonSchema } from '../../modules/agent-door/index.ts'
+
+type Fields = Record<string, JsonSchema>
+type Payload = { description: string; fields: Fields }
+
+const text = (description: string): JsonSchema => ({ type: 'string', description })
+const texts = (description: string): JsonSchema => ({ type: 'array', items: { type: 'string' }, description })
+
+const campaign: Fields = {
+  campaignId: text('Public campaign reference.'),
+  utm: { type: 'object', description: 'Public UTM tags such as {"utm_source":"newsletter"}.' },
+}
+const crop: JsonSchema = {
+  type: 'object', description: 'Part of the source to show, as fractions of it: x, y, width and height between 0 and 1.',
+  properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } },
+}
+
+/**
+ * What each tool on the still-creative path takes, for tools/list. The door
+ * answers any schema mismatch with only "payload is invalid". The studio names
+ * the field, so required fields and allowed values are described, not asserted.
+ */
+export function payloadFields(origin: string): Record<string, Payload> {
+  const publisher = text(`Who publishes. A managed link needs this installation's display name or ${origin}, spelled exactly the same in the permission and the version.`)
+  const use: Fields = {
+    channel: text('Where it is used, for example website. Must be one of the permission\'s channels.'),
+    publisher,
+    purpose: text('Must be one of the permission\'s purposes.'),
+    territory: text('Worldwide, or a two-letter country code. Must be one of the permission\'s territories.'),
+  }
+  const variant: Payload = {
+    description: 'Required: assetId, briefId, channel, publisher, purpose, territory, format, alt. For a second version call again with another hook.',
+    fields: {
+      assetId: text('Original from asset.ingest or asset.search.'),
+      briefId: text('Brief from brief.save. Its audience, colour and call to action are used.'),
+      ...use,
+      format: text('landscape (1920×1080), square (1080×1080) or portrait (1080×1920).'),
+      alt: text('Description for people who cannot see the image, up to 1000 characters.'),
+      hook: text('Headline for this version, up to 108 characters. Defaults to the brief\'s hook.'),
+      crop,
+    },
+  }
+  return {
+    'asset.ingest': {
+      description: 'Required: name, mime, origin, source, rightsRef, bytesBase64.',
+      fields: {
+        name: text('File name.'),
+        mime: text('image/png or image/jpeg for a still creative.'),
+        origin: text('company for a file the company made, including a screenshot of its own product. third-party and unverified files are stored but cannot carry a permission. product needs capture.prepare and a recorded take.'),
+        source: text('What it shows and where it came from, for example the screen and build captured.'),
+        rightsRef: text('The document or statement that allows its use.'),
+        bytesBase64: text('Standard base64. The whole request is limited to 1 MiB, so keep the file under about 750 KB. Save a larger capture as JPEG. A person can add files up to 8 MiB in the studio.'),
+        capturedAt: text('Optional UTC time such as 2026-12-01T09:00:00Z.'),
+      },
+    },
+    'brief.save': {
+      description: 'Required: brand, product, colour, hook, cta, audience, channel, purpose, claimEvidence. Saving again makes a new brief.',
+      fields: {
+        brand: text('Brand name shown on the creative.'), product: text('Product or feature.'),
+        colour: text('Brand colour as #RRGGBB.'), hook: text('Headline, up to 108 characters.'),
+        cta: text('Call to action, up to 48 characters.'),
+        audience: text('Who may open the result: Public for a link anyone can open, or Studio editors. Must be one of the permission\'s audiences. Put a market segment in purpose.'),
+        channel: text('Where it will be used, for example website.'),
+        purpose: text('Why it is used, for example Launch. Reuse the same words in the permission.'),
+        claimEvidence: text('Page or document that supports the message, and the detail in it.'),
+      },
+    },
+    'rights.record_evidence': {
+      description: 'Required: assetId, holder, terms, evidence, channels, publishers, purposes, audiences, territories, edits. Copy these from permission you were given.',
+      fields: {
+        assetId: text('Original the permission covers.'), holder: text('Who holds the rights.'),
+        terms: text('The exact terms.'), evidence: text('Where those terms are written.'),
+        channels: texts('For example ["website"].'),
+        publishers: texts(`A managed link needs this installation's display name or ${origin} here, when the terms allow it.`),
+        purposes: texts('For example ["Launch"].'),
+        audiences: texts('A managed link needs Public or Studio editors.'),
+        territories: texts('Worldwide or two-letter country codes for a managed link.'),
+        edits: texts('A still creative needs ["crop","text"].'),
+        placements: texts('Optional. Limits managed links to these exact destinations.'),
+        handoffs: texts('Optional. Exact destination/recipient pairs for downloads and deliveries.'),
+        startsAt: text('Optional ISO date with time zone.'), endsAt: text('Optional ISO date with time zone.'),
+        attribution: text('Optional credit shown on the creative.'), disclosure: text('Optional disclosure shown on the creative.'),
+      },
+    },
+    'rights.check': {
+      description: 'Either cutId, or assetId with channel, publisher, purpose, audience and territory. managedIssue says why this use could not be a managed link, or is null.',
+      fields: { cutId: text('A saved version.'), assetId: text('An original, to check a use before making a version.'), ...use,
+        audience: text('Public or Studio editors for a managed link.') },
+    },
+    'grant.find': { description: 'Required: assetId.', fields: { assetId: text('Original whose permissions to list.') } },
+    'cut.find': { description: 'Required: assetId.', fields: { assetId: text('Original whose versions to list.') } },
+    'asset.search': { description: 'No fields. Lists every original.', fields: {} },
+    'brand.get': { description: 'No fields. Lists every brief.', fields: {} },
+    'variant.make': variant,
+    'project.edit': {
+      description: 'For a still: cutId and what changes. For a film see the capture and film guide.',
+      fields: { cutId: text('Version to revise. The original stays saved.'), hook: text('New headline, up to 108 characters.'), alt: text('New description.'), crop },
+    },
+    'placement.publish': {
+      description: 'Required for a new link: cutId, destination, controller. To change an existing link: placementId, expectedRevision, cutId.',
+      fields: {
+        cutId: text('Version to serve.'),
+        destination: text('Name of the place it will appear, for example Homepage hero.'),
+        controller: text('Who looks after that place.'),
+        placementId: text('Existing link to change. Keeps its url.'),
+        expectedRevision: { type: 'number', description: 'Integer. The link\'s current revision from placement.find.' },
+        sequenceId: text('A saved walkthrough, instead of cutId.'), ...campaign,
+      },
+    },
+    'placement.find': {
+      description: 'assetId, placementId, sequenceId or horizon. Add serves:true to compare how often each version was loaded.',
+      fields: {
+        assetId: text('Every placement of this original.'), placementId: text('One placement.'),
+        serves: { type: 'boolean', description: 'Adds originDelivery to each managed link: get200 (image sent) and get304 (already cached) by revision and UTC day. Needs studio:resource:placement. Loads, not people or clicks. Not with horizon.' },
+        sequenceId: text('A walkthrough. Use alone.'), requestId: text('A participant request.'),
+        horizon: text('UTC time ending in Z. Lists links by when permission ends.'),
+        copies: text('external, with horizon, for copies outside this studio.'),
+        limit: { type: 'number', description: 'Integer from 1 to 50, with horizon.' }, cursor: text('nextCursor from the last page, with horizon.'),
+      },
+    },
+    'placement.remove': {
+      description: 'placementId for a managed link, which closes at once and for good. deliveryId for a connected controller.',
+      fields: { placementId: text('Link or outside copy.'), deliveryId: text('Connected delivery.'),
+        request: text('For an outside copy: what you asked its custodian.'), replacementDeliveryId: text('Placed replacement for deliveryId.') },
+    },
+    'rights.record_withdrawal': {
+      description: 'Required: grantId, channel, reason. Every link that relied on it stops serving.',
+      fields: { grantId: text('Permission from grant.find.'), channel: text('One of its channels, or * for all.'), reason: text('Who withdrew it and why.') },
+    },
+  }
+}
+
+export function payloadSchema(field?: Payload): JsonSchema {
+  if (!field) return { type: 'object', description: 'Native action arguments as a JSON object.' }
+  return { type: 'object', description: field.description, properties: field.fields }
+}
