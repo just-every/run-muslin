@@ -71,10 +71,10 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
     return `__Host-operator_session=${session}`
   }
   const cookie = await sessionFor('owner-native')
-  const request = (path, { body, method = body ? 'POST' : 'GET', headers = {} } = {}) =>
+  const request = (path, { body, raw, method = body || raw ? 'POST' : 'GET', headers = {} } = {}) =>
     worker.dispatchFetch(origin + path, {
       method, headers: { Host: new URL(origin).host, Origin: origin, 'Content-Type': 'application/json', ...headers },
-      ...(body && { body: JSON.stringify(body) }),
+      ...(raw !== undefined ? { body: raw } : body && { body: JSON.stringify(body) }),
     })
   const policy = await request('/agents/api/policy', { method: 'PUT', headers: { Cookie: cookie }, body: { document: autonomousPolicy() } })
   assert.equal(policy.status, 200)
@@ -190,7 +190,8 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       })
       assert.equal((await request('/api/rer/agent-access/revoke', { body: { revocation } })).status, 200)
     }
-    return Object.assign(issue, { adopt, retire, settings, trustSettings })
+    const proposal = (source, options) => policyEnvelope(business, JSON.parse(source), options, source)
+    return Object.assign(issue, { adopt, retire, settings, trustSettings, proposal })
   }
   async function checkRetainedResults() {
     const { results } = await db.prepare(`

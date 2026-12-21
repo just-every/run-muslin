@@ -2,6 +2,94 @@
 
 Call `agentResponse(request, env, execute)` before ordinary app authentication or redirects. Return its response when it handles the path. Use the same canonical runtime bindings as the app and pass the dispatcher shared with the native studio routes. Base owns `/mcp`, protected-resource metadata, `/agents` and its person API, and the signed policy, grant, access-revocation and decision-relay routes. The specialist-event key challenge is served at `/api/rer/specialist-event-key`.
 
+## Save exact policy limits
+
+Worker adoption, 2026-12-21T09:24:32Z UTC. From Muslin 0.1.19
+(`6ed60f4ff110553916138c069d7d31dced8d962b`), rebuild the Worker with
+[Base #986](https://github.com/runeditrun/base/commit/a4296239a5b7a8d19e17061349beafafc770cedb).
+The recorded `modules/agent-door` comparison from #984 changes the editor
+(`page-style.ts`) and intake (`policy-input.ts` and `policy-store.ts`) together.
+Keep Muslin's event filtering and the [pairing and read checks](#pairing-and-returning-a-delegated-read).
+No migration or CLI change is needed.
+
+**Reload every open /agents editor before saving.** Older tabs, custom clients
+and signers can round a number or discard an earlier member before submission.
+Check the original JSON before display, digesting or signing. Neither an integer
+in storage nor a matching receipt proves which digits or units the author intended.
+
+### Worked calls on disposable storage
+
+As the standalone owner, use **Edit policy document** with the inner document,
+or send the following same-origin JSON to `PUT /agents/api/policy`. A save
+replaces the complete policy immediately. This example blocks matching money
+calls up to the threshold, selects review for standard actions and requires
+approval for other classes. The strictest applicable outcome wins.
+
+```json
+{"document":{"schema":"rer-agent-policy/1","catalogue":"rer-agent-classes/1","rules":[{"id":"limit","class":"money","seed":"muslin","do":"blocked","max":{"amount":250e-1,"currency":"USD"}},{"id":"all","class":"*","do":"approval","approver":["sponsor"],"wait":"PT1H"},{"id":"standard","class":"standard","do":"review"}],"reviewers":["sponsor"],"spend":{"none":true}}}
+```
+
+Expect HTTP 200 and read back `25` at `GET /agents/api/policy`. Use
+`max_per_day` in place of `max` for the daily check and keep the seed.
+Muslin's generation money classifier still uses USD cents, with its existing
+ceiling on the estimate. Native reservations, spend reports and provider
+budgets retain their own millionths of USD. A rule threshold selects a
+disposition. It does not set a provider budget. Never convert or round a
+submitted limit, infer units from magnitude or rewrite historical measures.
+
+For a paired installation, deliver matching signed settings first. Local
+PUT returns 409 `policy_managed_by_business`. The trusted sender posts
+`{"policy":"<original compact policy JWS>"}` to `/api/rer/agent-policy`.
+The revision signature binds the canonical document. On HTTP 200 compare
+the returned sequence and revision and `Rer-Adopted-Policy-Sha256` with the
+SHA-256 of the complete original compact string. The owner can confirm
+`head.policy_sha256` at `GET /agents/api/policy/head`. Keep signed material
+private. A delegated agent cannot replace a policy or approve its own work.
+
+| Input in either amount field | Parent readback | Rebuilt Worker |
+| --- | --- | --- |
+| `1e-400` | 0 | 400 |
+| `1.0000000000000000001` | 1 | 400 |
+| `8589934591.9999999` | 8589934592 | 400 |
+| `"amount":7,"amou\u006et":25` | 25 | 400 |
+| `0`, `1.0`, `250e-1`, `8589934592` | 0, 1, 25, 8589934592 | 200 with the same integers |
+
+On both paths a refused example returns `policy_document_invalid` with
+`$.rules[0].max.amount` or `$.rules[0].max_per_day.amount` and no adoption
+receipt. The parent accepted all 16 signed examples, including the ambiguous
+ones with a revision digest for the parsed integer. The [rebuilt Worker
+journeys](../../../tests/policy-input.test.mjs) compare stored policy, settings,
+approvals, activity, usage, studio history and call receipts across each refusal.
+Local Chromium compared the submitted bytes with the original textarea inside
+the document wrapper and confirmed the exact control after reload. The
+focused regressions included held reads, Stop, paid reservations and
+withdrawal. Busy erasure used 426 of 1,000 D1 statements.
+
+### Hold, isolated undo and return
+
+If provenance is uncertain, hold affected approvals, actions and paid reads.
+Pause agents, drain in-flight work and block ingress and background execution
+externally, including policy submissions and decision routes. Pause alone
+leaves policy intake open. Compare original documents, units, signed settings,
+sequences and receipts with current authority and native records. Leave
+uncertain effects unresolved. Never reissue authority, widen limits or replay
+work to recover evidence.
+
+For undo keep that isolation in place before starting the parent Worker with
+its matching copy record and source lock. It accepts ambiguous input. Retain
+the same D1, media, keys, migrations, Stop state, erasures, withdrawals,
+approvals, histories, usage and receipts. Never rewind storage. Restore the
+rebuilt Worker and editor together, reload and check the head, current scopes,
+native restrictions and outstanding decisions before authorized resumption.
+Keep unresolved work on hold.
+
+After building, run `node --test tests/policy-input.test.mjs` with local
+Chromium (`CHROMIUM_PATH` for a system binary). Set `MUSLIN_POLICY_PARENT`
+to the saved parent `dist/server` directory to include the isolated switch.
+In the local trial the paused store survived both switches with matching
+rows and receipt, without requests on the old build. This exercise cannot
+establish hosted isolation, upstream input fidelity or provider outcomes.
+
 ## Pairing and returning a delegated read
 
 Worker integration note, 2026-12-21T07:11:09Z UTC. Start from signed Muslin
