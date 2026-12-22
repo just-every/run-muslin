@@ -3,6 +3,7 @@ import {ToolRefusal} from '../modules/agent-door/index.ts'
 import {agentAdmission,listsErasure,type Inspection,type NativeReceipt,type StudioEvent} from './agent/index.ts'
 import {agentResult,checkRelatedRead,checkCut,checkSavedReceipt,safeResult} from './agent/evidence.ts'
 import {lookAt,lookAtOriginal} from './agent/look.ts'
+import {standing} from './agent/standing.ts'
 import {MoveError} from './move/index.ts'
 import {resourceRef} from './agent/resources.ts'
 import {Store,Refusal,field,hash,type Input,type Row} from './store.ts'
@@ -34,6 +35,9 @@ async function inspect(store:Store,action:string,input:Input,estimate:(input:Inp
   (SELECT COUNT(*) FROM studio_library_assets) AS assets,
   (SELECT COUNT(*) FROM studio_erased) AS erasures,
   (SELECT document FROM bs_settings WHERE singleton=1) AS policy`).first<{revision:number}>()
+ // The studio-wide revision and guard fence one call between its inspection and its run. A person's yes can
+ // come weeks later, so what they are shown stands only on what the call names.
+ const stands=entry.readOnly?undefined:await standing(store,action,input)
  const subject=target(input)
  const revision=action==='placement.publish'&&subject.kind==='placement'
   ?(await linkState(store,subject.id)).revision:row?.revision??0
@@ -50,7 +54,7 @@ async function inspect(store:Store,action:string,input:Input,estimate:(input:Inp
   {subject:subject.id,widens:action!=='rights.record_withdrawal'}:null
  if(authority)classes.push({class:'access',facts:{measure:1,direction:authority.widens?'widens':'narrows'}})
  if(action==='brief.save'||!classes.length)classes.push({class:'standard',facts:{measure:1}})
- return {revision,guard,classes,authority,target:subject,summary:{target:{id:subject.id},items:[action,subject.kind,...Array.isArray(input.recordIds)?[`${input.recordIds.length} imported records of one person`,...input.recordIds.slice(0,20).map(String)]:[]]}}
+ return {revision,guard,stands,classes,authority,target:subject,summary:{target:{id:subject.id},items:[action,subject.kind,...Array.isArray(input.recordIds)?[`${input.recordIds.length} imported records of one person`,...input.recordIds.slice(0,20).map(String)]:[]]}}
 }
 async function resource(store:Store,input:Input,scopes:readonly string[]){
  const ref=resourceRef(input)

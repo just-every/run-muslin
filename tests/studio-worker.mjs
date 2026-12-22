@@ -7,7 +7,7 @@ import { unstable_splitSqlQuery } from 'wrangler'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import { hashToken } from '../src/modules/operator-auth/crypto.mjs'
 import surface from '../agent-surface.json' with { type: 'json' }
-import { accessToken, autonomousPolicy, policyEnvelope, signJws } from './agent-crypto.mjs'
+import { accessToken, autonomousPolicy, policyEnvelope, renewalEnvelope, signJws } from './agent-crypto.mjs'
 
 export const origin = 'https://muslin.example.com'
 // Reads take no idempotency key, and the door says so in its answer.
@@ -73,9 +73,11 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
     await db.prepare(`INSERT INTO oa_sessions(id,token_hash,operator_id,operator_version,kind,created_at,expires_at)
         VALUES(?,?,?,1,'native',?,?)`)
       .bind(crypto.randomUUID(), await hashToken(bindings.SESSION_SECRET, 'session', session), operatorId,
-        Date.now(), Date.now() + 600000).run()
+        now(), now() + 600000).run()
     return `__Host-operator_session=${session}`
   }
+  // A journey that moves the Worker's clock passes the same time to what it signs and seeds here.
+  function now() { return controller?.now?.() ?? Date.now() }
   const cookie = await sessionFor('owner-native')
   const request = (path, { body, raw, method = body || raw ? 'POST' : 'GET', headers = {}, redirect } = {}) =>
     worker.dispatchFetch(origin + path, {
@@ -145,7 +147,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
   }
   async function pair(document = autonomousPolicy(), root) {
     const signer = { privateKey: keys.privateKey, kid: 'fixture', issuer: 'https://business.example.test', installationId: 'fixture' }
-    const business = { signer, origin, seq: 0, revision: 0, business: 'synthetic', consent: 'fixture',
+    const business = { signer, origin, now, seq: 0, revision: 0, business: 'synthetic', consent: 'fixture',
       person: { sub: 'owner-business', email: bindings.OWNER_EMAIL }, agentId: 'studio', surface: { specialist: 'media', tools: [] } }
     await db.prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at)
       VALUES('admin','admin@example.test','Synthetic admin','admin','active',2)`).run()
@@ -164,7 +166,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
     }
     async function settings({ subject = signer.installationId, detached = false } = {}) {
       await trustSettings(subject)
-      const iat = Math.floor(Date.now() / 1000)
+      const iat = Math.floor(now() / 1000)
       const signed = await signJws(keys.privateKey, signer.kid, 'rer-business-settings+jwt', {
         v: 1, iss: signer.issuer, aud: origin, sub: subject, business: business.business,
         email: bindings.OWNER_EMAIL, owner_id: business.person.sub, jti: crypto.randomUUID(),
@@ -183,13 +185,21 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       if (expected !== 200) return (await response.json()).code
       business.seq = payload.seq
       business.revision = payload.revision
+      adopted = payload
+    }
+    let adopted
+    /** Business signs the policy it already sent again, with a new five-minute life. */
+    async function renew() {
+      const next = await renewalEnvelope(business, adopted)
+      assert.equal((await request('/api/rer/agent-policy', { body: { policy: next.policy } })).status, 200)
+      adopted = next.payload
     }
     await controller?.beforePolicy?.(adopt)
     await adopt(document)
     const issue = (scope, other = false, overrides = {}) => accessToken(business, { scope, ...overrides,
       ...(other && { sub: 'other', email: 'admin@example.test', act: { sub: 'second', name: 'Admin agent', specialist: 'media' } }) })
     async function retire(token_id, token_exp) {
-      const iat = Math.floor(Date.now()/1000)
+      const iat = Math.floor(now()/1000)
       const revocation = await signJws(keys.privateKey, signer.kid, 'rer-agent-access-revocation+jwt', {
         iss: signer.issuer, aud: origin, business: business.business, installation_id: signer.installationId,
         token_id, token_exp, iat, exp: iat + 60,
@@ -197,7 +207,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       assert.equal((await request('/api/rer/agent-access/revoke', { body: { revocation } })).status, 200)
     }
     const proposal = (source, options) => policyEnvelope(business, JSON.parse(source), options, source)
-    return Object.assign(issue, { adopt, retire, settings, trustSettings, proposal })
+    return Object.assign(issue, { adopt, renew, retire, settings, trustSettings, proposal })
   }
   async function checkRetainedResults() {
     const { results } = await db.prepare(`

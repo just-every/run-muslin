@@ -87,6 +87,20 @@ A file above the limit is refused at its first part, with its size and the limit
 
 Measured on a local Worker and database, with an original of 8,388,608 bytes: 40 MB of memory over idle for a part of 3,000,000 bytes, and 49 to 76 MB for the last one. One file of 6,000,000 bytes sent whole took 82 to 91 MB. A folder of 40 originals, one call after the other, peaked at 112 MB, database included. A Worker has 128 MB, so do not send several large calls at once.
 
+## Wait for a person
+
+A call that needs a yes waits as long as the company's rule says, up to 30 days. It does not end with the key that asked. Read `expires_at` from the held reply, and later repeat the same call with the same `idempotency_key` under any live key of the same agent. That returns the same request and, once it has run, its receipt, which stays with the key for 30 days after completion. A No, Stop, unpairing and a revoked key, agent or consent end the request at once. A policy that now forbids the act stops it at the yes.
+
+Other work in the studio leaves a waiting request alone. The yes stands on what the call names: if that record, its delivery, or a permission, withdrawal, removal, link change, capture or erasure that concerns it is recorded while the request waits, the yes answers `approval_evidence_changed`. Ask again under a new `idempotency_key`. So two calls that record permissions on one original are best answered one at a time. A withdrawal or a link removal stands on the record it names alone. Leave `expected_revision` out of a call that may wait: with it, the yes still needs the studio at that revision.
+
+- What the request acts on keeps its own lifetime. A customer link lasts 7 days unless `proof.request.prepare` sets `ttlSeconds`, up to 30 days, and nothing is sent on an expired link.
+- Unfinished parts of a large file are still dropped after a day. Under approval, ask the person to answer the parts of one file together.
+- A request made under an installer grant, not a Business key, still ends when that grant expires or is replaced.
+
+The door and revocation copies are Base's at `rer-v0.2.275`
+(`f3aeeb683874861ddaa0166e51dd2e4f1f1e34ed`); `base-copies.json` records each
+file. The pinned CLI is unchanged and no migration is needed.
+
 ## Save exact policy limits
 
 Worker adoption, 2026-12-21T09:24:32Z UTC. From Muslin 0.1.19
@@ -111,7 +125,7 @@ calls up to the threshold, selects review for standard actions and requires
 approval for other classes. The strictest applicable outcome wins.
 
 ```json
-{"document":{"schema":"rer-agent-policy/1","catalogue":"rer-agent-classes/1","rules":[{"id":"limit","class":"money","seed":"muslin","do":"blocked","max":{"amount":250e-1,"currency":"USD"}},{"id":"all","class":"*","do":"approval","approver":["sponsor"],"wait":"PT1H"},{"id":"standard","class":"standard","do":"review"}],"reviewers":["sponsor"],"spend":{"none":true}}}
+{"document":{"schema":"rer-agent-policy/1","catalogue":"rer-agent-classes/1","rules":[{"id":"limit","class":"money","seed":"muslin","do":"blocked","max":{"amount":250e-1,"currency":"USD"}},{"id":"all","class":"*","do":"approval","approver":["sponsor"],"wait":"P30D"},{"id":"standard","class":"standard","do":"review"}],"reviewers":["sponsor"],"spend":{"none":true}}}
 ```
 
 Expect HTTP 200 and read back `25` at `GET /agents/api/policy`. Use
@@ -219,8 +233,9 @@ the exact returned state beside the original arguments after approval.
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"muslin.brand.get","arguments":{"payload":{}},"requestState":"<returned state>"}}
 ```
 
-The Worker reads again with the original scope ceiling. Both the saved and
-polling credentials must still authorize the call. A narrower poll can give
+The Worker reads again with the original scope ceiling. The saved key may have
+expired but must not be withdrawn, and the polling credential must authorize
+the call with its own consent. A narrower poll can give
 `insufficient_scope` even if it retains the tool scope. A retired poll can
 give `unauthenticated` while another authorized poll succeeds. A retired
 original closes that approval with `approval_authority_lost`. A fresh consent
@@ -753,11 +768,11 @@ Call `agentAdmission(input)` at dispatcher entry. It reads immutable, in-process
 
 Three internal dispatcher actions use the same metadata. Keep them inside the server dispatcher and require genuine admission for them.
 
-- `agent.inspect` receives `{ action, payload, replay }` and returns an `Inspection`. It is a read-only preflight over current native records. Validate actor access and action arguments. Resolve the audit-safe native target, numeric revision and bounded opaque guard for the decision facts. Compute Base classes from actual destinations, amounts, rights, disclosure, provider eligibility and other effect facts. For an access change, identify the actual subject and direction so Base can refuse self-escalation. For a mutation, supply an audit-safe summary of the planned effect. For a completed replay, recheck the current actor's access to the retained receipt without depending on an unconsumed preparation record. Base retains the original effect facts on replay.
+- `agent.inspect` receives `{ action, payload, replay }` and returns an `Inspection`. It is a read-only preflight over current native records. Validate actor access and action arguments. Resolve the audit-safe native target, numeric revision, bounded opaque guard and, for a mutation, `stands`, an opaque snapshot of what is recorded about the things the call names. Compute Base classes from actual destinations, amounts, rights, disclosure, provider eligibility and other effect facts. For an access change, identify the actual subject and direction so Base can refuse self-escalation. For a mutation, supply an audit-safe summary of the planned effect. For a completed replay, recheck the current actor's access to the retained receipt without depending on an unconsumed preparation record. Base retains the original effect facts on replay.
 - `agent.resource.read` receives `{ kind, id }` and returns the current permitted read projection or `null`. Apply current role, client, consent, source rights and erasure checks to every read, including event visibility. Serialize projections without private object keys, credentials or raw media URLs.
 - `agent.erasure.fenced` receives `{ action, payload }` and returns whether the authorized native target is under an active subject erasure fence. Consult the same native fence used by the mutation transaction. The erasure operation itself follows the native erasure service's own admission.
 
-For effects, compare the admitted revision and guard with the current native state at the effect boundary. Include the relevant rights and authority revisions in the guard even when they update separately from the edited record. The same guard binds Base's approval evidence. Record actual attempted effects and provider receipts using the original operation identity. An uncertain delivery must reconcile its original delivery ID before any retry. Keep Pause, current permissions, spend and duration limits, and rights effective when queued work runs. A request for prohibited promotion is a native refusal. Authentic contributor testimony, rights-holder evidence and OS capture permission come through their native flows.
+For effects, compare the admitted revision and guard with the current native state at the effect boundary. Include the relevant rights and authority revisions in the guard even when they update separately from the edited record. Base's approval evidence binds `stands`, not the studio-wide guard: a person may answer weeks later, so work on other records must leave it unchanged. Each effect rechecks what could forbid it when it runs. Record actual attempted effects and provider receipts using the original operation identity. An uncertain delivery must reconcile its original delivery ID before any retry. Keep Pause, current permissions, spend and duration limits, and rights effective when queued work runs. A request for prohibited promotion is a native refusal. Authentic contributor testimony, rights-holder evidence and OS capture permission come through their native flows.
 
 Return `NativeReceipt` with `result` as the native JSON object, and optional `resources` and `events` from observed native state. Put stable IDs, limits, actual effects and unresolved destination state in `result`. Use the released `ToolRefusal` for typed refusals where execution made no effect. An ambiguous or partial effect needs a durable native receipt. Never return credentials, contribution-link tokens, private originals or authority-bearing URLs in retained tool results, summaries or events.
 

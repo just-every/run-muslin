@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PNG } from 'pngjs'
+import { heldPolicy } from './agent-crypto.mjs'
+import { DAY, heldMail, meta } from './held-mail.mjs'
 import { fixture, origin, sha } from './studio-worker.mjs'
 
 // Run after pnpm run build. A new agent follows the README's first creative.
@@ -138,6 +140,117 @@ test('an agent asks a customer for a story, places it and sees when the customer
   const { from, until, endedBy } = item.history[0].authorization
   assert.deepEqual([item.status, from, until, endedBy],
     ['blocked', placed.createdAt, new Date(withdrawal.created_at).toISOString(), 'rights'])
+})
+
+test('a person has 30 days to say yes to a customer mail, and one yes sends it once', async t => {
+  const f = await heldMail(t, ['minutes', 'day', 'month', 'late'])
+  const minutes = await f.ask('minutes'), day = await f.ask('day'), month = await f.ask('month'), late = await f.ask('late')
+  assert.ok(Math.abs(month.expires - f.now() - 30 * DAY) < 60_000, 'the person has 30 days, not the five minutes of the key')
+  assert.equal(f.sent, 0)
+  // The studio's other work goes on while a person decides.
+  await f.native('brief.save', { brand: 'Example', product: 'Swatch', colour: '#691948', audience: 'Public',
+    channel: 'website', purpose: 'Launch', claimEvidence: 'Fixture', hook: 'Spring colours', cta: 'See colours' })
+
+  // Six minutes on, the policy envelope is late. That costs the person a second try, not the request.
+  await f.wait(6 * 60_000)
+  assert.equal((await minutes.approve()).code, 'policy_unavailable')
+  await f.later(6 * 60_000)
+  assert.equal((await minutes.approve()).state, 'executed')
+  assert.equal((await minutes.approve()).state, 'executed')
+  const receipt = meta(await minutes.again(), 'receipt')
+  assert.equal(receipt.approval_id, minutes.id)
+  assert.equal(f.mailed('minutes'), 1)
+
+  await f.later(25 * 3_600_000)
+  assert.equal(meta(await month.again(), 'error').approval.id, month.id, 'a later key finds the same request')
+  await Promise.all([day.approve(), day.approve()])
+  assert.equal((await day.approve()).state, 'executed')
+  assert.equal(f.mailed('day'), 1)
+
+  await f.later(29 * DAY)
+  await Promise.all([month.approve(), month.approve()])
+  assert.equal((await month.approve()).state, 'executed')
+  assert.equal(meta(await month.again(), 'receipt').approval_id, month.id)
+  assert.equal(f.mailed('month'), 1)
+  assert.deepEqual(meta(await minutes.again(), 'receipt'), receipt)
+
+  await f.later(31 * DAY)
+  assert.equal((await late.approve()).code, 'approval_expired')
+  assert.equal(meta(await late.again(), 'error').code, 'approval_expired')
+  // The receipt stays with its key for 30 days. After that the same call only asks a person again.
+  assert.equal(meta(await minutes.again(), 'error').code, 'approval_required')
+  assert.equal(f.sent, 3)
+})
+
+test('a No, withdrawn access, a new ban, unpairing and Stop each end a waiting customer mail', async t => {
+  const f = await heldMail(t, ['no', 'key', 'consent', 'agent', 'blocked', 'unpaired'])
+  const keyExp = Math.floor(f.now() / 1000) + 300
+  const no = await f.ask('no'), blocked = await f.ask('blocked')
+  const key = await f.ask('key', { jti: 'retired-key', exp: keyExp })
+  const consent = await f.ask('consent', { consent: 'withdrawn-consent' })
+  const agent = await f.ask('agent', { act: { sub: 'revoked-agent', name: 'Revoked agent', specialist: 'media' } })
+  await f.later(25 * 3_600_000)
+
+  assert.equal((await no.reject()).state, 'rejected')
+  assert.equal((await no.approve()).state, 'rejected')
+  // The key expired a day ago. Retiring it now still closes what it asked for.
+  await f.issue.retire('retired-key', keyExp)
+  assert.equal((await f.person('agents/revoked-agent/revoke', {})).code, undefined)
+  const revoked = { agents: [], consents: ['withdrawn-consent'] }
+  await f.issue.adopt(f.policy, { revoked })
+  assert.equal((await key.approve()).code, 'approval_authority_lost')
+  assert.equal((await consent.approve()).code, 'approval_authority_lost')
+  assert.equal((await agent.approve()).code, 'sponsor_unavailable')
+  // The company now forbids mailing outsiders: the yes does not overrule it.
+  await f.issue.adopt({ ...f.policy, rules: [...f.policy.rules, { id: 'no-mail', class: 'external', do: 'blocked' }] }, { revoked })
+  assert.equal((await blocked.approve()).code, 'policy_blocked')
+  await f.issue.adopt(f.policy, { revoked })
+
+  const unpaired = await f.ask('unpaired')
+  await f.issue.settings({ detached: true })
+  assert.equal((await unpaired.approve()).state, 'refused')
+  assert.equal(f.sent, 0)
+
+  // Unpairing is final, so Stop has its own installation.
+  const g = await heldMail(t, ['stopped'])
+  const stopped = await g.ask('stopped')
+  await g.storage().prepare('UPDATE bs_settings SET stopped=1').run()
+  assert.equal((await stopped.approve()).code, 'sponsor_unavailable')
+  assert.equal(g.sent, 0)
+})
+
+test('a waiting permission call survives other work, and a change to its original ends only what widens', async t => {
+  const f = await fixture(t, ['studio:rights'])
+  await f.upgradeSchema()
+  const png = new PNG({ width: 4, height: 4 })
+  png.data.fill(90)
+  const ingest = name => f.native('asset.ingest', { name, mime: 'image/png', source: 'Synthetic', rightsRef: 'Memo',
+    origin: 'company', bytesBase64: PNG.sync.write(png).toString('base64') })
+  const { id: assetId } = await ingest('a.png')
+  const terms = { assetId, holder: 'Example', terms: 'Website', evidence: 'Memo', channels: ['website'], publishers: [origin],
+    purposes: ['Launch'], audiences: ['Public'], territories: ['Worldwide'], edits: ['crop'], endsAt: null }
+  const first = await f.native('rights.record_evidence', terms), second = await f.native('rights.record_evidence', terms)
+  const issue = await f.pair(heldPolicy())
+  const auth = await issue('studio:rights')
+  const headers = { Cookie: await f.sessionFor('owner-native') }
+  const hold = async (action, payload, idempotency_key) => meta(await f.rpc(auth, 'tools/call',
+    { name: 'muslin.' + action, arguments: { payload, idempotency_key } }), 'error').approval.id
+  const approve = async id => {
+    const path = '/agents/api/approvals/' + id
+    const { approval: { revision, summary_sha256 } } = await (await f.request(path, { headers })).json()
+    const { approval } = await (await f.request(path + '/approve', { headers, body: { revision, summary_sha256 } })).json()
+    return approval.state === 'executed' ? 'executed' : approval.code
+  }
+  const withdraw = grant => ({ grantId: grant.id, channel: 'website', reason: 'Ended' })
+  const one = await hold('rights.record_evidence', { ...terms, terms: 'Third' }, 'third')
+  const two = await hold('rights.record_evidence', { ...terms, terms: 'Fourth' }, 'fourth')
+  const stop = await hold('rights.record_withdrawal', withdraw(first), 'first')
+  const also = await hold('rights.record_withdrawal', withdraw(second), 'second')
+  await ingest('b.png')
+  assert.equal(await approve(one), 'executed')
+  assert.equal(await approve(two), 'approval_evidence_changed', 'another permission on this original was recorded')
+  assert.equal(await approve(stop), 'executed')
+  assert.equal(await approve(also), 'executed')
 })
 
 test('a sign-in link says it was asked for, reaches the owner once and a request to a customer says no kind', async t => {

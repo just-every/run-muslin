@@ -120,7 +120,7 @@ async function fixture(t, { paired = false } = {}) {
       const sharesLink = input.action === 'proof.request.send'
       return {
         target: { kind: placement ? 'placement' : 'brief', id: 'demo' },
-        revision: current.revision, guard,
+        revision: current.revision, guard, stands: guard,
         summary: { target: { id: 'demo' } },
         ...(sharesLink && { authority: { subject: email, widens: true } }),
         classes: placement

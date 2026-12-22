@@ -136,7 +136,10 @@ test('a held read needs both credentials through return and keeps native claim f
   visible(approved)
   assert.ok(approved.result._meta[receipt])
   withheld(await poll(await issue('studio:read')), 'insufficient_scope')
-  withheld(await poll(await token('changed', { consent: 'changed' })), 'approval_authority_lost')
+  // A later bearer carries a consent of its own. It collects the read, which stays bound to the consent that asked.
+  const later = await poll(await token('changed', { consent: 'changed' }))
+  visible(later)
+  assert.deepEqual(later.result._meta[receipt], approved.result._meta[receipt])
   withheld(await during('audited', () => retire('current'), () => poll(current)), 'unauthenticated')
   const sibling = await token('sibling')
   const again = await poll(sibling)

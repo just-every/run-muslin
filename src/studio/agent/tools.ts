@@ -17,6 +17,8 @@ export type Inspection = {
   revision: number | null
   /** Opaque snapshot of the native facts and authority that execution must fence. */
   guard: string
+  /** For a write: opaque snapshot of what is recorded about the things it names, which a person's yes stands on. */
+  stands?: string
   summary?: ApprovalSummary
   authority?: Authority | null
 }
@@ -46,7 +48,7 @@ function inspection(value: unknown, readOnly: boolean): Inspection {
     || !(value.revision === null || typeof value.revision === 'number'
       && Number.isSafeInteger(value.revision) && value.revision >= 0)
     || typeof value.guard !== 'string' || !/^[A-Za-z0-9_.:-]{1,256}$/.test(value.guard)
-    || (!readOnly && (!isRecord(value.summary) || !Object.keys(value.summary).length))) {
+    || (!readOnly && (!isRecord(value.summary) || !Object.keys(value.summary).length || typeof value.stands !== 'string'))) {
     throw new ToolRefusal('native_inspection_invalid','Muslin answered this call\'s inspection in a shape the door cannot read; nothing ran.',{next:'Report native_inspection_invalid with the tool name to the person you work for and carry on with other tools.'})
   }
   return value as Inspection
@@ -128,8 +130,8 @@ export function studioTools(execute: Execute, origin = 'this installation\'s ori
     if (!readOnly) {
       tool.revision = async (args, ctx) => (await plan(args, ctx)).revision
       tool.summary = async (args, ctx) => {
-        const { summary, revision, guard } = await plan(args, ctx)
-        return { ...summary, items: [...summary?.items ?? [], `Revision: ${revision ?? 'new'}`, `State: ${guard}`] }
+        const { summary, stands } = await plan(args, ctx)
+        return { ...summary, items: [...summary?.items ?? [], `State: ${stands}`] }
       }
     }
     if (classes.includes('access')) {

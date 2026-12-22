@@ -17,7 +17,7 @@ Ask an agent to do the move. Say what you use now, and that nothing may go out t
 4. Send the collector’s CSV as it is. Read `unreadColumns`, and map any that matter with `columns`. The collector’s “approved” is not a permission.
 5. Put each permission in as its words say. A question already asked by hand and not answered goes in too, with `decision: unknown`. Leave out what they don’t say. Write no name, date or channel that isn’t there.
 6. Open every link in the where-used list. Record what you saw as `live` or `removed` with the time in `observedAt`. Use `unknown` for what nobody can check.
-7. The agent brings in every original up to 8 MB itself. It sends one over about 6 MB [in parts](../src/studio/agent/README.md#send-a-large-file), or one over 1.3 MB if you approve each call. You can still add files yourself under **+ → Import sources**, up to 20 MB at a time.
+7. The agent brings in every original up to 8 MB itself. It sends one over about 6 MB [in parts](https://github.com/just-every/run-muslin/blob/main/src/studio/agent/README.md#send-a-large-file), or one over 1.3 MB if you approve each call. You can still add files yourself under **+ → Import sources**, up to 20 MB at a time.
 
 HEIC, SVG, PSD and Office files, PDFs on their own, and originals over 8 MB don’t become library originals. Convert them, or keep the old folder for them.
 
