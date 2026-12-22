@@ -35,6 +35,8 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       contents: await readFile(new URL('./agent-read-edge.mjs', import.meta.url), 'utf8') })
     if (controller?.beforeReservation) modules.unshift({ type: 'ESModule', path: join(root, 'reservation.mjs'),
       contents: await readFile(new URL('./agent-write-edge.mjs', import.meta.url), 'utf8') })
+    if (controller?.clock) modules.unshift({ type: 'ESModule', path: join(root, 'clock-edge.mjs'),
+      contents: await readFile(new URL('./agent-clock-edge.mjs', import.meta.url), 'utf8') })
     await worker?.dispose()
     worker = new Miniflare(convertV4MiniflareOptions({
       upstream: origin, cf: false, unsafeLocalExplorer: false, telemetry: { enabled: false },
@@ -42,6 +44,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       serviceBindings: {
         ...(controller?.d1Meter && { D1_METER: controller.d1Meter }),
         ...(controller?.readEdge && { READ_EDGE: controller.readEdge }),
+        ...(controller?.clock && { CLOCK: controller.clock }),
         ...(controller?.beforeReservation && { BEFORE_RESERVATION: controller.beforeReservation }),
       },
       compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'],

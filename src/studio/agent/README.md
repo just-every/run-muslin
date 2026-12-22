@@ -45,6 +45,18 @@ Use the address `rer dev` printed as `RER_READY`. Keep the key and grant files o
 - `originDelivery` counts loads of each link by revision and day. Your own checks count. It cannot tell people apart or record clicks, so give both versions the same exposure and judge the click-through where the image is shown.
 - To drop a version call `muslin.placement.remove` with its `placementId`. The link closes for good.
 
+### Ask a customer for a story
+
+Asking, sending and reading an answer need more scopes than the grant above. Add `studio:proof studio:contact studio:evidence:status studio:evidence:response studio:evidence:source studio:evidence:rights`. Sending also needs a [mail sender](../../../OPERATIONS.md) and policy that allows contacting people.
+
+1. `muslin.proof.request.prepare` saves the request privately. Offer each use as its own choice, because the customer accepts or declines them one by one. Read `managedIssues` before you send: it names each choice that a managed link could not carry, usually because of the publisher. Prepare it again with a fresh `key` to correct it. An answer to the wrong terms cannot be edited, so you would have to ask the customer twice. Keep the `requestId`, because no tool lists requests.
+2. `muslin.proof.request.send` with `intent: "initial"`. Only `state: "sent"` means the provider accepted it. The customer reads the company's name, or the operator's before the studio has one. Their link lasts seven days unless you set `ttlSeconds`, up to 30 days. They withdraw through the same link.
+3. Read `muslin.proof.request.status` until `state` is `returned` or `declined`. Muslin does not message an agent with a local grant when a customer answers or withdraws. Silence is no permission. `intent: "follow_up"` sends one more message on the same link.
+4. `muslin.proof.response.read`, `muslin.proof.source.attach`, then `muslin.asset.ingest` with `requestId`, `sourceId` and `receiptId`. Make a quote card with `muslin.variant.make`, `format: "contribution"` and a `cardFormat`. Look at it and publish it as above. `muslin.placement.record` notes a copy someone else runs.
+5. After a withdrawal the managed link closes by itself. Call `muslin.placement.find` with the `requestId`. Its reason gives the time the customer withdrew, and `history[].authorization` the time the piece was shown with permission. An outside copy reads `removal required`. Ask its controller, log that with `muslin.placement.remove` and `request`, and report it as still up until they confirm.
+
+Run `node tests/creative-week.mjs` after a build to play [a full week](../../../tests/creative-week.mjs) of this for an invented company, with the trace and the report to its owner.
+
 ### Look at a version
 
 `muslin.job.status` with a version's ID as `jobId` and `look:true` returns the rendered image as an MCP `image` block (base64 with its `mimeType`) beside the usual text. Open the block. Check that the subject is inside the frame, that no text covers what matters, and that the headline, credit and disclosure read correctly.

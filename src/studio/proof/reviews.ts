@@ -46,7 +46,7 @@ async function clipProjection(db: Db, revision: RevisionRow, clip: Clip, value: 
   return prepareClip(value, revision, clip, original)
 }
 
-export async function requestReview(db: Db, actor: string, input: Record<string, unknown>, origin: string) {
+export async function requestReview(db: Db, actor: string, input: Record<string, unknown>, origin: string, requester: string) {
   const request = await owned(db, actor, input.requestId)
   const clientKey = key(input.key, "Review key")
   const ttl = lifetime(input.ttlSeconds)
@@ -65,7 +65,7 @@ export async function requestReview(db: Db, actor: string, input: Record<string,
     id: id(), request_id: request.id, revision_id: revision.id, version: revision.version,
     terms: json(offered), material: json(material), created_at: now(),
   }
-  const link = await issueLink(db, request, origin, ttl, row)
+  const link = await issueLink(db, request, origin, ttl, row, requester)
   await db.batch([
     db.prepare(`INSERT INTO proof_reviews (id,request_id,client_key,revision_id,version,terms,material,created_at)
       SELECT ?, ?, ?, ?, ?, ?, ?, ?

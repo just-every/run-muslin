@@ -6,6 +6,7 @@ import {
 import { boundedBody, maxMedia, readOriginal, type Original } from "./media.ts"
 import { contributionPage } from "./page.ts"
 import { readReviewClip } from "./clip-media.ts"
+import type { Packet } from "./requests.ts"
 import type { ReviewMaterial } from "./reviews.ts"
 import type { Choice, Specification } from "./terms.ts"
 
@@ -78,7 +79,7 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
   const spec = unpack<Specification>(owner.specification)
   const answer = await getAnswer(db, owner.id, link.review_id)
   return {
-    requester: owner.owner,
+    requester: unpack<Packet>(link.packet).requester,
     participant: spec.participant.name,
     ...(review ? {
       review: { id: review.id, revisionId: review.revision_id, version: review.version, material: unpack<ReviewMaterial>(review.material) },

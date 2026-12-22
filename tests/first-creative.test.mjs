@@ -56,3 +56,56 @@ test('an agent takes one product capture to two live versions and compares their
   await tool('rights.record_withdrawal', { grantId: grant.id, channel: 'website', reason: 'Ended' })
   assert.equal((await request(links[1].url)).status, 410)
 })
+
+test('an agent asks a customer for a story, places it and sees when the customer withdrew', async t => {
+  const mail = []
+  const { request, tool, storage, upgradeSchema } = await fixture(t, ['studio:proof', 'studio:contact', 'studio:evidence:status',
+    'studio:evidence:response', 'studio:evidence:rights'], undefined, {
+    bindings: { MAIL_PROVIDER: 'resend', MAIL_FROM: 'stories@example.test', MAIL_API_KEY: 'synthetic' },
+    async fetch(call) {
+      assert.equal(call.url, 'https://api.resend.com/emails')
+      return Response.json({ id: 'message-' + mail.push(await call.json()) })
+    },
+  })
+  await upgradeSchema()
+  const name = 'Synthetic customer', disclosure = 'No payment.'
+  const use = { purpose: 'Launch', channel: 'website', territory: 'Worldwide', audience: 'Public' }
+  const ask = (key, publisher) => tool('proof.request.prepare', { key, participant: { name, contact: 'customer@example.test' }, prompts: ['What changed?'],
+    recordingTerms: 'Private until you choose a use.', choices: [{ id: 'site', language: 'You may use this on the website.',
+      scope: { ...use, publisher, edits: ['verbatim', 'technical'], attribution: name, disclosure } }] })
+  // The company's own name is refused at publication unless the studio carries it, so the draft says so.
+  const { managedIssues } = await ask('named', 'Tidewater')
+  assert.deepEqual(managedIssues.map(({ id, issue }) => [id, issue.includes(origin)]), [['site', true]])
+  const asked = await ask('story', origin)
+  assert.deepEqual(asked.managedIssues, [])
+
+  const { requestId, linkId } = asked
+  const sent = await tool('proof.request.send', { requestId, linkId, key: 'first', intent: 'initial' })
+  assert.deepEqual([sent.state, sent.receipts[0].reference, mail.length], ['sent', 'message-1', 1])
+  const owner = await storage().prepare("SELECT id,display_name AS name FROM oa_operators WHERE role='owner'").first()
+  assert.ok(mail[0].subject.endsWith(' from ' + owner.name))
+  assert.ok(!JSON.stringify(mail).includes(owner.id))
+
+  const link = new URL(mail[0].text.match(/https:\S+\/contribute\/\S+/)[0])
+  const customer = async (path, body) => {
+    const response = await request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name, ...body } })
+    assert.ok(response.ok, path + ' ' + response.status)
+  }
+  await customer('answer', { outcome: 'returned', recordingAccepted: true, choices: ['site'], text: 'The launch went out on time.' })
+  const { response: { receiptId } } = await tool('proof.response.read', { requestId })
+  const { sourceId } = await tool('proof.source.attach', { requestId, key: 'story', receiptId })
+  const { id: assetId } = await tool('asset.ingest', { requestId, sourceId, receiptId })
+  const brief = await tool('brief.save', { brand: 'Tidewater', product: 'Planner', colour: '#14342b', hook: 'Every crew covered',
+    cta: 'See the planner', audience: 'Public', channel: 'website', purpose: 'Launch', claimEvidence: 'Planner page' })
+  const cut = await tool('variant.make', { assetId, briefId: brief.id, ...use, publisher: origin, format: 'contribution', cardFormat: 'square', alt: 'Quote' })
+  const placed = await tool('placement.publish', { cutId: cut.id, destination: 'Quote', controller: 'Desk' })
+  assert.equal((await request(placed.url)).status, 200)
+
+  await customer('withdraw', { key: 'stop', type: 'withdraw', choice: 'site' })
+  assert.equal((await request(placed.url)).status, 410)
+  const { withdrawals: [withdrawal] } = await tool('proof.request.status', { requestId })
+  const { items: [item] } = await tool('placement.find', { requestId })
+  const { from, until, endedBy } = item.history[0].authorization
+  assert.deepEqual([item.status, from, until, endedBy],
+    ['blocked', placed.createdAt, new Date(withdrawal.created_at).toISOString(), 'rights'])
+})
