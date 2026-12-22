@@ -10,16 +10,22 @@ export type Picture = { data: string; mimeType: 'image/png' | 'image/jpeg' }
 // The door caps requests, not replies. Agent clients still limit the images
 // they open, so a larger rendition travels as a full-size JPEG copy.
 const exactBytes = 1024 * 1024
+// The largest card the studio draws. Copying a bigger film still can exhaust the Worker's memory.
+const copyPixels = 1920 * 1080
 
 /** The rendered image of a version the caller may already read. Creates no link and counts no load. */
 export async function lookAt(store: Store, cut: Row<Cut>, scopes: readonly string[]) {
-  // A quote card shows the participant's words, which job.status leaves out.
-  if (cut.origin === 'customer') requireEvidence(scopes, 'studio:evidence:source')
+  // A quote card shows the participant's words, which job.status leaves out. A film lists every origin it uses.
+  if (cut.origin.split(', ').includes('customer')) requireEvidence(scopes, 'studio:evidence:source')
   const mime = cut.mime ?? 'image/png'
   if (mime !== 'image/png') throw new Refusal('Only a still image can be looked at here. This version is ' + mime.split(';')[0])
   const exact = new Uint8Array(await store.bytes(cut.id, cut.digest))
   let bytes = exact
   if (exact.length > exactBytes) {
+    const header = new DataView(exact.buffer)
+    const [wide, high] = [header.getUint32(16), header.getUint32(20)]
+    if (wide * high > copyPixels)
+      throw new Refusal(`This still is ${wide}×${high} and over 1 MiB, too large to return here. It is unchanged. To look at one, render it at 1920×1080 or fewer pixels`)
     const { width, height, data } = await decodePng(exact)
     bytes = new Uint8Array(encodeJpeg({ width, height, data }, 90).data)
   }

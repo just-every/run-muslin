@@ -216,7 +216,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
     description: 'One of: jobId for a version, captureId for a take, planId for a film render, or key for a generation. Add look:true to jobId to see the image.',
     fields: {
       jobId: about('Text. A version\'s id from variant.make, project.edit or cut.find.'),
-      look: about('true with jobId returns the rendered image itself, as an image beside the text. Nothing becomes public and no load is counted. result.look says whether it is the exact file or, above 1 MiB, a full-size JPEG copy. Still images only. A version made from customer material also needs studio:evidence:source.', true),
+      look: about('true with jobId returns the rendered image itself, as an image beside the text. Nothing becomes public and no load is counted. result.look says whether it is the exact file or, above 1 MiB, a full-size JPEG copy. Still images only, and above 1 MiB only up to 1920×1080 pixels. A version made from customer material also needs studio:evidence:source.', true),
       captureId, startId: about('Optional, with captureId. Defaults to the latest start.'),
       planId: about('Text from render.start.'), key: about('Text. The key from generation.start.'),
     },

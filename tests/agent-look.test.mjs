@@ -84,6 +84,20 @@ test('a large version arrives as a full-size copy, and an erased one not at all'
   assert.equal((await f.native('proof.erase', { assetId })).erased, true)
   withheld(await look(original.id), 'studio_refused')
   assert.equal(pictures(await look(cut.id)).length, 1)
+
+  // A film still can be far larger than a card. It is refused by its header, before anything is decoded.
+  const still = Buffer.alloc(1024 * 1024 + 1)
+  PNG.sync.write(new PNG({ width: 16, height: 16 })).copy(still)
+  still.writeUInt32BE(3840, 16)
+  still.writeUInt32BE(2160, 20)
+  const db = f.storage()
+  await db.prepare('DELETE FROM studio_outputs WHERE cut_id=?').bind(cut.id).run()
+  for (let at = 0; at < still.length; at += 256000)
+    await db.prepare('INSERT INTO studio_outputs VALUES(?,?,?)').bind(cut.id, at, [...still.subarray(at, at + 256000)]).run()
+  await db.prepare("UPDATE studio_records SET body=json_set(body,'$.digest',?) WHERE id=?").bind(sha(still), cut.id).run()
+  const large = await look(cut.id)
+  withheld(large, 'studio_refused')
+  assert.match(large.result._meta[failure].reason, /3840×2160/)
 })
 
 test('an approved look returns the image on collection and never keeps it', async t => {

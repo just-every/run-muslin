@@ -50,7 +50,7 @@ Use the address `rer dev` printed as `RER_READY`. Keep the key and grant files o
 `muslin.job.status` with a version's ID as `jobId` and `look:true` returns the rendered image as an MCP `image` block (base64 with its `mimeType`) beside the usual text. Open the block. Check that the subject is inside the frame, that no text covers what matters, and that the headline, credit and disclosure read correctly.
 
 - It creates no link, changes no record and counts no load.
-- `structuredContent.look` gives `mimeType`, `bytes` and `exact`. A file up to 1 MiB arrives exactly, and its SHA-256 equals `digest`. A larger one arrives as a full-size JPEG copy with `exact: false`. Published bytes are always the original.
+- `structuredContent.look` gives `mimeType`, `bytes` and `exact`. A file up to 1 MiB arrives exactly, and its SHA-256 equals `digest`. A larger one arrives as a full-size JPEG copy with `exact: false`. Published bytes are always the original. A film still over both 1 MiB and 1920×1080 pixels is refused with its size, so render a smaller one to look at.
 - The authority is the one that reads the version: `studio:read`, and `studio:evidence:cut` until it is published, for your own sponsor's versions. A version made from a participant's answer shows their words, so it also needs `studio:evidence:source`.
 - A version whose permission was withdrawn or has ended, or whose source was erased, returns `studio_refused`. Pause and Stop close looking with every other call.
 - Only still images can be looked at. A film or contribution page is refused.
