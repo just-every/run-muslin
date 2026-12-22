@@ -4,7 +4,7 @@ type Fields = Record<string, JsonSchema>
 
 // These schemas only annotate: description, examples, properties and items. An
 // assertion such as type would turn the studio's own refusal, which names the
-// field, into the door's invalid_arguments, or refuse a call that works today.
+// allowed values, into the door's invalid_arguments, or refuse a call that works today.
 const about = (description: string, ...examples: unknown[]): JsonSchema =>
   ({ description, ...(examples.length && { examples }) })
 const group = (description: string, properties: Fields): JsonSchema => ({ description, properties })
@@ -269,14 +269,14 @@ export const productionFields: Record<string, { description: string; fields: Fie
     },
   },
   'proof.request.reconcile': {
-    description: 'Required: requestId, attemptId. Add observation, key, reference and evidence only when the attempt reads uncertain and you have seen the outcome.',
+    description: 'Required: requestId, attemptId. Add observation, key, reference and evidence only when you have seen the outcome of an attempt that reads uncertain, or pending for over 10 minutes.',
     fields: {
-      requestId, attemptId: about('Text from proof.request.send.'), observation: about('Optional. sent, not_sent or uncertain. Ignored unless the attempt is uncertain.'),
+      requestId, attemptId: about('Text from proof.request.send.'), observation: about('Optional. sent, not_sent or uncertain. Ignored unless the attempt is uncertain or has been pending for over 10 minutes.'),
       key: operationKey('this observation'), reference: about('Text up to 500 characters. The sender\'s own message reference.'),
       evidence: about('Text up to 2000 characters. What you saw.'), actualSender: about('Text up to 200 characters. Required for sent.'),
     },
   },
-  'proof.request.status': { description: 'Required: requestId.', fields: { requestId } },
+  'proof.request.status': { description: 'Required: requestId. sends lists each attempt to contact the participant and its state, which is separate from the request\'s state.', fields: { requestId } },
   'proof.response.read': {
     description: 'Required: requestId. Reads the contribution, or a review with reviewId.',
     fields: { requestId, reviewId: about('Optional. reviewId from rights.request.'), receiptId: about('Optional. Checks that this is the answer you expect.') },

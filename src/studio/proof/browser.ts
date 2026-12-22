@@ -118,7 +118,7 @@ export const browser = String.raw`(() => {
     if (material.kind === "quote") section.append(node("blockquote", material.quotation, "block"));
     if (material.kind === "clip") {
       section.append(node("p", "From " + material.startMs / 1000 + " to " + material.endMs / 1000 + " seconds."));
-      recordingButton(section, "excerpt", "Load excerpt", "Proposed excerpt");
+      if (data.mediaAvailable) recordingButton(section, "excerpt", "Load excerpt", "Proposed excerpt");
     }
     if (material.kind === "story") {
       section.append(node("h3", material.title), paragraph(material.customer));

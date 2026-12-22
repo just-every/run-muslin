@@ -7,7 +7,7 @@ import {edit,attachRender} from './films.ts'
 import {ingest,search,read,erase} from './library/index.ts'
 import {Store,field,hash,Refusal,type Input} from './store.ts'
 import {recordGrant,restrict,permissions,decision,useFor,privateStudioSource} from './permissions.ts'
-import {saveBrief,makeCut,place,trace,current,copied,locateCopy,recordResult,availability,type Cut,type Brief,type Placement} from './cuts.ts'
+import {saveBrief,makeCut,place,trace,current,copied,locateCopy,readResult,recordResult,availability,type Cut,type Brief,type Placement} from './cuts.ts'
 import {attachParticipantAsset,custodyAsset} from './custody-source.ts'
 import type {CustodyReference} from './custody-rights.ts'
 import {renderParticipant} from './custody-release.ts'
@@ -126,10 +126,11 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
   case 'placement.publish':return placeForUse(store,input,'managed')
   case 'placement.record':{
    let id=input.placementId==null?null:field(input,'placementId')
+   const reading=input.result==null?null:readResult(input.result)
    if(id===null)id=(await placeForUse(store,input,'external')).id
-   else if(input.url==null&&input.result==null)throw new Refusal('With placementId, give the url where the copy now is, or a result')
+   else if(input.url==null&&!reading)throw new Refusal('With placementId, give the url where the copy now is, or a result')
    else if(input.url!=null)await locateCopy(store,input)
-   if(input.result!=null)await recordResult(store,{...input,placementId:id})
+   if(reading)await recordResult(store,id,reading)
    return (await trace(store)).find(item=>item.id===id)!
   }
   case 'placement.find':{

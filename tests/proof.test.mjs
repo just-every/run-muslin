@@ -276,6 +276,14 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   assert.equal((await success(await capability(review.packet.url, "view"))).withdrawals.length, 0)
   assert.equal((await operate("rights.check", use)).eligible, false)
 
+  // Past the time to answer the link has the receipt and the withdrawal, and no longer the recording.
+  await db.prepare("UPDATE proof_links SET issued_at = 1, expires_at = 2 WHERE id IN (?, ?)").bind(replacement.linkId, review.linkId).run()
+  const late = await success(await capability(link, "view"))
+  assert.deepEqual([late.response.receiptId, late.withdrawals.length, late.mediaAvailable], [answer.receiptId, 1, false])
+  assert.equal((await capability(link, "original")).status, 404)
+  assert.equal((await capability(review.packet.url, "excerpt")).status, 404)
+  await success(await capability(link, "withdraw", { ...withdraw, key: "withdraw-intake", choice: "private_intake" }))
+
   const unrelated = await operate("proof.request.prepare", specification("other"))
   const mixed = new URL(unrelated.packet.url)
   mixed.hash = new URL(link).hash

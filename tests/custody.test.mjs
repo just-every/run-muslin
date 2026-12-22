@@ -176,9 +176,14 @@ test('participant evidence gates the exact bytes, declared use and warmed manage
 
  // The agent posts the same version through another tool and carries back where it is and how it did.
  const place={cutId:cut.id,destination:'Social account',controller:'Social desk',campaignId:'story'}
+ const wrong={source:'Social counts',observedAt:'2026-12-01T09:00:00Z',counts:{likes:'many'}}
+ await assert.rejects(f.studio('placement.record',{...place,result:wrong}),/result\.counts/)
+ assert.deepEqual(await f.studio('placement.find',{campaignId:'story'}),[])
  const scheduled=await f.studio('placement.record',place)
  assert.deepEqual([scheduled.status,scheduled.url],['recorded',null])
  const url='https://social.example.com/post/1'
+ // A refused call saves nothing, least of all an address that cannot be changed.
+ await assert.rejects(f.studio('placement.record',{placementId:scheduled.id,url:'https://social.example.com/post/0',result:wrong}),/result\.counts/)
  const live=await f.studio('placement.record',{placementId:scheduled.id,url})
  assert.deepEqual([live.id,live.status,live.url],[scheduled.id,'delivered',url])
  assert.equal((await f.studio('placement.record',{...place,url})).id,scheduled.id)

@@ -6,9 +6,12 @@ import { join, resolve } from 'node:path'
 import { unstable_splitSqlQuery } from 'wrangler'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import { hashToken } from '../src/modules/operator-auth/crypto.mjs'
+import surface from '../agent-surface.json' with { type: 'json' }
 import { accessToken, autonomousPolicy, policyEnvelope, signJws } from './agent-crypto.mjs'
 
 export const origin = 'https://muslin.example.com'
+// Reads take no idempotency key, and the door says so in its answer.
+const reads = new Set(surface.tools.filter(tool => tool.readOnly).map(tool => tool.name))
 export const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 // Run after pnpm run build. Only the local bootstrap identity and D1 schema
 // are provisioned directly. All studio operations go through the emitted Worker.
@@ -108,7 +111,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
   }
   function invoke(action, payload, auth, key) {
     return rpc(auth, 'tools/call', { name: 'muslin.' + action, arguments: action === 'events.list' ? payload :
-      { payload, idempotency_key: auth === token ? key ?? action + '-' + next : undefined } })
+      { payload, idempotency_key: auth === token ? key ?? (reads.has('muslin.' + action) ? undefined : action + '-' + next) : undefined } })
   }
   async function tool(action, payload, auth = token, refusal, key) {
     const reply = await invoke(action, payload, auth, key)

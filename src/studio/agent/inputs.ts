@@ -21,9 +21,9 @@ const crop = optional({
 
 /**
  * What each tool takes, for tools/list. The still-creative path is here and the
- * rest is in production-inputs.ts. The door
- * answers any schema mismatch with only "payload is invalid". The studio names
- * the field, so required fields and allowed values are described, not asserted.
+ * rest is in production-inputs.ts. Required fields and allowed values are
+ * described, not asserted, so the studio's own refusal can say what fits and
+ * a call that works today keeps working.
  */
 export function payloadFields(origin: string): Record<string, Payload> {
   const publisher = text(`Who publishes. A managed link needs this installation's display name or ${origin}, spelled exactly the same in the permission and the version.`)

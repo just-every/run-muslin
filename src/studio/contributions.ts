@@ -28,8 +28,10 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  if(action==='proof.rights.inspect')return perform('rights.inspect',input)
  if(action==='proof.story.edit'&&(input.kind==='clip'||input.kind==='quote'))return perform('proof.excerpt.edit',input)
  if(action==='proof.request.reconcile'){
-  const observed=await perform('proof.request.recheck',input) as {state:string}
-  if(observed.state!=='uncertain'||!input.observation)return observed
+  const observed=await perform('proof.request.recheck',input) as {state:string;createdAt:number}
+  // The sender answers or gives up within a minute. An attempt still pending long after that lost its receipt.
+  const lost=observed.state==='uncertain'||observed.state==='pending'&&Date.now()-observed.createdAt>=600000
+  if(!lost||!input.observation)return observed
   return perform('proof.request.receipt',input)
  }
  if(action!=='proof.request.send')return perform(action,input)

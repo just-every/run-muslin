@@ -161,8 +161,8 @@ export async function locateCopy(store:Store,input:Input){
  if(saved.url!==url)throw new Refusal('This copy is already recorded at '+saved.url+'. Record a second copy with cutId, destination, controller and its own url',409)
  return p.id
 }
-export async function recordResult(store:Store,input:Input){
- const p=await outsideCopy(store,input),result=input.result
+/** Check a reading before anything is saved, so a refused call records nothing. */
+export function readResult(result:unknown):Omit<PlacementResult,'placementId'>{
  if(!result||typeof result!=='object'||Array.isArray(result))throw new Refusal('Check result')
  const reading=result as Input,observed=field(reading,'observedAt'),counts=reading.counts
  if(!/(Z|[+-]\d\d:\d\d)$/.test(observed)||!Number.isFinite(Date.parse(observed)))throw new Refusal('Check result.observedAt. Use an ISO date with time zone, such as 2026-12-01T09:00:00Z')
@@ -170,15 +170,17 @@ export async function recordResult(store:Store,input:Input){
  const entries=counts&&typeof counts==='object'&&!Array.isArray(counts)?Object.entries(counts):[]
  if(!entries.length||entries.length>20||entries.some(([name,value])=>!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name)||value!==null&&(typeof value!=='number'||!Number.isFinite(value)||value<0)))
   throw new Refusal('Check result.counts. Give 1 to 20 names, each with the number reported or null when it is not known')
- const record:PlacementResult={placementId:p.id,source:field(reading,'source'),observedAt:new Date(observed).toISOString(),
+ return {source:field(reading,'source'),observedAt:new Date(observed).toISOString(),
   counts:Object.fromEntries(entries.sort(([a],[b])=>a<b?-1:1)) as PlacementResult['counts']}
+}
+export async function recordResult(store:Store,placementId:string,reading:Omit<PlacementResult,'placementId'>){
+ const p=await outsideCopy(store,{placementId}),record:PlacementResult={placementId:p.id,...reading}
  // The same reading sent twice is one record.
  const id=(await hash(new TextEncoder().encode(JSON.stringify(record)))).slice(0,40)
  const statement=store.db.prepare("SELECT id FROM studio_records WHERE kind='placement-result' AND id=?").bind(id)
- if(await statement.first())return p.id
+ if(await statement.first())return
  try{await store.save('placement-result',record,p.use.assetIds,undefined,id)}
  catch(error){if(!await statement.first())throw error}
- return p.id
 }
 export async function trace(store:Store,assetId?:string){
  const [grants,cuts,uses,removed,requests,changes,readings]=await Promise.all([permissions(store),store.all<Cut>('cut',assetId),store.all<Placement>('placement',assetId),

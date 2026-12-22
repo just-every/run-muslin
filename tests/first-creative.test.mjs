@@ -18,8 +18,13 @@ test('an agent takes one product capture to two live versions and compares their
   // The refused label must leave the same bytes usable.
   await tool('asset.ingest', { ...capture, origin: 'product' }, token, 'studio_refused')
   const { id: assetId } = await tool('asset.ingest', { ...capture, origin: 'company' })
-  const brief = await tool('brief.save', { brand: 'Tidewater', product: 'Planner', colour: '#14342b', hook: 'Every crew covered',
-    cta: 'See the planner', audience: 'Public', channel: 'website', purpose: 'Launch', claimEvidence: 'Planner page' })
+  const words = { brand: 'Tidewater', product: 'Planner', colour: '#14342b', hook: 'Every crew covered',
+    cta: 'See the planner', audience: 'Public', channel: 'website', purpose: 'Launch', claimEvidence: 'Planner page' }
+  // A field beside payload is named, nothing is saved and the same key still works.
+  const stray = await rpc(token, 'tools/call', { name: 'muslin.brief.save', arguments: { payload: words, destination: 'Hero', idempotency_key: 'brief' } })
+  assert.deepEqual(stray.result._meta['com.runeditrun/error'].arguments, ['destination'])
+  assert.deepEqual((await tool('brand.get', {})).items, [])
+  const brief = await tool('brief.save', words, token, undefined, 'brief')
   const use = { channel: 'website', publisher: origin, purpose: 'Launch', territory: 'Worldwide' }
   const grant = await tool('rights.record_evidence', { assetId, holder: 'Tidewater', terms: 'Website', evidence: 'Memo',
     channels: ['website'], publishers: [origin, 'Tidewater'], purposes: ['Launch'], audiences: ['Public'],
@@ -59,12 +64,14 @@ test('an agent takes one product capture to two live versions and compares their
 
 test('an agent asks a customer for a story, places it and sees when the customer withdrew', async t => {
   const mail = []
+  let lost = false
   const { request, tool, storage, upgradeSchema } = await fixture(t, ['studio:proof', 'studio:contact', 'studio:evidence:status',
     'studio:evidence:response', 'studio:evidence:rights'], undefined, {
     bindings: { MAIL_PROVIDER: 'resend', MAIL_FROM: 'stories@example.test', MAIL_API_KEY: 'synthetic' },
     async fetch(call) {
       assert.equal(call.url, 'https://api.resend.com/emails')
-      return Response.json({ id: 'message-' + mail.push(await call.json()) })
+      const id = 'message-' + mail.push(await call.json())
+      return lost ? new Response(null, { status: 502 }) : Response.json({ id })
     },
   })
   await upgradeSchema()
@@ -89,6 +96,22 @@ test('an agent asks a customer for a story, places it and sees when the customer
   const owner = await storage().prepare("SELECT id,display_name AS name FROM oa_operators WHERE role='owner'").first()
   assert.ok(mail[0].subject.endsWith(' from ' + owner.name))
   assert.ok(!JSON.stringify(mail).includes(owner.id))
+
+  // A lost answer reads uncertain, leaves once and closes only on what the provider shows.
+  lost = true
+  const unsure = await ask('unsure', origin)
+  const again = { requestId: unsure.requestId, linkId: unsure.linkId, intent: 'initial' }
+  const { attemptId, state } = await tool('proof.request.send', { ...again, key: 'first' })
+  assert.equal((await tool('proof.request.send', { ...again, key: 'second' })).attemptId, attemptId)
+  const sends = async () => (await tool('proof.request.status', { requestId: unsure.requestId })).sends.map(s => [s.attemptId, s.state])
+  assert.deepEqual([state, mail.length, await sends()], ['uncertain', 2, [[attemptId, 'uncertain']]])
+  // The same holds when the receipt itself was never saved. A send that may still be running is left alone.
+  await storage().prepare("UPDATE proof_transport SET state='pending' WHERE id=?").bind(attemptId).run()
+  const seen = { requestId: unsure.requestId, attemptId, observation: 'sent', key: 'log', reference: 'message-2', evidence: 'Provider log', actualSender: 'stories@example.test' }
+  assert.equal((await tool('proof.request.reconcile', seen)).state, 'pending')
+  await storage().prepare('UPDATE proof_transport SET created_at=created_at-600000 WHERE id=?').bind(attemptId).run()
+  assert.equal((await tool('proof.request.reconcile', seen)).state, 'sent')
+  assert.deepEqual([mail.length, await sends()], [2, [[attemptId, 'sent']]])
 
   const link = new URL(mail[0].text.match(/https:\S+\/contribute\/\S+/)[0])
   const customer = async (path, body) => {

@@ -133,7 +133,7 @@ export const responseScript = String.raw`
     const outcomes = { returned: "Contribution received", confirmed: "Revision confirmed", declined: "Declined", changes_requested: "Changes requested" };
     section.append(node("h3", outcomes[r.outcome]), paragraph("Receipt " + r.receiptId + "\n" + new Date(r.at).toLocaleString()));
     if (r.originalText) section.append(node("blockquote", r.originalText, "block"));
-    if (r.original) originalButton(section, r.original);
+    if (r.original && data.mediaAvailable) originalButton(section, r.original);
     if (r.cameraOperator) section.append(paragraph("Camera operator: " + r.cameraOperator));
     if (r.comment) section.append(paragraph(r.comment));
     if (r.recordingTerms) section.append(node("h3", "Private intake terms you accepted"), paragraph(r.recordingTerms));

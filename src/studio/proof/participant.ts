@@ -70,6 +70,8 @@ async function authorize(db: Db, request: Request, linkId: string) {
   return { link, owner, review }
 }
 
+const answering = (link: LinkRow) => link.expires_at > now()
+
 async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow | null) {
   if (link.opened_at === null) {
     const opened = await db.prepare(`UPDATE proof_links AS l SET opened_at = COALESCE(opened_at, ?)
@@ -87,6 +89,7 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
     } : { prompts: spec.prompts, filmingNotes: spec.filmingNotes, recordingTerms: spec.recordingTerms, choices: spec.choices }),
     disclosure: spec.disclosure?.wording ?? "",
     expiresAt: new Date(link.expires_at).toISOString(),
+    mediaAvailable: answering(link),
     response: answer ? answerView(answer) : null,
     withdrawals: answer ? await withdrawalList(db, answer.id) : [],
   }
@@ -126,6 +129,8 @@ export async function participant(request: Request, db: D1Database, origin: stri
     }
     const session = db.withSession("first-primary")
     const { link, owner, review } = await authorize(session, request, linkId)
+    // Past the time to answer the link is for the receipt and a withdrawal, never the recorded media.
+    if ((endpoint === "original" || endpoint === "excerpt") && !answering(link)) return missing()
     if (endpoint === "original") {
       if (review) return missing()
       return await getOriginal(session, db, link)
