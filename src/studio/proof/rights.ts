@@ -301,7 +301,7 @@ async function studioReviews(db: Db, requestId: string, participant: string, rev
   if (!review) return []
   const answers = await rows<StudioReviewAnswer>(db, `
     SELECT a.id,a.created_at,a.outcome,a.evidence,a.fingerprint,r.terms,l.packet,l.packet_digest,l.issued_at,l.expires_at,
-      (SELECT json_group_array(choice) FROM proof_withdrawals WHERE answer_id=a.id) AS withdrawals
+      (SELECT json_group_array(json_array(choice,created_at)) FROM proof_withdrawals WHERE answer_id=a.id) AS withdrawals
     FROM proof_reviews r JOIN proof_answers a ON a.review_id=r.id AND a.request_id=r.request_id
     JOIN proof_links l ON l.id=a.link_id AND l.review_id=r.id AND l.request_id=r.request_id
     WHERE r.request_id=? AND r.revision_id=? AND r.version=? AND r.material=?
@@ -317,7 +317,7 @@ async function studioReviews(db: Db, requestId: string, participant: string, rev
       await digest(json({ outcome: row.outcome, evidence: answer, original: null })) !== row.fingerprint ||
       offered.some(choice => !packet.body.includes(printedChoice(choice))) ||
       answer.choices.some(choice => !offered.some(term => json(term) === json(choice)))) return null
-    return {row, choices:answer.choices, offered, withdrawn:unpack<string[]>(row.withdrawals)}
+    return {row, choices:answer.choices, offered, withdrawn:unpack<[string,number][]>(row.withdrawals)}
   }))
   return proven.filter(item => item !== null)
 }
@@ -331,19 +331,19 @@ export async function participantTerms(
 ) {
   const { request_id, source_id, answer_id } = binding
   const [[changes, current], reviews] = await Promise.all([
-    db.batch<{choice:string;evidence:string}>([
+    db.batch<{choice:string;evidence:string;created_at:number}>([
       db.prepare(`
-        SELECT w.choice FROM proof_withdrawals w JOIN proof_answers a ON a.id=w.answer_id
+        SELECT w.choice,w.created_at FROM proof_withdrawals w JOIN proof_answers a ON a.id=w.answer_id
         WHERE a.id=? AND a.request_id=? AND a.review_id IS NULL`).bind(answer_id, request_id),
       db.prepare(`
-        SELECT g.evidence FROM proof_grants g WHERE g.request_id=? AND g.subject=?
+        SELECT g.evidence,g.created_at FROM proof_grants g WHERE g.request_id=? AND g.subject=?
         AND g.version=(SELECT MAX(n.version) FROM proof_grants n WHERE n.request_id=g.request_id
           AND n.subject=g.subject AND n.scope_key=g.scope_key)`).bind(request_id, 'source:' + source_id),
     ]),
     studioReviews(db, request_id, original.answer.participant, review),
   ])
-  const withdrawn = new Set(changes.results.map(row => row.choice))
-  const records = current.results.map(row => unpack<Evidence>(row.evidence)).filter(record =>
+  const withdrawn = changes.results.map(row => [row.choice, row.created_at] as const)
+  const records = current.results.map(row => ({...unpack<Evidence>(row.evidence), at:row.created_at})).filter(record =>
     !record.revision || (record.revision.id === review?.revision.id && record.revision.version === review.revision.version))
   const exact = reviews.find(decision => !decision.offered.length && decision.row.outcome === "confirmed")
   const initial = original.answer.choices.map(choice => ({
@@ -353,20 +353,30 @@ export async function participantTerms(
     .flatMap(decision => decision.choices.map(choice => ({choice, confirmed:decision.row, recordedAt:decision.row.created_at})))]
   return options.map(option => {
     const {choice,confirmed,recordedAt} = option
-    const held = initial.some(other => withdrawn.has(other.choice.id) && !useMismatch(other.choice.scope, choice.scope)) ||
-      reviews.some(decision => decision.choices.some(term => decision.withdrawn.includes(term.id) && !useMismatch(term.scope, choice.scope)))
-    const refused = reviews.some(decision => decision.row.outcome !== "confirmed" &&
+    const intake = withdrawn.filter(([id]) => id === "private_intake").map(([, at]) => at)
+    const held = [
+      ...initial.flatMap(other => useMismatch(other.choice.scope, choice.scope) ? []
+        : withdrawn.filter(([id]) => id === other.choice.id)),
+      ...reviews.flatMap(decision => decision.withdrawn.filter(([id]) =>
+        decision.choices.some(term => term.id === id && !useMismatch(term.scope, choice.scope)))),
+    ].map(([, at]) => at)
+    const refused = reviews.filter(decision => decision.row.outcome !== "confirmed" &&
       decision.row.created_at >= (confirmed?.created_at ?? recordedAt) &&
       (!decision.offered.length || decision.offered.some(term => !useMismatch(term.scope, choice.scope))))
-    const superseded = reviews.some(decision => decision.row.created_at > (confirmed?.created_at ?? recordedAt) &&
+      .map(decision => decision.row.created_at)
+    const superseded = reviews.filter(decision => decision.row.created_at > (confirmed?.created_at ?? recordedAt) &&
       decision.choices.some(term => !useMismatch(term.scope, choice.scope) &&
         (term.language !== choice.language || json(term.scope) !== json(choice.scope))))
-    const changed = superseded || records.some(record => !useMismatch(record.scope, choice.scope) &&
+      .map(decision => decision.row.created_at)
+    const changed = [...superseded, ...records.filter(record => !useMismatch(record.scope, choice.scope) &&
       (record.outcome === 'declined' || record.language !== choice.language || json(record.scope) !== json(choice.scope)))
-    const restriction = withdrawn.has("private_intake") ? "Participant withdrew or narrowed private intake"
-      : held ? "Participant withdrew or narrowed this use"
-        : refused ? "Participant declined the reviewed material or terms"
-          : changed ? "The current authority record changed this use" : null
+      .map(record => record.at)]
+    const reason = intake.length ? "Participant withdrew or narrowed private intake"
+      : held.length ? "Participant withdrew or narrowed this use"
+        : refused.length ? "Participant declined the reviewed material or terms"
+          : changed.length ? "The current authority record changed this use" : null
+    // The first of these ended the permission, whichever reason is reported.
+    const restriction = reason && {reason, at:Math.min(...intake, ...held, ...refused, ...changed)}
     return {...option, restriction}
   })
 }

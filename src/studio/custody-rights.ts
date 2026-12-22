@@ -40,7 +40,9 @@ export async function custodyGrants(store:Store,assetId?:string):Promise<Custody
   const choices=await participantTerms(db,binding,{answer:evidence.answer,recordedAt:evidence.row.recorded_at},review)
   return Promise.all(choices.map(async ({choice,restriction,confirmed,recordedAt}):Promise<CustodyGrant>=>{
    const {scope}=choice
-   const at=new Date(Math.max(recordedAt,confirmed?.created_at??0)).toISOString()
+   const granted=Math.max(recordedAt,confirmed?.created_at??0),at=new Date(granted).toISOString()
+   // A restriction on record already applies, even if another machine's clock ran ahead when it was saved.
+   const ended=restriction&&new Date(Math.max(granted,Math.min(restriction.at,Date.now()))).toISOString()
    const id='custody-'+await hash(new TextEncoder().encode(JSON.stringify([asset_id,seal,choice,confirmed?.id,confirmed?.fingerprint])))
    const edits=scope.edits.includes('exact_confirmation')?(confirmed?['excerpt']:[]):scope.edits
    return {
@@ -49,7 +51,7 @@ export async function custodyGrants(store:Store,assetId?:string):Promise<Custody
     channels:[scope.channel],publishers:[scope.publisher],purposes:[scope.purpose],audiences:[scope.audience],
     territories:[scope.territory],handoffs:scope.handoffs,edits:[...edits],
     attribution:scope.attribution,disclosure:scope.disclosure,startsAt:scope.startsAt??undefined,endsAt:scope.endsAt??undefined,
-    withdrawals:restriction?[{at,reason:restriction,channel:scope.channel}]:[],
+    withdrawals:ended?[{at:ended,reason:restriction.reason,channel:scope.channel}]:[],
     custody:{requestId:request_id,sourceId:source_id,receiptId:answer_id,choiceId:choice.id,sha256:digest,
      originalSha256:material.originalDigest,revision:material.revision,reviewReceiptId:confirmed?.id??null},
    }

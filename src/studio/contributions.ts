@@ -1,13 +1,29 @@
 import {dispatchable} from './proof/requests.ts'
 import {proof} from './proof/index.ts'
 import {active,paused} from './admission.ts'
+import type {Use} from './rights/index.ts'
 import {operatorMail} from '../mail.server.mjs'
 import type {MailSender} from '../modules/mail/index.mjs'
-import type {Bindings} from '../auth.server.ts'
+import {company,type Bindings} from '../auth.server.ts'
 import {Refusal,Store,type Input} from './store.ts'
 
-export async function contribution(store:Store,env:Bindings,action:string,input:Input){
- const perform=(name:string,data:Input)=>proof(env.DB,store.actor,name,data,env.AUTH_ORIGIN)
+// The participant reads who is asking: the company, or the person before it has a name. Never an account ID.
+async function requester(store:Store,env:Bindings){
+ const {displayName}=await company(env).publicBrand()
+ if(displayName)return displayName
+ const person=await store.db.prepare('SELECT display_name AS name FROM oa_operators WHERE id=?').bind(store.actor).first<{name:string}>()
+ return person?.name.trim()||store.actor
+}
+
+export async function contribution(store:Store,env:Bindings,action:string,input:Input,managedIssue:()=>Promise<(use:Use)=>string|null>){
+ const perform=(name:string,data:Input,from?:string)=>proof(env.DB,store.actor,name,data,env.AUTH_ORIGIN,from)
+ if(action==='proof.request.prepare'||action==='rights.request'){
+  // Say now, while the terms can still change, which uses a managed link could not carry after a yes.
+  const result=await perform(action,input,await requester(store,env)),issue=await managedIssue()
+  const managedIssues=(input.choices as {id:string;scope:Use}[]).flatMap(({id,scope})=>{const reason=issue(scope);return reason?[{id,issue:reason}]:[]})
+  return {...result as object,managedIssues}
+ }
+ if(action==='proof.request.reissue')return perform(action,input,await requester(store,env))
  if(action==='proof.rights.inspect')return perform('rights.inspect',input)
  if(action==='proof.story.edit'&&(input.kind==='clip'||input.kind==='quote'))return perform('proof.excerpt.edit',input)
  if(action==='proof.request.reconcile'){
@@ -27,7 +43,8 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
   return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:attemptId,observation:'not_sent',
    evidence:'Dispatch stopped before transport. Check Pause, the private link and the current response.'})
  }
- const message={deliveryId:attemptId,messageKey:attemptId,from:env.MAIL_FROM,to:[packet.to],subject:packet.subject,text:packet.body}
+ // Only the relay takes a message key. Every other provider refuses the whole message, so nothing would leave.
+ const message={deliveryId:attemptId,...env.MAIL_PROVIDER==='rer'&&{messageKey:attemptId},from:env.MAIL_FROM,to:[packet.to],subject:packet.subject,text:packet.body}
  let report
  try{report=await sender.send(message)}
  catch{return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:attemptId,observation:'uncertain',evidence:'No acknowledgement from the configured sender. Verify the original attempt.'})}

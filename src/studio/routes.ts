@@ -69,7 +69,7 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
    }
    requireManagedScope((await current(store,field(input,'cutId'))).use,name,env.AUTH_ORIGIN)
   }
-  if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId&&!input.grantId)return contribution(store,env,action,input)
+  if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId&&!input.grantId)return contribution(store,env,action,input,managedIssue)
   return run(store,action,input,env.SESSION_SECRET,action==='rights.check'?await managedIssue():undefined)
  },async request=>(await ai().quote(request)).reserveMicros)
 }

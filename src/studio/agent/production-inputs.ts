@@ -19,9 +19,9 @@ const bytes = about('Text. Standard base64 of the file. The whole request is lim
 const operationKey = (what: string) => about(`Text. Your own stable key for ${what}: ${id}. The same key with the same content returns the first record. This is separate from idempotency_key.`)
 
 const participantScope = group('The use in full. Every field is required unless marked optional.', {
-  publisher: about('Text up to 200 characters.'), purpose: about('Text up to 200 characters.'),
-  channel: about(`Text. A key: ${id}.`, 'website'), territory: about('Text up to 200 characters.', 'Worldwide'),
-  audience: about('Text up to 200 characters.', 'Public'),
+  publisher: about('Text up to 200 characters. A managed link needs this installation\'s name or its https origin here.'), purpose: about('Text up to 200 characters.'),
+  channel: about(`Text. A key: ${id}.`, 'website'), territory: about('Text up to 200 characters. A managed link needs Worldwide or a two-letter country code.', 'Worldwide'),
+  audience: about('Text up to 200 characters. A managed link needs Public or Studio editors.', 'Public'),
   edits: about('List of 1 to 4 of verbatim, excerpt, technical, exact_confirmation. A quote card needs technical. exact_confirmation means the exact revision must be confirmed.', ['verbatim', 'technical']),
   attribution: about('Text up to 500 characters. The credit to show.'),
   disclosure: about('Optional text up to 750 characters. Must equal the request\'s disclosure.wording when it has one.'),
@@ -240,7 +240,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
     fields: { assetId: about('Text. A company original and everything made from it.'), requestId: about('Text. A participant\'s whole record. Only the installation owner\'s agent can do this.') },
   },
   'proof.request.prepare': {
-    description: 'Required: key, participant, prompts, recordingTerms, choices. Saves a private packet and link. Sends nothing.',
+    description: 'Required: key, participant, prompts, recordingTerms, choices. Saves a private packet and link. Sends nothing. managedIssues lists each choice a managed link could not carry and why. Settle those before sending, because agreed terms cannot be edited.',
     fields: {
       key: operationKey('this request'),
       participant: group('The real person you were asked to invite.', { name: about('Text up to 200 characters.'), contact: about('Text up to 320 characters on one line. Usually an email address.') }),
@@ -329,7 +329,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
     },
   },
   'rights.request': {
-    description: 'Required: requestId, key, revisionId, version, choices. Asks the participant to confirm one exact revision. Send the returned linkId with proof.request.send.',
+    description: 'Required: requestId, key, revisionId, version, choices. Asks the participant to confirm one exact revision. Send the returned linkId with proof.request.send. managedIssues lists each choice a managed link could not carry and why.',
     fields: {
       requestId, key: operationKey('this review'), revisionId: about('Text. id from proof.story.edit.'), version: about('Whole number from 1.'),
       choices: choices('Required. Empty asks only for confirmation of the material.'), ttlSeconds,
