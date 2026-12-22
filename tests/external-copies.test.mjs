@@ -270,6 +270,13 @@ test('bound ends across assets, later terms, separate destination uses and spons
   await first.withdraw(first.grant.id)
   const after = await find()
   assert.equal(after.items.find(i => i.id === old.id).status, 'withdrawn')
+  // A live copy can be found after permission ended. It joins the removal work.
+  const late = await tool('placement.record', { cutId: first.original.id, destination: 'Second account', controller: 'Desk' })
+  assert.equal(late.status, 'removal required')
+  const found = (await find()).items.find(i => i.id === late.id)
+  assert.deepEqual([found.status, found.allowedNow, found.from], ['withdrawn', false, null])
+  assert.ok(Date.parse(found.until) <= Date.parse(late.createdAt))
+  await tool('placement.reconcile', { placementId: late.id, custodianReceipt: 'Taken down by the desk' })
   assert.equal(after.items.find(i => i.id === renewed.id).allowedNow, true)
   assert.equal(after.items.find(i => i.id === unknown.id).status, 'unknown')
   assert.equal((await f.request('/api/studio/download', { headers: { Cookie: f.cookie },
@@ -286,7 +293,7 @@ test('bound ends across assets, later terms, separate destination uses and spons
   await send('accepted', latest)
   const observed = await find()
   assert.equal(observed.absent, 1)
-  assert.equal(observed.retired, 0)
+  assert.equal(observed.retired, 1)
   assert.ok(!observed.items.some(i => i.deliveryId === 'absent'))
   const accepted = observed.items.find(i => i.deliveryId === 'accepted')
   assert.deepEqual([accepted.handoff, accepted.url, accepted.controllerPlacement, accepted.status],

@@ -33,7 +33,7 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  }
  if(action!=='proof.request.send')return perform(action,input)
  const sender=operatorMail(env) as MailSender|undefined
- if(!sender||!env.MAIL_FROM||env.RER_DEMO==='1'||env.AUTH_LOCAL==='true')throw new Refusal('No eligible sender is configured. The packet is still private.')
+ if(!sender||!env.MAIL_FROM||env.RER_DEMO==='1'||env.AUTH_LOCAL==='true')throw new Refusal('No eligible sender is configured. The packet is still private. The person you work for can copy its link from this request in the studio and send it to the participant themselves')
  if(await paused(store))throw new Refusal('Sending is paused',403)
  const reservation=await perform(action,{...input,transport:env.MAIL_PROVIDER}) as {attemptId:string;requestId:string;disposition:string;packetSha256:string;packet?:{to:string;subject:string;body:string}}
  const {attemptId,requestId,packet}=reservation

@@ -7,7 +7,7 @@ import {edit,attachRender} from './films.ts'
 import {ingest,search,read,erase} from './library/index.ts'
 import {Store,field,hash,Refusal,type Input} from './store.ts'
 import {recordGrant,restrict,permissions,decision,useFor,privateStudioSource} from './permissions.ts'
-import {saveBrief,makeCut,place,trace,current,availability,type Cut,type Brief,type Placement} from './cuts.ts'
+import {saveBrief,makeCut,place,trace,current,copied,locateCopy,recordResult,availability,type Cut,type Brief,type Placement} from './cuts.ts'
 import {attachParticipantAsset,custodyAsset} from './custody-source.ts'
 import type {CustodyReference} from './custody-rights.ts'
 import {renderParticipant} from './custody-release.ts'
@@ -15,6 +15,7 @@ import {eraseParticipant} from './custody-erasure.ts'
 import {decodeBase64} from './library/input.ts'
 import {containWithdrawn} from './handoff.ts'
 import {key} from './proof/data.ts'
+import {publicLink} from './campaign.ts'
 
 async function placementsWithCustody(store:Store,assetId?:string){
  const placements=await trace(store,assetId)
@@ -35,7 +36,7 @@ async function withServes<T extends Awaited<ReturnType<typeof trace>>[number]>(s
 }
 
 export async function placeForUse(store:Store,input:Input,kind:Placement['kind']){
- const cut=await current(store,field(input,'cutId'))
+ const cut=await(kind==='external'?copied:current)(store,field(input,'cutId'))
  if('custody' in cut){
   for(const key of ['channel','publisher','territory','audience','purpose'] as const){
    if(input[key]!==undefined&&input[key]!==cut.use[key])throw new Refusal('Participant terms do not cover the requested '+key,403)
@@ -123,7 +124,14 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
    return makeCut(store,{...old.use,briefId:old.briefId,assetId:old.use.assetIds[0],format:old.format,hook:old.hook,alt:old.alt,crop:old.crop,...input})
   }
   case 'placement.publish':return placeForUse(store,input,'managed')
-  case 'placement.record':return placeForUse(store,input,'external')
+  case 'placement.record':{
+   let id=input.placementId==null?null:field(input,'placementId')
+   if(id===null)id=(await placeForUse(store,input,'external')).id
+   else if(input.url==null&&input.result==null)throw new Refusal('With placementId, give the url where the copy now is, or a result')
+   else if(input.url!=null)await locateCopy(store,input)
+   if(input.result!=null)await recordResult(store,{...input,placementId:id})
+   return (await trace(store)).find(item=>item.id===id)!
+  }
   case 'placement.find':{
    if(input.copies!==undefined||input.horizon!==undefined||input.cursor!==undefined||input.limit!==undefined)return placementHorizon(store,input)
    if(input.sequenceId!==undefined){
@@ -135,7 +143,12 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
    }
    const items=await placementsWithCustody(store,input.requestId?'proof:'+key(input.requestId,'Request ID'):input.assetId?field(input,'assetId'):undefined)
    const id=input.placementId?field(input,'placementId'):undefined
-   return withServes(store,input,id?items.filter(p=>p.id===id):items)
+   if(id)return withServes(store,input,items.filter(p=>p.id===id))
+   const url=input.url==null?null:publicLink(input,'url'),campaignId=input.campaignId==null?null:field(input,'campaignId')
+   // A list shows the newest reading from each source. One placement shows them all.
+   const matches=items.filter(p=>(url===null||p.url===url)&&(campaignId===null||p.campaignId===campaignId))
+    .map(p=>p.results?{...p,results:p.results.filter((r,at,all)=>all.findIndex(other=>other.source===r.source)===at)}:p)
+   return withServes(store,input,matches)
   }
   case 'placement.reconcile':{
    const p=await store.get<Placement>('placement',field(input,'placementId'))

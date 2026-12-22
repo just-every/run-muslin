@@ -229,10 +229,16 @@ export const productionFields: Record<string, { description: string; fields: Fie
     },
   },
   'placement.record': {
-    description: 'Required: cutId, destination, controller. Notes a copy that already exists elsewhere. Sends nothing.',
+    description: 'For a new record: cutId, destination, controller. For a copy already recorded: placementId with url, result or both. Sends nothing. The answer has the copy\'s status and reasons.',
     fields: {
-      cutId: about('Text. The version that was placed.'), destination: about('Text up to 512 characters. Where it is.'),
-      controller: about('Text up to 512 characters. Who can take it down.'), url: about(`Optional. ${publicUrl}`), ...campaign,
+      cutId: about('Text. The version that was placed. A copy found after permission ended is still recorded, with status removal required.'), destination: about('Text up to 512 characters. Where it is.'),
+      controller: about('Text up to 512 characters. Who can take it down.'), url: about(`Optional. Where the copy is live. Leave it out while the post is only scheduled, then add it with placementId. ${publicUrl}`), ...campaign,
+      placementId: about('Text. An outside copy from placement.record or placement.find, instead of cutId, destination and controller.'),
+      result: group('Optional. How the copy did, as the tool that runs it reported. Each reading is kept with its date. Sending the same reading again changes nothing.', {
+        source: about('Text up to 512 characters. Who counted, and what. Say so when the count covers a whole post with several pieces.', 'Bluesky public counts, whole post'),
+        observedAt: about('When it was read. ISO date with time zone.', '2026-12-01T09:00:00Z'),
+        counts: about('1 to 20 names, each with the number reported. Use null for one the tool does not know. Never 0 for unknown.', { likes: 7, reposts: 1, clicks: null }),
+      }),
     },
   },
   'proof.erase': {

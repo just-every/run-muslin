@@ -49,6 +49,8 @@ function studioDoor(env: Bindings, execute: Execute, show?: (picture: Picture) =
     seed: surface.seed, name: 'Muslin', specialist: surface.specialist,
     instructions: 'Prepare and release product demos and permissioned customer evidence through the sponsoring operator. Use the current rights and destination receipts, and skip prohibited promotion. '
       + 'To turn a product capture into a live creative: asset.ingest, brief.save, rights.record_evidence from permission you were given, rights.check, variant.make once per version, job.status with look:true to see each one, then placement.publish for the ones worth showing. '
+      + 'To post a permitted version with another tool: rights.check with cutId, send that tool the exact file, placement.record when it is scheduled or posted, add its url and results later with placementId. '
+      + 'When permission is withdrawn, managed links close by themselves; work through placement.find with copies:external and horizon, take each copy down with the tool that posted it, then placement.reconcile with what it confirmed. '
       + 'Looking makes nothing public. A returned url is relative to this origin and anyone can open it. Compare versions with placement.find and serves:true. Each tool lists its payload fields in inputSchema.',
     origin: env.AUTH_ORIGIN, db: env.DB, trust: agentTrust(env), people,
     capabilities: surface.capabilities as Capability[],

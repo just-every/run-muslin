@@ -144,7 +144,7 @@ test("dispatch checks the exact reserved packet after revocation and expiry", as
 })
 
 test("scoped packet, dropped transport acknowledgement, private recording, terms and withdrawal", async t => {
-  const prepared = await operate("proof.request.prepare", specification("intake"))
+  const prepared = await proof(db, actor, "proof.request.prepare", specification("intake"), origin, "Sample Company")
   const { requestId, linkId, packet, packetSha256 } = prepared
   const base = { requestId }
   const retry = await operate("proof.request.prepare", specification("intake"))
@@ -152,6 +152,8 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   assert.ok(retry.packet.url === packet.url)
   assert.equal(packet.to, "participant@example.test")
   assert.match(packet.body, /Face the light/)
+  assert.match(packet.body, /Sample Company has invited you/)
+  assert.equal(packet.requester, "Sample Company")
   assert.equal(createHash("sha256").update(JSON.stringify(packet)).digest("hex"), packetSha256)
   assert.equal((await operate("proof.request.status", base)).state, "prepared")
   await assert.rejects(operate("proof.request.status", base, "Unrelated operator"), { status: 404 })

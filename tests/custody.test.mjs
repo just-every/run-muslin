@@ -174,10 +174,39 @@ test('participant evidence gates the exact bytes, declared use and warmed manage
  assert.equal(trace.status,'available')
  assert.deepEqual(trace.custody[0],{...assetRefs(person),choiceId:'site',sha256:sha(bytes),originalSha256:sha(bytes),revision:null,reviewReceiptId:null,assetId:asset.id,grantId:cut.grantIds[0]})
 
+ // The agent posts the same version through another tool and carries back where it is and how it did.
+ const place={cutId:cut.id,destination:'Social account',controller:'Social desk',campaignId:'story'}
+ const scheduled=await f.studio('placement.record',place)
+ assert.deepEqual([scheduled.status,scheduled.url],['recorded',null])
+ const url='https://social.example.com/post/1'
+ const live=await f.studio('placement.record',{placementId:scheduled.id,url})
+ assert.deepEqual([live.id,live.status,live.url],[scheduled.id,'delivered',url])
+ await assert.rejects(f.studio('placement.record',{placementId:scheduled.id,url:'https://social.example.com/post/2'}),{status:409})
+ await assert.rejects(f.studio('placement.record',{placementId:placement.id,url}),{status:422})
+ const reading=(observedAt,counts)=>f.studio('placement.record',{placementId:scheduled.id,result:{source:'Social counts',observedAt,counts}})
+ await reading('2026-12-01T09:00:00Z',{likes:3,clicks:null})
+ await reading('2026-12-02T09:00:00Z',{likes:7,clicks:null})
+ assert.equal((await reading('2026-12-02T09:00:00Z',{clicks:null,likes:7})).results.length,2)
+ await assert.rejects(reading('2026-12-03T09:00:00Z',{likes:'many'}),/result\.counts/)
+ const [found,...rest]=await f.studio('placement.find',{url})
+ assert.deepEqual([found.id,found.digest,rest.length,found.results.map(r=>r.counts)],[scheduled.id,cut.digest,0,[{clicks:null,likes:7}]])
+ assert.deepEqual((await f.studio('placement.find',{campaignId:'story'})).map(p=>p.id),[scheduled.id])
+ assert.deepEqual(await f.studio('placement.find',{campaignId:'other'}),[])
+
  const withdrawal=await submit(f,person.url,'withdraw',{name,key:'withdraw',choice:'site',type:'withdraw'})
  assert.equal(withdrawal.status,200)
  await assert.rejects(publicRead(f,placement.id),/withdrew/)
- assert.equal((await f.studio('placement.find',{assetId:asset.id}))[0].status,'blocked')
+ const after=await f.studio('placement.find',{assetId:asset.id})
+ assert.equal(after.find(p=>p.id===placement.id).status,'blocked')
+ // The reason gives the time the participant withdrew, not the time they agreed.
+ const {at}=f.sqlite.prepare('SELECT created_at AS at FROM proof_withdrawals').get()
+ assert.ok(after.every(p=>p.reasons.join().includes('at '+new Date(at).toISOString())))
+ // A copy found later is still known, open for removal and no new permission.
+ const late=await f.studio('placement.record',{...place,destination:'Second account',url:'https://social.example.com/post/9'})
+ assert.equal(late.status,'removal required')
+ await f.studio('placement.reconcile',{placementId:scheduled.id,custodianReceipt:'Deleted, confirmed by the network'})
+ assert.deepEqual((await f.studio('placement.find',{campaignId:'story'})).map(p=>[p.id,p.status]),[[late.id,'removal required'],[scheduled.id,'removed']])
+ await assert.rejects(release(f,cut,{destination:'Another page'}),{status:410})
 })
 
 test('changed terms, expiry, changed hashes and missing proof close current reads',async t=>{
@@ -222,7 +251,8 @@ test('owner erasure fences replay, removes proof and archives and preserves pend
  const cut=await render(f,asset)
  const managed=await release(f,cut)
  const external=await f.studio('placement.record',{cutId:cut.id,destination:'Synthetic custodian',controller:'Outside controller',
-  url:'https://publisher.example.com/post',campaignId:'launch',utm:{utm_medium:'site'}})
+  url:'https://publisher.example.com/post',campaignId:'launch',utm:{utm_medium:'site'},result:{source:'Site counts',observedAt:'2026-12-01T09:00:00Z',counts:{views:4}}})
+ assert.equal(external.results.length,1)
  await f.store.save('export',{digest:sha(bytes)},['proof:'+person.requestId],new Uint8Array(bytes))
  await f.store.save('history',{digest:sha(bytes)},[asset.id],new Uint8Array(bytes))
  await f.operate('proof.source.transcribe',{requestId:person.requestId,sourceId:person.sourceId,expectedVersion:0,segments:[{startMs:0,endMs:300,words:'Synthetic transcript'}]})
@@ -243,7 +273,8 @@ test('owner erasure fences replay, removes proof and archives and preserves pend
  await assert.rejects(f.studio('asset.ingest',upload(bytes)),{status:403})
  await assert.rejects(f.store.save('history',{digest:sha(bytes)},['proof:'+person.requestId],new Uint8Array(bytes)),/erased/)
  const [retained]=await f.studio('placement.find',{assetId:asset.id})
- assert.deepEqual([retained.status,retained.url,retained.campaignId,retained.utm],['removal required',null,undefined,undefined])
+ assert.deepEqual([retained.status,retained.url,retained.campaignId,retained.utm,retained.results],['removal required',null,undefined,undefined,undefined])
+ await assert.rejects(f.studio('placement.record',{cutId:cut.id,destination:'Late',controller:'Desk'}),{status:410})
  await f.studio('placement.reconcile',{placementId:external.id,custodianReceipt:'Removal confirmed by the synthetic custodian.'})
  const done={erased:true,unconfirmedCopies:0,pendingRemoval:[]}
  assert.deepEqual(await f.studio('proof.erase',{requestId:person.requestId}),done)
