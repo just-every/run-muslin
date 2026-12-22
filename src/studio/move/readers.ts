@@ -1,6 +1,6 @@
 import { csvRows } from "./csv.ts";
 import { contributor, knownUse, legacyConsent, MAX_FILES, MAX_ITEMS, type Product, product, proofProduct, suppliedPermission } from "./model.ts";
-import { canonical, digest, id, integer, invalid, list, object, oneOf, optional, path, sha256, shape, str, timestamp } from "./value.ts";
+import { digest, id, integer, invalid, list, object, oneOf, optional, path, shape, str, timestamp } from "./value.ts";
 
 const media = shape({
   path: optional(path), url: optional(str(4096)), expiresAt: optional(timestamp), sha256: optional(digest),
@@ -106,16 +106,7 @@ export function readCsv(csv: string, product: Product, overrides?: Record<string
   }) };
 }
 
-// Vendors export rows without an ID. What the customer gave and when names the row, so a later
-// export of the same collector meets the same record. Signed link values change and are left out.
-export async function rowIdentity(cell: CsvRow): Promise<string> {
-  const url = cell("mediaUrl")?.trim();
-  const facts = [cell("email")?.trim().toLowerCase() ?? cell("name")?.trim(), cell("sourceDate")?.trim(), cell("text"),
-    cell("mediaPath")?.trim(), url && referenceUrl(link(url, "media.url"))];
-  return `row-${(await sha256(canonical(facts.map((value) => value ?? null)))).slice(0, 32)}`;
-}
-
-type CsvRow = (key: Column) => string | undefined;
+export type CsvRow = (key: Column) => string | undefined;
 export function csvItem(cell: CsvRow, supplement?: Item): Item {
   const type = cell("type")?.trim().toLowerCase();
   const path = cell("mediaPath")?.trim();

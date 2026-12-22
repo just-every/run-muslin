@@ -173,7 +173,7 @@ test('a moved-in company finds, corrects, takes back and erases what the old pro
   const picture = green => PNG.sync.write(Object.assign(new PNG({ width: 40, height: 40 }), { data: Buffer.alloc(6400, green) })).toString('base64')
   const drive = { product: 'media-library', sourceSet: 'drive', asOf: '2026-12-01T00:00:00Z' }
   const file = (path, green) => ({ path, mimeType: 'image/png', base64: picture(green) })
-  const own = { ...drive, origin: 'company', rightsRef: "Owner's statement",
+  const own = { ...drive,
     items: [{ sourceId: 'Öppet hus/IMG_1.png', title: 'Red jacket by the lake', media: { path: 'a.png' } }, { sourceId: 'ADS/b.png', media: { path: 'b.png' } }],
     files: [file('a.png', 90), file('b.png', 120)] }
   const say = (decision, terms) => [{ sourceId: 'mail', version: 1, action: 'publication', decision, terms }]
@@ -185,9 +185,21 @@ test('a moved-in company finds, corrects, takes back and erases what the old pro
 
   // A wrong batch names the part to correct.
   assert.equal((await f.tool('import.preview', { ...own, asOf: '01/12/2026' }, f.token, 'invalid_input')).field, 'asOf')
+  // Which files the company made is a person's statement. An agent brings them in and lists them, no more.
+  const statement = { origin: 'company', rightsRef: "Owner's statement" }
+  assert.match((await f.tool('import.apply', { ...own, ...statement }, f.token, 'studio_refused')).reason, /signed in.*Import sources/s)
+  assert.equal(await count(f, 'SELECT count(*) AS n FROM studio_import'), 0)
   const { attached } = await f.tool('import.apply', own)
   await f.tool('import.apply', quotes)
   assert.equal((await search({})).items.length, 2)
+  assert.deepEqual((await search({ imported: true, kind: 'creative' })).items.map(item => [item.origin, item.imported.permission]),
+    [['unverified', 'unknown'], ['unverified', 'unknown']])
+  const terms = { holder: 'Example', terms: 'Website', evidence: 'Statement', channels: ['website'], publishers: [origin], purposes: ['Launch'],
+    audiences: ['Public'], territories: ['Worldwide'], edits: ['crop', 'text'] }
+  await f.tool('rights.record_evidence', { assetId: attached[0].assetId, ...terms }, f.token, 'studio_refused')
+  const sourceIds = own.items.map(item => item.sourceId)
+  assert.deepEqual(await f.native('import.vouch', { product: 'media-library', sourceSet: 'drive', rightsRef: statement.rightsRef, sourceIds: [...sourceIds, 'gone.png'] }),
+    { company: sourceIds, kept: [], notFound: ['gone.png'] })
 
   const { items: [found], total } = await search({ query: 'oppet LAKE' })
   assert.deepEqual([total, found.id, found.origin, found.imported.permission], [1, attached[0].assetId, 'company', 'company'])
@@ -212,12 +224,12 @@ test('a moved-in company finds, corrects, takes back and erases what the old pro
   assert.equal((await search({ kind: 'customer', inUse: true })).total, 0)
 
   // The company's own file can carry a permission, and then taking the import back leaves it alone.
-  await f.tool('rights.record_evidence', { assetId: found.id, holder: 'Example', terms: 'Website', evidence: 'Statement', channels: ['website'],
-    publishers: [origin], purposes: ['Launch'], audiences: ['Public'], territories: ['Worldwide'], edits: ['crop', 'text'] })
+  await f.tool('rights.record_evidence', { assetId: found.id, ...terms })
   const undone = await f.tool('import.undo', { product: 'media-library', sourceSet: 'drive' })
   assert.deepEqual([undone.removed.map(row => row.sourceId), undone.kept.map(row => row.sourceId)], [['ADS/b.png'], ['Öppet hus/IMG_1.png']])
   assert.equal(await count(f, 'SELECT count(DISTINCT digest) AS n FROM studio_files'), 1)
   assert.deepEqual((await f.tool('import.apply', own)).receipts.map(row => row.status), ['unchanged', 'applied'])
+  assert.deepEqual((await search({ imported: true, kind: 'creative' })).counts.permissions, { company: 1, unknown: 1 })
   const wall = await f.tool('import.undo', { product: 'senja', sourceSet: 'wall' })
   assert.deepEqual([wall.removed.map(row => row.sourceId), wall.kept.map(row => row.sourceId)], [['ada'], ['bo']])
 
@@ -232,4 +244,60 @@ test('a moved-in company finds, corrects, takes back and erases what the old pro
   await f.native('proof.erase', { assetId: found.id })
   assert.equal((await search({ query: 'red jacket' })).total, 0)
   assert.equal(await count(f, `SELECT count(*) AS n FROM studio_files WHERE digest='${found.digest}'`), 0)
+})
+
+test('an imported no is not asked again, stays after undo, and an erased row stays gone', async t => {
+  const f = await fixture(t, ['studio:transfer', 'studio:evidence:source', 'studio:proof', 'studio:contact'])
+  await f.upgradeSchema()
+  const wall = { product: 'senja', sourceSet: 'wall', asOf: '2026-12-01T00:00:00Z' }
+  const say = (action, decision, version = 1) => [{ sourceId: 'mail', version, action, decision }]
+  const person = (name, permissions) => ({ sourceId: name, text: 'Words of ' + name, contributor: { name, email: name + '@customer.example' }, permissions })
+  await f.tool('import.apply', { ...wall, items: [person('Willa', say('publication', 'withdrawn')), person('Cy', say('recording', 'declined')),
+    { ...person('Bo'), legacyConsent: { choice: 'No' } }, { ...person('Ana'), legacyConsent: { choice: 'approved' } }] })
+  const ask = (name, contact = name.toLowerCase() + '@customer.example') => ({ key: name + contact.length, participant: { name, contact },
+    prompts: ['May we ask?'], recordingTerms: 'Private until you choose.', choices: [] })
+  for (const name of ['Willa', 'Cy', 'Bo']) assert.match((await f.tool('proof.request.prepare', ask(name), f.token, 'studio_refused')).reason, /already said no/)
+  assert.equal(await count(f, 'SELECT count(*) AS n FROM proof_requests'), 0)
+  // Only the name is the same, so the agent is told and can check. An old "approved" is no permission, and no refusal either.
+  assert.equal((await f.tool('proof.request.prepare', ask('Willa', 'other.willa@elsewhere.example'))).possibleNo.recordIds.length, 1)
+  assert.equal((await f.tool('proof.request.prepare', ask('Ana'))).saidNo, undefined)
+  // A person can decide to ask again, and reads that there was a no.
+  assert.equal((await f.native('proof.request.prepare', ask('Willa'))).saidNo.length, 1)
+  // A later yes in the same evidence counts. A later "unknown" does not take a no back.
+  await f.tool('import.apply', { ...wall, items: [person('Willa', say('publication', 'allowed', 2)), person('Cy', say('recording', 'unknown', 2))] })
+  assert.ok((await f.tool('proof.request.prepare', { ...ask('Willa'), key: 'again' })).requestId)
+  await f.tool('proof.request.prepare', ask('Cy'), f.token, 'studio_refused')
+  // The no can arrive between the request and the send.
+  const eva = await f.tool('proof.request.prepare', ask('Eva'))
+  await f.tool('import.apply', { ...wall, items: [person('Eva', say('publication', 'declined'))] })
+  const send = await f.tool('proof.request.send', { requestId: eva.requestId, linkId: eva.linkId, key: 'first', intent: 'initial' }, f.token, 'studio_refused')
+  assert.match(send.reason, /said no.*Nothing was sent/s)
+  assert.equal(await count(f, 'SELECT count(*) AS n FROM proof_transport'), 0)
+
+  const undone = await f.tool('import.undo', { product: 'senja', sourceSet: 'wall' })
+  assert.deepEqual([undone.removed.map(row => row.sourceId), undone.kept.map(row => row.sourceId).sort()], [['Ana'], ['Bo', 'Cy', 'Eva', 'Willa']])
+
+  // A customer's picture is not listed, nor read as a source, without the scope that reads customers.
+  const picture = PNG.sync.write(Object.assign(new PNG({ width: 40, height: 40 }), { data: Buffer.alloc(6400, 77) })).toString('base64')
+  const { attached } = await f.tool('import.apply', { ...wall, product: 'media-library', sourceSet: 'inbox',
+    items: [{ sourceId: 'greta', media: { path: 'greta-at-home.png' }, contributor: { name: 'Greta' } }], files: [{ path: 'greta-at-home.png', mimeType: 'image/png', base64: picture }] })
+  assert.deepEqual((await f.tool('asset.search', {})).items.map(item => item.name), ['greta-at-home.png'])
+  const plain = await f.authorize('plain', 'studio:read studio:resource:source')
+  assert.deepEqual((await f.tool('asset.search', {}, plain)).items, [])
+  const read = await f.rpc(plain, 'resources/read', { uri: 'muslin://source/' + attached[0].assetId })
+  assert.doesNotMatch(JSON.stringify(read), /greta-at-home/)
+  // Nor can anybody vouch for it.
+  const vouched = await f.native('import.vouch', { product: 'media-library', sourceSet: 'inbox', rightsRef: 'Ours', sourceIds: ['greta'] })
+  assert.deepEqual([vouched.company, vouched.kept.length], [[], 1])
+
+  // A row without an ID is the same row whether or not the agent gave it one.
+  const eraser = await f.authorize('eraser', 'studio:erasure', 'muslin-erasure')
+  const csv = 'customer_name,customer_email,text,date\nZoe,zoe@customer.example,Zoe words.,2026-02-02'
+  const plainRow = { ...wall, csv }, namedRow = { ...plainRow, items: [{ csvRow: 1, sourceId: 'zoe' }] }
+  for (const [sourceSet, first, second] of [['one', namedRow, plainRow], ['two', plainRow, namedRow]]) {
+    const { receipts } = await f.tool('import.apply', { ...first, sourceSet })
+    const erased = await f.rpc(eraser, 'tools/call', { name: 'muslin.proof.erase', arguments: { payload: { recordId: receipts[0].assetId }, idempotency_key: sourceSet } })
+    assert.equal(erased.result.structuredContent.erased, true)
+    for (const again of [first, second]) assert.equal((await f.tool('import.apply', { ...again, sourceSet })).receipts[0].field, 'source.erased')
+  }
 })

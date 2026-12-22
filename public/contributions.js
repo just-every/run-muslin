@@ -2,14 +2,16 @@ import {el,ask,button,call,modal} from './forms.js'
 
 const area=()=>modal.querySelector('.fields')
 function showPacket(result,answered=false){
- const {packet,expiresAt}=result
+ const {packet,expiresAt,saidNo,possibleNo}=result
+ const warning=saidNo?'This person said no before, in '+saidNo.length+' imported record'+(saidNo.length>1?'s':'')+'. Send this only if you have a reason to ask again.'
+  :possibleNo?'Somebody of this name said no before. Check that this is another person before you send it.':''
  const link=el('a','Open private request')
  link.href=packet.url
  link.target='_blank'
  link.rel='noopener noreferrer'
  const summary=el('details')
  summary.append(el('summary','View exact packet'),el('pre',packet.body))
- area().replaceChildren(el('strong',packet.subject),el('p','Prepared for '+packet.to+'. Keep this link private. '+(answered?'It stays open for as long as they can withdraw.':'They can answer until '+new Date(expiresAt).toLocaleString()+'.')),link,summary)
+ area().replaceChildren(...warning?[el('strong',warning)]:[],el('strong',packet.subject),el('p','Prepared for '+packet.to+'. Keep this link private. '+(answered?'It stays open for as long as they can withdraw.':'They can answer until '+new Date(expiresAt).toLocaleString()+'.')),link,summary)
  modal.querySelector('[type=submit]').hidden=true
  modal.scrollTop=0
  return link

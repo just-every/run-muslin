@@ -50,13 +50,15 @@ await f.storage().prepare("UPDATE oa_operators SET display_name='Fennmoor Saunas
 // ---- The agent's side of the door
 const scope = 'studio:read studio:edit studio:rights studio:delivery studio:removal studio:proof studio:contact studio:transfer studio:resource:placement'
   + ['cut', 'grant', 'status', 'response', 'source', 'rights'].map(kind => ' studio:evidence:' + kind).join('')
-let token, tools = {}
+let token, tools = {}, described = {}
 async function morning(iso) {
   goto(iso)
   token = await f.authorize('media-agent', scope)
   count.owner++
   note('owner (played)', { grants: scope })
-  tools = Object.fromEntries((await f.rpc(token, 'tools/list', {})).result.tools.map(tool => [tool.name.slice(7), tool.inputSchema.properties.payload.properties ?? {}]))
+  const payloads = (await f.rpc(token, 'tools/list', {})).result.tools.map(tool => [tool.name.slice(7), tool.inputSchema.properties.payload])
+  tools = Object.fromEntries(payloads.map(([name, payload]) => [name, payload.properties ?? {}]))
+  described = Object.fromEntries(payloads.map(([name, payload]) => [name, payload.description]))
 }
 const takes = (action, field) => !!tools[action] && (!field || field in tools[action])
 async function attempt(action, payload, auth = token) {
@@ -184,7 +186,8 @@ async function move() {
   const usable = loose.filter(({ path }) => !refusedHere.includes(path))
   tooLarge.push(...usable.filter(({ bytes }) => bytes.length > 700000))
   const small = usable.filter(file => !tooLarge.includes(file))
-  const company = takes('import.apply', 'origin') ? { origin: 'company', rightsRef: 'Nell Ashdown, mail of 4 March 2026: everything our own people shot is ours to use wherever we like' } : {}
+  const statement = 'Nell Ashdown, mail of 4 March 2026: everything our own people shot is ours to use wherever we like'
+  const company = takes('import.apply', 'origin') ? { origin: 'company', rightsRef: statement } : {}
   pack('media-library', 'fennmoor-drive', small.filter(({ path }) => own(path)), company)
   pack('media-library', 'fennmoor-drive', small.filter(({ path }) => !own(path)))
 
@@ -223,6 +226,18 @@ async function move() {
   say('applied: ' + words(tally(imports)) + '. Library: ' + (await originals()).length + ' originals')
   const issues = imports.flatMap(({ attached }) => attached).filter(item => item.issue)
   if (issues.length) say(`  ${issues.length} files not added to the library: ${[...new Set(issues.map(item => item.issue))].join(' | ')}`)
+
+  // Which files the company made is Nell's to say. The agent writes the list, Nell reads and confirms it in the studio.
+  if (/until a person says the company made them/.test(described['import.apply'])) {
+    const sourceIds = small.filter(({ path }) => own(path)).map(({ path }) => path)
+    const response = await f.request('/api/studio/import.vouch', { body: { product: 'media-library', sourceSet: 'fennmoor-drive', rightsRef: statement, sourceIds }, headers: { Cookie: await f.sessionFor('owner-native') } })
+    const answer = await response.json()
+    note('owner in the studio (played)', { confirms: sourceIds, status: response.status, answer })
+    count.owner++
+    assert.equal(response.status, 200, JSON.stringify(answer))
+    say(`the owner confirms a list of ${sourceIds.length} files the company made: ${answer.company.length} recorded, ${answer.kept.length} kept unverified, ${answer.notFound.length} not imported`)
+    for (const { sourceId, reason } of answer.kept.slice(0, 3)) say(`  ${sourceId}: ${reason}`)
+  }
 
   // The large files. Only a person can add them, in the studio.
   const big = tooLarge.map(({ path, bytes }) => ({ path, bytes }))
@@ -273,7 +288,7 @@ async function dropLargeFiles(big) {
     const manifest = { product: 'media-library', sourceSet: 'fennmoor-drive', origin: 'company', rightsRef: 'Nell Ashdown, mail of 4 March 2026',
       items: round.map(({ path }) => ({ sourceId: path, media: { path: path.split('/').pop() } })) }
     // The person picks the product and types the library's name, unless the manifest can say it.
-    const readsManifest = /rightsRef/.test(readFileSync('public/transfer.js', 'utf8')) && takes('import.apply', 'origin')
+    const readsManifest = /rightsRef/.test(readFileSync('public/transfer.js', 'utf8')) && takes('import.preview', 'origin')
     if (!readsManifest) count.typed += 2
     const { origin: from, rightsRef, ...rest } = manifest
     const body = { ...rest, ...(readsManifest && { origin: from, rightsRef }), asOf: new Date().toISOString(), files: round.map(({ path, bytes }) => ({ path: path.split('/').pop(), mimeType: typeOf(path), base64: bytes.toString('base64') })) }

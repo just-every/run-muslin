@@ -87,15 +87,19 @@ const importFields: Fields = {
       sourceId: about(`${importRef}.`), position: about('Optional whole number from 1. Defaults to its place in the list.'), ...importContent,
     })),
   })),
-  origin: about('Optional. company when the company made every file in this batch, with rightsRef. Those files can then carry a permission. Not for customer material. Left out, files stay unverified and cannot.'),
-  rightsRef: about('Text up to 2048 characters. Required with origin company: the document or statement that says the files are the company\'s own.'),
   files: each('Optional list of up to 1000 files, each up to 16 MiB and 24 MiB together. Sent through this door the whole request is limited to 1 MiB.', group('One file.', {
     path: about('Relative name with / between folders. No \\ : % ? # or .. parts.', 'exports/hero.png'),
     mimeType: about('video/mp4, video/quicktime, video/webm, image/png, image/jpeg, image/webp, image/gif, audio/mpeg, audio/mp4, audio/wav, audio/webm, text/vtt, application/x-subrip, application/pdf or text/plain. screen-studio takes video/mp4. canva, arcade and supademo take images and video.'),
     base64: about('Text. Standard base64 of the file.'), sha256: about('Optional 64 lowercase hex characters to check the file against.'),
   })),
 }
+// A person can add a batch in the studio and vouch for it there. An agent can only check that batch first.
+const vouched: Fields = {
+  origin: about('Optional. company, to check a batch that a person will add under Import sources as files the company made. import.apply does not take it from an agent.'),
+  rightsRef: about('Text up to 2048 characters. With origin company: the document or statement that says the files are the company\'s own.'),
+}
 const importRequired = 'Required: product, sourceSet, asOf, and items, files or csv as the product allows. No other fields are accepted.'
+const vouching = 'Files stay unverified and cannot carry a permission until a person says the company made them. For that, write a .json file with product, sourceSet, rightsRef (the statement that says so) and sourceIds (up to 1000), and ask them to add it under Import sources in the studio. Leave out what customers or hired photographers made.'
 
 const revisionRef = (description: string) => group(description, {
   id: about('Text. The asset ID.'), revision: about('Text. That asset\'s digest from asset.search.'),
@@ -210,11 +214,11 @@ export const productionFields: Record<string, { description: string; fields: Fie
       limit: about('Optional whole number from 1 to 50. Defaults to 20.'), cursor: about('Optional. nextCursor from the last page.'),
     },
   },
-  'import.preview': { description: `${importRequired} Saves nothing. Read rejected entries: each names the field to fix. unreadColumns lists CSV columns nothing was read from: map one with columns if it matters. A mistake in the batch as a whole is refused and names the field. Correct it and send it again with a new idempotency_key.`, fields: importFields },
-  'import.apply': { description: `${importRequired} Send a batch that previewed without error. Everything stays private. Sending it again changes nothing. attached names each library original, or why a file is not one. Read the records back with asset.search.`, fields: importFields },
+  'import.preview': { description: `${importRequired} Saves nothing. Read rejected entries: each names the field to fix. unreadColumns lists CSV columns nothing was read from: map one with columns if it matters. A mistake in the batch as a whole is refused and names the field. Correct it and send it again with a new idempotency_key.`, fields: { ...importFields, ...vouched } },
+  'import.apply': { description: `${importRequired} Send a batch that previewed without error. Everything stays private. Sending it again changes nothing. attached names each library original, or why a file is not one. Read the records back with asset.search. ${vouching}`, fields: importFields },
   'import.reconcile': { description: `${importRequired} Send the same batch again after a lost or uncertain apply.`, fields: importFields },
   'import.undo': {
-    description: 'Required: product, sourceSet. Takes an import back, so the same files can be imported again. A record that a permission or version here already uses, or whose evidence says no or stop, stays and is listed under kept. This is not an erasure: use proof.erase when a person asks for their data to go.',
+    description: 'Required: product, sourceSet. Takes an import back, so the same files can be imported again. A record that a permission or version here already uses, or in which somebody ever said no or stop, stays and is listed under kept. This is not an erasure: use proof.erase when a person asks for their data to go.',
     fields: {
       product: importFields.product, sourceSet: about('Text. The sourceSet it was imported with.'),
       sourceIds: about('Optional list of up to 1000 sourceId texts. Left out, the whole sourceSet.'),
@@ -256,7 +260,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
       recordId: about('Text. An imported record from asset.search, for a quote that has no file. Importing the same export again does not bring it back.'), requestId: about('Text. A participant\'s whole record. Only the installation owner\'s agent can do this.') },
   },
   'proof.request.prepare': {
-    description: 'Required: key, participant, prompts, recordingTerms, choices. Saves a private packet and link. Sends nothing. managedIssues lists each choice a managed link could not carry and why. Settle those before sending, because agreed terms cannot be edited.',
+    description: 'Required: key, participant, prompts, recordingTerms, choices. Saves a private packet and link. Sends nothing. managedIssues lists each choice a managed link could not carry and why. Settle those before sending, because agreed terms cannot be edited. Refused for an address that said no in an imported record. possibleNo names records in which somebody of the same name said no: check before you send.',
     fields: {
       key: operationKey('this request'),
       participant: group('The real person you were asked to invite.', { name: about('Text up to 200 characters.'), contact: about('Text up to 320 characters on one line. Usually an email address.') }),
@@ -272,7 +276,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
     },
   },
   'proof.request.send': {
-    description: 'Required: requestId, linkId, key, intent. Contacts the participant. Needs a configured mail sender.',
+    description: 'Required: requestId, linkId, key, intent. Contacts the participant. Needs a configured mail sender. Refused when a no from the same address was imported since.',
     fields: {
       requestId, linkId: about('Text. linkId from proof.request.prepare or rights.request.'), key: operationKey('this attempt'),
       intent: about('initial, or follow_up once an earlier send of the same link is recorded as sent.'),

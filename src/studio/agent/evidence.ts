@@ -1,5 +1,6 @@
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { owned } from '../proof/data.ts'
+import { customerOriginals } from '../import-consent.ts'
 import { field, Refusal, type Input, type Store } from '../store.ts'
 import { isRecord } from './native.ts'
 
@@ -103,8 +104,13 @@ export async function agentResult(store: Store, scopes: Scopes, action: string, 
     const { claimEvidence, ...fields } = row
     return action === 'brief' && canRead('claim') && row.actor === store.actor ? row : fields
   }
-  if (action === 'asset.search' && Array.isArray(value)) return safeResult(value.filter(sourceVisible))
-  if (action === 'source' && !sourceVisible(value)) return null
+  if (action === 'asset.search' && Array.isArray(value) || action === 'source') {
+    // An imported original keeps origin unverified. Its record says whether a customer gave it, and its name can say who.
+    const held = canRead('source') ? new Set<string>() : await customerOriginals(store.db)
+    const readable = (asset: unknown) => sourceVisible(asset) && !held.has(String((asset as Input).source))
+    if (Array.isArray(value)) return safeResult(value.filter(readable))
+    if (!readable(value)) return null
+  }
   if (action === 'brand.get' && Array.isArray(value)) return safeResult(value.map(brief))
   if (action === 'brief' && isRecord(value)) return safeResult(brief(value))
 

@@ -6,6 +6,28 @@ const bytes=file=>new Promise((resolve,reject)=>{
  reader.onerror=()=>reject(reader.error)
  reader.readAsDataURL(file)
 })
+// The agent lists the files. Saying that the company made them is the person's own act.
+function vouch({product,sourceSet,rightsRef,sourceIds},refresh){
+ if(!rightsRef)throw new Error('The file needs rightsRef: the statement that says your company made these')
+ const area=modal.querySelector('.fields')
+ const list=rows=>{const ul=el('ul');for(const row of rows)ul.append(el('li',row));return ul}
+ const confirm=button('Our company made these',async()=>{
+  confirm.disabled=true
+  try{
+   const {company,kept,notFound}=await call('import.vouch',{product,sourceSet,rightsRef,sourceIds})
+   await refresh()
+   area.replaceChildren(el('h3',company.length+' recorded as made by your company'),
+    ...kept.length?[el('p','Still unverified: '+kept.length),list(kept.map(({sourceId,reason})=>sourceId+' · '+reason))]:[],
+    ...notFound.length?[el('p','Not imported yet: '+notFound.length),list(notFound)]:[])
+  }catch(e){confirm.disabled=false;modal.querySelector('[role=alert]').textContent=e.message}
+ },'primary')
+ area.replaceChildren(el('h3','Did your company make these '+sourceIds.length+' files?'),el('p','Statement: '+rightsRef),
+  el('p','They can then carry a permission. Do not confirm pictures from customers or hired photographers.','sub'),
+  confirm,el('p',product+' · '+sourceSet,'sub'),list(sourceIds))
+ modal.querySelector('[type=submit]').hidden=true
+ modal.scrollTop=0
+ return confirm
+}
 export function moveIn(refresh){
  ask('Import sources',[
   ['product','Exported from','media-library',products],['sourceSet','Source library or collector ID','','text',true],
@@ -18,6 +40,7 @@ export function moveIn(refresh){
    else if(file.name.endsWith('.json')){
     // An agent can prepare this file, so the person only drops it with the originals.
     const manifest=JSON.parse(await file.text())
+    if(manifest.sourceIds)return vouch(manifest,refresh)
     for(const key of ['product','sourceSet','origin','rightsRef','items','columns'])if(manifest[key])data[key]=manifest[key]
    }else data.files.push({path:file.name,mimeType:file.type,base64:await bytes(file)})
   }

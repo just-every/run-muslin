@@ -1,6 +1,7 @@
 import { base64Size, blobKey, fileInput, MAX_FILE_BATCH, type PortableFile, reference, verifyFile } from "./files.ts";
 import { type FileRef, MAX_ITEMS, type PermissionEvidence, type Product, proofProduct, type SourceAsset } from "./model.ts";
-import { csvItem, envelope, type Item, item, link, linkExpiry, readCsv, referenceUrl, rowIdentity } from "./readers.ts";
+import { csvItem, envelope, type Item, item, link, linkExpiry, readCsv, referenceUrl } from "./readers.ts";
+import { assetIdOf, rowIdentity } from "./identity.ts";
 import { canonical, compare, invalid, MoveError, object, path, sha256, unique } from "./value.ts";
 
 type Location = { row?: number; item?: number; step?: number; file?: number };
@@ -103,7 +104,7 @@ async function sourceResult(
     product: batch.product, sourceSet: batch.sourceSet, sourceId: stepParent?.id ?? value.sourceId,
     ...(stepParent && { stepId: value.sourceId }),
   };
-  const id = `move_${await sha256(canonical(sourceKey))}`;
+  const id = await assetIdOf(sourceKey);
   const { media, title, text, contributor, sourceDate, legacyConsent } = value;
   // The company can vouch for its own files, never for what a customer said or signed.
   if (batch.origin === "company" && (contributor || legacyConsent)) invalid("origin");
@@ -230,6 +231,7 @@ export async function buildPreview(input: Record<string, unknown>) {
   const entries: Result[] = [];
   const supplements = new Map<string, { index: number; value: Item }>();
   const blocked = new Set<string>();
+  const rowAssetIds = new Map<string, string>();
   let metadataSize = 0;
   let positions = 0;
 
@@ -241,6 +243,9 @@ export async function buildPreview(input: Record<string, unknown>) {
         const result = await sourceResult(batch, candidate.value, candidate.location, paths, candidate.stepParent);
         metadataSize += canonical(result, "batch.metadata", 4_000_000 - metadataSize).length;
         entries.push(result);
+        if (rowId && value.sourceId !== rowId) {
+          rowAssetIds.set(result.source.id, await assetIdOf({ product: batch.product, sourceSet: batch.sourceSet, sourceId: rowId }));
+        }
       } catch (error) {
         if (!(error instanceof MoveError) || error.field.startsWith("batch.")) throw error;
         entries.push({ location: candidate.location, sourceId: value.sourceId, status: "rejected", field: error.field });
@@ -310,7 +315,7 @@ export async function buildPreview(input: Record<string, unknown>) {
   const accepted = sources.filter((entry): entry is SourceResult =>
     entry.status !== "rejected" && entry.status !== "duplicate");
   return {
-    accepted, files,
+    accepted, files, rowAssetIds,
     report: {
       product: batch.product, sourceSet: batch.sourceSet, asOf: batch.asOf, origin: batch.origin ?? "unverified", files: fileResults, sources,
       ...(unreadColumns && { unreadColumns }),

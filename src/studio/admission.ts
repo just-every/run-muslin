@@ -169,12 +169,12 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   if(e instanceof DeliveryError&&e.code!=='persistence_unavailable')
    throw new ToolRefusal('delivery_'+e.code,e.message,{reason:e.message})
   if(e instanceof ProofError)throw new ToolRefusal(e.code,e.message,{reason:e.message})
-  // A card is drawn before anything is saved, so a layout refusal has no effect to reconcile.
   // The whole batch was refused before anything was saved. Name the part to correct.
   if(e instanceof MoveError){
    const at=e.field.replace(/^input\./,''),reason=`Check ${at}. Nothing was saved.`
    throw new ToolRefusal('invalid_input',reason,{reason,field:at})
   }
+  // A card is drawn before anything is saved, so a layout refusal has no effect to reconcile.
   if(e instanceof CardError)throw new ToolRefusal(e.code,e.message,{reason:e.message,field:e.field})
   if(e instanceof LibraryError){
    // Native diagnostics can name a private original. Keep only the validation instruction.

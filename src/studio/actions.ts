@@ -16,7 +16,9 @@ import {decodeBase64} from './library/input.ts'
 import {containWithdrawn} from './handoff.ts'
 import {key} from './proof/data.ts'
 import {publicLink} from './campaign.ts'
-import {filtered,forgetImports,searchSources} from './imported.ts'
+import {filtered,forgetImports,importedNames,searchSources} from './imported.ts'
+import {importStates} from './import-consent.ts'
+import {ownFile} from './vouch.ts'
 
 async function placementsWithCustody(store:Store,assetId?:string){
  const placements=await trace(store,assetId)
@@ -94,7 +96,10 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
   case 'rights.record_evidence': {
    await privateStudioSource(store,field(input,'assetId'))
    const {asset}=await read(store.db,field(input,'assetId'))
-   if(asset.origin==='unverified')throw new Refusal('Verify source identity first. This original is unverified and cannot carry a permission. If the company made it, export it again and ingest that file with origin company')
+   if(asset.origin==='unverified')throw new Refusal('Verify source identity first. This original is unverified and cannot carry a permission. If the company made it, export it again and ingest that file with origin company. For a moved-in file, a person in the studio can say so under Import sources')
+   // A name or a no can reach the imported record after somebody vouched for the file.
+   const moved=asset.source.startsWith('import:')&&(await importStates(store)).find(({source})=>source.id===asset.source.slice(7))
+   if(moved&&!ownFile(moved))throw new Refusal('The imported record of this file names a customer, or says somebody refused. It cannot carry a permission. Ask that person with proof.request.prepare unless they said no')
    return recordGrant(store,input)
   }
   case 'rights.check': {
@@ -181,12 +186,14 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
    const imported=record??(asset?.source.startsWith('import:')?asset.source.slice(7):null)
    if((await trace(store,id)).some(p=>p.kind!=='managed'&&p.status!=='removed'))throw new Refusal('Reconcile external copies before erasing placement details',409)
    const at=new Date().toISOString()
-   const fence=store.db.prepare('INSERT OR IGNORE INTO studio_erased SELECT value,? FROM json_each(?)').bind(at,JSON.stringify(imported?[id,imported]:[id]))
+   const names=[...new Set([id,...imported?await importedNames(store.db,imported):[]])]
+   const fence=store.db.prepare('INSERT OR IGNORE INTO studio_erased SELECT value,? FROM json_each(?)').bind(at,JSON.stringify(names))
    // The import keeps its own copy of the words and bytes. Erasing the original has to take that too.
    const forget=imported?forgetImports(store.db,[imported]):null
    const forgotten=forget?[forget.records,forget.files(await forget.digests())]:[]
    const copies=await eraseCopies(store,input,secret,at,id)
-   const remove=store.db.prepare('DELETE FROM studio_records WHERE id IN (SELECT record_id FROM studio_ingredients WHERE asset_id=?)').bind(id)
+   // An export can name only the imported record, if it was made before the file arrived.
+   const remove=store.db.prepare('DELETE FROM studio_records WHERE id IN (SELECT record_id FROM studio_ingredients WHERE asset_id IN (?,?))').bind(id,imported??id)
    if(store.writeBatch){
     await store.writeBatch(fence,[...copies,remove,store.db.prepare('DELETE FROM studio_library_assets WHERE id=?').bind(id),...forgotten])
    }else await erase(store.db,id,[...copies,fence,remove],forgotten)

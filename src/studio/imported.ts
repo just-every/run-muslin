@@ -1,9 +1,12 @@
 import type {ImportState} from './move/apply.ts'
+import {rowAssetIds} from './move/identity.ts'
 import {evidenceStatus,type EvidenceStatus} from './move/preview.ts'
 import {product} from './move/model.ts'
 import {id,list} from './move/value.ts'
 import {search,type Asset} from './library/index.ts'
 import {agentAdmission} from './agent/native.ts'
+import {everNo,fromCustomer,importStates,noByAddress,saysNo,standing} from './import-consent.ts'
+import {ownFile} from './vouch.ts'
 import {field,Refusal,type Input,type Store} from './store.ts'
 
 type Permission=EvidenceStatus|'company'
@@ -15,20 +18,18 @@ const filters=['query','assetId','imported','kind','permission','inUse','asked',
 const letters:Record<string,string>={ł:'l',ø:'o',đ:'d',ß:'ss',æ:'ae',œ:'oe',þ:'th',ð:'d'}
 const fold=(value:string)=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[łøđßæœþð]/g,letter=>letters[letter])
 
-export async function importStates(store:Store){
- const {results}=await store.db.prepare('SELECT body FROM studio_import').all<{body:string}>()
- return results.map(row=>JSON.parse(row.body) as ImportState)
-}
-
 // What the old records say, judged today. It describes supplied evidence and never authorizes a use here.
-function permissionOf({source,permissions}:ImportState,company:boolean,now:string):Permission{
- const latest=new Map<string,ImportState['permissions'][number]>()
- for(const entry of permissions)if(entry.action==='publication'&&entry.version>(latest.get(entry.id)?.version??0))latest.set(entry.id,entry)
- // A yes that has run out is over, whether or not its original came along.
- const found=new Set<Permission>([...latest.values()].map(entry=>entry.decision==='allowed'&&entry.scope?.endsAt&&entry.scope.endsAt<=now?'expired':evidenceStatus(entry,source,now)))
- // An old "yes" without its terms is a trace of an answer, not a permission.
- if(source.legacyConsent?.choice)found.add('incomplete')
- return statuses.find(status=>found.has(status))??(company?'company':'unknown')
+function permissionOf(state:ImportState,company:boolean,now:string):Permission{
+ const {source}=state,found=new Set<Permission>()
+ for(const entry of standing(state.permissions)){
+  // A yes that has run out is over, whether or not its original came along.
+  const status=entry.decision==='allowed'&&entry.scope?.endsAt&&entry.scope.endsAt<=now?'expired':evidenceStatus(entry,source,now)
+  // Agreeing to be recorded allows no use. Refusing to be is still a no.
+  if(entry.action==='publication'||status==='declined'||status==='withdrawn')found.add(status)
+ }
+ // An old "yes" without its terms is a trace of an answer, not a permission. An old "no" is a no.
+ if(source.legacyConsent?.choice)found.add(saysNo(state)?'declined':'incomplete')
+ return statuses.find(status=>found.has(status))??(company&&ownFile(state)?'company':'unknown')
 }
 
 type Request={requestId:string;name:string;state:string}
@@ -73,6 +74,7 @@ export async function searchSources(store:Store,input:Input){
  const [assets,states,requests]=await Promise.all([search(store.db),importStates(store),requestsByContact(store)])
  const now=new Date().toISOString(),copies=new Map<string,Asset>(),used=new Set<string>()
  for(const asset of assets)if(asset.source.startsWith('import:'))copies.set(asset.source.slice(7),asset)
+ const refusals=noByAddress(states)
  const customer=(asset:Asset)=>asset.origin==='customer'||asset.source.startsWith('proof:')
  states.sort(({source:a},{source:b})=>{
   const left=JSON.stringify(a.source),right=JSON.stringify(b.source)
@@ -82,11 +84,13 @@ export async function searchSources(store:Store,input:Input){
   const {source:record}=state,asset=copies.get(record.id)
   if(asset)used.add(asset.id)
   const {product,...ref}=record.source,contact=record.contributor?.email?.trim().toLowerCase()
-  return {private:record.kind==='proof'||!!record.contributor,asset,digest:record.original?.sha256,imported:{
+  return {private:fromCustomer(record),asset,digest:record.original?.sha256,imported:{
    recordId:record.id,from:product,...ref,kind:record.kind==='proof'?'customer':'creative',title:record.title,text:record.text,
    contributor:record.contributor,sourceDate:record.sourceDate,permission:permissionOf(state,asset?.origin==='company',now),
    ...(source&&{evidence:state.permissions,legacyConsent:record.legacyConsent}),uses:record.uses,legacyLinks:record.legacyLinks,
    missingOriginal:!!record.media&&!record.original,file:record.original?.path,requests:contact?requests.get(contact)??[]:[],
+   // The same person can have said no on another record.
+   ...(contact&&refusals.has(contact)&&{saidNo:refusals.get(contact)}),
   }}
  })
  const all=[...records,...assets.filter(asset=>!used.has(asset.id)).map(asset=>({private:customer(asset),asset,digest:asset.digest,imported:undefined}))]
@@ -126,6 +130,12 @@ const unreferenced=`digest NOT IN (
   SELECT json_extract(body,'$.source.original.sha256') FROM studio_import WHERE json_extract(body,'$.source.original.sha256') IS NOT NULL
   UNION SELECT json_extract(a.value,'$.sha256') FROM studio_import i JOIN json_each(i.body,'$.source.attachments') a)`
 
+/** Every name an erased record can come back under: its own, and those its row would get in a file without IDs. */
+export async function importedNames(db:D1Database,recordId:string){
+ const row=await db.prepare('SELECT body FROM studio_import WHERE id=?').bind(recordId).first<{body:string}>()
+ return row?[recordId,...await rowAssetIds((JSON.parse(row.body) as ImportState).source)]:[recordId]
+}
+
 /** Drops imported records whose library copy is already gone, then the bytes no other record holds. */
 export const forgetImports=(db:D1Database,ids:string[])=>{
  const refs=JSON.stringify(ids)
@@ -147,7 +157,7 @@ export async function undoImport(store:Store,input:Input){
   source.product===from&&source.sourceSet===sourceSet&&(!wanted||wanted.has(source.sourceId)))
  const present=new Set(states.map(({source})=>source.source.sourceId))
  // A customer's no must outlive a changed mind about the import.
- const refused=new Set(states.filter(({permissions})=>permissions.some(entry=>['declined','withdrawn'].includes(entry.decision))).map(({source})=>source.id))
+ const refused=new Set(states.filter(everNo).map(({source})=>source.id))
  const ids=states.map(({source})=>source.id).filter(key=>!refused.has(key))
  if(ids.length){
   const forget=forgetImports(store.db,ids),digests=await forget.digests()

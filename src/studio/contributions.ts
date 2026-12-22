@@ -1,6 +1,8 @@
 import {dispatchable} from './proof/requests.ts'
 import {proof} from './proof/index.ts'
 import {active,paused} from './admission.ts'
+import {agentAdmission} from './agent/native.ts'
+import {importedNo} from './import-consent.ts'
 import {publisher} from './viewer.ts'
 import type {Use} from './rights/index.ts'
 import {operatorMail} from '../mail.server.mjs'
@@ -16,13 +18,34 @@ async function requester(store:Store,env:Bindings){
  return person?.name.trim()||publisher(env)
 }
 
+/** What the imported records say this person already answered. An agent does not ask somebody again who said no. */
+async function heardBefore(store:Store,input:Input){
+ const {sure,possible}=await importedNo(store,(input.participant??{}) as Input)
+ // The same key reads back a request that is already here.
+ if(sure.length&&agentAdmission(input)&&!await store.db.prepare('SELECT 1 FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).first())
+  throw new Refusal(`This person already said no, in imported ${sure.join(', ')}. Nothing was prepared. Leave them out. If they said yes since, import that as a later version of the same evidence. Only a person signed in to the studio can decide to ask again`)
+ return {...(sure.length&&{saidNo:sure}),
+  ...(possible.length&&{possibleNo:{recordIds:possible,reason:'Somebody of the same name said no in these imported records. Check that this is another person before you send it'}})}
+}
+
+// The no can arrive after the request was prepared. An answer given here since, or an attempt already made, stands.
+async function refuseAfterNo(store:Store,input:Input){
+ const row=await store.db.prepare(`SELECT json_extract(specification,'$.participant.contact') AS contact FROM proof_requests r WHERE id=? AND owner=?
+  AND NOT EXISTS(SELECT 1 FROM proof_answers WHERE request_id=r.id AND outcome='returned')
+  AND NOT EXISTS(SELECT 1 FROM proof_transport WHERE request_id=r.id AND client_key=?)`)
+  .bind(String(input.requestId),store.actor,String(input.key)).first<{contact:string}>()
+ const {sure}=row?await importedNo(store,row):{sure:[]}
+ if(sure.length)throw new Refusal(`This person said no, in imported ${sure.join(', ')}. Nothing was sent. Leave them out. Only a person signed in to the studio can decide to ask again`)
+}
+
 export async function contribution(store:Store,env:Bindings,action:string,input:Input,managedIssue:()=>Promise<(use:Use)=>string|null>){
  const perform=(name:string,data:Input,from?:string)=>proof(env.DB,store.actor,name,data,env.AUTH_ORIGIN,from)
  if(action==='proof.request.prepare'||action==='rights.request'){
+  const heard=action==='proof.request.prepare'?await heardBefore(store,input):{}
   // Say now, while the terms can still change, which uses a managed link could not carry after a yes.
   const result=await perform(action,input,await requester(store,env)),issue=await managedIssue()
   const managedIssues=(input.choices as {id:string;scope:Use}[]).flatMap(({id,scope})=>{const reason=issue(scope);return reason?[{id,issue:reason}]:[]})
-  return {...result as object,managedIssues}
+  return {...result as object,managedIssues,...heard}
  }
  if(action==='proof.request.reissue')return perform(action,input,await requester(store,env))
  if(action==='proof.rights.inspect')return perform('rights.inspect',input)
@@ -35,6 +58,7 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
   return perform('proof.request.receipt',input)
  }
  if(action!=='proof.request.send')return perform(action,input)
+ if(agentAdmission(input))await refuseAfterNo(store,input)
  const sender=operatorMail(env) as MailSender|undefined
  if(!sender||!env.MAIL_FROM||env.RER_DEMO==='1'||env.AUTH_LOCAL==='true')throw new Refusal('No eligible sender is configured. The packet is still private. The person you work for can copy its link from this request in the studio and send it to the participant themselves')
  if(await paused(store))throw new Refusal('Sending is paused',403)

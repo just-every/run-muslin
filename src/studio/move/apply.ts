@@ -14,6 +14,8 @@ export interface ImportWrite {
   source: SourceAsset;
   appendEvidence: readonly PermissionEvidence[];
   files: readonly PortableFile[];
+  /** The record this row would be without the ID it was given. Check erasure under both. */
+  rowAssetId?: string;
 }
 
 export interface ImportCallbacks {
@@ -135,6 +137,7 @@ function success(status: "applied" | "unchanged" | "reconciled", source: SourceA
 
 async function write(
   source: SourceAsset, evidence: readonly PermissionEvidence[], files: Map<string, PortableFile>, store: ImportCallbacks,
+  rowAssetId?: string,
 ): Promise<Receipt> {
   const assetId = source.id;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -155,7 +158,7 @@ async function write(
     if (!change) throw new Error("import plan missing");
 
     try {
-      const outcome = await store.writePrivateImport(change);
+      const outcome = await store.writePrivateImport({ ...change, ...(rowAssetId && { rowAssetId }) });
       // Bringing the same export again must not bring back what someone had erased.
       if (outcome === "erased") return { assetId, status: "conflict", field: "source.erased" };
       if (outcome === "written") {
@@ -179,7 +182,8 @@ export async function apply(input: Record<string, unknown>, callbacks: ImportCal
   const batch = await buildPreview(input);
   const receipts: Receipt[] = [];
   for (const entry of batch.accepted) {
-    receipts.push(await write(entry.source, entry.permissions.map(({ evidence }) => evidence), batch.files, callbacks));
+    receipts.push(await write(entry.source, entry.permissions.map(({ evidence }) => evidence), batch.files, callbacks,
+      batch.rowAssetIds.get(entry.source.id)));
   }
   return { preview: batch.report, receipts };
 }

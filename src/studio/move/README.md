@@ -18,7 +18,7 @@ comparison.
 | `columns` | Optional map from CSV field names below to exact headers in this export |
 | `items` | Optional array of source and step entries described below |
 | `files` | Optional array of `{ path, mimeType, base64, sha256? }` for supplied files |
-| `origin` | Optional `company` for a batch of files the company made itself, or `unverified`, the default |
+| `origin` | Optional `company` for a batch of files the company made itself, or `unverified`, the default. Only a person signed in to the studio can apply a `company` batch. For records already imported, a person confirms `{ product, sourceSet, rightsRef, sourceIds }` with `import.vouch` |
 | `rightsRef` | Required with `origin: "company"`. The document or statement that says so |
 
 A source entry has `sourceId` and optional `title`, `text`, `legacyUrl`,
@@ -58,7 +58,7 @@ A manifest item can supplement a row by `sourceId`. A row of an export without a
 ID column is named by who gave it, when, and what it says, so a later export
 meets the same records. Set a supplement's `csvRow` to the one-based data
 record number. A supplement may also give its own `sourceId`. Keep such IDs on
-later exports or retries. CSV consent fields preserve the wording and observed response.
+later exports or retries. An erased row stays erased with or without that ID. CSV consent fields preserve the wording and observed response.
 Structured permission evidence carries the identified authority and scope.
 
 Supported file types are MP4, QuickTime, WebM, PNG, JPEG, WebP, GIF, MP3, M4A,
