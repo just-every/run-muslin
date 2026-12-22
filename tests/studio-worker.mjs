@@ -77,9 +77,9 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
     return `__Host-operator_session=${session}`
   }
   const cookie = await sessionFor('owner-native')
-  const request = (path, { body, raw, method = body || raw ? 'POST' : 'GET', headers = {} } = {}) =>
+  const request = (path, { body, raw, method = body || raw ? 'POST' : 'GET', headers = {}, redirect } = {}) =>
     worker.dispatchFetch(origin + path, {
-      method, headers: { Host: new URL(origin).host, Origin: origin, 'Content-Type': 'application/json', ...headers },
+      method, redirect, headers: { Host: new URL(origin).host, Origin: origin, 'Content-Type': 'application/json', ...headers },
       ...(raw !== undefined ? { body: raw } : body && { body: JSON.stringify(body) }),
     })
   const policy = await request('/agents/api/policy', { method: 'PUT', headers: { Cookie: cookie }, body: { document: autonomousPolicy() } })

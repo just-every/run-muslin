@@ -139,3 +139,49 @@ test('an agent asks a customer for a story, places it and sees when the customer
   assert.deepEqual([item.status, from, until, endedBy],
     ['blocked', placed.createdAt, new Date(withdrawal.created_at).toISOString(), 'rights'])
 })
+
+test('a sign-in link says it was asked for, reaches the owner once and a request to a customer says no kind', async t => {
+  const relayUrl = 'https://relay.example.test/send', owner = 'owner@example.test'
+  const posts = [], delivered = []
+  let relay
+  const { request, tool, upgradeSchema } = await fixture(t, ['studio:proof', 'studio:contact'], undefined, {
+    bindings: { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: relayUrl, MAIL_FROM: 'stories@example.test', MAIL_API_KEY: 'synthetic' },
+    async fetch(call) {
+      assert.equal(call.url, relayUrl)
+      const mail = await call.json()
+      posts.push(mail)
+      if (relay === 'closed') return new Response(null, { status: 403 })
+      if (relay === 'older' && Object.keys(mail).some(field => !['to', 'subject', 'text', 'html', 'messageKey'].includes(field)))
+        return new Response(null, { status: 400 })
+      delivered.push(mail)
+      return relay === 'lost' ? new Response(null, { status: 502 })
+        : Response.json({ messageId: `<message-${delivered.length}@example.test>` }, { status: 202 })
+    },
+  })
+  await upgradeSchema()
+  const signIn = async (kind, status = 202) => {
+    relay = kind
+    posts.length = delivered.length = 0
+    assert.equal((await request('/auth/magic-link', { body: { email: owner } })).status, status)
+    return [posts.map(mail => mail.kind), delivered.length]
+  }
+  const enter = async () => {
+    const link = new URL(delivered[0].text.match(/https:\S+\/auth\/confirm\S+/)[0])
+    const entered = await request(link.pathname, { body: { token: link.searchParams.get('token') }, redirect: 'manual' })
+    return entered.headers.get('set-cookie')?.startsWith('__Host-operator_session=')
+  }
+  assert.deepEqual(await signIn('current'), [['auth'], 1])
+  // A relay that does not know the field refuses it, and the link still arrives and works.
+  assert.deepEqual(await signIn('older'), [['auth', undefined], 1])
+  assert.equal(await enter(), true)
+  // The mail may have left, so it is not sent again. Any other refusal is final.
+  assert.deepEqual(await signIn('lost'), [['auth'], 1])
+  assert.deepEqual(await signIn('closed', 503), [['auth'], 0])
+
+  relay = 'current'
+  posts.length = 0
+  const { requestId, linkId } = await tool('proof.request.prepare', { key: 'story', participant: { name: 'Synthetic customer', contact: 'customer@example.test' },
+    prompts: ['What changed?'], recordingTerms: 'Private until you choose a use.', choices: [] })
+  const { state } = await tool('proof.request.send', { requestId, linkId, key: 'first', intent: 'initial' })
+  assert.deepEqual([state, posts.map(mail => 'kind' in mail)], ['sent', [false]])
+})
