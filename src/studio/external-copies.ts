@@ -7,7 +7,7 @@ import type { Store } from './store.ts'
 type Withdrawal = Pick<Restriction, 'grantId' | 'at' | 'channel'>
 
 type Copy = {
-  id: string; placement: string; recordedAt: string; exact: number
+  id: string; placement: string; recordedAt: string; madeAt: string; exact: number
   format: string | null; width: number | null; height: number | null
   requested: string | null; confirmed: string | null; restricted: number | null
   manifestSha256: string | null; validUntil: number | null; recipient: string | null
@@ -26,7 +26,7 @@ const copies = `WITH followup AS (
     min(CASE WHEN kind='removal' THEN created_at END) AS confirmed
   FROM studio_records WHERE kind IN ('removal-request','removal') GROUP BY placement_id
 )
-SELECT p.id, p.body AS placement, p.created_at AS recordedAt, f.requested, f.confirmed,
+SELECT p.id, p.body AS placement, p.created_at AS recordedAt, c.created_at AS madeAt, f.requested, f.confirmed,
   (SELECT min(w.created_at) FROM proof_withdrawals w
     WHERE w.answer_id IN (json_extract(c.body,'$.custody.receiptId'),json_extract(c.body,'$.custody.reviewReceiptId'))
       AND w.choice IN ('private_intake',json_extract(c.body,'$.custody.choiceId'))) AS restricted,
@@ -112,7 +112,8 @@ function coverage(row: Copy, p: Placement, rights: Awaited<ReturnType<typeof sna
   // Every bound grant was active when the cut was made. Among alternatives
   // still covering one ingredient at issuance take the last end, then take
   // the first loss across ingredients and the packet's own permission fence.
-  const start = instant(row.recordedAt)
+  // A copy can be found and recorded after permission ended.
+  const start = instant(row.madeAt)
   const ends = new Map<string, number>()
   for (const grant of bound) {
     if (scopeFailures(grant, use, start).length) continue
@@ -128,7 +129,7 @@ function coverage(row: Copy, p: Placement, rights: Awaited<ReturnType<typeof sna
   const status = allowedNow
     ? !until ? 'unknown' : boundary <= end ? 'upcoming' : 'later'
     : withdrawn ? 'withdrawn' : 'expired'
-  return { status, allowedNow, from: row.recordedAt, until }
+  return { status, allowedNow, from: boundary < instant(row.recordedAt) ? null : row.recordedAt, until }
 }
 
 export async function externalCopies(store: Store, asOf: string, end: number) {

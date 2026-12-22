@@ -18,18 +18,18 @@ function lifetime(value: unknown): number {
   return value === undefined ? 7 * 86_400 : integer(value, "Link lifetime in seconds", 60, 30 * 86_400)
 }
 
-export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: number, review: ReviewRow | null) {
+export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: number, review: ReviewRow | null, requester: string) {
   const spec = unpack<Specification>(row.specification)
   const linkId = id()
   const secret = id().replaceAll("-", "") + id().replaceAll("-", "")
   const url = origin + "/contribute/" + linkId + "#" + secret
   const issued = now()
   const expires = issued + ttl * 1_000
-  const subject = review ? "Review your contribution in Muslin" : "A private contribution request from " + row.owner
+  const subject = review ? "Review your contribution in Muslin" : "A private contribution request from " + requester
   const terms = review ? unpack<Choice[]>(review.terms) : spec.choices
   const intro = review
-    ? row.owner + " has asked you to review the exact material and proposed terms on the private page."
-    : row.owner + " has invited you to contribute in your own words."
+    ? requester + " has asked you to review the exact material and proposed terms on the private page."
+    : requester + " has invited you to contribute in your own words."
   const invitation = review ? [] : [
     "Questions\n" + spec.prompts.join("\n"),
     ...(spec.filmingNotes ? ["Filming notes\n" + spec.filmingNotes] : []),
@@ -42,7 +42,7 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
     "You can decline. A positive response is never required.",
     "Private link (expires " + new Date(expires).toISOString() + ")\n" + url,
   ].join("\n\n")
-  const packet: Packet = { to: spec.participant.contact, requester: row.owner, subject, body, url }
+  const packet: Packet = { to: spec.participant.contact, requester, subject, body, url }
   const serialized = json(packet)
   const hash = await digest(serialized)
   const tokenHash = await digest(secret)
@@ -69,7 +69,7 @@ export async function currentLink(db: Db, requestId: string, reviewId: string | 
     .bind(requestId, reviewId).first<LinkRow>()
 }
 
-export async function prepareRequest(db: Db, actor: string, input: Record<string, unknown>, origin: string) {
+export async function prepareRequest(db: Db, actor: string, input: Record<string, unknown>, origin: string, requester: string) {
   const spec = json(specification(input))
   const clientKey = key(input.key, "Request key")
   const ttl = lifetime(input.ttlSeconds)
@@ -77,7 +77,7 @@ export async function prepareRequest(db: Db, actor: string, input: Record<string
   const existing = await db.prepare("SELECT * FROM proof_requests WHERE owner = ? AND client_key = ?")
     .bind(actor, clientKey).first<RequestRow>()
   if (!existing) {
-    const link = await issueLink(db, row, origin, ttl, null)
+    const link = await issueLink(db, row, origin, ttl, null, requester)
     await db.batch([
       db.prepare(`INSERT INTO proof_requests (id, owner, client_key, specification, created_at)
         VALUES (?, ?, ?, ?, ?) ON CONFLICT (owner, client_key) DO NOTHING`)
@@ -116,7 +116,7 @@ async function availableReview(db: Db, link: LinkRow) {
   return review
 }
 
-export async function manageLink(db: Db, actor: string, action: string, input: Record<string, unknown>, origin: string) {
+export async function manageLink(db: Db, actor: string, action: string, input: Record<string, unknown>, origin: string, requester = actor) {
   const row = await owned(db, actor, input.requestId)
   const old = await getLink(db, row.id, input.linkId)
   if (action === "expire") {
@@ -129,7 +129,7 @@ export async function manageLink(db: Db, actor: string, action: string, input: R
     if (old.revoked_at || old.expires_at <= now()) return conflict("Issue a current link before preparing a packet.")
     return { requestId: row.id, ...packetView(old) }
   }
-  const link = await issueLink(db, row, origin, lifetime(input.ttlSeconds), review)
+  const link = await issueLink(db, row, origin, lifetime(input.ttlSeconds), review, requester)
   // Only replace the specified link. A concurrent reissue of it must keep the winner.
   await db.batch([
     db.prepare("UPDATE proof_links SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?").bind(now(), old.id),

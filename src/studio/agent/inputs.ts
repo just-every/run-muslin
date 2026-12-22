@@ -117,9 +117,10 @@ export function payloadFields(origin: string): Record<string, Payload> {
       },
     },
     'placement.find': {
-      description: 'assetId, placementId, sequenceId or horizon. Add serves:true to compare how often each version was loaded.',
+      description: 'assetId, placementId, url, campaignId, sequenceId or horizon. Add serves:true to compare how often each version was loaded.',
       fields: {
-        assetId: optional(text('Every placement of this original.')), placementId: optional(text('One placement.')),
+        assetId: optional(text('Every placement of this original.')), placementId: optional(text('One placement, with every result reading.')),
+        url: optional(text('The exact address recorded for an outside copy. Finds the piece behind a post. Not with horizon.')), campaignId: optional(text('Every placement with this campaign reference. Not with horizon.')),
         serves: { type: ['boolean', 'null'], description: 'Adds originDelivery to each managed link: get200 (image sent) and get304 (already cached) by revision and UTC day. Needs studio:resource:placement. Loads, not people or clicks. Not with horizon.' },
         sequenceId: text('A walkthrough. Use alone.'), requestId: optional(text('A participant request.')),
         horizon: text('UTC time ending in Z. Lists links by when permission ends.'),

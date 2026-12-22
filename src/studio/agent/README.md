@@ -516,6 +516,27 @@ Call `muslin.delivery.send` with `deliveryId`. A replay of its operation key ret
 
 After `muslin.rights.record_withdrawal` for the grant and channel, use `affected` to identify copies. Pass an affected controller's `deliveryId` to `muslin.placement.remove` and check `muslin.placement.reconcile` for confirmation. Check the other channel separately.
 
+## Post a permitted piece with another tool
+
+Any tool that can post a file will do. Your agent carries the file, the address and the counts between the two. Use `studio:read`, `studio:delivery` and `studio:removal`.
+
+1. Call `muslin.rights.check` with the `cutId`. Post only when `allowed` is true, and only on the channel, for the publisher and with the edits the permission names. Keep its attribution and disclosure.
+2. Get the exact file with `muslin.job.status` and `look: true`. When `result.look` says it is the exact file, its SHA-256 equals the cut's `digest`. Give the other tool that file.
+3. Record **each piece** as soon as the post is scheduled. Leave out `url` until there is one. The status is `recorded`, which means nobody has given an address yet. Put the piece's name in `utm_content` when a link carries it.
+4. When the post is live, add its address with the returned `id`. An address cannot be changed once set. A second post needs its own record.
+5. Add what the other tool counted, with who counted and when. Send `null` for a number it does not know. A count for a whole post covers every piece in it, so say that in `source` and do not add the pieces together.
+
+```jsonl
+{"name":"muslin.placement.record","arguments":{"payload":{"cutId":"<cut>","destination":"Bluesky","controller":"Social desk","campaignId":"spring-story","utm":{"utm_content":"quote-card"}},"idempotency_key":"record-card"}}
+{"name":"muslin.placement.record","arguments":{"payload":{"placementId":"<id>","url":"https://bsky.app/profile/company/post/abc"},"idempotency_key":"card-live"}}
+{"name":"muslin.placement.record","arguments":{"payload":{"placementId":"<id>","result":{"source":"Public counts, whole post","observedAt":"2026-12-01T09:00:00Z","counts":{"likes":7,"reposts":1,"clicks":null}}},"idempotency_key":"card-day-1"}}
+{"name":"muslin.placement.find","arguments":{"payload":{"url":"https://bsky.app/profile/company/post/abc"}}}
+```
+
+A search by `url` or `campaignId` returns every matching piece. Each `results` list there has the newest reading from each source. A search by `placementId` has all of them. A missing `results` means none was recorded, not zero.
+
+**When permission is withdrawn**, managed links stop serving by themselves. For the rest, call `placement.find` with `copies: "external"` and a `horizon`, and start with `withdrawn`. Cancel or delete each post with the tool that posted it. Call `muslin.placement.reconcile` only with what that tool or person confirmed, for each piece in the post. Until then the copy is still up. If you find a post nobody recorded, record it now with its `url`. That is accepted after withdrawal, shows `removal required` and permits no new use. Each source has its own permission, so a photo with a separate release is not withdrawn when a quote is.
+
 ## Find outside copies before rights lapse
 
 With `studio:read`, send these `tools/call` parameters to `/mcp`. Use a current or future UTC deadline ending in Z.

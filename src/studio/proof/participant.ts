@@ -78,7 +78,7 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
   const spec = unpack<Specification>(owner.specification)
   const answer = await getAnswer(db, owner.id, link.review_id)
   return {
-    requester: owner.owner,
+    requester: unpack<{ requester: string }>(link.packet).requester,
     participant: spec.participant.name,
     ...(review ? {
       review: { id: review.id, revisionId: review.revision_id, version: review.version, material: unpack<ReviewMaterial>(review.material) },

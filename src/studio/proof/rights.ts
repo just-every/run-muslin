@@ -301,7 +301,7 @@ async function studioReviews(db: Db, requestId: string, participant: string, rev
   if (!review) return []
   const answers = await rows<StudioReviewAnswer>(db, `
     SELECT a.id,a.created_at,a.outcome,a.evidence,a.fingerprint,r.terms,l.packet,l.packet_digest,l.issued_at,l.expires_at,
-      (SELECT json_group_array(choice) FROM proof_withdrawals WHERE answer_id=a.id) AS withdrawals
+      (SELECT json_group_array(json_object('choice',choice,'at',created_at)) FROM proof_withdrawals WHERE answer_id=a.id) AS withdrawals
     FROM proof_reviews r JOIN proof_answers a ON a.review_id=r.id AND a.request_id=r.request_id
     JOIN proof_links l ON l.id=a.link_id AND l.review_id=r.id AND l.request_id=r.request_id
     WHERE r.request_id=? AND r.revision_id=? AND r.version=? AND r.material=?
@@ -317,7 +317,7 @@ async function studioReviews(db: Db, requestId: string, participant: string, rev
       await digest(json({ outcome: row.outcome, evidence: answer, original: null })) !== row.fingerprint ||
       offered.some(choice => !packet.body.includes(printedChoice(choice))) ||
       answer.choices.some(choice => !offered.some(term => json(term) === json(choice)))) return null
-    return {row, choices:answer.choices, offered, withdrawn:unpack<string[]>(row.withdrawals)}
+    return {row, choices:answer.choices, offered, withdrawn:unpack<{choice:string;at:number}[]>(row.withdrawals)}
   }))
   return proven.filter(item => item !== null)
 }
@@ -331,9 +331,9 @@ export async function participantTerms(
 ) {
   const { request_id, source_id, answer_id } = binding
   const [[changes, current], reviews] = await Promise.all([
-    db.batch<{choice:string;evidence:string}>([
+    db.batch<{choice:string;created_at:number;evidence:string}>([
       db.prepare(`
-        SELECT w.choice FROM proof_withdrawals w JOIN proof_answers a ON a.id=w.answer_id
+        SELECT w.choice,w.created_at FROM proof_withdrawals w JOIN proof_answers a ON a.id=w.answer_id
         WHERE a.id=? AND a.request_id=? AND a.review_id IS NULL`).bind(answer_id, request_id),
       db.prepare(`
         SELECT g.evidence FROM proof_grants g WHERE g.request_id=? AND g.subject=?
@@ -342,7 +342,7 @@ export async function participantTerms(
     ]),
     studioReviews(db, request_id, original.answer.participant, review),
   ])
-  const withdrawn = new Set(changes.results.map(row => row.choice))
+  const withdrawn = new Map(changes.results.map(row => [row.choice, row.created_at]))
   const records = current.results.map(row => unpack<Evidence>(row.evidence)).filter(record =>
     !record.revision || (record.revision.id === review?.revision.id && record.revision.version === review.revision.version))
   const exact = reviews.find(decision => !decision.offered.length && decision.row.outcome === "confirmed")
@@ -353,8 +353,12 @@ export async function participantTerms(
     .flatMap(decision => decision.choices.map(choice => ({choice, confirmed:decision.row, recordedAt:decision.row.created_at})))]
   return options.map(option => {
     const {choice,confirmed,recordedAt} = option
-    const held = initial.some(other => withdrawn.has(other.choice.id) && !useMismatch(other.choice.scope, choice.scope)) ||
-      reviews.some(decision => decision.choices.some(term => decision.withdrawn.includes(term.id) && !useMismatch(term.scope, choice.scope)))
+    // The participant's own times for each withdrawal that reaches this use.
+    const held = [
+      ...initial.filter(other => !useMismatch(other.choice.scope, choice.scope)).map(other => withdrawn.get(other.choice.id)),
+      ...reviews.flatMap(decision => decision.choices.filter(term => !useMismatch(term.scope, choice.scope))
+        .map(term => decision.withdrawn.find(item => item.choice === term.id)?.at)),
+    ].filter(at => at !== undefined)
     const refused = reviews.some(decision => decision.row.outcome !== "confirmed" &&
       decision.row.created_at >= (confirmed?.created_at ?? recordedAt) &&
       (!decision.offered.length || decision.offered.some(term => !useMismatch(term.scope, choice.scope))))
@@ -364,9 +368,11 @@ export async function participantTerms(
     const changed = superseded || records.some(record => !useMismatch(record.scope, choice.scope) &&
       (record.outcome === 'declined' || record.language !== choice.language || json(record.scope) !== json(choice.scope)))
     const restriction = withdrawn.has("private_intake") ? "Participant withdrew or narrowed private intake"
-      : held ? "Participant withdrew or narrowed this use"
+      : held.length ? "Participant withdrew or narrowed this use"
         : refused ? "Participant declined the reviewed material or terms"
           : changed ? "The current authority record changed this use" : null
-    return {...option, restriction}
+    const times = [...held, ...withdrawn.has("private_intake") ? [withdrawn.get("private_intake")!] : []]
+    // A refusal or replaced terms keep the time of the decision they ended.
+    return {...option, restriction, restrictedAt: times.length && !refused && !changed ? Math.min(...times) : undefined}
   })
 }
