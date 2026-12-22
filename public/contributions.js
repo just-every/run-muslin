@@ -1,7 +1,7 @@
 import {el,ask,button,call,modal} from './forms.js'
 
 const area=()=>modal.querySelector('.fields')
-function showPacket(result){
+function showPacket(result,answered=false){
  const {packet,expiresAt}=result
  const link=el('a','Open private request')
  link.href=packet.url
@@ -9,7 +9,7 @@ function showPacket(result){
  link.rel='noopener noreferrer'
  const summary=el('details')
  summary.append(el('summary','View exact packet'),el('pre',packet.body))
- area().replaceChildren(el('strong',packet.subject),el('p','Prepared for '+packet.to+'. Keep this link private. It expires '+new Date(expiresAt).toLocaleString()+'.'),link,summary)
+ area().replaceChildren(el('strong',packet.subject),el('p','Prepared for '+packet.to+'. Keep this link private. '+(answered?'It stays open for as long as they can withdraw.':'They can answer until '+new Date(expiresAt).toLocaleString()+'.')),link,summary)
  modal.querySelector('[type=submit]').hidden=true
  modal.scrollTop=0
  return link
@@ -80,6 +80,8 @@ function inspect(row,refresh){
     a.href=URL.createObjectURL(await r.blob());a.download=response.original.name;a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),30000)
    }))
+   const own=status.links.find(l=>!l.review_id&&!l.revoked_at)
+   if(own&&response.outcome==='returned')list.append(button('Find their private link',async()=>showPacket(await call('proof.request.packet',{requestId,linkId:own.id}),true)))
   }else{
    const link=status.links.find(l=>!l.review_id&&!l.revoked_at&&l.expires_at>Date.now())
    if(link)showPacket(await call('proof.request.packet',{requestId,linkId:link.id}))

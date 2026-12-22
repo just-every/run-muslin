@@ -1,7 +1,7 @@
 import { withdrawalView, type WithdrawalRow } from "./answers.ts"
 import { readReviewClip } from "./clip-media.ts"
 import {
-  conflict, digest, id, integer, invalid, json, key, missing, now, owned, rows, sqlNow, text, unpack,
+  conflict, digest, id, integer, invalid, json, key, linkOpen, missing, now, owned, rows, sqlNow, text, unpack,
   type Db, type LinkRow, type RequestRow, type ReviewRow,
 } from "./data.ts"
 import { printedChoice, specification, type Choice, type Specification } from "./terms.ts"
@@ -40,7 +40,8 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
     terms.length ? "Optional uses\n" + terms.map(printedChoice).join("\n\n") : "The contribution stays private.",
     ...(spec.disclosure ? ["Material connection\n" + spec.disclosure.wording] : []),
     "You can decline. A positive response is never required.",
-    "Private link (expires " + new Date(expires).toISOString() + ")\n" + url,
+    "Private link (answer by " + new Date(expires).toISOString() + ")\n" + url,
+    ...(terms.length || !review ? ["Keep this link. After you answer, it stays open for as long as you can withdraw."] : []),
   ].join("\n\n")
   const packet: Packet = { to: spec.participant.contact, requester, subject, body, url }
   const serialized = json(packet)
@@ -126,7 +127,7 @@ export async function manageLink(db: Db, actor: string, action: string, input: R
   }
   const review = await availableReview(db, old)
   if (action === "packet") {
-    if (old.revoked_at || old.expires_at <= now()) return conflict("Issue a current link before preparing a packet.")
+    if (!await db.prepare(`SELECT 1 FROM proof_links l WHERE l.id = ? AND ${linkOpen}`).bind(old.id).first()) return conflict("Issue a current link before preparing a packet.")
     return { requestId: row.id, ...packetView(old) }
   }
   const link = await issueLink(db, row, origin, lifetime(input.ttlSeconds), review, requester)

@@ -1,6 +1,6 @@
 import { answerView, getAnswer, requestWithdrawal, submitAnswer, withdrawalList } from "./answers.ts"
 import {
-  digest, id, invalid, missing, now, ProofError, secureOrigin, sqlNow, unpack,
+  digest, id, invalid, linkOpen, missing, now, ProofError, secureOrigin, unpack,
   type Db, type LinkRow, type RequestRow, type ReviewRow,
 } from "./data.ts"
 import { boundedBody, maxMedia, readOriginal, type Original } from "./media.ts"
@@ -56,8 +56,8 @@ async function authorize(db: Db, request: Request, linkId: string) {
   const authorization = request.headers.get("Authorization")
   const token = /^Bearer ([a-f0-9]{64})$/.exec(authorization ?? "")?.[1]
   if (!token) return missing()
-  const link = await db.prepare(`SELECT * FROM proof_links
-    WHERE id = ? AND token_hash = ? AND revoked_at IS NULL AND expires_at > ${sqlNow}`)
+  const link = await db.prepare(`SELECT l.* FROM proof_links l
+    WHERE l.id = ? AND l.token_hash = ? AND ${linkOpen}`)
     .bind(linkId, await digest(token)).first<LinkRow>()
   if (!link) return missing()
   const owner = await db.prepare("SELECT * FROM proof_requests WHERE id = ?").bind(link.request_id).first<RequestRow>()
@@ -72,8 +72,8 @@ async function authorize(db: Db, request: Request, linkId: string) {
 
 async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow | null) {
   if (link.opened_at === null) {
-    const opened = await db.prepare(`UPDATE proof_links SET opened_at = COALESCE(opened_at, ?)
-      WHERE id = ? AND revoked_at IS NULL AND expires_at > ${sqlNow}`).bind(now(), link.id).run()
+    const opened = await db.prepare(`UPDATE proof_links AS l SET opened_at = COALESCE(opened_at, ?)
+      WHERE l.id = ? AND ${linkOpen}`).bind(now(), link.id).run()
     if (!opened.meta.changes) return missing()
   }
   const spec = unpack<Specification>(owner.specification)

@@ -158,7 +158,11 @@ ${recorderScript}
       if (data.disclosure) briefing.append(node("h3", "Disclosure"), paragraph(data.disclosure));
       briefing.append(node("p", "You can decline. A positive response is never required.", "detail"));
     }
-    briefing.append(node("p", "Link expires " + new Date(data.expiresAt).toLocaleString() + ".", "detail"));
+    const by = new Date(data.expiresAt).toLocaleString();
+    briefing.append(node("p", !data.response ? "Answer by " + by + "." + (data.review && !data.choices.length ? ""
+      : " Keep this link. After you answer, it stays open for as long as you can withdraw.")
+      : data.response.outcome === "returned" || data.response.choices.length ? "Keep this link. It stays open for as long as you can withdraw."
+        : "Link expires " + by + ".", "detail"));
     grid.append(briefing, data.response ? readback(data) : compose(data));
     content.replaceChildren(grid);
   }

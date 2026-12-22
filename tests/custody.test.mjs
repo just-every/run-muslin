@@ -181,6 +181,7 @@ test('participant evidence gates the exact bytes, declared use and warmed manage
  const url='https://social.example.com/post/1'
  const live=await f.studio('placement.record',{placementId:scheduled.id,url})
  assert.deepEqual([live.id,live.status,live.url],[scheduled.id,'delivered',url])
+ assert.equal((await f.studio('placement.record',{...place,url})).id,scheduled.id)
  await assert.rejects(f.studio('placement.record',{placementId:scheduled.id,url:'https://social.example.com/post/2'}),{status:409})
  await assert.rejects(f.studio('placement.record',{placementId:placement.id,url}),{status:422})
  const reading=(observedAt,counts)=>f.studio('placement.record',{placementId:scheduled.id,result:{source:'Social counts',observedAt,counts}})
@@ -188,6 +189,7 @@ test('participant evidence gates the exact bytes, declared use and warmed manage
  await reading('2026-12-02T09:00:00Z',{likes:7,clicks:null})
  assert.equal((await reading('2026-12-02T09:00:00Z',{clicks:null,likes:7})).results.length,2)
  await assert.rejects(reading('2026-12-03T09:00:00Z',{likes:'many'}),/result\.counts/)
+ await assert.rejects(reading('2072-12-02T09:00:00Z',{likes:7}),/later than now/)
  const [found,...rest]=await f.studio('placement.find',{url})
  assert.deepEqual([found.id,found.digest,rest.length,found.results.map(r=>r.counts)],[scheduled.id,cut.digest,0,[{clicks:null,likes:7}]])
  assert.deepEqual((await f.studio('placement.find',{campaignId:'story'})).map(p=>p.id),[scheduled.id])
@@ -275,6 +277,7 @@ test('owner erasure fences replay, removes proof and archives and preserves pend
  const [retained]=await f.studio('placement.find',{assetId:asset.id})
  assert.deepEqual([retained.status,retained.url,retained.campaignId,retained.utm,retained.results],['removal required',null,undefined,undefined,undefined])
  await assert.rejects(f.studio('placement.record',{cutId:cut.id,destination:'Late',controller:'Desk'}),{status:410})
+ await assert.rejects(f.studio('placement.record',{placementId:external.id,url:'https://publisher.example.com/person'}),{status:410})
  await f.studio('placement.reconcile',{placementId:external.id,custodianReceipt:'Removal confirmed by the synthetic custodian.'})
  const done={erased:true,unconfirmedCopies:0,pendingRemoval:[]}
  assert.deepEqual(await f.studio('proof.erase',{requestId:person.requestId}),done)

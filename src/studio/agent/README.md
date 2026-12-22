@@ -50,10 +50,10 @@ Use the address `rer dev` printed as `RER_READY`. Keep the key and grant files o
 Asking, sending and reading an answer need more scopes than the grant above. Add `studio:proof studio:contact studio:evidence:status studio:evidence:response studio:evidence:source studio:evidence:rights`. Sending also needs a [mail sender](../../../OPERATIONS.md) and policy that allows contacting people.
 
 1. `muslin.proof.request.prepare` saves the request privately. Offer each use as its own choice, because the customer accepts or declines them one by one. Read `managedIssues` before you send: it names each choice that a managed link could not carry, usually because of the publisher. Prepare it again with a fresh `key` to correct it. An answer to the wrong terms cannot be edited, so you would have to ask the customer twice. Keep the `requestId`, because no tool lists requests.
-2. `muslin.proof.request.send` with `intent: "initial"`. Only `state: "sent"` means the provider accepted it. The customer reads the company's name, or the operator's before the studio has one. Their link lasts seven days unless you set `ttlSeconds`, up to 30 days. They withdraw through the same link.
+2. `muslin.proof.request.send` with `intent: "initial"`. Only `state: "sent"` means the provider accepted it. `not_sent` means nothing left, and its evidence says why. `uncertain` means the answer was lost: ask the mail provider, then record what you find with `muslin.proof.request.reconcile`. It is never sent again by itself. The customer reads the company's name, or the operator's before the studio has one. Their link takes an answer for seven days unless you set `ttlSeconds`, up to 30 days. Once they have answered, the same link stays open for as long as they can withdraw, even past the `expires_at` in its status. If they lose it, a person in the studio can find it under **Inspect request**. If they tell you instead, record it with `muslin.rights.record_withdrawal`.
 3. Read `muslin.proof.request.status` until `state` is `returned` or `declined`. Muslin does not message an agent with a local grant when a customer answers or withdraws. Silence is no permission. `intent: "follow_up"` sends one more message on the same link.
-4. `muslin.proof.response.read`, `muslin.proof.source.attach`, then `muslin.asset.ingest` with `requestId`, `sourceId` and `receiptId`. Make a quote card with `muslin.variant.make`, `format: "contribution"` and a `cardFormat`. Look at it and publish it as above. `muslin.placement.record` notes a copy someone else runs.
-5. After a withdrawal the managed link closes by itself. Call `muslin.placement.find` with the `requestId`. Its reason gives the time the customer withdrew, and `history[].authorization` the time the piece was shown with permission. An outside copy reads `removal required`. Ask its controller, log that with `muslin.placement.remove` and `request`, and report it as still up until they confirm.
+4. `muslin.proof.response.read`, `muslin.proof.source.attach`, then `muslin.asset.ingest` with `requestId`, `sourceId` and `receiptId`. Make a quote card with `muslin.variant.make`, `format: "contribution"` and a `cardFormat`. Look at it and publish it as above. For a copy someone else runs, see [Post a permitted piece with another tool](#post-a-permitted-piece-with-another-tool).
+5. After a withdrawal the managed link closes by itself. Call `muslin.placement.find` with the `requestId`. Its reason gives the time the customer withdrew, and `history[].authorization` the time the piece was shown with permission. An outside copy reads `removal required`. [Get it taken down](#when-permission-ends).
 
 Run `node tests/creative-week.mjs` after a build to play [a full week](../../../tests/creative-week.mjs) of this for an invented company, with the trace and the report to its owner.
 
@@ -530,12 +530,12 @@ After `muslin.rights.record_withdrawal` for the grant and channel, use `affected
 
 ## Post a permitted piece with another tool
 
-Any tool that can post a file will do. Your agent carries the file, the address and the counts between the two. Use `studio:read`, `studio:delivery` and `studio:removal`.
+Any tool that can post a file will do. Your agent carries the file, the address and the counts between the two. Use `studio:read`, `studio:delivery`, `studio:removal` and `studio:evidence:cut`. A customer's piece also needs `studio:evidence:source`.
 
 1. Call `muslin.rights.check` with the `cutId`. Post only when `allowed` is true, and only on the channel, for the publisher and with the edits the permission names. Keep its attribution and disclosure.
-2. Get the exact file with `muslin.job.status` and `look: true`. When `result.look` says it is the exact file, its SHA-256 equals the cut's `digest`. Give the other tool that file.
+2. Get the exact file with `muslin.job.status` and `look: true`. When `look.exact` is true, its SHA-256 equals the cut's `digest`. Give the other tool that file.
 3. Record **each piece** as soon as the post is scheduled. Leave out `url` until there is one. The status is `recorded`, which means nobody has given an address yet. Put the piece's name in `utm_content` when a link carries it.
-4. When the post is live, add its address with the returned `id`. An address cannot be changed once set. A second post needs its own record.
+4. When the post is live, add its address with the returned `id`. An address cannot be changed once set. A second post needs its own record. Until it has an address, give it its own `destination` or `campaignId`, because the same piece, place and campaign return the first record.
 5. Add what the other tool counted, with who counted and when. Send `null` for a number it does not know. A count for a whole post covers every piece in it, so say that in `source` and do not add the pieces together.
 
 ```jsonl
@@ -547,7 +547,15 @@ Any tool that can post a file will do. Your agent carries the file, the address 
 
 A search by `url` or `campaignId` returns every matching piece. Each `results` list there has the newest reading from each source. A search by `placementId` has all of them. A missing `results` means none was recorded, not zero.
 
-**When permission is withdrawn**, managed links stop serving by themselves. For the rest, call `placement.find` with `copies: "external"` and a `horizon`, and start with `withdrawn`. Cancel or delete each post with the tool that posted it. Call `muslin.placement.reconcile` only with what that tool or person confirmed, for each piece in the post. Until then the copy is still up. If you find a post nobody recorded, record it now with its `url`. That is accepted after withdrawal, shows `removal required` and permits no new use. Each source has its own permission, so a photo with a separate release is not withdrawn when a quote is.
+### When permission ends
+
+Managed links stop serving by themselves. Work through the outside copies:
+
+1. For one customer call `muslin.placement.find` with their `requestId` and take every `removal required`. For everything at once use `copies: "external"` with a `horizon`. Start with `withdrawn` and `expired`, and look up `unverified` ones by `requestId`, because that list cannot read a customer's private terms.
+2. Cancel or delete each post with the tool that posted it. If someone else runs it, ask them and log that with `muslin.placement.remove` and `request`.
+3. Call `muslin.placement.reconcile` only with what that tool or person confirmed, for each piece in the post. Until then report the copy as still up.
+
+If you find a post nobody recorded, record it now with its `url`. That is accepted after withdrawal, shows `removal required` and permits no new use. Each source has its own permission, so a photo with a separate release is not withdrawn when a quote is. After a person's record is erased, only `muslin.placement.reconcile` still works on its copies.
 
 ## Find outside copies before rights lapse
 

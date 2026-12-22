@@ -452,6 +452,11 @@ test("quotes retain omissions, stories keep grounded claims, and confirmation be
   }))
   assert.equal(changes.outcome, "changes_requested")
   assert.equal((await success(await capability(review.packet.url, "view"))).response.receiptId, decision.receiptId)
+  // Past the time to answer, only the link whose use still runs stays open, to withdraw it.
+  await db.prepare("UPDATE proof_links SET expires_at = (SELECT created_at + 1 FROM proof_answers a WHERE a.review_id = proof_links.review_id) WHERE id IN (?, ?)")
+    .bind(review.linkId, newReview.linkId).run()
+  assert.equal((await capability(newReview.packet.url, "view")).status, 404)
+  await success(await capability(review.packet.url, "withdraw", { name: participantName, key: "end", type: "withdraw", choice: "site" }))
 
   const unverified = await operate("proof.source.attach", {
     ...base, key: "support-review", kind: "third_party", text: "A synthetic review with uncertain authorship.",
@@ -494,6 +499,10 @@ test("decline records no terms, and expiry is checked on the current link", asyn
   assert.equal(answer.recordingTerms, null)
   assert.deepEqual(answer.choices, [])
   assert.equal((await operate("proof.request.status", { requestId: ready.requestId })).state, "declined")
-  await db.prepare("UPDATE proof_links SET issued_at = ?, expires_at = ? WHERE id = ?").bind(1, 2, ready.linkId).run()
-  assert.equal((await capability(ready.packet.url, "view")).status, 404)
+  const waiting = await operate("proof.request.prepare", specification("waiting"))
+  for (const { linkId, packet } of [ready, waiting]) {
+    await db.prepare("UPDATE proof_links SET issued_at = ?, expires_at = ? WHERE id = ?").bind(1, 2, linkId).run()
+    assert.equal((await capability(packet.url, "view")).status, 404)
+  }
+  assert.equal((await capability(waiting.packet.url, "answer", { name: participantName, outcome: "declined" })).status, 404)
 })

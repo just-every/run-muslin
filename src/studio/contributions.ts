@@ -1,9 +1,10 @@
 import {dispatchable} from './proof/requests.ts'
 import {proof} from './proof/index.ts'
 import {active,paused} from './admission.ts'
+import {publisher} from './viewer.ts'
 import type {Use} from './rights/index.ts'
 import {operatorMail} from '../mail.server.mjs'
-import type {MailSender} from '../modules/mail/index.mjs'
+import {MailValidationError,type MailSender} from '../modules/mail/index.mjs'
 import {company,type Bindings} from '../auth.server.ts'
 import {Refusal,Store,type Input} from './store.ts'
 
@@ -12,7 +13,7 @@ async function requester(store:Store,env:Bindings){
  const {displayName}=await company(env).publicBrand()
  if(displayName)return displayName
  const person=await store.db.prepare('SELECT display_name AS name FROM oa_operators WHERE id=?').bind(store.actor).first<{name:string}>()
- return person?.name.trim()||store.actor
+ return person?.name.trim()||publisher(env)
 }
 
 export async function contribution(store:Store,env:Bindings,action:string,input:Input,managedIssue:()=>Promise<(use:Use)=>string|null>){
@@ -47,7 +48,13 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  const message={deliveryId:attemptId,...env.MAIL_PROVIDER==='rer'&&{messageKey:attemptId},from:env.MAIL_FROM,to:[packet.to],subject:packet.subject,text:packet.body}
  let report
  try{report=await sender.send(message)}
- catch{return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:attemptId,observation:'uncertain',evidence:'No acknowledgement from the configured sender. Verify the original attempt.'})}
+ catch(error){
+  // The sender checks its settings and the message before it contacts anyone. Only a fault in a reply comes later.
+  const unsent=error instanceof MailValidationError&&!/^invalid_(send_result|result_code|provider_message_id|recipient_)/.test(error.code)
+  return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:attemptId,...unsent
+   ?{observation:'not_sent',evidence:'Nothing left. The sender refused the message or its settings: '+error.code}
+   :{observation:'uncertain',evidence:'No acknowledgement from the configured sender. Verify the original attempt.'}})
+ }
  const observation=report.status==='accepted'?'sent':report.status==='rejected'||report.status==='rate_limited'?'not_sent':'uncertain'
  return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:report.providerMessageId??attemptId,observation,actualSender:env.MAIL_FROM,evidence:report.provider+' · '+report.status})
 }

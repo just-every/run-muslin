@@ -88,7 +88,7 @@ export async function current(store:Store,cutId:string){
 // recorded to be taken down. Its status still comes from the current rights.
 export async function copied(store:Store,cutId:string){
  const cut=await store.get<Cut>('cut',cutId)
- if(!cut.grantIds.length)throw new Refusal('Use withdrawn',410)
+ if(!cut.grantIds.length)throw new Refusal('The source was erased, so nothing more is recorded about its copies. Confirm a removal with placement.reconcile',410)
  return cut
 }
 export async function renderJob(store:Store,id:string){
@@ -122,25 +122,34 @@ export async function place(store:Store,input:Input,kind:Placement['kind']){
   throw new Refusal('No permission for this destination and recipient',403)
  const attribution={...campaign(input),...(kind==='external'&&input.url!==undefined&&{url:publicLink(input,'url')})}
  const {id,record}=await preparePlacement(cut,attribution,kind,destination,controller)
- const statement=store.db.prepare("SELECT id FROM studio_records WHERE kind='placement' AND id=?").bind(id)
- async function existing(){
-  const p=await store.get<Placement>('placement',id)
+ // A copy recorded before it had an address keeps its first ID, so the same copy with its address is that record.
+ const statement=kind==='external'
+  ?store.db.prepare("SELECT id FROM studio_records WHERE kind='placement' AND (id=? OR json(body)=json(?)) ORDER BY rowid LIMIT 1").bind(id,JSON.stringify(record))
+  :store.db.prepare("SELECT id FROM studio_records WHERE kind='placement' AND id=?").bind(id)
+ async function existing(saved=id){
+  const p=await store.get<Placement>('placement',saved)
   if(kind!=='managed')return p
   const state=await linkState(store,id)
   if(state.removed)throw new Refusal('Managed link permanently removed',410)
   if(state.latest&&state.latest.cutId!==p.cutId)throw new LinkConflict(state.revision)
   return {...p,revision:state.revision,url:'/share/'+id}
  }
- if(await statement.first())return existing()
+ const known=await statement.first<{id:string}>()
+ if(known)return existing(known.id)
  try{
   const saved=await store.save('placement',record,cut.use.assetIds,undefined,id)
   if(kind==='managed')await recordOrigin(store,id,1,'publish',saved.createdAt)
   return kind==='managed'?{...saved,revision:1,url:'/share/'+id}:saved
- }catch(error){if(await statement.first())return existing();throw error}
+ }catch(error){
+  const made=await statement.first<{id:string}>()
+  if(made)return existing(made.id)
+  throw error
+ }
 }
 async function outsideCopy(store:Store,input:Input){
  const p=await store.get<Placement>('placement',field(input,'placementId'))
  if(p.kind==='managed'||p.deliveryId)throw new Refusal('Check the managed or provider receipt instead')
+ await copied(store,p.cutId)
  return p
 }
 /** Give a copy recorded before it went out the address it now has. */
@@ -157,6 +166,7 @@ export async function recordResult(store:Store,input:Input){
  if(!result||typeof result!=='object'||Array.isArray(result))throw new Refusal('Check result')
  const reading=result as Input,observed=field(reading,'observedAt'),counts=reading.counts
  if(!/(Z|[+-]\d\d:\d\d)$/.test(observed)||!Number.isFinite(Date.parse(observed)))throw new Refusal('Check result.observedAt. Use an ISO date with time zone, such as 2026-12-01T09:00:00Z')
+ if(Date.parse(observed)>Date.now()+300000)throw new Refusal('Check result.observedAt. It is later than now')
  const entries=counts&&typeof counts==='object'&&!Array.isArray(counts)?Object.entries(counts):[]
  if(!entries.length||entries.length>20||entries.some(([name,value])=>!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name)||value!==null&&(typeof value!=='number'||!Number.isFinite(value)||value<0)))
   throw new Refusal('Check result.counts. Give 1 to 20 names, each with the number reported or null when it is not known')

@@ -1,5 +1,5 @@
 import {
-  conflict, digest, flag, id, invalid, json, key, missing, now, object, oneOf, owned, rows, sqlNow, text, unpack,
+  conflict, digest, flag, id, invalid, json, key, linkOpen, missing, now, object, oneOf, owned, rows, sqlNow, text, unpack,
   type AnswerRow, type Db, type LinkRow, type RequestRow, type ReviewRow,
 } from "./data.ts"
 import {
@@ -172,7 +172,7 @@ export async function requestWithdrawal(db: Db, request: RequestRow, link: LinkR
   const details = json({ type, note })
   await db.prepare(`INSERT INTO proof_withdrawals (id, answer_id, link_id, client_key, choice, request, actor, created_at)
     SELECT ?, ?, l.id, ?, ?, ?, ?, ? FROM proof_links l
-    WHERE l.id = ? AND l.revoked_at IS NULL AND l.expires_at > ${sqlNow}
+    WHERE l.id = ? AND ${linkOpen}
     ON CONFLICT DO NOTHING`)
     .bind(id(), answer.id, clientKey, choice, details, actor, now(), link.id).run()
   const saved = await db.prepare(`SELECT id, choice, request, actor, created_at FROM proof_withdrawals

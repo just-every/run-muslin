@@ -70,12 +70,16 @@ test('an agent asks a customer for a story, places it and sees when the customer
   await upgradeSchema()
   const name = 'Synthetic customer', disclosure = 'No payment.'
   const use = { purpose: 'Launch', channel: 'website', territory: 'Worldwide', audience: 'Public' }
-  const ask = (key, publisher) => tool('proof.request.prepare', { key, participant: { name, contact: 'customer@example.test' }, prompts: ['What changed?'],
+  const ask = (key, publisher, contact = 'customer@example.test') => tool('proof.request.prepare', { key, participant: { name, contact }, prompts: ['What changed?'],
     recordingTerms: 'Private until you choose a use.', choices: [{ id: 'site', language: 'You may use this on the website.',
       scope: { ...use, publisher, edits: ['verbatim', 'technical'], attribution: name, disclosure } }] })
   // The company's own name is refused at publication unless the studio carries it, so the draft says so.
   const { managedIssues } = await ask('named', 'Tidewater')
   assert.deepEqual(managedIssues.map(({ id, issue }) => [id, issue.includes(origin)]), [['site', true]])
+  // A contact the sender refuses is not a lost answer: nothing left, and the agent reads that.
+  const phone = await ask('phone', origin, '+44 7700 900123')
+  const refused = await tool('proof.request.send', { requestId: phone.requestId, linkId: phone.linkId, key: 'first', intent: 'initial' })
+  assert.deepEqual([refused.state, mail.length], ['not_sent', 0])
   const asked = await ask('story', origin)
   assert.deepEqual(asked.managedIssues, [])
 
@@ -101,6 +105,9 @@ test('an agent asks a customer for a story, places it and sees when the customer
   const placed = await tool('placement.publish', { cutId: cut.id, destination: 'Quote', controller: 'Desk' })
   assert.equal((await request(placed.url)).status, 200)
 
+  // The time to answer is over and the use still runs, so the same link still takes the withdrawal.
+  await storage().prepare('UPDATE proof_links SET expires_at=(SELECT created_at+1 FROM proof_answers a WHERE a.request_id=proof_links.request_id) WHERE id=?').bind(linkId).run()
+  assert.equal((await request(placed.url)).status, 200)
   await customer('withdraw', { key: 'stop', type: 'withdraw', choice: 'site' })
   assert.equal((await request(placed.url)).status, 410)
   const { withdrawals: [withdrawal] } = await tool('proof.request.status', { requestId })

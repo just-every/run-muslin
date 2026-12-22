@@ -31,7 +31,7 @@ const participantScope = group('The use in full. Every field is required unless 
 const choices = (required: string) => each(`${required} List of 0 to 8 optional uses the participant can accept or decline one by one.`, group('One use.', {
   id: about(`Text: ${id}. Different for each use and not private_intake.`), language: about('Text up to 3000 characters. The exact terms they will read.'), scope: participantScope,
 }))
-const ttlSeconds = about('Optional whole number of seconds the private link lasts, from 60 to 2592000 (30 days). Defaults to 604800 (7 days).')
+const ttlSeconds = about('Optional whole number of seconds the private link takes an answer, from 60 to 2592000 (30 days). Defaults to 604800 (7 days). After an answer it stays open for as long as the participant can withdraw.')
 const revision = (description: string) => group(description, {
   id: about('Text. id from proof.story.edit.'), version: about('Whole number from 1.'),
 })
@@ -236,7 +236,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
       placementId: about('Text. An outside copy from placement.record or placement.find, instead of cutId, destination and controller.'),
       result: group('Optional. How the copy did, as the tool that runs it reported. Each reading is kept with its date. Sending the same reading again changes nothing.', {
         source: about('Text up to 512 characters. Who counted, and what. Say so when the count covers a whole post with several pieces.', 'Bluesky public counts, whole post'),
-        observedAt: about('When it was read. ISO date with time zone.', '2026-12-01T09:00:00Z'),
+        observedAt: about('When it was read. ISO date with time zone, not later than now.', '2026-12-01T09:00:00Z'),
         counts: about('1 to 20 names, each with the number reported. Use null for one the tool does not know. Never 0 for unknown.', { likes: 7, reposts: 1, clicks: null }),
       }),
     },

@@ -10,7 +10,7 @@ This module covers PROOF-001 through PROOF-004. Apply `migrations/core/0022_proo
 
 ## Participant pages and APIs
 
-A packet URL ends in `/contribute/<linkId>#<capability>`. The page asks the participant to open the request, then supplies the fragment value in `Authorization: Bearer <capability>` on its same-origin API requests. The document, APIs and originals use private no-store responses. The document uses a nonce-based CSP and denies framing. A link addresses one contribution or one exact review and has an expiry, a revocation state and an observable first private open. Reissue replaces the capability for the same named recipient.
+A packet URL ends in `/contribute/<linkId>#<capability>`. The page asks the participant to open the request, then supplies the fragment value in `Authorization: Bearer <capability>` on its same-origin API requests. The document, APIs and originals use private no-store responses. The document uses a nonce-based CSP and denies framing. A link addresses one contribution or one exact review and has an expiry, a revocation state and an observable first private open. The expiry ends the time to answer. After an answer the same link stays open to read that answer and withdraw: a returned contribution until the link is revoked, a confirmed review until its last accepted use ends. Reissue replaces the capability for the same named recipient.
 
 | Route under `/contribute/<linkId>` | Schema |
 | --- | --- |
@@ -33,9 +33,9 @@ Operator IDs and retry keys accept letters, digits, underscores and hyphens. Tim
 | Action | Input and result |
 | --- | --- |
 | `proof.request.prepare` | `key, participant: {name, contact}, prompts[], filmingNotes?, recordingTerms, choices[], disclosure?, ttlSeconds?`. Returns `requestId`, the active `linkId`, `expiresAt`, exact `packet` and `packetSha256`. Use the same key to recover a prepared request. |
-| `proof.request.packet` | `requestId, linkId`. Reads the active packet for the named recipient and its digest. |
+| `proof.request.packet` | `requestId, linkId`. Reads the packet for the named recipient and its digest while the link still opens. |
 | `proof.request.status` | `requestId`. Reads prepared, sent, observed-open, declined or returned state, link history, review responses, transport receipts and withdrawal requests. `staleOriginals` counts private objects still staged after 15 minutes. |
-| `proof.request.expire` | `requestId, linkId`. Revokes the link immediately. |
+| `proof.request.expire` | `requestId, linkId`. Revokes the link immediately, also for withdrawal. For an answered request reissue it instead. |
 | `proof.request.reissue` | `requestId, linkId, ttlSeconds?`. Replaces the link while retaining the original contribution or review and its answers. |
 | `proof.request.send` | `requestId, linkId, key, transport, intent: "initial" \| "follow_up"`. Reserves dispatch and returns a disposition, attempt and packet digest. `send` includes the exact packet and `transportIdempotencyKey`. `recheck` identifies the existing attempt and receipt history. |
 | `proof.request.receipt` | `requestId, attemptId, key, observation: "sent" \| "not_sent" \| "uncertain", actualSender?, reference, evidence`. Attach an actual observed result. A sent observation requires the actual sender. |

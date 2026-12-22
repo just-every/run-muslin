@@ -95,6 +95,13 @@ export const now = (): number => Date.now()
 // SQLite's own time in write predicates makes a preflight expiry check insufficient to commit a change.
 export const sqlNow = "CAST(unixepoch('subsec') * 1000 AS INTEGER)"
 
+/** When link `l` opens. Expiry ends the time to answer. After an answer the same link stays open to read it
+ *  and withdraw: a returned contribution has no end, and a confirmed use runs until its own end. */
+export const linkOpen = `l.revoked_at IS NULL AND (l.expires_at > ${sqlNow} OR EXISTS (
+  SELECT 1 FROM proof_answers a WHERE a.request_id = l.request_id AND a.review_id IS l.review_id
+    AND (a.outcome = 'returned' OR EXISTS (SELECT 1 FROM json_each(a.evidence, '$.choices') c
+      WHERE COALESCE(unixepoch(json_extract(c.value, '$.scope.endsAt'), 'subsec') * 1000 > ${sqlNow}, 1)))))`
+
 export async function digest(value: string | ArrayBuffer): Promise<string> {
   const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value
   const hash = await crypto.subtle.digest("SHA-256", bytes)
