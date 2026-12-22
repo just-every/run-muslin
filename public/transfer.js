@@ -8,7 +8,7 @@ const bytes=file=>new Promise((resolve,reject)=>{
 })
 export function moveIn(refresh){
  ask('Import sources',[
-  ['product','Exported from','media-library',products],['sourceSet','Source library or collector ID'],
+  ['product','Exported from','media-library',products],['sourceSet','Source library or collector ID','','text',true],
   ['files','Media, CSV or a Muslin import manifest','','file']
  ],'Preview import',async({product,sourceSet})=>{
   const entries=[...modal.querySelector('[name=files]').files]
@@ -16,11 +16,12 @@ export function moveIn(refresh){
   for(const file of entries){
    if(file.name.endsWith('.csv'))data.csv=await file.text()
    else if(file.name.endsWith('.json')){
-    const {items,columns}=JSON.parse(await file.text())
-    if(items)data.items=items
-    if(columns)data.columns=columns
+    // An agent can prepare this file, so the person only drops it with the originals.
+    const manifest=JSON.parse(await file.text())
+    for(const key of ['product','sourceSet','origin','rightsRef','items','columns'])if(manifest[key])data[key]=manifest[key]
    }else data.files.push({path:file.name,mimeType:file.type,base64:await bytes(file)})
   }
+  if(!data.sourceSet)throw new Error('Enter the source library or collector ID')
   const report=await call('import.preview',data)
   const area=modal.querySelector('.fields')
   const action=button('Import privately',async()=>{
@@ -41,7 +42,7 @@ export function moveIn(refresh){
   for(const f of report.files.filter(f=>f.status!=='accepted'))summary.append(el('li',[f.path,f.status,f.field].filter(Boolean).join(' · ')))
   const counts=report.counts
   action.disabled=!counts.acceptedSources
-  area.replaceChildren(el('h3',counts.acceptedSources+' to import · '+counts.rejectedSources+' rejected'),summary,el('p',counts.missingMedia+' missing originals · '+counts.rightsGaps+' gaps in permission. Originals remain private.'),action)
+  area.replaceChildren(el('h3',counts.acceptedSources+' to import · '+counts.rejectedSources+' rejected'),summary,el('p',counts.missingMedia+' missing originals · '+counts.rightsGaps+' gaps in permission. Originals remain private.'+(data.origin==='company'?' Recorded as files your company made: '+data.rightsRef:'')),action)
   modal.querySelector('[type=submit]').hidden=true
   modal.scrollTop=0
   return action

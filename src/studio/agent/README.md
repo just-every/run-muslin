@@ -711,8 +711,12 @@ Use the existing `muslin.*` tools with `studio:read`, `studio:edit`, `studio:del
 
 The top-level `importScopes` array in [seed.json](../../../seed.json) lists the two scopes that can bring in history. The [agent surface](../../../agent-surface.json) maps each tool to its required scope.
 
-- `studio:transfer` covers `muslin.import.preview`, `muslin.import.apply` and `muslin.import.reconcile`. Preview reports on a supplied batch. Apply and reconcile can both write sources and evidence.
+- `studio:transfer` covers `muslin.import.preview`, `muslin.import.apply`, `muslin.import.reconcile` and `muslin.import.undo`. Preview reports on a supplied batch. Apply and reconcile can both write sources and evidence. Undo removes the records of one `sourceSet`, or of the `sourceIds` you name, with their library originals. It keeps and names a record that a permission or version here uses, or whose evidence is `declined` or `withdrawn`. It is no erasure: earlier door receipts keep what they held.
 - `studio:archive` covers `muslin.archive.export`, `muslin.archive.restore` and `muslin.archive.search`. Restore accepts an actor’s export ID or an inline `muslin-move/v1` archive with its expected SHA-256. It stores private history without granting publication rights. Export and search share restore’s scope even when the caller only needs historical lookup.
+
+Read imports back with `muslin.asset.search` and at least one field, such as `{"imported": true, "inUse": true, "permission": "uncovered"}`. Each imported fact sits under `imported`, with the supplied evidence, what it amounts to today, its known uses and any request already made to the same address. Customer records need `studio:evidence:source`. Without it the supplied evidence is left out, and `withheld` counts every customer record held back, whatever you searched for. `{}` lists originals as before.
+
+To move a whole company, follow [Move in from other tools](../../../docs/moving-in.md). A played move is in [tests/move-in](../../../tests/move-in/README.md).
 
 Use `studio:read` for `muslin.brand.get` and `muslin.asset.search`. These reads, private briefs and individual asset uploads require no import grant. For installation backups see [Operations](../../../OPERATIONS.md).
 

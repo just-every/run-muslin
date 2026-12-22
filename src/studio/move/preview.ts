@@ -1,6 +1,6 @@
 import { base64Size, blobKey, fileInput, MAX_FILE_BATCH, type PortableFile, reference, verifyFile } from "./files.ts";
 import { type FileRef, MAX_ITEMS, type PermissionEvidence, type Product, proofProduct, type SourceAsset } from "./model.ts";
-import { csvItem, envelope, type Item, item, link, linkExpiry, readCsv, referenceUrl } from "./readers.ts";
+import { csvItem, envelope, type Item, item, link, linkExpiry, readCsv, referenceUrl, rowIdentity } from "./readers.ts";
 import { canonical, compare, invalid, MoveError, object, path, sha256, unique } from "./value.ts";
 
 type Location = { row?: number; item?: number; step?: number; file?: number };
@@ -72,7 +72,7 @@ function supportedOriginal(product: Product, file: PortableFile): boolean {
   return type !== "application/pdf";
 }
 
-function evidenceStatus(entry: PermissionEvidence, source: SourceAsset, asOf: string): EvidenceStatus {
+export function evidenceStatus(entry: PermissionEvidence, source: SourceAsset, asOf: string): EvidenceStatus {
   if (entry.decision !== "allowed") return entry.decision;
   if (entry.subject === "text") {
     if (!source.text || entry.sourceSha256) return "unmatched-source";
@@ -93,7 +93,8 @@ function evidenceStatus(entry: PermissionEvidence, source: SourceAsset, asOf: st
   return "documented";
 }
 
-type Content = Omit<Item, "csvRow" | "steps">;
+type Source = Item & { sourceId: string };
+type Content = Omit<Source, "csvRow" | "steps">;
 async function sourceResult(
   batch: Batch, value: Content, location: Location, paths: Map<string, PortableFile>,
   stepParent?: { id: string; position: number; legacyUrl?: string },
@@ -104,6 +105,8 @@ async function sourceResult(
   };
   const id = `move_${await sha256(canonical(sourceKey))}`;
   const { media, title, text, contributor, sourceDate, legacyConsent } = value;
+  // The company can vouch for its own files, never for what a customer said or signed.
+  if (batch.origin === "company" && (contributor || legacyConsent)) invalid("origin");
   const issues: string[] = [];
   const mediaUrl = media?.url ? link(media.url, "media.url") : undefined;
   const links = mediaUrl ? [referenceUrl(mediaUrl)] : [];
@@ -178,7 +181,7 @@ async function sourceResult(
   };
 }
 
-function instances(value: Item, location: Location, product: Product) {
+function instances(value: Source, location: Location, product: Product) {
   const parent = { value, location, stepParent: undefined as { id: string; position: number; legacyUrl?: string } | undefined };
   if (!value.steps?.length) return [parent];
   if (product !== "arcade" && product !== "supademo") invalid("items.steps");
@@ -219,7 +222,10 @@ function duplicateSources(entries: Result[]): Result[] {
 export async function buildPreview(input: Record<string, unknown>) {
   const batch = envelope(input, "input");
   if (!batch.csv && batch.columns) invalid("columns");
-  const rows = batch.csv ? readCsv(batch.csv, batch.product, batch.columns) : [];
+  if (batch.origin === "company" && proofProduct(batch.product)) invalid("origin");
+  if (batch.origin === "company" && !batch.rightsRef) invalid("rightsRef");
+  const { rows, unreadColumns, hasIds } = batch.csv ? readCsv(batch.csv, batch.product, batch.columns)
+    : { rows: [], unreadColumns: undefined, hasIds: true };
   const { paths, files, results: fileResults } = await readFiles(batch.files ?? []);
   const entries: Result[] = [];
   const supplements = new Map<string, { index: number; value: Item }>();
@@ -227,7 +233,8 @@ export async function buildPreview(input: Record<string, unknown>) {
   let metadataSize = 0;
   let positions = 0;
 
-  const add = async (value: Item, location: Location) => {
+  const add = async (item: Item, location: Location, rowId?: string) => {
+    const value = { ...item, sourceId: item.sourceId ?? rowId ?? invalid(location.row ? "csv.sourceId" : "items.sourceId") };
     for (const candidate of instances(value, location, batch.product)) {
       if (++positions > MAX_ITEMS) invalid("batch.sources");
       try {
@@ -273,7 +280,8 @@ export async function buildPreview(input: Record<string, unknown>) {
       if (!cell) invalid("csv.row-width");
       if ((byRow && byId) || blocked.has(rowKey) || blocked.has(idKey)) invalid("items.csv-binding");
       const supplement = byRow ?? byId;
-      await add(csvItem(cell, supplement?.value), { row, ...(supplement && { item: supplement.index }) });
+      const value = csvItem(cell, supplement?.value);
+      await add(value, { row, ...(supplement && { item: supplement.index }) }, hasIds ? undefined : await rowIdentity(cell));
     } catch (error) {
       if (!(error instanceof MoveError) || error.field.startsWith("batch.")) throw error;
       entries.push({ location: { row }, status: "rejected", field: error.field });
@@ -304,7 +312,8 @@ export async function buildPreview(input: Record<string, unknown>) {
   return {
     accepted, files,
     report: {
-      product: batch.product, sourceSet: batch.sourceSet, asOf: batch.asOf, files: fileResults, sources,
+      product: batch.product, sourceSet: batch.sourceSet, asOf: batch.asOf, origin: batch.origin ?? "unverified", files: fileResults, sources,
+      ...(unreadColumns && { unreadColumns }),
       counts: {
         rows: rows.length, files: fileResults.length, items: batch.items?.length ?? 0,
         acceptedFiles: fileResults.filter((entry) => entry.status === "accepted").length,

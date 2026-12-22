@@ -194,6 +194,51 @@ test("Vocal Video releases are attached and a lost acknowledgement is read back 
   assert.equal(company.sources[0].source.uses[0].observedState, "unknown");
 });
 
+test("a collector's export without IDs keeps the same records when a later one arrives in another order", async () => {
+  const store = nativeStore();
+  const csv = await readFile(new URL("./move-in/senja-export.csv", import.meta.url), "utf8");
+  const [header, ...rows] = csv.trimEnd().split(/\n(?=(?:[^"]*"[^"]*")*[^"]*$)/); // not inside a quote
+  // Priyanka's row says website only, and the release evidence goes with it by its place in the file.
+  const at = rows.findIndex((row) => row.startsWith("Priyanka")) + 1;
+  const first = await apply(request("senja", { csv, items: [{ csvRow: at, permissions: [{ ...release, sourceSha256: undefined }] }] }), store.callbacks);
+  assert.equal(first.preview.counts.rejectedSources, 1);
+  assert.equal(first.preview.counts.missingMedia, 12);
+  assert.ok(first.preview.unreadColumns.includes("ok_to_use"));
+  const records = store.records.size;
+  const later = await apply(request("senja", {
+    csv: [header, "Edda,edda@customer.example,,,A new one.,5,2027-03-04T21:00:00+00:00,,text,true,,,,", ...rows.reverse()].join("\r\n"),
+  }), store.callbacks);
+  assert.deepEqual(later.receipts.map(({ status }) => status).filter((status) => status !== "unchanged"), ["applied"]);
+  assert.equal(store.records.size, records + 1);
+
+  const other = await preview(request("testimonial.to", { csv: await readFile(new URL("./move-in/testimonial-to-export.csv", import.meta.url), "utf8") }));
+  assert.equal(other.counts.acceptedSources, 4);
+  assert.deepEqual(other.sources[0].source.contributor, { name: "Ingrid Solheim-Marsh", email: "ingrid@solheimmarsh.example", role: "Drift owner, Kendal" });
+  assert.equal(other.sources[0].source.sourceDate, "2026-02-11T19:04:00+00:00");
+});
+
+test("a page that came down replaces the older sighting, and the first export does not bring it back", async () => {
+  const store = nativeStore();
+  const seen = (observedState, observedAt) => request("company", { items: [{ sourceId: "quote", text: "Kept", uses: [{
+    id: "home", destination: "https://example.test/", observedState, ...(observedAt && { observedAt }) }] }] });
+  const apply1 = async (...use) => (await apply(seen(...use), store.callbacks)).receipts[0].status;
+  assert.equal(await apply1("live", "2026-02-01T00:00:00Z"), "applied");
+  assert.equal(await apply1("removed", "2026-03-01T00:00:00Z"), "applied");
+  assert.equal(await apply1("live", "2026-02-01T00:00:00Z"), "unchanged");
+  assert.equal(await apply1("unknown"), "unchanged");
+  assert.equal([...store.records.values()][0].source.uses[0].observedState, "removed");
+  assert.equal(await apply1("live", "2026-03-01T00:00:00Z"), "conflict");
+});
+
+test("the company vouches for its own files and never for a customer", async () => {
+  const own = { origin: "company", rightsRef: "Owner's statement", files: [image] };
+  assert.equal((await preview(request("media-library", own))).origin, "company");
+  await assert.rejects(preview(request("media-library", { ...own, rightsRef: undefined })), { field: "rightsRef" });
+  await assert.rejects(preview(request("senja", { ...own, items: [{ sourceId: "a", media: { path: image.path } }] })), { field: "origin" });
+  const { sources } = await preview(request("canva", { ...own, items: [{ sourceId: "a", media: { path: image.path }, contributor: { name: "Ada" } }] }));
+  assert.deepEqual([sources[0].status, sources[0].field], ["rejected", "origin"]);
+});
+
 test("concurrent imports converge on one private source and evidence version", async () => {
   const store = nativeStore();
   const input = request("company", {

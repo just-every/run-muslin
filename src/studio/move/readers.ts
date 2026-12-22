@@ -1,6 +1,6 @@
 import { csvRows } from "./csv.ts";
 import { contributor, knownUse, legacyConsent, MAX_FILES, MAX_ITEMS, type Product, product, proofProduct, suppliedPermission } from "./model.ts";
-import { digest, id, integer, invalid, list, object, optional, path, shape, str, timestamp } from "./value.ts";
+import { canonical, digest, id, integer, invalid, list, object, oneOf, optional, path, sha256, shape, str, timestamp } from "./value.ts";
 
 const media = shape({
   path: optional(path), url: optional(str(4096)), expiresAt: optional(timestamp), sha256: optional(digest),
@@ -14,15 +14,21 @@ const content = {
 };
 
 const step = shape({ sourceId: id, position: optional(integer(1)), ...content });
-export const item = shape({
-  sourceId: id, ...content, csvRow: optional((value, field) => {
+const entry = shape({
+  sourceId: optional(id), ...content, csvRow: optional((value, field) => {
     if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > MAX_ITEMS) invalid(field);
     return value;
   }),
   contributor: optional(contributor), sourceDate: optional(str(256)), legacyConsent: optional(legacyConsent),
   steps: optional(list(step, 100)),
 });
-export type Item = ReturnType<typeof item>;
+export type Item = ReturnType<typeof entry>;
+// An entry that adds to a row of a file without IDs is named by that row.
+export function item(value: unknown, field: string): Item {
+  const result = entry(value, field);
+  if (result.sourceId === undefined && result.csvRow === undefined && field !== "csv") invalid(`${field}.sourceId`);
+  return result;
+}
 
 const aliases = {
   sourceId: ["id", "testimonial id", "response id"],
@@ -48,9 +54,10 @@ const aliases = {
 type Column = keyof typeof aliases;
 const columns = Object.keys(aliases) as Column[];
 const productAliases: Partial<Record<Product, Partial<Record<Column, readonly string[]>>>> = {
-  senja: { text: ["testimonial text", "quote"], mediaUrl: ["video download link", "video"] },
+  senja: { text: ["testimonial text", "quote"], mediaUrl: ["video download link", "video", "video mp4 url"], role: ["customer tagline"] },
   "testimonial.to": {
-    text: ["testimonial message", "testimonial content"], mediaUrl: ["video", "video link", "download video"],
+    name: ["user name"], email: ["user email"], role: ["user title"], title: ["review title"], sourceDate: ["review date"],
+    text: ["testimonial message", "testimonial content", "review body"], mediaUrl: ["video", "video link", "download video"],
     consentChoice: ["permission", "consent to publish"],
   },
   "vocal-video": {
@@ -65,6 +72,7 @@ export const envelope = shape({
   product, sourceSet: id, asOf: timestamp, csv: optional(str(2_000_000)),
   columns: optional(object), items: optional(list(passthrough, MAX_ITEMS)),
   files: optional(list(passthrough, MAX_FILES)),
+  origin: optional(oneOf("company", "unverified")), rightsRef: optional(str(2048)),
 });
 
 export function readCsv(csv: string, product: Product, overrides?: Record<string, unknown>) {
@@ -87,17 +95,27 @@ export function readCsv(csv: string, product: Product, overrides?: Record<string
     if (index !== undefined) indexes.set(key, index);
   }
   if (!indexes.size) invalid("csv.header");
-  return rows.map((row) => {
+  const read = new Set(indexes.values());
+  return { unreadColumns: header.filter((_, index) => !read.has(index)), hasIds: indexes.has("sourceId"), rows: rows.map((row) => {
     if (row.length !== header.length) return null;
     return (key: Column) => {
       const index = indexes.get(key);
       if (index === undefined || !row[index]?.trim()) return undefined;
       return row[index];
     };
-  });
+  }) };
 }
 
-type CsvRow = NonNullable<ReturnType<typeof readCsv>[number]>;
+// Vendors export rows without an ID. What the customer gave and when names the row, so a later
+// export of the same collector meets the same record. Signed link values change and are left out.
+export async function rowIdentity(cell: CsvRow): Promise<string> {
+  const url = cell("mediaUrl")?.trim();
+  const facts = [cell("email")?.trim().toLowerCase() ?? cell("name")?.trim(), cell("sourceDate")?.trim(), cell("text"),
+    cell("mediaPath")?.trim(), url && referenceUrl(link(url, "media.url"))];
+  return `row-${(await sha256(canonical(facts.map((value) => value ?? null)))).slice(0, 32)}`;
+}
+
+type CsvRow = (key: Column) => string | undefined;
 export function csvItem(cell: CsvRow, supplement?: Item): Item {
   const type = cell("type")?.trim().toLowerCase();
   const path = cell("mediaPath")?.trim();
@@ -109,7 +127,7 @@ export function csvItem(cell: CsvRow, supplement?: Item): Item {
     : undefined;
   const contributor = { name: cell("name"), company: cell("company"), email: cell("email"), role: cell("role") };
   const sourceId = cell("sourceId")?.trim();
-  if (sourceId && supplement && sourceId !== supplement.sourceId) invalid("csv.sourceId");
+  if (sourceId && supplement?.sourceId && sourceId !== supplement.sourceId) invalid("csv.sourceId");
   if (sha256 && supplement?.media?.sha256 && sha256 !== supplement.media.sha256) invalid("csv.mediaSha256");
 
   const legacyConsent = {
@@ -121,7 +139,7 @@ export function csvItem(cell: CsvRow, supplement?: Item): Item {
   return item({
     sourceId: sourceId ?? supplement?.sourceId,
     title: cell("title"), text, legacyUrl: cell("legacyUrl")?.trim(),
-    sourceDate: cell("sourceDate"), ...supplement,
+    sourceDate: cell("sourceDate"), ...supplement, ...(sourceId && { sourceId }),
     legacyConsent: { ...legacyConsent, ...supplement?.legacyConsent },
     media: supplement?.media ? { ...media, ...supplement.media } : media,
     contributor: { ...contributor, ...supplement?.contributor },

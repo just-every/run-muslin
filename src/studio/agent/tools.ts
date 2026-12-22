@@ -37,6 +37,7 @@ const fixedClasses: Partial<Record<string, ClassId[]>> = {
   'proof.request.send': ['external', 'access'],
   'rights.request': ['external'],
   'proof.erase': ['destructive'],
+  'import.undo': ['destructive'],
 }
 
 function inspection(value: unknown, readOnly: boolean): Inspection {

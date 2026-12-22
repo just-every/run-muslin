@@ -2,7 +2,8 @@ import { originDelivery } from './origin.ts'
 import {ToolRefusal} from '../modules/agent-door/index.ts'
 import {agentAdmission,type Inspection,type NativeReceipt,type StudioEvent} from './agent/index.ts'
 import {agentResult,checkRelatedRead,checkCut,checkSavedReceipt,safeResult} from './agent/evidence.ts'
-import {lookAt} from './agent/look.ts'
+import {lookAt,lookAtOriginal} from './agent/look.ts'
+import {MoveError} from './move/index.ts'
 import {resourceRef} from './agent/resources.ts'
 import {Store,Refusal,field,hash,type Input,type Row} from './store.ts'
 import {ProofError} from './proof/data.ts'
@@ -19,7 +20,7 @@ import surface from '../../agent-surface.json' with {type:'json'}
 import {active,paused} from './access.ts'
 export {active,paused}
 function target(input:Input){
- for(const key of ['grantId','placementId','deliveryId','cutId','assetId','briefId','sequenceId','requestId','captureId','planId','jobId','key']){
+ for(const key of ['grantId','placementId','deliveryId','cutId','assetId','briefId','sequenceId','requestId','captureId','planId','jobId','recordId','key']){
   const id=input[key]
   if(typeof id==='string'&&/^[A-Za-z0-9_.-]{1,160}$/.test(id))return {kind:key.replace(/Id$/,''),id}
  }
@@ -44,7 +45,7 @@ async function inspect(store:Store,action:string,input:Input,estimate:(input:Inp
   classes.push({class:'external',facts:{counterparty:action==='placement.publish'?'public':'new',measure:1}})
  }
  if(action==='generation.start')classes.push({class:'money',facts:{currency:'USD',counterparty:'known',measure:Math.ceil(await estimate(input)/10000)}})
- if(action==='proof.erase'||action==='archive.restore')classes.push({class:'destructive',facts:{measure:1}})
+ if(['proof.erase','archive.restore','import.undo'].includes(action))classes.push({class:'destructive',facts:{measure:1}})
  const authority=['proof.request.send','rights.request','rights.record_evidence','rights.record_withdrawal'].includes(action)?
   {subject:subject.id,widens:action!=='rights.record_withdrawal'}:null
  if(authority)classes.push({class:'access',facts:{measure:1,direction:authority.widens?'widens':'narrows'}})
@@ -148,10 +149,17 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   const facts=await inspect(store,action,input,estimate)
   if(agent.guard!==facts.guard||agent.revision!==facts.revision)throw new ToolRefusal('revision_conflict','The studio changed between this call\'s inspection and its run; nothing ran.',{next:'Send the same call again; it is inspected at the current revision.'})
   await checkRelatedRead(store,action,input,agent.scopes)
+  const original=action==='asset.search'&&input.look===true
+  if(original)field(input,'assetId')
   const looking=action==='job.status'&&input.look===true
   if(looking&&(input.captureId||input.planId||input.key))throw new Refusal('Look at one saved version by its jobId')
   const value=await effect()
   const done=receipt(action,await agentResult(store,agent.scopes,action,value))
+  if(original){
+   if((done.result.items as unknown[]).length!==1)throw new Refusal('No original you may read has that assetId')
+   const {picture,look}=await lookAtOriginal(store,field(input,'assetId'))
+   return {...done,result:{...done.result,look},picture}
+  }
   if(!looking)return done
   const {picture,look}=await lookAt(store,value as Row<Cut>,agent.scopes)
   return {...done,result:{...done.result,look},picture}
@@ -162,6 +170,11 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    throw new ToolRefusal('delivery_'+e.code,e.message,{reason:e.message})
   if(e instanceof ProofError)throw new ToolRefusal(e.code,e.message,{reason:e.message})
   // A card is drawn before anything is saved, so a layout refusal has no effect to reconcile.
+  // The whole batch was refused before anything was saved. Name the part to correct.
+  if(e instanceof MoveError){
+   const at=e.field.replace(/^input\./,''),reason=`Check ${at}. Nothing was saved.`
+   throw new ToolRefusal('invalid_input',reason,{reason,field:at})
+  }
   if(e instanceof CardError)throw new ToolRefusal(e.code,e.message,{reason:e.message,field:e.field})
   if(e instanceof LibraryError){
    // Native diagnostics can name a private original. Keep only the validation instruction.

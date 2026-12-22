@@ -1,11 +1,13 @@
 import { encode as encodeJpeg } from 'jpeg-js'
 import { current, type Cut } from '../cuts.ts'
 import { decodePng } from '../creative/png.ts'
+import { privateStudioSource } from '../custody-source.ts'
+import { read } from '../library/index.ts'
 import { Refusal, type Row, type Store } from '../store.ts'
 import { encode } from '../move/archive-bytes.ts'
 import { requireEvidence } from './evidence.ts'
 
-export type Picture = { data: string; mimeType: 'image/png' | 'image/jpeg' }
+export type Picture = { data: string; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' }
 
 // The door caps requests, not replies. Agent clients still limit the images
 // they open, so a larger rendition travels as a full-size JPEG copy.
@@ -33,6 +35,18 @@ export async function lookAt(store: Store, cut: Row<Cut>, scopes: readonly strin
   // Permission can end while the image is being read.
   await current(store, cut.id)
   return { picture, look: { mimeType: picture.mimeType, bytes: bytes.length, exact: bytes === exact } }
+}
+
+const shown: Record<string, string> = { 'image/png': 'image/png', 'image/jpeg': 'image/jpeg', 'image/webp': 'image/webp', 'image/gif': 'image/gif' }
+
+/** An original the caller's search already returned. Its exact bytes, so nothing is redrawn. */
+export async function lookAtOriginal(store: Store, id: string) {
+  await privateStudioSource(store, id)
+  const { asset, bytes } = await read(store.db, id)
+  const mimeType = shown[asset.mime] as Picture['mimeType'] | undefined
+  if (!mimeType) throw new Refusal('Only a still image can be looked at here. This original is ' + asset.mime)
+  if (bytes.length > exactBytes) throw new Refusal('This original is over 1 MiB, too large to return here. It is unchanged. Make a version of it with variant.make and look at that with job.status')
+  return { picture: { data: encode(bytes), mimeType } satisfies Picture, look: { mimeType, bytes: bytes.length, exact: true } }
 }
 
 /**

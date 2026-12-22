@@ -166,3 +166,70 @@ test('every tool describes its payload, and the descriptions assert nothing', as
     annotates(annotations, name, ['description', 'examples', ...(typed.includes(name) ? ['type'] : [])])
   }
 })
+
+test('a moved-in company finds, corrects, takes back and erases what the old product held', async t => {
+  const f = await fixture(t, ['studio:transfer', 'studio:evidence:source', 'studio:proof'])
+  await f.upgradeSchema()
+  const picture = green => PNG.sync.write(Object.assign(new PNG({ width: 40, height: 40 }), { data: Buffer.alloc(6400, green) })).toString('base64')
+  const drive = { product: 'media-library', sourceSet: 'drive', asOf: '2026-12-01T00:00:00Z' }
+  const file = (path, green) => ({ path, mimeType: 'image/png', base64: picture(green) })
+  const own = { ...drive, origin: 'company', rightsRef: "Owner's statement",
+    items: [{ sourceId: 'Öppet hus/IMG_1.png', title: 'Red jacket by the lake', media: { path: 'a.png' } }, { sourceId: 'ADS/b.png', media: { path: 'b.png' } }],
+    files: [file('a.png', 90), file('b.png', 120)] }
+  const say = (decision, terms) => [{ sourceId: 'mail', version: 1, action: 'publication', decision, terms }]
+  const uses = (observedState, observedAt) => [{ id: 'reviews', destination: 'https://example.test/reviews', observedState, observedAt }]
+  const quotes = { ...drive, product: 'senja', sourceSet: 'wall', items: [
+    { sourceId: 'ada', text: 'It paid for itself.', contributor: { name: 'Ada', email: 'Ada@Customer.example' }, uses: uses('live', '2026-12-01T00:00:00Z') },
+    { sourceId: 'bo', text: 'Never cold again.', contributor: { name: 'Bo', email: 'bo@customer.example' }, permissions: say('withdrawn', 'Please stop.') }] }
+  const search = (payload, auth) => f.tool('asset.search', payload, auth)
+
+  // A wrong batch names the part to correct.
+  assert.equal((await f.tool('import.preview', { ...own, asOf: '01/12/2026' }, f.token, 'invalid_input')).field, 'asOf')
+  const { attached } = await f.tool('import.apply', own)
+  await f.tool('import.apply', quotes)
+  assert.equal((await search({})).items.length, 2)
+
+  const { items: [found], total } = await search({ query: 'oppet LAKE' })
+  assert.deepEqual([total, found.id, found.origin, found.imported.permission], [1, attached[0].assetId, 'company', 'company'])
+  const seen = await f.invoke('asset.search', { assetId: found.id, look: true }, f.token)
+  assert.equal(sha(bytesOf(pictures(seen)[0])), found.digest)
+
+  // Nobody recorded an answer from Ada, so that is what it says. Without the scope the words stay out and the gap is named.
+  const open = await search({ kind: 'customer', inUse: true, permission: 'uncovered', asked: false })
+  assert.deepEqual(open.items.map(({ id, imported }) => [id, imported.sourceId, imported.permission]), [[null, 'ada', 'unknown']])
+  const plain = await f.authorize('plain', 'studio:read')
+  const reply = await f.invoke('asset.search', { kind: 'customer' }, plain)
+  assert.deepEqual([reply.result.structuredContent.items, reply.result.structuredContent.withheld], [[], 2])
+  assert.doesNotMatch(JSON.stringify(reply), /customer\.example|paid for itself/i)
+  // Nor can a guess be tested by what the count does.
+  for (const query of ['ada', 'nobody']) assert.equal((await f.invoke('asset.search', { query }, plain)).result.structuredContent.withheld, 2)
+  const { requestId } = await f.tool('proof.request.prepare', { key: 'ada', participant: { name: 'Ada', contact: 'ada@customer.example' },
+    prompts: ['May we keep your words?'], recordingTerms: 'Private until you choose.', choices: [] })
+  assert.deepEqual((await search({ query: 'ada' })).items[0].imported.requests, [{ requestId, name: 'Ada', state: 'prepared' }])
+  assert.equal((await search({ kind: 'customer', asked: false })).items[0].imported.sourceId, 'bo')
+
+  await f.tool('import.apply', { ...drive, product: 'senja', sourceSet: 'wall', items: [{ sourceId: 'ada', uses: uses('removed', '2026-12-02T00:00:00Z') }] })
+  assert.equal((await search({ kind: 'customer', inUse: true })).total, 0)
+
+  // The company's own file can carry a permission, and then taking the import back leaves it alone.
+  await f.tool('rights.record_evidence', { assetId: found.id, holder: 'Example', terms: 'Website', evidence: 'Statement', channels: ['website'],
+    publishers: [origin], purposes: ['Launch'], audiences: ['Public'], territories: ['Worldwide'], edits: ['crop', 'text'] })
+  const undone = await f.tool('import.undo', { product: 'media-library', sourceSet: 'drive' })
+  assert.deepEqual([undone.removed.map(row => row.sourceId), undone.kept.map(row => row.sourceId)], [['ADS/b.png'], ['Öppet hus/IMG_1.png']])
+  assert.equal(await count(f, 'SELECT count(DISTINCT digest) AS n FROM studio_files'), 1)
+  assert.deepEqual((await f.tool('import.apply', own)).receipts.map(row => row.status), ['unchanged', 'applied'])
+  const wall = await f.tool('import.undo', { product: 'senja', sourceSet: 'wall' })
+  assert.deepEqual([wall.removed.map(row => row.sourceId), wall.kept.map(row => row.sourceId)], [['ada'], ['bo']])
+
+  // Bo asks for everything to go. The same export does not bring Bo back.
+  const eraser = await f.authorize('eraser', 'studio:erasure', 'muslin-erasure')
+  const { recordId } = (await search({ query: 'never cold' })).items[0].imported
+  const erased = await f.rpc(eraser, 'tools/call', { name: 'muslin.proof.erase', arguments: { payload: { recordId }, idempotency_key: 'bo' } })
+  assert.equal(erased.result.structuredContent.erased, true)
+  assert.equal(await count(f, "SELECT count(*) AS n FROM agent_door_calls WHERE outcome LIKE '%Never cold again%'"), 0)
+  assert.deepEqual((await f.tool('import.apply', quotes)).receipts.map(row => row.field ?? row.status), ['applied', 'source.erased'])
+  // An original takes its imported words and bytes with it.
+  await f.native('proof.erase', { assetId: found.id })
+  assert.equal((await search({ query: 'red jacket' })).total, 0)
+  assert.equal(await count(f, `SELECT count(*) AS n FROM studio_files WHERE digest='${found.digest}'`), 0)
+})

@@ -3,6 +3,7 @@
     {"title":"Start here","pages":[
       {"slug":"","source":"overview.md","label":"Muslin docs"},
       {"slug":"getting-started","source":"getting-started.md","label":"Finish setup"},
+      {"slug":"moving-in","source":"moving-in.md","label":"Move in"},
       {"slug":"exercise","source":"exercise.md","label":"Try the demo"}
     ]},
     {"title":"Creative studio","pages":[

@@ -97,7 +97,20 @@ export function payloadFields(origin: string): Record<string, Payload> {
     },
     'grant.find': { description: 'Required: assetId.', fields: { assetId: text('Original whose permissions to list.') } },
     'cut.find': { description: 'Required: assetId.', fields: { assetId: text('Original whose versions to list.') } },
-    'asset.search': { description: 'No fields. Lists every original.', fields: {} },
+    'asset.search': {
+      description: 'Send {} to list every original. With any field below, imported records come too, 25 at a time, each with everything the old product said under imported. That is supplied history and never authorizes a use here.',
+      fields: {
+        query: { description: 'Words that must all appear in the name, title, quote, person, folder, date, old address or place of use. Accents and capitals do not matter.' },
+        imported: { description: 'true for imported records only, false for the rest.' },
+        kind: { description: 'customer for quotes and recordings people gave, or creative.' },
+        permission: { description: 'What the imported evidence amounts to today: documented, incomplete, expired, not-started, declined, withdrawn, unmatched-source, unknown (nobody recorded an answer) or company (a file the company vouched for). uncovered means everything except documented and company. Only imported records have one.' },
+        inUse: { description: 'true for imported records with a known use that is live, delivered or of unknown state. For uses made here see placement.find.' },
+        asked: { description: 'true for imported people with a request here to the same address, false for those without. imported.requests names each request, whom it went to and its state. Asking done outside this studio shows only if it was imported as evidence.' },
+        assetId: { description: 'One original by its id.' },
+        look: { description: 'true with assetId returns the picture itself, as an image beside the text. Still images up to 1 MiB.' },
+        limit: { description: 'Integer from 1 to 100.' }, offset: { description: 'nextOffset from the last page.' },
+      },
+    },
     'brand.get': { description: 'No fields. Lists every brief.', fields: {} },
     'variant.make': variant,
     'project.edit': {

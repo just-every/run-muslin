@@ -286,10 +286,10 @@ export async function* readSelection(db: D1Database, ids: string[], maxMiB: numb
   }
 }
 
-export async function erase(db: D1Database, id: string, preceding: D1PreparedStatement[] = []): Promise<void> {
+export async function erase(db: D1Database, id: string, preceding: D1PreparedStatement[] = [], following: D1PreparedStatement[] = []): Promise<void> {
   validateId(id);
   try {
-    const results = await db.batch([...preceding, db.prepare('DELETE FROM studio_library_assets WHERE id = ?').bind(id)]);
+    const results = await db.batch([...preceding, db.prepare('DELETE FROM studio_library_assets WHERE id = ?').bind(id), ...following]);
     if (results.some(result => !result.success)) throw new Error('Original deletion failed');
   } catch (cause) {
     throw storageError('erase the original', cause);

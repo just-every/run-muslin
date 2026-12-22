@@ -18,7 +18,7 @@ export interface ImportWrite {
 
 export interface ImportCallbacks {
   readImport(assetId: string): Promise<ImportState | null>;
-  writePrivateImport(change: ImportWrite): Promise<"written" | "conflict">;
+  writePrivateImport(change: ImportWrite): Promise<"written" | "conflict" | "erased">;
 }
 
 type Receipt = {
@@ -42,6 +42,20 @@ function union<T>(old: readonly T[], incoming: readonly T[], key: (item: T) => s
   const byKey = new Map(old.map((item) => [key(item), item]));
   for (const item of incoming) byKey.set(key(item), same(byKey.get(key(item)), item, field)!);
   return [...byKey.entries()].sort(([a], [b]) => compare(a, b)).map(([, item]) => item);
+}
+
+// A use changes: a page comes down. The newer dated look wins, and an older or undated one changes nothing.
+function latestUses(old: SourceAsset["uses"], incoming: SourceAsset["uses"]): SourceAsset["uses"] {
+  const known = new Map(old.map((use) => [use.id, use]));
+  const newer = incoming.filter((use) => {
+    const seen = known.get(use.id)?.observedAt;
+    return !(seen && (!use.observedAt || use.observedAt < seen));
+  });
+  const replaced = new Set(newer.filter((use) => {
+    const before = known.get(use.id);
+    return before && use.observedAt && (!before.observedAt || use.observedAt > before.observedAt);
+  }).map((use) => use.id));
+  return union(old.filter((use) => !replaced.has(use.id)), newer, (use) => use.id, "source.use");
 }
 
 function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
@@ -80,7 +94,7 @@ function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
     sourceDate: same(before.sourceDate, next.sourceDate, "source.date"),
     stepPosition: same(before.stepPosition, next.stepPosition, "source.step-position"),
     legacyLinks: unique([...before.legacyLinks, ...next.legacyLinks]),
-    uses: union(before.uses, next.uses, (use) => use.id, "source.use"),
+    uses: latestUses(before.uses, next.uses),
     attachmentPaths: unique([...before.attachmentPaths, ...next.attachmentPaths]),
     attachments: union(before.attachments, next.attachments, (file) => file.path, "source.attachment"),
   }, "source");
@@ -141,7 +155,10 @@ async function write(
     if (!change) throw new Error("import plan missing");
 
     try {
-      if (await store.writePrivateImport(change) === "written") {
+      const outcome = await store.writePrivateImport(change);
+      // Bringing the same export again must not bring back what someone had erased.
+      if (outcome === "erased") return { assetId, status: "conflict", field: "source.erased" };
+      if (outcome === "written") {
         return success("applied", change.source, change.appendEvidence.length);
       }
     } catch {

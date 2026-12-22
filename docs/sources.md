@@ -16,4 +16,4 @@ In **Stories**, select **Inspect request** to check the response and any withdra
 
 ## Import sources
 
-Choose **Import sources**, identify the export and its library, then select the files. **Preview import** lists gaps and rejected records. Inspect them before **Import privately**. A missing original remains missing. Check the source identity and [recorded terms](/docs/rights) before making a variant.
+Choose **Import sources**, identify the export and its library, then select the files. **Preview import** lists gaps and rejected records. Inspect them before **Import privately**. A missing original remains missing. To bring a whole company over, see [Move in from other tools](/docs/moving-in). Check the source identity and [recorded terms](/docs/rights) before making a variant.

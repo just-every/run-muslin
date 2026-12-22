@@ -52,7 +52,7 @@ const publicUrl = 'Public HTTPS address up to 2048 characters. The only query al
 const importRef = 'Text up to 512 characters with no spaces at the ends'
 const instant = 'UTC time such as 2026-12-01T09:00:00Z'
 const importContent: Fields = {
-  title: about('Optional text up to 4096 characters.'), text: about('Optional text up to 128000 characters. The words themselves.'),
+  title: about('Optional text up to 4096 characters. For a picture with a name like IMG_4131, say what it shows: asset.search finds it by these words.'), text: about('Optional text up to 128000 characters. The words themselves.'),
   legacyUrl: about('Optional http or https address where it lives now, up to 4096 characters.'),
   media: group('Optional. Declares that an original file is expected.', {
     path: about('Optional path that matches one of files.'), url: about('Optional address up to 4096 characters. Never fetched.'),
@@ -69,17 +69,17 @@ const importContent: Fields = {
   })),
   uses: each('Optional list of up to 100 known placements.', group('One placement.', {
     id: about(`${importRef}.`), destination: about('Text up to 4096 characters.'), observedState: about('live, removed, expired, delivered or unknown.'),
-    observedAt: about(`Optional ${instant}.`), externalVersion: about('Optional text up to 512 characters.'),
+    observedAt: about(`Optional ${instant}. When someone last looked. Send the use again with a later time to correct its state.`), externalVersion: about('Optional text up to 512 characters.'),
   })),
 }
 const importFields: Fields = {
   product: about('Where it comes from: screen-studio, canva, arcade, supademo, media-library, senja, testimonial.to, vocal-video or company.'),
   sourceSet: about(`${importRef}. A stable name for that workspace or library. Keep it on later imports.`, 'canva-marketing'),
   asOf: about(`${instant}. The moment used to judge expiry. Send the same value to preview, apply and reconcile.`),
-  csv: about('Optional CSV text up to 2000000 characters. Only for senja, testimonial.to, vocal-video and company.'),
+  csv: about('Optional CSV text up to 2000000 characters, as the product exported it. Only for senja, testimonial.to, vocal-video and company. A file with no ID column works: each row is named by who gave it, when and what it says, so a later export meets the same records.'),
   columns: about('Optional, with csv. Maps a field to the exact header in this file. Fields: sourceId, title, text, name, email, company, role, sourceDate, type, mediaPath, mediaUrl, mediaExpiresAt, mediaSha256, legacyUrl, consentChoice, consentTerms, consentDate, consentEvidence.', { text: 'Quote' }),
   items: each('List of up to 1000 sources. Needed without csv for senja, testimonial.to, vocal-video, company, arcade and supademo. The others can send files alone.', group('One source. No other fields are accepted.', {
-    sourceId: about(`${importRef}. Its stable ID in the old system.`), ...importContent,
+    sourceId: about(`${importRef}. Its stable ID in the old system, such as its path in a shared folder. Leave it out when csvRow names the row.`), ...importContent,
     csvRow: about('Optional whole number from 1. With csv only: the data row this entry adds to when the file has no ID column.'),
     contributor: about('Optional object with any of name, email (up to 320 characters), company and role.'), sourceDate: about('Optional text up to 256 characters.'),
     legacyConsent: about('Optional object with any of choice, terms, date and evidence, as the old system recorded them.'),
@@ -87,6 +87,8 @@ const importFields: Fields = {
       sourceId: about(`${importRef}.`), position: about('Optional whole number from 1. Defaults to its place in the list.'), ...importContent,
     })),
   })),
+  origin: about('Optional. company when the company made every file in this batch, with rightsRef. Those files can then carry a permission. Not for customer material. Left out, files stay unverified and cannot.'),
+  rightsRef: about('Text up to 2048 characters. Required with origin company: the document or statement that says the files are the company\'s own.'),
   files: each('Optional list of up to 1000 files, each up to 16 MiB and 24 MiB together. Sent through this door the whole request is limited to 1 MiB.', group('One file.', {
     path: about('Relative name with / between folders. No \\ : % ? # or .. parts.', 'exports/hero.png'),
     mimeType: about('video/mp4, video/quicktime, video/webm, image/png, image/jpeg, image/webp, image/gif, audio/mpeg, audio/mp4, audio/wav, audio/webm, text/vtt, application/x-subrip, application/pdf or text/plain. screen-studio takes video/mp4. canva, arcade and supademo take images and video.'),
@@ -208,9 +210,16 @@ export const productionFields: Record<string, { description: string; fields: Fie
       limit: about('Optional whole number from 1 to 50. Defaults to 20.'), cursor: about('Optional. nextCursor from the last page.'),
     },
   },
-  'import.preview': { description: `${importRequired} Saves nothing, whatever it returns. Read rejected entries: each names the field to fix. A mistake in the batch as a whole (product, date, CSV header, an extra field) returns execution_failed without naming it. Correct it and send it again with a new idempotency_key.`, fields: importFields },
-  'import.apply': { description: `${importRequired} Send a batch that previewed without error. Imported files stay private and unverified.`, fields: importFields },
+  'import.preview': { description: `${importRequired} Saves nothing. Read rejected entries: each names the field to fix. unreadColumns lists CSV columns nothing was read from: map one with columns if it matters. A mistake in the batch as a whole is refused and names the field. Correct it and send it again with a new idempotency_key.`, fields: importFields },
+  'import.apply': { description: `${importRequired} Send a batch that previewed without error. Everything stays private. Sending it again changes nothing. attached names each library original, or why a file is not one. Read the records back with asset.search.`, fields: importFields },
   'import.reconcile': { description: `${importRequired} Send the same batch again after a lost or uncertain apply.`, fields: importFields },
+  'import.undo': {
+    description: 'Required: product, sourceSet. Takes an import back, so the same files can be imported again. A record that a permission or version here already uses, or whose evidence says no or stop, stays and is listed under kept. This is not an erasure: use proof.erase when a person asks for their data to go.',
+    fields: {
+      product: importFields.product, sourceSet: about('Text. The sourceSet it was imported with.'),
+      sourceIds: about('Optional list of up to 1000 sourceId texts. Left out, the whole sourceSet.'),
+    },
+  },
   'job.cancel': { description: 'Required: captureId. Only a capture can be cancelled. A render is already complete.', fields: { captureId } },
   'job.status': {
     description: 'One of: jobId for a version, captureId for a take, planId for a film render, or key for a generation. Add look:true to jobId to see the image.',
@@ -242,8 +251,9 @@ export const productionFields: Record<string, { description: string; fields: Fie
     },
   },
   'proof.erase': {
-    description: 'Exactly one of assetId or requestId. Permanent. Take down and reconcile outside copies first.',
-    fields: { assetId: about('Text. A company original and everything made from it.'), requestId: about('Text. A participant\'s whole record. Only the installation owner\'s agent can do this.') },
+    description: 'Exactly one of assetId, recordId or requestId. Permanent. Take down and reconcile outside copies first.',
+    fields: { assetId: about('Text. A company original and everything made from it, with its imported record.'),
+      recordId: about('Text. An imported record from asset.search, for a quote that has no file. Importing the same export again does not bring it back.'), requestId: about('Text. A participant\'s whole record. Only the installation owner\'s agent can do this.') },
   },
   'proof.request.prepare': {
     description: 'Required: key, participant, prompts, recordingTerms, choices. Saves a private packet and link. Sends nothing. managedIssues lists each choice a managed link could not carry and why. Settle those before sending, because agreed terms cannot be edited.',

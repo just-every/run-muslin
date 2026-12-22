@@ -16,6 +16,7 @@ import {decodeBase64} from './library/input.ts'
 import {containWithdrawn} from './handoff.ts'
 import {key} from './proof/data.ts'
 import {publicLink} from './campaign.ts'
+import {filtered,forgetImports,searchSources} from './imported.ts'
 
 async function placementsWithCustody(store:Store,assetId?:string){
  const placements=await trace(store,assetId)
@@ -82,7 +83,7 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
   case 'studio': return studioView(store)
   case 'brand.get': return store.all<Brief>('brief')
   case 'brief.save': return saveBrief(store,input)
-  case 'asset.search': return search(store.db)
+  case 'asset.search': return filtered(input)?searchSources(store,input):search(store.db)
   case 'grant.find':return {items:await permissions(store,field(input,'assetId'))}
   case 'cut.find':{
    const cuts=await store.all<Cut>('cut',field(input,'assetId'))
@@ -169,17 +170,26 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
   }
   case 'proof.erase':{
    if(input.requestId!==undefined)return eraseParticipant(store,input,secret)
-   const id=field(input,'assetId')
+   // An imported quote can have no file, so its own record names it.
+   const record=input.recordId==null?null:field(input,'recordId')
+   if(record&&input.assetId!=null)throw new Refusal('Send assetId or recordId, not both')
+   if(record&&!await store.db.prepare('SELECT 1 FROM studio_import WHERE id=?').bind(record).first())throw new Refusal('Unknown imported record',404)
+   const held=record&&await store.db.prepare("SELECT id FROM studio_library_assets WHERE source='import:'||?").bind(record).first<{id:string}>()
+   const id=held?held.id:record??field(input,'assetId')
    if(await custodyAsset(store,id))throw new Refusal('Use the participant request ID to erase a proof-bound source',409)
-   await read(store.db,id)
+   const asset=record&&!held?null:(await read(store.db,id)).asset
+   const imported=record??(asset?.source.startsWith('import:')?asset.source.slice(7):null)
    if((await trace(store,id)).some(p=>p.kind!=='managed'&&p.status!=='removed'))throw new Refusal('Reconcile external copies before erasing placement details',409)
    const at=new Date().toISOString()
-   const fence=store.db.prepare('INSERT OR IGNORE INTO studio_erased VALUES(?,?)').bind(id,at)
+   const fence=store.db.prepare('INSERT OR IGNORE INTO studio_erased SELECT value,? FROM json_each(?)').bind(at,JSON.stringify(imported?[id,imported]:[id]))
+   // The import keeps its own copy of the words and bytes. Erasing the original has to take that too.
+   const forget=imported?forgetImports(store.db,[imported]):null
+   const forgotten=forget?[forget.records,forget.files(await forget.digests())]:[]
    const copies=await eraseCopies(store,input,secret,at,id)
    const remove=store.db.prepare('DELETE FROM studio_records WHERE id IN (SELECT record_id FROM studio_ingredients WHERE asset_id=?)').bind(id)
    if(store.writeBatch){
-    await store.writeBatch(fence,[...copies,remove,store.db.prepare('DELETE FROM studio_library_assets WHERE id=?').bind(id)])
-   }else await erase(store.db,id,[...copies,fence,remove])
+    await store.writeBatch(fence,[...copies,remove,store.db.prepare('DELETE FROM studio_library_assets WHERE id=?').bind(id),...forgotten])
+   }else await erase(store.db,id,[...copies,fence,remove],forgotten)
    return {erased:true}
   }
   default:throw new Refusal('Unknown studio action',404)

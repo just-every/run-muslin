@@ -57,16 +57,22 @@ export async function eraseCopies(store:Store, input:Input, secret:string|undefi
   : 'SELECT ? AS asset_id'
  const refs=await db.prepare(`WITH assets AS (${assets})
    SELECT asset_id AS ref FROM assets
-   UNION SELECT digest FROM studio_library_assets WHERE id IN (SELECT asset_id FROM assets)
+   -- One term for the digest and the imported record's ID, because D1 joins at most five.
+   UNION SELECT ref.value FROM studio_library_assets a,
+    json_each(json_array(a.digest,iif(a.source GLOB 'import:*',substr(a.source,8),a.digest))) ref
+    WHERE a.id IN (SELECT asset_id FROM assets)
    UNION SELECT record_id FROM studio_ingredients WHERE asset_id IN (SELECT asset_id FROM assets)
    UNION SELECT id FROM proof_sources WHERE request_id=?
    UNION SELECT id FROM proof_answers WHERE request_id=?`).bind(...(participant?[id,id]:[id]),id,id).all<{ref:string}>()
  const portability=await createPortability({db,policy})
+ const imported=participant?[]:refs.results.map(row=>row.ref).filter(ref=>ref.startsWith('move_'))
  const statements=await agentErasureStatements({
   db,map,secret,subject:{refs:JSON.stringify([id,...refs.results.map(row=>row.ref)]),operation:agentAdmission(input)?.operationId??null},
   tombstone:{erasure_id:crypto.randomUUID(),at},
   checkpoint:()=>portability.redactionStatements(),
  })
  return [...statements,...await portability.invalidateTransfersStatements(),...await portability.erasureStatements(
-  participant?'proof_requests':'studio_library_assets',{id})]
+  participant?'proof_requests':'studio_library_assets',{id}),
+  // An installation archive made before this must not bring the imported record back either.
+  ...(await Promise.all(imported.map(record=>portability.erasureStatements('studio_import',{id:record})))).flat()]
 }

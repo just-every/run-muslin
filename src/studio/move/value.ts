@@ -32,7 +32,8 @@ export function object(value: unknown, field: string): Record<string, unknown> {
 export function shape<const S extends Record<string, Read<unknown>>>(fields: S): Read<Shape<S>> {
   return (value, field) => {
     const input = object(value, field);
-    if (Object.keys(input).some((key) => !Object.hasOwn(fields, key))) invalid(field);
+    const unknown = Object.keys(input).find((key) => !Object.hasOwn(fields, key));
+    if (unknown !== undefined) invalid(`${field}.${unknown}`.slice(0, 200));
     const parsed: Record<string, unknown> = {};
     for (const [key, read] of Object.entries(fields)) {
       const item = read(Object.hasOwn(input, key) ? input[key] : undefined, `${field}.${key}`);

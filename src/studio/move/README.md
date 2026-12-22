@@ -18,6 +18,8 @@ comparison.
 | `columns` | Optional map from CSV field names below to exact headers in this export |
 | `items` | Optional array of source and step entries described below |
 | `files` | Optional array of `{ path, mimeType, base64, sha256? }` for supplied files |
+| `origin` | Optional `company` for a batch of files the company made itself, or `unverified`, the default |
+| `rightsRef` | Required with `origin: "company"`. The document or statement that says so |
 
 A source entry has `sourceId` and optional `title`, `text`, `legacyUrl`,
 `sourceDate`, `contributor: { name?, email?, company?, role? }`,
@@ -49,11 +51,14 @@ CSV accepts a UTF-8 BOM, quoted commas, doubled quotes, and multiline quoted
 cells. Common header aliases cover `sourceId`, `title`, `text`, `name`,
 `email`, `company`, `role`, `sourceDate`, `type`, `mediaPath`,
 `mediaUrl`, `mediaExpiresAt`, `mediaSha256`, `legacyUrl`,
-`consentChoice`, `consentTerms`, `consentDate`, and `consentEvidence`.
-A manifest item can supplement a row by `sourceId`. For an export without an
-ID column, set each supplement's `csvRow` to the one-based data record number
-and pair it with a stable `sourceId`. Keep those IDs on later exports or
-retries. CSV consent fields preserve the wording and observed response.
+`consentChoice`, `consentTerms`, `consentDate`, and `consentEvidence`. The names
+Senja and Testimonial.to publish for their exports are read as they are. The
+preview lists every other header in `unreadColumns`.
+A manifest item can supplement a row by `sourceId`. A row of an export without an
+ID column is named by who gave it, when, and what it says, so a later export
+meets the same records. Set a supplement's `csvRow` to the one-based data
+record number. A supplement may also give its own `sourceId`. Keep such IDs on
+later exports or retries. CSV consent fields preserve the wording and observed response.
 Structured permission evidence carries the identified authority and scope.
 
 Supported file types are MP4, QuickTime, WebM, PNG, JPEG, WebP, GIF, MP3, M4A,
@@ -98,7 +103,7 @@ matching subject and scope under current policy and rights state.
 ```ts
 interface ImportCallbacks {
   readImport(assetId: string): Promise<ImportState | null>
-  writePrivateImport(change: ImportWrite): Promise<"written" | "conflict">
+  writePrivateImport(change: ImportWrite): Promise<"written" | "conflict" | "erased">
 }
 ```
 
@@ -111,13 +116,15 @@ compare-and-set, persist the source mapping, immutable blobs and append-only
 evidence keyed by ID and version. A blob is identified by MIME type and
 SHA-256. Stage large native storage writes as private bytes and make the
 records and blobs visible together. Return `conflict` when the revision
-condition fails and `written` only once the complete change is readable.
+condition fails, `erased` when that record was erased here, and `written` only
+once the complete change is readable.
 
 `apply(input, callbacks)` and `reconcile(input, callbacks)` use the same
 deterministic operation. Asset IDs derive from product, source set, source ID
 and optional step ID. Existing origin bytes and evidence versions are
 immutable. A pending source can gain an original or attachment, and an existing
-asset can add later evidence versions. Resubmit the entries that need repair
+asset can add later evidence versions. A known use with a later `observedAt`
+replaces the earlier observation. An older or undated one changes nothing. Resubmit the entries that need repair
 with their original IDs and the newly supplied files. The receipts distinguish
 applied, unchanged, reconciled by readback, conflicting, failed reads, and
 uncertain writes. A conflict with the same evidence version or a different
@@ -231,5 +238,5 @@ JS
 Run the synthetic move-in, retry and restore flows.
 
 ```sh
-node --experimental-strip-types --test tests/move.test.mjs
+node --import tsx --test tests/move.test.mjs
 ```
