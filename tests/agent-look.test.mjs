@@ -58,7 +58,7 @@ test('an agent looks at two versions and publishes only the one that passes', as
 test('a large version arrives as a full-size copy, and an erased one not at all', async t => {
   const f = await fixture(t, ['studio:evidence:cut'])
   await f.upgradeSchema()
-  // Noise is the worst case for a PNG and still fits the 1 MiB request.
+  // Noise is the worst case for a PNG and still fits one request.
   const png = new PNG({ width: 480, height: 480 })
   let seed = 7
   for (let i = 0; i < png.data.length; i += 4) {
@@ -300,4 +300,116 @@ test('an imported no is not asked again, stays after undo, and an erased row sta
     assert.equal(erased.result.structuredContent.erased, true)
     for (const again of [first, second]) assert.equal((await f.tool('import.apply', { ...again, sourceSet })).receipts[0].field, 'source.erased')
   }
+})
+
+test('an agent brings a large original in by itself, in parts, and a refused one leaves nothing', async t => {
+  const f = await fixture(t, ['studio:transfer', 'studio:evidence:source'])
+  await f.upgradeSchema()
+  const staged = () => count(f, "SELECT count(*) AS n FROM studio_files WHERE digest LIKE 'part:%'")
+  // A full-size original: 8 MiB of a valid sound file.
+  const wav = size => {
+    const file = Buffer.alloc(size, 7)
+    file.write('RIFF', 0); file.writeUInt32LE(size - 8, 4); file.write('WAVEfmt ', 8)
+    for (const [at, value] of [[16, 16], [24, 48000], [28, 96000], [40, size - 44]]) file.writeUInt32LE(value, at)
+    for (const [at, value] of [[20, 1], [22, 1], [32, 2], [34, 16]]) file.writeUInt16LE(value, at)
+    file.write('data', 36)
+    return file
+  }
+  const parts = (file, size) => Array.from({ length: Math.ceil(file.length / size) }, (_, i) => ({ sha256: sha(file), bytes: file.length,
+    part: i + 1, parts: Math.ceil(file.length / size), base64: file.subarray(i * size, (i + 1) * size).toString('base64') }))
+  const film = wav(8 * 1024 * 1024), path = 'films/tour.wav'
+  const batch = (part, more = {}) => ({ product: 'media-library', sourceSet: 'drive', asOf: '2026-12-01T00:00:00Z',
+    items: [{ sourceId: path, media: { path } }], files: [{ path, mimeType: 'audio/wav', ...part, ...more }] })
+  const [one, two, three] = parts(film, 3_000_000)
+
+  // One byte over: refused with its size and the limit at the first part.
+  assert.match((await f.tool('import.apply', batch(one, { bytes: film.length + 1 }), f.token, 'studio_refused')).reason, /8388609 bytes.*8388608 bytes.*Nothing was stored/)
+  assert.deepEqual([await staged(), await count(f, 'SELECT count(*) AS n FROM studio_import')], [0, 0])
+  // Any order, and a part sent again after its answer was lost changes nothing.
+  assert.deepEqual((await f.tool('import.apply', batch(three))).waiting[0].missing, [1, 2])
+  await f.tool('import.apply', batch(one))
+  assert.deepEqual((await f.tool('import.apply', batch(one))).waiting[0].missing, [2])
+  const done = await f.tool('import.apply', batch(two))
+  assert.equal(done.waiting, undefined)
+  const [{ assetId }] = done.attached
+  assert.equal((await f.tool('asset.search', { assetId })).items[0].digest, sha(film))
+  assert.equal(await staged(), 0)
+  const again = await f.tool('import.apply', batch(two))
+  assert.deepEqual([again.receipts[0].status, again.attached[0].assetId, again.waiting], ['unchanged', assetId, undefined])
+  assert.equal(await count(f, `SELECT sum(length(data)) AS n FROM studio_files WHERE digest='${sha(film)}'`), Math.ceil(film.length / 3) * 4)
+
+  // The same for a single original, where a wrong part drops them all.
+  const jingle = wav(5000), about = { name: 'jingle.wav', mime: 'audio/wav', origin: 'company', source: 'Drive', rightsRef: 'Ours' }
+  const send = ({ base64, ...part }, refusal) => f.tool('asset.ingest', { ...about, ...part, bytesBase64: base64 }, f.token, refusal)
+  const [head, tail] = parts(jingle, 3000)
+  await send(head)
+  assert.match((await send({ ...tail, base64: head.base64 }, 'studio_refused')).reason, /They were dropped/)
+  assert.deepEqual((await send(head)).waiting.missing, [2])
+  const { id } = await send(tail)
+  assert.equal((await send(tail)).id, id)
+  assert.equal((await f.tool('asset.search', { assetId: id })).items[0].digest, sha(jingle))
+
+  // Parts nobody finishes stay for a day. The scheduled job drops them after that.
+  await send(parts(wav(7000), 3000)[0])
+  await f.scheduled()
+  assert.ok(await staged())
+  await f.storage().prepare("UPDATE studio_files SET part=part+? WHERE digest LIKE 'part:%' AND part<0").bind(25 * 3600 * 1000).run()
+  await f.scheduled()
+  assert.equal(await staged(), 0)
+
+  // With a person's approval on every call a part waits for the answer. A no takes it out of the store.
+  const headers = { Cookie: f.cookie }
+  assert.equal((await f.request('/agents/api/policy', { method: 'PUT', headers, body: { document: heldPolicy('sensitive') } })).status, 200)
+  const secret = wav(6000), [first] = parts(secret, 3000)
+  const { approval: { id: held } } = await f.tool('import.apply', batch(first, { path: 'secret.wav' }), f.token, 'approval_required')
+  const kept = () => f.storage().prepare("SELECT count(*) AS n FROM agent_door_approvals WHERE instr(saved,?)").bind(first.base64).first('n')
+  assert.equal(await kept(), 1)
+  const { approval } = await (await f.request('/agents/api/approvals/' + held, { headers })).json()
+  assert.equal((await f.request(`/agents/api/approvals/${held}/reject`, { headers, body: { revision: approval.revision, summary_sha256: approval.summary_sha256 } })).status, 200)
+  assert.deepEqual([await kept(), await staged()], [0, 0])
+})
+
+test('one erasure takes every imported record of a person, and no later export brings them back', async t => {
+  const f = await fixture(t, ['studio:transfer', 'studio:evidence:source', 'studio:proof'])
+  await f.upgradeSchema()
+  const wall = { product: 'senja', sourceSet: 'wall', asOf: '2026-12-01T00:00:00Z' }
+  const said = (sourceId, name, email, text, more = {}) => ({ sourceId, text, contributor: { name, ...(email && { email }) }, ...more })
+  const items = [said('a1', 'Ada Bell', 'Ada@Customer.example', 'It paid for itself.'), said('a2', 'Ada B.', 'ada@customer.example ', 'Second winter.'),
+    said('b1', 'Ada Bell', 'ada.bell@elsewhere.example', 'Another Ada.'), said('c1', 'Cy', 'cy@customer.example', 'Warm.')]
+  const { receipts } = await f.tool('import.apply', { ...wall, items })
+  const id = Object.fromEntries(items.map((item, i) => [item.sourceId, receipts.find(row => row.assetId && i === receipts.indexOf(row)).assetId]))
+  const video = { ...wall, product: 'company', sourceSet: 'inbox', items: [said('a3', 'Ada Bell', 'ada@customer.example', 'Third.', {
+    permissions: [{ sourceId: 'mail', version: 1, action: 'publication', decision: 'withdrawn' }] })] }
+  id.a3 = (await f.tool('import.apply', video)).receipts[0].assetId
+  const eraser = await f.authorize('eraser', 'studio:erasure', 'muslin-erasure')
+  const erase = async (payload, key) => {
+    const reply = await f.rpc(eraser, 'tools/call', { name: 'muslin.proof.erase', arguments: { payload, idempotency_key: key } })
+    return reply.result?.structuredContent ?? reply.result?._meta?.[failure] ?? reply.error.data
+  }
+  // The list first. A shared name is named and never taken by itself.
+  const email = 'ada@customer.example', list = await erase({ email }, 'list')
+  assert.deepEqual([list.erased, list.records.map(row => row.recordId).sort(), list.possible.map(row => row.recordId)],
+    [false, [id.a1, id.a2, id.a3].sort(), [id.b1]])
+  // Permission to erase is not permission to read what customers gave.
+  assert.doesNotMatch(JSON.stringify(list), /Ada|elsewhere/)
+  assert.equal(await count(f, 'SELECT count(*) AS n FROM studio_import'), 5)
+  assert.match((await erase({ email, recordIds: [id.a1, id.a2] }, 'short')).reason, /Nothing was erased.*Missing/s)
+  assert.match((await erase({ email, recordIds: [id.a1, id.a2, id.a3, id.c1] }, 'wide')).reason, /Nothing was erased.*not records of this address/s)
+  const recordIds = [id.a1, id.a2, id.a3]
+  assert.equal((await erase({ email, recordIds }, 'all')).erased, true)
+  // A second try after a lost answer is no error.
+  assert.equal((await erase({ email, recordIds }, 'all again')).erased, true)
+  const { items: left } = await f.tool('asset.search', { kind: 'customer' })
+  assert.deepEqual(left.map(item => item.imported.sourceId).sort(), ['b1', 'c1'])
+  // The same export, and a later one with a new row of hers under another ID.
+  assert.deepEqual((await f.tool('import.apply', { ...wall, items: [...items, said('a9', 'Ada', email, 'New words.')] })).receipts.map(row => row.field ?? row.status),
+    ['source.erased', 'source.erased', 'unchanged', 'unchanged', 'source.erased'])
+  assert.equal((await f.tool('import.apply', video)).receipts[0].field, 'source.erased')
+  assert.deepEqual((await f.tool('import.preview', { ...wall, items })).sources.map(row => row.field ?? row.status), ['source.erased', 'source.erased', 'ready', 'ready'])
+  // Her no went with the record, so the erasure itself keeps an agent from asking again.
+  assert.match((await f.tool('proof.request.prepare', { key: 'ada', participant: { name: 'Ada', contact: email }, prompts: ['May we?'],
+    recordingTerms: 'Private until you choose.', choices: [] }, f.token, 'studio_refused')).reason, /was erased here/)
+  for (const table of ['studio_import', 'studio_erased', 'agent_door_calls', 'agent_door_audit', 'agent_door_approvals', 'agent_door_events'])
+    for (const { value } of (await f.storage().prepare(`SELECT json_array(${(await f.storage().prepare(`PRAGMA table_info(${table})`).all()).results.map(row => row.name)}) AS value FROM ${table}`).all()).results)
+      assert.doesNotMatch(value, /ada@customer\.example|paid for itself/i, table)
 })

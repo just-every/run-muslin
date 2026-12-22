@@ -1,5 +1,5 @@
 import type { JsonSchema } from '../../modules/agent-door/index.ts'
-import { extraFields, productionFields } from './production-inputs.ts'
+import { callHolds, extraFields, partFields, partRule, productionFields } from './production-inputs.ts'
 
 type Fields = Record<string, JsonSchema>
 type Payload = { description: string; fields: Fields }
@@ -54,7 +54,8 @@ export function payloadFields(origin: string): Record<string, Payload> {
         origin: text('company for a file the company made, including a screenshot of its own product. third-party and unverified files are stored but cannot carry a permission. product needs capture.prepare and a recorded take.'),
         source: text('What it shows and where it came from, for example the screen and build captured.'),
         rightsRef: text('The document or statement that allows its use.'),
-        bytesBase64: text('Standard base64. The whole request is limited to 1 MiB, so keep the file under about 750 KB. Save a larger capture as JPEG. A person can add files up to 8 MiB in the studio.'),
+        bytesBase64: text('Standard base64 of the file, or of this part of it. ' + callHolds + ' ' + partRule),
+        sha256: text('With part. 64 lowercase hex characters of the whole file.'), ...partFields,
         capturedAt: text('Optional UTC time such as 2026-12-01T09:00:00Z.'),
       },
     },

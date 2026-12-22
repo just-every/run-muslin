@@ -1,4 +1,6 @@
-import { base64Size, blobKey, fileInput, MAX_FILE_BATCH, type PortableFile, reference, verifyFile } from "./files.ts";
+import { base64Size } from "../library/input.ts";
+import { blobKey, fileInput, type HeldFile, type ImportFile, MAX_FILE_BATCH, reference, verifyFile } from "./files.ts";
+import { matchesMedia } from "./media.ts";
 import { type FileRef, MAX_ITEMS, type PermissionEvidence, type Product, proofProduct, type SourceAsset } from "./model.ts";
 import { csvItem, envelope, type Item, item, link, linkExpiry, readCsv, referenceUrl } from "./readers.ts";
 import { assetIdOf, rowIdentity } from "./identity.ts";
@@ -23,11 +25,17 @@ type Rejected = { location: Location; status: "rejected"; field: string; sourceI
 type Result = SourceResult | Rejected;
 type Batch = ReturnType<typeof envelope>;
 
-async function readFiles(inputs: unknown[]) {
-  const paths = new Map<string, PortableFile>();
-  const files = new Map<string, PortableFile>();
+async function readFiles(inputs: unknown[], held: ReadonlyMap<string, HeldFile>) {
+  const paths = new Map<string, ImportFile>();
+  const files = new Map<string, ImportFile>();
   const report: FileResult[] = [];
   const conflicts = new Set<string>();
+  const add = (index: number, name: string, blob: ImportFile) => {
+    const previous = paths.get(name);
+    if (previous && (previous.sha256 !== blob.sha256 || previous.mimeType !== blob.mimeType)) conflicts.add(name);
+    if (!previous) paths.set(name, blob);
+    report.push({ index, status: previous ? "duplicate" : "accepted", ...reference(name, blob) });
+  };
   let total = 0;
   for (const [i, raw] of inputs.entries()) {
     const index = i + 1;
@@ -38,16 +46,17 @@ async function readFiles(inputs: unknown[]) {
       const input = fileInput(raw, field);
       total += Math.max(0, base64Size(input.base64));
       if (total > MAX_FILE_BATCH) invalid("files");
-      const blob = await verifyFile(input, field);
-      const previous = paths.get(name);
-      if (previous && (previous.sha256 !== blob.sha256 || previous.mimeType !== blob.mimeType)) conflicts.add(name);
-      if (!previous) paths.set(name, blob);
-      report.push({ index, status: previous ? "duplicate" : "accepted", ...reference(name, blob) });
+      add(index, name, await verifyFile(input, field));
     } catch (error) {
       if (!(error instanceof MoveError) || error.field === "files") throw error;
       if (name) conflicts.add(name);
       report.push({ index, ...(name && { path: name }), status: "rejected", field: error.field });
     }
+  }
+  for (const [name, file] of held) {
+    const index = report.length + 1;
+    if (matchesMedia(file.stored.bytes, file.mimeType)) add(index, name, file);
+    else report.push({ index, path: name, status: "rejected", field: `${name}.mimeType` });
   }
   const results = report.map((entry): FileResult => {
     if (entry.status === "rejected") return entry;
@@ -63,7 +72,7 @@ async function readFiles(inputs: unknown[]) {
   return { paths, files, results };
 }
 
-function supportedOriginal(product: Product, file: PortableFile): boolean {
+function supportedOriginal(product: Product, file: ImportFile): boolean {
   const type = file.mimeType;
   if (product === "screen-studio") return type === "video/mp4";
   if (product === "canva" || product === "arcade" || product === "supademo") {
@@ -97,7 +106,7 @@ export function evidenceStatus(entry: PermissionEvidence, source: SourceAsset, a
 type Source = Item & { sourceId: string };
 type Content = Omit<Source, "csvRow" | "steps">;
 async function sourceResult(
-  batch: Batch, value: Content, location: Location, paths: Map<string, PortableFile>,
+  batch: Batch, value: Content, location: Location, paths: Map<string, ImportFile>,
   stepParent?: { id: string; position: number; legacyUrl?: string },
 ): Promise<SourceResult> {
   const sourceKey = {
@@ -220,14 +229,14 @@ function duplicateSources(entries: Result[]): Result[] {
   });
 }
 
-export async function buildPreview(input: Record<string, unknown>) {
+export async function buildPreview(input: Record<string, unknown>, held: ReadonlyMap<string, HeldFile> = new Map()) {
   const batch = envelope(input, "input");
   if (!batch.csv && batch.columns) invalid("columns");
   if (batch.origin === "company" && proofProduct(batch.product)) invalid("origin");
   if (batch.origin === "company" && !batch.rightsRef) invalid("rightsRef");
   const { rows, unreadColumns, hasIds } = batch.csv ? readCsv(batch.csv, batch.product, batch.columns)
     : { rows: [], unreadColumns: undefined, hasIds: true };
-  const { paths, files, results: fileResults } = await readFiles(batch.files ?? []);
+  const { paths, files, results: fileResults } = await readFiles(batch.files ?? [], held);
   const entries: Result[] = [];
   const supplements = new Map<string, { index: number; value: Item }>();
   const blocked = new Set<string>();

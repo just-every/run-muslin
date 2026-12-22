@@ -1,6 +1,8 @@
+import { base64Size } from "../library/input.ts";
 import { matchesRecording } from "./recording-format.ts";
 import { matchesMedia } from "./media.ts";
 import { mime, type FileRef } from "./model.ts";
+import type { StoredOriginal } from "../stored.ts";
 import { digest, invalid, optional, path, sha256, shape, str } from "./value.ts";
 
 const MAX_FILE = 16 * 1024 * 1024;
@@ -10,14 +12,12 @@ const base64Text = str(MAX_BASE64);
 export const fileInput = shape({ path, mimeType: mime, base64: base64Text, sha256: optional(digest) });
 export const portableFile = shape({ mimeType: mime, base64: base64Text, sha256: digest });
 export type PortableFile = ReturnType<typeof portableFile>;
+/** A file of an import: sent in this request, or already in the database because it came in parts. */
+export type HeldFile = Pick<PortableFile, "mimeType" | "sha256"> & { stored: StoredOriginal };
+export type ImportFile = PortableFile | HeldFile;
 
 export function blobKey(file: Pick<PortableFile, "mimeType" | "sha256">): string {
   return `${file.mimeType}:${file.sha256}`;
-}
-
-export function base64Size(base64: string): number {
-  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
-  return base64.length * 3 / 4 - padding;
 }
 
 function decode(base64: string, field: string): Uint8Array<ArrayBuffer> {
@@ -51,6 +51,6 @@ export async function verifyFile(
   return { mimeType: input.mimeType, sha256: hash, base64: input.base64 };
 }
 
-export function reference(path: string, file: PortableFile): FileRef {
+export function reference(path: string, file: ImportFile): FileRef {
   return { path, mimeType: file.mimeType, sha256: file.sha256 };
 }

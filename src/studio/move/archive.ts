@@ -1,4 +1,5 @@
-import { base64Size, blobKey, MAX_FILE_BATCH, portableFile, verifyFile } from "./files.ts";
+import { base64Size } from "../library/input.ts";
+import { blobKey, MAX_FILE_BATCH, portableFile, verifyFile } from "./files.ts";
 import { historyText } from "./history-value.ts";
 import { checkProof, orderProof, proofHistory, proofIngredients } from "./proof-history.ts";
 import { asset, fileRef, MAX_FILES, permission } from "./model.ts";

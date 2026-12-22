@@ -2,6 +2,8 @@ import { containWithdrawn } from './studio/handoff.ts'
 import { sendDueStudioEvent, studioEventStatement } from './studio/agent/index.ts'
 import { Store } from './studio/store.ts'
 import { paused } from './studio/admission.ts'
+import { expirePieces } from './studio/parts.ts'
+import { expireReplayCalls } from './modules/agent-door/index.ts'
 import { studioResponse } from './studio/routes'
 import { withDemo } from './modules/demo/index.mjs'
 import { rejectedResponse } from './base/rejected-response'
@@ -31,6 +33,9 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async scheduled(controller,bindings) {
     const env=runtimeBindings(bindings)
     const store=new Store(env.DB,'scheduler')
+    // Forgetting what is over goes on while agents are paused.
+    await expireReplayCalls({options:{db:env.DB},now:Date.now})
+    await expirePieces(env.DB,Date.now())
     if(await paused(store))return
     await containWithdrawn(store)
     if(!env.RER_OWNER_CLAIM_ISSUER)return

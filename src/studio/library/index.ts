@@ -1,4 +1,5 @@
 import type { WriteBatch } from '../store.ts';
+import type { StoredOriginal } from '../stored.ts';
 import { validateMedia } from './format.ts';
 import { CHUNK_CHARS, decodeBase64, LibraryError, MAX_ASSET_BYTES, parseInput } from './input.ts';
 import type { Evidence, Origin } from './input.ts';
@@ -67,8 +68,9 @@ function storageError(action: string, cause?: unknown, name?: string): LibraryEr
   return new LibraryError('storage_error', `Private media storage failed to ${action}`, undefined, name, { cause });
 }
 
-export function ingest(db: D1Database, actor: string, input: Record<string, unknown>, writeBatch?: WriteBatch): Promise<Asset> {
-  return writeAsset(db, actor, input, undefined, writeBatch);
+export function ingest(db: D1Database, actor: string, input: Record<string, unknown>, writeBatch?: WriteBatch,
+  stored?: StoredOriginal): Promise<Asset> {
+  return writeAsset(db, actor, input, undefined, writeBatch, stored);
 }
 
 // This entry point receives evidence from trusted server-side capture code.
@@ -78,8 +80,8 @@ export function ingestObservedCapture(db: D1Database, actor: string, input: Reco
 }
 
 async function writeAsset(db: D1Database, actor: string, input: Record<string, unknown>,
-  observation?: VerifiedCapture, writeBatch?: WriteBatch): Promise<Asset> {
-  const parsed = parseInput(actor, input);
+  observation?: VerifiedCapture, writeBatch?: WriteBatch, held?: StoredOriginal): Promise<Asset> {
+  const parsed = parseInput(actor, input, held?.bytes);
   const claimedOrigin = parsed.origin;
   const supplied = parsed.evidence === null ? undefined : JSON.parse(parsed.evidence) as Evidence;
   const provenance = observation ?? { status: 'supplied', claimedOrigin } as const;
@@ -118,10 +120,12 @@ async function writeAsset(db: D1Database, actor: string, input: Record<string, u
         .bind(id, data.name, data.mime, data.origin, digest, data.source, data.rightsRef,
           createdAt, data.capturedAt, actor, data.evidence, data.bytes.length, digest, data.origin, data.origin, data.origin, ...captureArgs),
     ];
-    for (let start = 0; start < data.base64.length; start += CHUNK_CHARS) {
+    const characters = Math.ceil(data.bytes.length / 3) * 4;
+    for (let start = 0; start < characters; start += CHUNK_CHARS) {
+      const end = Math.min(start + CHUNK_CHARS, characters);
+      const chunk = held?.slice(start, end) ?? { sql: '?', key: data.base64.slice(start, end) };
       statements.push(db.prepare(`INSERT INTO studio_library_chunks (asset_id, ordinal, base64)
-        SELECT id, ?, ? FROM studio_library_assets WHERE id = ?`)
-        .bind(start / CHUNK_CHARS, data.base64.slice(start, start + CHUNK_CHARS), id));
+        SELECT id, ${start / CHUNK_CHARS}, ${chunk.sql} FROM studio_library_assets WHERE id = ?`).bind(chunk.key, id));
     }
     const lookup = db.prepare(`SELECT ${columns} FROM studio_library_assets WHERE source = ? AND digest = ? ${captureOpen}`)
       .bind(data.source, digest, ...captureArgs);
@@ -188,7 +192,7 @@ function validateId(id: string): void {
   }
 }
 
-export async function read(db: D1Database, id: string): Promise<{ asset: Asset; bytes: Uint8Array }> {
+export async function read(db: D1Database, id: string): Promise<{ asset: Asset; bytes: Uint8Array<ArrayBuffer> }> {
   validateId(id);
   let assets: D1Result<AssetRow>;
   let chunks: D1Result<Chunk>;

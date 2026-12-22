@@ -591,7 +591,9 @@ test('erasure removes an approved original and its replay without cancelling ano
  assert.ok(assetId)
  assert.equal(refusal(await invoke('asset.ingest',other,'blue-upload')),'approval_required')
  const retained=value=>f.sqlite.prepare('SELECT count(*) AS n FROM agent_door_approvals WHERE instr(saved,?)').get(value).n
- assert.ok(retained(original.bytesBase64))
+ // Once the call is over, only the library holds the file.
+ assert.equal(retained(original.bytesBase64),0)
+ assert.equal(retained(other.bytesBase64),1)
  const erase=()=>invoke('proof.erase',{assetId},'remove-indigo')
  await approve(await erase())
  assert.equal((await erase()).result.structuredContent.erased,true)
@@ -618,7 +620,7 @@ test('erasure removes an approved original and its replay without cancelling ano
   await approve(await call())
   receipts[action]=(await call()).result.structuredContent
   if(action==='capture.attach'){
-   assert.ok(retained(samples.frame))
+   assert.equal(retained(samples.frame),0)
    await approve(await invoke('proof.erase',{assetId:receipts[action].asset.id},'erase-frame'))
    assert.equal(refusal(await call()),'subject_erased')
    for(const value of [samples.frame,samples.takeId,samples.frameHash]){

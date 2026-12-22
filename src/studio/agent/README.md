@@ -39,7 +39,7 @@ Use the address `rer dev` printed as `RER_READY`. Keep the key and grant files o
 
 - Record only permission you were given. `rights.check` should return `allowed: true` and `managedIssue: null` before you make a version. Otherwise it names the term or the publisher, audience or territory to fix.
 - `origin: "product"` is for a take from the [capture runner](#make-a-film-or-capture). An agent upload with that label is refused before it is stored.
-- Requests are limited to 1 MiB. Save a capture over about 750 KB as JPEG, or ask a person to add it in the studio.
+- An original can hold 8,388,608 bytes. One call holds about 6 MB of files, or about 1.3 MB if a person has to approve it. [Send a larger one in parts](#send-a-large-file).
 - [Look at each version](#look-at-a-version) before you publish it, and publish only those that pass. To fix one, call `muslin.project.edit` with its `cutId` and the new `hook` or `crop`, then look again.
 - Publishing makes `<origin>` plus the returned `url` open to anyone. It is listed nowhere.
 - `originDelivery` counts loads of each link by revision and day. Your own checks count. It cannot tell people apart or record clicks, so give both versions the same exposure and judge the click-through where the image is shown.
@@ -66,8 +66,26 @@ Run `node tests/creative-week.mjs` after a build to play [a full week](../../../
 - The authority is the one that reads the version: `studio:read`, and `studio:evidence:cut` until it is published, for your own sponsor's versions. A version made from a participant's answer shows their words, so it also needs `studio:evidence:source`.
 - A version whose permission was withdrawn or has ended, or whose source was erased, returns `studio_refused`. Pause and Stop close looking with every other call.
 - Only still images can be looked at. A film or contribution page is refused.
-- The door limits requests to 1 MiB. It does not limit replies. Some clients cap what a tool may return, so raise that limit if the image is missing.
+- The door limits requests, not replies. Some clients cap what a tool may return, so raise that limit if the image is missing.
 - Under company approval the image comes with the approved call when you repeat it with `requestState`. The saved approval never holds it.
+
+## Send a large file
+
+`muslin.asset.ingest`, `muslin.import.apply` and `muslin.import.reconcile` take an original up to 8,388,608 bytes (text and captions 1,048,576). Send one of up to about 6 MB whole. Cut a larger one, or one over 1.3 MB when a person approves each call.
+
+1. Take the SHA-256 and the size of the whole file. Cut its bytes every 3,000,000, or every 1,200,000 under approval, and encode each part as base64. Every part but the last must hold a multiple of 3 bytes.
+2. Send each part in its own call with its own `idempotency_key`. Every call repeats the same `sha256`, `bytes` and `parts`:
+
+```json
+{"name":"muslin.import.apply","arguments":{"payload":{"product":"media-library","sourceSet":"drive","asOf":"2026-12-01T00:00:00Z","items":[{"sourceId":"films/tour.mp4","media":{"path":"films/tour.mp4"}}],"files":[{"path":"films/tour.mp4","mimeType":"video/mp4","sha256":"<of the whole file>","bytes":7340032,"part":1,"parts":3,"base64":"<part 1>"}]},"idempotency_key":"tour-1-of-3"}}
+```
+
+3. `waiting` names the parts still missing. The last to arrive checks the whole file and stores it. `asset.ingest` then returns the original as usual. An import returns it under `attached`.
+4. After a lost answer send the same part again. Once the file is stored any part of it returns the stored original. If the whole does not match its `sha256`, every part is dropped and you start again.
+
+A file above the limit is refused at its first part, with its size and the limit, and nothing is stored. Parts nobody finishes are dropped after a day. A call refused or left without an answer by the approver keeps nothing of the file.
+
+Measured on a local Worker and database, with an original of 8,388,608 bytes: 40 MB of memory over idle for a part of 3,000,000 bytes, and 49 to 76 MB for the last one. One file of 6,000,000 bytes sent whole took 82 to 91 MB. A folder of 40 originals, one call after the other, peaked at 112 MB, database included. A Worker has 128 MB, so do not send several large calls at once.
 
 ## Save exact policy limits
 
@@ -326,7 +344,16 @@ Both queue cursors crossed two empty windows independently over the update. The 
 
 Confirm authority for permanent deletion. To stop a use, record the withdrawal and verify closed links. Check `muslin.placement.find` with `studio:read` and reconcile outside copies before asset erasure. A proof-bound asset requires its participant request ID and the installation owner. Hold related work while checking the record.
 
-Choose **one** of these `tools/call` examples. Replace the synthetic ID and keep the same operation key for that call. MCP requires `studio:erasure` (installer job `muslin-erasure`), the current sponsor and policy approval where required. Pause and Stop still apply. A signed-in studio operator can submit the same payload alone to `POST /api/studio/proof.erase` as same-origin JSON.
+To erase everything imported about one person, send their address alone first. It erases nothing. `records` lists every imported record of that address. `possible` lists records with only the same name, or in which this address answered for somebody else: they stay unless you know better. `requests` need their own call with `requestId`. With `studio:erasure` alone you see which records they are and not whose names or words: that also takes `studio:evidence:source`, and the state of a request `studio:evidence:status`. Then send the address again with every `recordId`:
+
+```json
+{"name":"muslin.proof.erase","arguments":{"payload":{"email":"ada@customer.example"},"idempotency_key":"ada-list"}}
+{"name":"muslin.proof.erase","arguments":{"payload":{"email":"ada@customer.example","recordIds":["move_1","move_2","move_3"]},"idempotency_key":"ada-erase"}}
+```
+
+They go together or not at all, up to 25 at once. If the list has changed, the call says so and erases nothing. An approval shows the record IDs without the address, so tell the person who approves it whose they are. A waiting call that names the address is closed. That also closes one naming a longer address that contains it, such as `joann@` for `ann@`: send that one again. Muslin keeps a one-way mark of the address, so no later import from that address brings the person back and no agent can ask them again. A signed-in person can still decide to.
+
+For anything else choose **one** of these `tools/call` examples. Replace the synthetic ID and keep the same operation key for that call. MCP requires `studio:erasure` (installer job `muslin-erasure`), the current sponsor and policy approval where required. Pause and Stop still apply. A signed-in studio operator can submit the same payload alone to `POST /api/studio/proof.erase` as same-origin JSON.
 
 ```json
 {"name":"muslin.proof.erase","arguments":{"payload":{"assetId":"asset-17"},"idempotency_key":"erase-asset-17"}}
@@ -447,7 +474,7 @@ At `8873dcb` the two existing managed-origin journeys passed. A synthetic `musli
 
 [The Worker tests](../../../tests/managed-origin.test.mjs) contain the exact synthetic calls, including a 21-step walkthrough edit, a 33-citation story, missing evidence, the old counter schema, inclusive horizon pages, expiry and withdrawal. Rebuild before running `node --test tests/managed-origin.test.mjs`. These changes need no migration. To roll back the software, restore the prior build and keep the data. Older editors may refuse new drafts beyond their previous limits. Preserve recorded versions and restrictions.
 
-The shared agent door defaults to a 1 MiB JSON request and 600 requests per minute. Base installer grants accept one hour through 90 days. The issuer chooses the actual lifetime. No action extends a grant. Worker memory, D1 row and query limits, source file validation and delivery constraints still apply. A successful walkthrough edit does not establish that a large release fits one Worker invocation. Only the participant or rights holder can supply their evidence, and only the external controller can confirm removal of its copy.
+The shared agent door takes 8 MiB of JSON in one request and 600 requests per minute. A call held for a person's approval carries at most 1,800,000 bytes of arguments. Base installer grants accept one hour through 90 days. The issuer chooses the actual lifetime. No action extends a grant. Worker memory, D1 row and query limits, source file validation and delivery constraints still apply. A successful walkthrough edit does not establish that a large release fits one Worker invocation. Only the participant or rights holder can supply their evidence, and only the external controller can confirm removal of its copy.
 
 ## Make a film or capture
 
@@ -457,7 +484,7 @@ Keep the sponsor, decision ID, exact arguments and a stable operation key for ea
 2. Call `capture.attach` per completed file with both IDs, `stepId`, `file`, the ordered `manifest`, `bytesBase64` and the supervisor's `observation`. Verify each asset ID and digest. Supplied files without that observation stay private and unverified. Never infer completion from a single attachment.
 3. With `studio:edit`, call `project.edit` with `briefId`, the [timeline](../../../scripts/render/README.md) object and its exact JSON string as `document`. Keep whitespace and the returned digest. Use 1–128 source entries, 1–24 scenes and at most 120 seconds. Count every distinct revision once toward 160 MiB for saving and every selected revision once toward 24 MiB for verified rendering. Two IDs with identical bytes count twice. Keep every use and restriction on repeated references.
 4. With `studio:render`, request a plan from `render.start` with the saved `editId`, variant, file, publisher, territory, purpose and alt text. Verify `job.status` by `planId`, including exact originals, grants and disclosures. Run the trusted supervisor and attach the observed output through `render.start` with a separate operation key. Verify the cut ID, output digest and current use. Unpublished cut lookup by `jobId` needs both `studio:read` and `studio:evidence:cut`.
-5. Limit the document to 250,000 UTF-16 code units and 512 KiB UTF-8. Originals and attachments each allow 8 MiB. MCP caps the **whole JSON request** at 1,048,576 bytes, including both timeline representations, base64 and receipts. Measure before sending. If over budget, stop and report which limit was exceeded. Never truncate, substitute a different revision, omit a restriction or split an authorized operation into additional writes.
+5. Limit the document to 250,000 UTF-16 code units and 512 KiB UTF-8. Originals and attachments each allow 8 MiB. MCP caps the **whole JSON request** at 8,388,608 bytes, or its arguments at 1,800,000 when a person has to approve the call. That includes both timeline representations, base64 and receipts, so a take or render over about 6 MB is for a person to add. Measure before sending. If over budget, stop and report which limit was exceeded. Never truncate, substitute a different revision, omit a restriction or split an authorized operation into additional writes.
 
 ### Local Worker measurements and reversal, 2026-12-20 12:31 UTC
 

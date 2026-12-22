@@ -1,16 +1,25 @@
-import {apply,preview,type ImportCallbacks,type ImportState} from './move/index.ts'
+import {apply,type ImportCallbacks,type ImportState} from './move/index.ts'
 import {exportHistory,restoreHistory,searchHistory} from './move/stored-history.ts'
-import {field,type Store,type Input} from './store.ts'
+import {field,Refusal,type Store,type Input} from './store.ts'
 import {ingest,LibraryError} from './library/index.ts'
 import {undoImport} from './imported.ts'
+import {addressMarker,giverAddresses} from './import-consent.ts'
 import {markCompany,requirePerson,vouchImport} from './vouch.ts'
-import {importedBytes} from './move/archive-bytes.ts'
+import type {ImportFile} from './move/files.ts'
+import {buildPreview} from './move/preview.ts'
+import {settlePart,splitParts,takePart} from './import-parts.ts'
+import {storedOriginal} from './stored.ts'
 
 export {encode} from './move/archive-bytes.ts'
 
-function chunks(store:Store,key:string,data:string){
- const sql=[]
- for(let i=0;i<data.length;i+=200000)sql.push(store.db.prepare('INSERT OR IGNORE INTO studio_files VALUES(?,?,?)').bind(key,i,data.slice(i,i+200000)))
+/** The bytes go in only with the record that needs them. A source that is gone meanwhile stops the whole write. */
+function chunks(store:Store,file:ImportFile,id:string,revision:string){
+ const sql=[],size='stored' in file?Math.ceil(file.stored.bytes.length/3)*4:file.base64.length
+ for(let i=0;i<size;i+=200000){
+  const end=Math.min(i+200000,size),chunk='stored' in file?file.stored.slice(i,end):{sql:'?',key:file.base64.slice(i,end)}
+  sql.push(store.db.prepare(`INSERT INTO studio_files SELECT ?,${i},${chunk.sql}
+   WHERE EXISTS(SELECT 1 FROM studio_import WHERE id=? AND revision=?) ON CONFLICT DO NOTHING`).bind(file.sha256,chunk.key,id,revision))
+ }
  return sql
 }
 function callbacks(store:Store):ImportCallbacks{
@@ -23,28 +32,48 @@ function callbacks(store:Store):ImportCallbacks{
   async writePrivateImport({source,appendEvidence,expectedRevision,files,rowAssetId}){
    const prior=await this.readImport(source.id)
    if((prior?.revision??null)!==expectedRevision)return 'conflict'
-   if(!prior&&await db.prepare('SELECT 1 FROM studio_erased WHERE asset_id IN (?,?)').bind(source.id,rowAssetId??source.id).first())return 'erased'
+   const permissions=[...prior?.permissions??[],...appendEvidence]
+   const under=JSON.stringify([...prior?[]:[source.id,rowAssetId??source.id],...await Promise.all(giverAddresses(source,permissions).map(addressMarker))])
+   const gone='SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))'
+   if(await db.prepare(gone).bind(under).first())return 'erased'
    const revision=crypto.randomUUID()
-   const body=JSON.stringify({revision,source,permissions:[...prior?.permissions??[],...appendEvidence]})
+   const body=JSON.stringify({revision,source,permissions})
+   // An erasure can finish between the check and the write.
    const write=expectedRevision?
-    db.prepare('UPDATE studio_import SET revision=?,body=? WHERE id=? AND revision=?').bind(revision,body,source.id,expectedRevision):
-    db.prepare('INSERT OR IGNORE INTO studio_import VALUES(?,?,?)').bind(source.id,revision,body)
-   const results=await db.batch([write,...files.flatMap(f=>chunks(store,f.sha256,f.base64))])
+    db.prepare(`UPDATE studio_import SET revision=?,body=? WHERE id=? AND revision=? AND NOT EXISTS(${gone})`).bind(revision,body,source.id,expectedRevision,under):
+    db.prepare(`INSERT OR IGNORE INTO studio_import SELECT ?,?,? WHERE NOT EXISTS(${gone})`).bind(source.id,revision,body,under)
+   const results=await db.batch([write,...files.flatMap(f=>chunks(store,f,source.id,revision))])
    if(!results[0].meta.changes)return 'conflict'
    return 'written'
   }
  }
 }
+type Report=Awaited<ReturnType<typeof buildPreview>>['report']
+// An answer is kept for a while, so it must not hold what an erased person said.
+const withoutErased=(report:Report,erased:Set<string>)=>({...report,sources:report.sources.map(entry=>'source' in entry&&erased.has(entry.source.id)
+ ?{location:entry.location,status:'rejected' as const,field:'source.erased'}:entry)})
+async function previewHere(store:Store,input:Input){
+ const {report,accepted,rowAssetIds}=await buildPreview(input)
+ const names=await Promise.all(accepted.map(async({source,permissions})=>({id:source.id,under:[source.id,rowAssetIds.get(source.id)??source.id,
+  ...await Promise.all(giverAddresses(source,permissions.map(entry=>entry.evidence)).map(addressMarker))]})))
+ const {results}=await store.db.prepare('SELECT asset_id AS name FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(names.flatMap(entry=>entry.under))).all<{name:string}>()
+ const gone=new Set(results.map(row=>row.name))
+ return withoutErased(report,new Set(names.flatMap(entry=>entry.under.some(name=>gone.has(name))?[entry.id]:[])))
+}
 export async function transfer(store:Store,action:string,input:Input){
- if(action==='import.preview')return preview(input)
+ const split=['import.preview','import.apply','import.reconcile'].includes(action)?splitParts(input):null
+ // A preview checks the size of a file in parts. Its media is checked once it is whole.
+ if(action==='import.preview')return split?{...!split.alone&&await previewHere(store,split.batch),inParts:[split.piece.name]}:previewHere(store,input)
  if(action==='import.undo')return undoImport(store,input)
  if(action==='import.vouch')return vouchImport(store,input)
  if(action==='archive.search')return searchHistory(store,input)
  if(action==='archive.export')return exportHistory(store,input)
  if(action==='archive.restore')return restoreHistory(store,input)
  if(input.origin==='company')requirePerson(input)
+ const taken=split&&await takePart(store,split)
+ if(split?.alone&&!taken?.held.size)return {receipts:[],attached:[],waiting:taken?.waiting}
  const ops=callbacks(store)
- const result=await apply(input,ops)
+ const result=await apply(split?.batch??input,ops,taken?.held)
  const attached:{source:string;assetId?:string;issue?:string}[]=[],states:ImportState[]=[]
  for(const r of result.receipts){
   if(!['applied','unchanged','reconciled'].includes(r.status))continue
@@ -55,8 +84,10 @@ export async function transfer(store:Store,action:string,input:Input){
   // A file somebody has vouched for since stays as it is.
   const held=await store.db.prepare('SELECT id FROM studio_library_assets WHERE source=? AND digest=?').bind('import:'+r.assetId,f.sha256).first<{id:string}>()
   if(held){attached.push({source:r.assetId,assetId:held.id});continue}
+  const original=await storedOriginal(store.db,f.sha256)
+  if(!original)throw new Refusal('Imported original is unavailable',409)
   try{
-   const a=await ingest(store.db,store.actor,{name:f.path.split('/').pop(),mime:f.mimeType,origin:'unverified',rightsRef:'Private import. Check original evidence before use.',source:'import:'+r.assetId,bytesBase64:await importedBytes(store,f.sha256)})
+   const a=await ingest(store.db,store.actor,{name:f.path.split('/').pop(),mime:f.mimeType,origin:'unverified',rightsRef:'Private import. Check original evidence before use.',source:'import:'+r.assetId},undefined,original)
    attached.push({source:r.assetId,assetId:a.id})
   }catch(e){
    if(!(e instanceof LibraryError))throw e
@@ -70,5 +101,7 @@ export async function transfer(store:Store,action:string,input:Input){
    if(entry.assetId&&reason)entry.issue=reason
   }
  }
- return {...result,attached}
+ const waiting=split?taken?.waiting.length?taken.waiting:await settlePart(store,split,result):[]
+ const erased=new Set(result.receipts.filter(r=>'field' in r&&r.field==='source.erased').map(r=>r.assetId))
+ return {...result,preview:withoutErased(result.preview,erased),attached,...(waiting.length&&{waiting})}
 }

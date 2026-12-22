@@ -7,7 +7,7 @@ import { paused, isStudioRole } from '../access.ts'
 import { eventRef, type StudioEvent } from './events.ts'
 import { payloadFields, payloadSchema } from './inputs.ts'
 import type { Picture } from './look.ts'
-import { businessBatch, executeAs, isRecord, payloadOf, type Execute } from './native.ts'
+import { businessBatch, executeAs, isRecord, listsErasure, payloadOf, type Execute } from './native.ts'
 import { resourceName, resourceRef, resourceScope, resourceUri, type ResourceRef } from './resources.ts'
 
 type Authority = { subject: string; widens: boolean }
@@ -94,7 +94,7 @@ export function studioTools(execute: Execute, origin = 'this installation\'s ori
         const { classes: facts, authority } = await plan(args, ctx)
         const access = facts.find(item => item?.class === 'access')
         const direction = authority ? authority.widens ? 'widens' : 'narrows' : undefined
-        if (fixedClasses[action]?.some(required => !facts.some(item => item?.class === required))
+        if (!listsErasure(action, payloadOf(args)) && fixedClasses[action]?.some(required => !facts.some(item => item?.class === required))
           || Boolean(access) !== Boolean(authority) || access?.facts?.direction !== direction) {
           throw new ToolRefusal('native_classification_invalid','Muslin answered this call\'s classification in a shape the door cannot read; nothing ran.',{next:'Report native_classification_invalid with the tool name to the person you work for and carry on with other tools.'})
         }

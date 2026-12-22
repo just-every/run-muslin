@@ -33,7 +33,7 @@ function permissionOf(state:ImportState,company:boolean,now:string):Permission{
 }
 
 type Request={requestId:string;name:string;state:string}
-async function requestsByContact(store:Store){
+export async function requestsByContact(store:Store){
  const {results}=await store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,lower(trim(json_extract(specification,'$.participant.contact'))) AS contact,
   COALESCE((SELECT outcome FROM proof_answers a WHERE a.request_id=r.id AND a.review_id IS NULL ORDER BY created_at LIMIT 1),
    CASE WHEN EXISTS(SELECT 1 FROM proof_links l WHERE l.request_id=r.id AND l.review_id IS NULL AND l.opened_at IS NOT NULL) THEN 'opened'

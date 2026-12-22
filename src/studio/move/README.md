@@ -196,6 +196,8 @@ refuses to store an archive that references a tombstoned subject. Copies
 downloaded outside the installation remain with their custodians. The
 installation backup already includes the private studio history tables.
 
+An agent sends an original that does not fit in one request
+[in parts](../agent/README.md#send-a-large-file), up to 8 MiB.
 Each batch allows up to 1,000 inputs and files, 16 MiB per file, and 24 MiB
 of decoded files total. Archives accept up to 5,000 records per structured
 collection, the same blob limits, and 4 million characters of metadata.

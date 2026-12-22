@@ -1,5 +1,7 @@
 export const MAX_ASSET_BYTES = 8 * 1024 * 1024;
 export const CHUNK_CHARS = 256 * 1024;
+/** What one original of this type can hold. */
+export const sizeLimit = (mime: string) => mime.startsWith('text/') || mime === 'application/x-subrip' ? 1024 * 1024 : MAX_ASSET_BYTES;
 
 const origins = ['company', 'product', 'customer', 'third-party', 'generated', 'unverified'] as const;
 export type Origin = typeof origins[number];
@@ -75,6 +77,9 @@ function encodeEvidence(value: unknown): string {
   return json;
 }
 
+/** How many bytes this much base64 holds. */
+export const base64Size = (value: string) => value.length * 3 / 4 - (value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0);
+
 export function decodeBase64(value: string): Uint8Array<ArrayBuffer> {
   if (typeof value !== 'string' || !value.length || value.length % 4 !== 0 ||
       !/^[A-Za-z0-9+/]*={0,2}(?![\s\S])/.test(value) ||
@@ -88,7 +93,7 @@ export function decodeBase64(value: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-export function parseInput(actor: string, input: Record<string, unknown>) {
+export function parseInput(actor: string, input: Record<string, unknown>, stored?: Uint8Array<ArrayBuffer>) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new LibraryError('invalid_input', 'Expected an ingest object');
   }
@@ -142,19 +147,19 @@ export function parseInput(actor: string, input: Record<string, unknown>) {
     }
   }
 
-  const base64 = input.bytesBase64;
-  if (typeof base64 !== 'string' || !base64.length) {
+  const base64 = stored ? '' : input.bytesBase64;
+  if (typeof base64 !== 'string' || !stored && !base64.length) {
     throw new LibraryError('invalid_base64', 'Expected nonempty standard base64', 'bytesBase64', name);
   }
-  const limit = mime.startsWith('text/') || mime === 'application/x-subrip' ? 1024 * 1024 : MAX_ASSET_BYTES;
-  const tooLarge = () => new LibraryError('asset_too_large', `Original exceeds ${limit} bytes`, 'bytesBase64', name);
-  if (base64.length > Math.ceil(limit / 3) * 4) throw tooLarge();
+  const limit = sizeLimit(mime), size = stored?.length ?? base64Size(base64);
+  if (size > limit) {
+    throw new LibraryError('asset_too_large', `This original is ${size} bytes. One of this type can hold at most ${limit} bytes`, 'bytesBase64', name);
+  }
   let bytes: Uint8Array<ArrayBuffer>;
   try {
-    bytes = decodeBase64(base64);
+    bytes = stored ?? decodeBase64(base64);
   } catch {
     throw new LibraryError('invalid_base64', 'Expected canonical standard base64', 'bytesBase64', name);
   }
-  if (bytes.length > limit) throw tooLarge();
   return { name, mime, origin, source, rightsRef, evidence, capturedAt, base64, bytes };
 }

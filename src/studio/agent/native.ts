@@ -20,6 +20,11 @@ export function agentAdmission(input: Record<string, unknown>): Readonly<Admissi
   return (input as AgentInput)[admissionKey]
 }
 
+/** With an address alone, an erasure only names what it would take. */
+export function listsErasure(action: string, input: Record<string, unknown>) {
+  return action === 'proof.erase' && input.email !== undefined && input.recordIds === undefined && input.requestId === undefined
+}
+
 // Only a live mutation context can prepare the original bearer predicate.
 // A failed assertion rolls back the entire D1 batch, including dependent rows.
 export function businessBatch(ctx: ToolContext): ToolContext['approvalBatch'] {

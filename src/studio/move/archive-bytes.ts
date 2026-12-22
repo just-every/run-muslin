@@ -1,5 +1,6 @@
 import { Refusal, type Store } from "../store.ts";
-import { base64Size, blobKey, MAX_FILE_BATCH, type PortableFile } from "./files.ts";
+import { base64Size } from "../library/input.ts";
+import { blobKey, MAX_FILE_BATCH, type PortableFile } from "./files.ts";
 import { MAX_FILES } from "./model.ts";
 
 export function encode(bytes: Uint8Array): string {

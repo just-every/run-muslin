@@ -1,4 +1,4 @@
-import { blobKey, type PortableFile } from "./files.ts";
+import { blobKey, type HeldFile, type ImportFile } from "./files.ts";
 import { asset, type PermissionEvidence, type SourceAsset } from "./model.ts";
 import { buildPreview } from "./preview.ts";
 import { canonical, compare, invalid, MoveError, unique } from "./value.ts";
@@ -13,7 +13,7 @@ export interface ImportWrite {
   expectedRevision: string | null;
   source: SourceAsset;
   appendEvidence: readonly PermissionEvidence[];
-  files: readonly PortableFile[];
+  files: readonly ImportFile[];
   /** The record this row would be without the ID it was given. Check erasure under both. */
   rowAssetId?: string;
 }
@@ -105,7 +105,7 @@ function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
 const evidenceVersion = (entry: PermissionEvidence) => canonical([entry.id, entry.version]);
 function plan(
   current: ImportState | null, source: SourceAsset, evidence: readonly PermissionEvidence[],
-  files: Map<string, PortableFile>,
+  files: Map<string, ImportFile>,
 ): ImportWrite | undefined {
   const merged = current ? mergeSource(current.source, source) : source;
   const knownEvidence = new Map(current?.permissions.map((record) => [evidenceVersion(record), record]));
@@ -136,7 +136,7 @@ function success(status: "applied" | "unchanged" | "reconciled", source: SourceA
 }
 
 async function write(
-  source: SourceAsset, evidence: readonly PermissionEvidence[], files: Map<string, PortableFile>, store: ImportCallbacks,
+  source: SourceAsset, evidence: readonly PermissionEvidence[], files: Map<string, ImportFile>, store: ImportCallbacks,
   rowAssetId?: string,
 ): Promise<Receipt> {
   const assetId = source.id;
@@ -178,8 +178,8 @@ async function write(
   return { assetId, status: "conflict", field: "source.revision" };
 }
 
-export async function apply(input: Record<string, unknown>, callbacks: ImportCallbacks) {
-  const batch = await buildPreview(input);
+export async function apply(input: Record<string, unknown>, callbacks: ImportCallbacks, held?: ReadonlyMap<string, HeldFile>) {
+  const batch = await buildPreview(input, held);
   const receipts: Receipt[] = [];
   for (const entry of batch.accepted) {
     receipts.push(await write(entry.source, entry.permissions.map(({ evidence }) => evidence), batch.files, callbacks,

@@ -1,4 +1,5 @@
 import {eraseCopies} from './agent/erase.ts'
+import {piecesOf} from './parts.ts'
 import {digest,key} from './proof/data.ts'
 import {Refusal,Store,type Input} from './store.ts'
 
@@ -68,6 +69,7 @@ function removeImports(db:D1Database,id:string){
     AND digest NOT IN (SELECT sha FROM (${files('NOT IN')}) WHERE sha IS NOT NULL)`).bind(id,id,id,id,id,id,id,id),
   db.prepare(`DELETE FROM studio_import WHERE id IN (${affected})`).bind(id,id),
   db.prepare('DELETE FROM studio_files WHERE digest IN (SELECT digest FROM proof_erased_digests)'),
+  db.prepare(piecesOf('SELECT digest FROM proof_erased_digests')),
  ]
 }
 
@@ -149,7 +151,7 @@ export async function eraseParticipant(store:Store,input:Input,secret?:string){
   ) THEN json_extract('[]','intake changed') ELSE 1 END`).bind(id,id,JSON.stringify(text))
   const at=new Date().toISOString()
   const [claim,...digests]=fence(db,id,at,textDigests)
-  const guards=[owner,unchanged,...await eraseCopies(store,input,secret,at,id,true)]
+  const guards=[owner,unchanged,...await eraseCopies(store,input,secret,at,[id],true)]
   const deletes=[...digests,...removeProof(db,id),...removeStudio(db,id,at)]
   if(store.writeBatch)await store.writeBatch(claim,[...guards,...deletes])
   else await db.batch([...guards,claim,...deletes])

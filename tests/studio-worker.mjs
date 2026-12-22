@@ -212,7 +212,8 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
     return supervise({ origin, installationKey: bindings.INSTALLATION_KEY,
       readStatus: payload => tool('job.status', payload) }, task, folder, new AbortController())
   }
-  return { superviseRender, storage: () => db, cookie, sessionFor, start, checkRetainedResults, request, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
+  const scheduled = async () => (await worker.getWorker()).scheduled({ scheduledTime: new Date(), cron: '*/15 * * * *' })
+  return { scheduled, superviseRender, storage: () => db, cookie, sessionFor, start, checkRetainedResults, request, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
 }
 
 export async function swatch(tool, terms = {}, green = 127) {

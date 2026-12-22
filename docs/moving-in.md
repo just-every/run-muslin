@@ -17,7 +17,7 @@ Ask an agent to do the move. Say what you use now, and that nothing may go out t
 4. Send the collector’s CSV as it is. Read `unreadColumns`, and map any that matter with `columns`. The collector’s “approved” is not a permission.
 5. Put each permission in as its words say. A question already asked by hand and not answered goes in too, with `decision: unknown`. Leave out what they don’t say. Write no name, date or channel that isn’t there.
 6. Open every link in the where-used list. Record what you saw as `live` or `removed` with the time in `observedAt`. Use `unknown` for what nobody can check.
-7. A request through the agent door holds about 750 KB of files. For larger ones the agent writes a `.json` file with `product`, `sourceSet` and `items`, and for files your own people made also `origin: company` and `rightsRef`. Choose **+ → Import sources** and add it together with up to 20 MB of originals at a time. The preview shows the statement before you import.
+7. The agent brings in every original up to 8 MB itself. It sends one over about 6 MB [in parts](../src/studio/agent/README.md#send-a-large-file), or one over 1.3 MB if you approve each call. You can still add files yourself under **+ → Import sources**, up to 20 MB at a time.
 
 HEIC, SVG, PSD and Office files, PDFs on their own, and originals over 8 MB don’t become library originals. Convert them, or keep the old folder for them.
 
@@ -26,6 +26,8 @@ HEIC, SVG, PSD and Office files, PDFs on their own, and originals over 8 MB don�
 Compare the counts of the preview with the old product. Then import the same files again: everything should read `unchanged`. Search with `imported: true` for the totals, the missing originals and how many permissions are unknown.
 
 If something came in wrong, `import.undo` takes one library or some of its files back. Records already used here stay, and so does every no.
+
+When a customer asks for everything to go, the agent lists every imported record of their address, and separately those with only the same name. After your yes it erases them together. A later import does not bring them back.
 
 ## Clear up permission
 

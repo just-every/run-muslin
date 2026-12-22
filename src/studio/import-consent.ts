@@ -1,6 +1,6 @@
 import type {ImportState} from './move/apply.ts'
 import type {PermissionEvidence,SourceAsset} from './move/model.ts'
-import type {Store} from './store.ts'
+import {hash,type Store} from './store.ts'
 
 const isNo=({decision}:PermissionEvidence)=>decision==='declined'||decision==='withdrawn'
 // What a collector's consent column holds when the person did not agree. Any other word settles nothing.
@@ -39,9 +39,21 @@ export async function customerOriginals(db:D1Database){
  return new Set(results.map(row=>row.source))
 }
 
-const addresses=(value?:string)=>value?.toLowerCase().match(/[^\s<>()"',;:]+@[^\s<>()"',;:]+/g)??[]
-const plain=(value?:string)=>value?.normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ')
+// A quote mark can wrap an address. Inside its name it is a letter of it, as in o'brien@.
+export const addresses=(value?:string):string[]=>value?.toLowerCase().match(/[^\s<>()"',;:]+(?:'[^\s<>()"',;:]+)*@[^\s<>()"',;:]+/g)??[]
+export const plain=(value?:string)=>value?.normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ')
 const people=({source,permissions}:ImportState)=>[source.contributor?.email,source.contributor?.name,...permissions.map(entry=>entry.authority)]
+
+/** The addresses of whoever gave this record. Proof that names nobody belongs to whoever answered for it. */
+export const giverAddresses=({kind,contributor}:SourceAsset,permissions:readonly{authority?:string}[])=>[...new Set(
+ (contributor?[contributor.email,contributor.name]:kind==='proof'?permissions.map(entry=>entry.authority):[]).flatMap(addresses))]
+/** Kept when a person is erased, so that nothing of theirs is brought back. The address itself is not kept. */
+export const addressMarker=async(address:string)=>'address_'+await hash(new TextEncoder().encode('muslin-erased-address/1\n'+address))
+export async function erasedAddress(store:Store,found:string[]){
+ if(!found.length)return false
+ const markers=await Promise.all(found.map(addressMarker))
+ return !!await store.db.prepare('SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(markers)).first()
+}
 
 /** Records that say no, by each address they name. */
 export function noByAddress(states:ImportState[]){
@@ -51,11 +63,12 @@ export function noByAddress(states:ImportState[]){
  return found
 }
 
-/** Imported records in which this person said no: surely, by address, or possibly, by name alone. */
+/** Imported records in which this person said no: surely, by address, or possibly, by name alone. An erased person is not asked again either. */
 export async function importedNo(store:Store,{name,contact}:{name?:unknown;contact?:unknown}){
  const states=(await importStates(store)).filter(saysNo),known=noByAddress(states)
- const sure=new Set(addresses(String(contact??'')).flatMap(address=>known.get(address)??[]))
+ const contacts=addresses(String(contact??'')),erased=await erasedAddress(store,contacts)
+ const sure=new Set(contacts.flatMap(address=>known.get(address)??[]))
  const called=plain(String(name??''))
  const possible=states.filter(state=>!sure.has(state.source.id)&&!!called&&people(state).some(value=>plain(value)===called))
- return {sure:[...sure],possible:possible.map(state=>state.source.id)}
+ return {sure:[...sure],possible:possible.map(state=>state.source.id),erased}
 }

@@ -1,4 +1,5 @@
-import { base64Size, blobKey, type PortableFile } from "./files.ts";
+import { base64Size } from "../library/input.ts";
+import { blobKey, type PortableFile } from "./files.ts";
 import { historyJson, historyText } from "./history-value.ts";
 import { canonical, compare, digest, id, integer, invalid, type Json, list, object, oneOf, optional, type Read, shape, str } from "./value.ts";
 

@@ -1,6 +1,6 @@
 import { originDelivery } from './origin.ts'
 import {ToolRefusal} from '../modules/agent-door/index.ts'
-import {agentAdmission,type Inspection,type NativeReceipt,type StudioEvent} from './agent/index.ts'
+import {agentAdmission,listsErasure,type Inspection,type NativeReceipt,type StudioEvent} from './agent/index.ts'
 import {agentResult,checkRelatedRead,checkCut,checkSavedReceipt,safeResult} from './agent/evidence.ts'
 import {lookAt,lookAtOriginal} from './agent/look.ts'
 import {MoveError} from './move/index.ts'
@@ -45,12 +45,12 @@ async function inspect(store:Store,action:string,input:Input,estimate:(input:Inp
   classes.push({class:'external',facts:{counterparty:action==='placement.publish'?'public':'new',measure:1}})
  }
  if(action==='generation.start')classes.push({class:'money',facts:{currency:'USD',counterparty:'known',measure:Math.ceil(await estimate(input)/10000)}})
- if(['proof.erase','archive.restore','import.undo'].includes(action))classes.push({class:'destructive',facts:{measure:1}})
+ if(['proof.erase','archive.restore','import.undo'].includes(action)&&!listsErasure(action,input))classes.push({class:'destructive',facts:{measure:1}})
  const authority=['proof.request.send','rights.request','rights.record_evidence','rights.record_withdrawal'].includes(action)?
   {subject:subject.id,widens:action!=='rights.record_withdrawal'}:null
  if(authority)classes.push({class:'access',facts:{measure:1,direction:authority.widens?'widens':'narrows'}})
  if(action==='brief.save'||!classes.length)classes.push({class:'standard',facts:{measure:1}})
- return {revision,guard,classes,authority,target:subject,summary:{target:{id:subject.id},items:[action,subject.kind]}}
+ return {revision,guard,classes,authority,target:subject,summary:{target:{id:subject.id},items:[action,subject.kind,...Array.isArray(input.recordIds)?[`${input.recordIds.length} imported records of one person`,...input.recordIds.slice(0,20).map(String)]:[]]}}
 }
 async function resource(store:Store,input:Input,scopes:readonly string[]){
  const ref=resourceRef(input)

@@ -49,12 +49,13 @@ const map: AgentArtifactMap = {artifacts:[
   { table: 'agent_door_installer_grants', columns: ['id','token_hash','request_jti','kid','agent','agent_name','job','scopes','sponsor','issued_at','expires_at','revoked_at','revoked_by','revoked_person'], unrelated: 'Installer agent grants and native operator sponsors; customer subjects are not operators. Excluded from archives and exports.' },
 ]}
 
-export async function eraseCopies(store:Store, input:Input, secret:string|undefined, at:string, id:string, participant=false) {
+export async function eraseCopies(store:Store, input:Input, secret:string|undefined, at:string, ids:string[], participant=false) {
  if(!secret || secret.length<32)throw new Refusal('Installation erasure binding unavailable',503)
  const db=store.db
  const assets=participant
   ? "SELECT asset_id FROM studio_custody_assets WHERE request_id=? UNION SELECT 'proof:'||?"
-  : 'SELECT ? AS asset_id'
+  : 'SELECT value AS asset_id FROM json_each(?)'
+ const [id]=ids,subject=participant?id:null
  const refs=await db.prepare(`WITH assets AS (${assets})
    SELECT asset_id AS ref FROM assets
    -- One term for the digest and the imported record's ID, because D1 joins at most five.
@@ -63,16 +64,16 @@ export async function eraseCopies(store:Store, input:Input, secret:string|undefi
     WHERE a.id IN (SELECT asset_id FROM assets)
    UNION SELECT record_id FROM studio_ingredients WHERE asset_id IN (SELECT asset_id FROM assets)
    UNION SELECT id FROM proof_sources WHERE request_id=?
-   UNION SELECT id FROM proof_answers WHERE request_id=?`).bind(...(participant?[id,id]:[id]),id,id).all<{ref:string}>()
+   UNION SELECT id FROM proof_answers WHERE request_id=?`).bind(...(participant?[id,id]:[JSON.stringify(ids)]),subject,subject).all<{ref:string}>()
  const portability=await createPortability({db,policy})
  const imported=participant?[]:refs.results.map(row=>row.ref).filter(ref=>ref.startsWith('move_'))
  const statements=await agentErasureStatements({
-  db,map,secret,subject:{refs:JSON.stringify([id,...refs.results.map(row=>row.ref)]),operation:agentAdmission(input)?.operationId??null},
+  db,map,secret,subject:{refs:JSON.stringify([...ids,...refs.results.map(row=>row.ref)]),operation:agentAdmission(input)?.operationId??null},
   tombstone:{erasure_id:crypto.randomUUID(),at},
   checkpoint:()=>portability.redactionStatements(),
  })
- return [...statements,...await portability.invalidateTransfersStatements(),...await portability.erasureStatements(
-  participant?'proof_requests':'studio_library_assets',{id}),
+ return [...statements,...await portability.invalidateTransfersStatements(),...(await Promise.all(ids.map(id=>portability.erasureStatements(
+  participant?'proof_requests':'studio_library_assets',{id})))).flat(),
   // An installation archive made before this must not bring the imported record back either.
   ...(await Promise.all(imported.map(record=>portability.erasureStatements('studio_import',{id:record})))).flat()]
 }

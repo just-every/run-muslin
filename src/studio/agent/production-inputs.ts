@@ -15,7 +15,15 @@ const zoned = 'UTC with milliseconds, such as 2026-12-01T09:00:00.000Z'
 const requestId = about('Text. The participant request, from proof.request.prepare.')
 const captureId = about('Text. id returned by capture.prepare.')
 const startId = about('Text. startId returned by capture.start.')
-const bytes = about('Text. Standard base64 of the file. The whole request is limited to 1 MiB, so about 750 KB of file.')
+/** What one call can carry, measured against the Worker's memory and the door's own limits. */
+export const callHolds = 'One call holds about 6 MB of files in all, or about 1.3 MB if a person has to approve it.'
+/** A larger original comes in parts. asset.ingest and the imports take them. */
+export const partFields: Fields = {
+  bytes: about('Whole number, with part and parts. The size of the whole file. An original can hold at most 8388608 bytes, and text or captions 1048576.'),
+  part: about('Whole number from 1. Which part this is.', 1), parts: about('Whole number up to 100. How many parts the file has. Keep the same cut when you send one again.', 3),
+}
+export const partRule = 'Send a larger file in parts, one per call, each with its own idempotency_key and the same sha256, bytes and parts. Cut it every 3000000 bytes, or every 1200000 if a person approves each call. waiting names the parts still missing. The last part to arrive stores the file. After a lost answer send that part again. Parts nobody finishes are dropped after a day.'
+const bytes = about(`Text. Standard base64 of the file. ${callHolds}`)
 const operationKey = (what: string) => about(`Text. Your own stable key for ${what}: ${id}. The same key with the same content returns the first record. This is separate from idempotency_key.`)
 
 const participantScope = group('The use in full. Every field is required unless marked optional.', {
@@ -87,10 +95,10 @@ const importFields: Fields = {
       sourceId: about(`${importRef}.`), position: about('Optional whole number from 1. Defaults to its place in the list.'), ...importContent,
     })),
   })),
-  files: each('Optional list of up to 1000 files, each up to 16 MiB and 24 MiB together. Sent through this door the whole request is limited to 1 MiB.', group('One file.', {
+  files: each(`Optional list of files. ${callHolds} ${partRule} Whole files can come along with a part. Send the item that names the path with the last part.`, group('One file.', {
     path: about('Relative name with / between folders. No \\ : % ? # or .. parts.', 'exports/hero.png'),
     mimeType: about('video/mp4, video/quicktime, video/webm, image/png, image/jpeg, image/webp, image/gif, audio/mpeg, audio/mp4, audio/wav, audio/webm, text/vtt, application/x-subrip, application/pdf or text/plain. screen-studio takes video/mp4. canva, arcade and supademo take images and video.'),
-    base64: about('Text. Standard base64 of the file.'), sha256: about('Optional 64 lowercase hex characters to check the file against.'),
+    base64: about('Text. Standard base64 of the file, or of this part of it.'), sha256: about('64 lowercase hex characters of the whole file. Optional for a file sent whole.'), ...partFields,
   })),
 }
 // A person can add a batch in the studio and vouch for it there. An agent can only check that batch first.
@@ -158,7 +166,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
     description: 'Required: sha256, with archiveId or archive. Restores a private history. No link or permission becomes active.',
     fields: {
       sha256: about('Text. The sha256 that came with the archive.'), archiveId: about('Text from archive.export in this studio.'),
-      archive: about('Object. A whole muslin-move/v1 archive, when you hold one that fits in a 1 MiB request. Not needed with archiveId.'),
+      archive: about('Object. A whole muslin-move/v1 archive, when you hold one that fits in one call: about 8 MB of JSON, or 1.8 MB if a person has to approve it. Not needed with archiveId.'),
     },
   },
   'archive.search': {
@@ -215,7 +223,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
     },
   },
   'import.preview': { description: `${importRequired} Saves nothing. Read rejected entries: each names the field to fix. unreadColumns lists CSV columns nothing was read from: map one with columns if it matters. A mistake in the batch as a whole is refused and names the field. Correct it and send it again with a new idempotency_key.`, fields: { ...importFields, ...vouched } },
-  'import.apply': { description: `${importRequired} Send a batch that previewed without error. Everything stays private. Sending it again changes nothing. attached names each library original, or why a file is not one. Read the records back with asset.search. ${vouching}`, fields: importFields },
+  'import.apply': { description: `${importRequired} Send a batch that previewed without error. Everything stays private. Sending it again changes nothing. attached names each library original, or why a file is not one. waiting names a file whose parts are not all here. Read the records back with asset.search. ${vouching}`, fields: importFields },
   'import.reconcile': { description: `${importRequired} Send the same batch again after a lost or uncertain apply.`, fields: importFields },
   'import.undo': {
     description: 'Required: product, sourceSet. Takes an import back, so the same files can be imported again. A record that a permission or version here already uses, or in which somebody ever said no or stop, stays and is listed under kept. This is not an erasure: use proof.erase when a person asks for their data to go.',
@@ -255,9 +263,10 @@ export const productionFields: Record<string, { description: string; fields: Fie
     },
   },
   'proof.erase': {
-    description: 'Exactly one of assetId, recordId or requestId. Permanent. Take down and reconcile outside copies first.',
+    description: 'Exactly one of assetId, recordId, requestId or email. Permanent. Take down and reconcile outside copies first.',
     fields: { assetId: about('Text. A company original and everything made from it, with its imported record.'),
-      recordId: about('Text. An imported record from asset.search, for a quote that has no file. Importing the same export again does not bring it back.'), requestId: about('Text. A participant\'s whole record. Only the installation owner\'s agent can do this.') },
+      recordId: about('Text. An imported record from asset.search, for a quote that has no file. Importing the same export again does not bring it back.'), email: about('Text. The address of a person who asks for everything to go. Alone it erases nothing and lists every imported record of that address under records, others that may be the same person under possible, and requests to erase by requestId.'),
+      recordIds: about('List of text, with email. Up to 25. Every recordId from records, and from possible only those you know are the same person. Erases them all together or none. Later imports of that address are then refused, and no agent can ask that person again.'), requestId: about('Text. A participant\'s whole record. Only the installation owner\'s agent can do this.') },
   },
   'proof.request.prepare': {
     description: 'Required: key, participant, prompts, recordingTerms, choices. Saves a private packet and link. Sends nothing. managedIssues lists each choice a managed link could not carry and why. Settle those before sending, because agreed terms cannot be edited. Refused for an address that said no in an imported record. possibleNo names records in which somebody of the same name said no: check before you send.',

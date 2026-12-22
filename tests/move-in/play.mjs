@@ -227,9 +227,12 @@ async function move() {
   const issues = imports.flatMap(({ attached }) => attached).filter(item => item.issue)
   if (issues.length) say(`  ${issues.length} files not added to the library: ${[...new Set(issues.map(item => item.issue))].join(' | ')}`)
 
+  const big = tooLarge.map(({ path, bytes }) => ({ path, bytes }))
+  if (takesParts()) await sendInParts(big)
+
   // Which files the company made is Nell's to say. The agent writes the list, Nell reads and confirms it in the studio.
   if (/until a person says the company made them/.test(described['import.apply'])) {
-    const sourceIds = small.filter(({ path }) => own(path)).map(({ path }) => path)
+    const sourceIds = [...small, ...(takesParts() ? big : [])].filter(({ path }) => own(path)).map(({ path }) => path)
     const response = await f.request('/api/studio/import.vouch', { body: { product: 'media-library', sourceSet: 'fennmoor-drive', rightsRef: statement, sourceIds }, headers: { Cookie: await f.sessionFor('owner-native') } })
     const answer = await response.json()
     note('owner in the studio (played)', { confirms: sourceIds, status: response.status, answer })
@@ -239,9 +242,8 @@ async function move() {
     for (const { sourceId, reason } of answer.kept.slice(0, 3)) say(`  ${sourceId}: ${reason}`)
   }
 
-  // The large files. Only a person can add them, in the studio.
-  const big = tooLarge.map(({ path, bytes }) => ({ path, bytes }))
-  await dropLargeFiles(big)
+  // The large files. Where the tool takes no parts only a person can add them, in the studio.
+  if (!takesParts()) await dropLargeFiles(big)
 
   const again = await importAll('import.apply')
   say('the same files a second time: ' + words(tally(again)) + '. Library: ' + (await originals()).length + ' originals')
@@ -270,13 +272,29 @@ async function move() {
     }
     say(`  Came across: ${counted.counts.imported} records. Quotes: ${quotes.filter(({ text }) => words.has(text)).length} of the ${quotes.filter(({ text }) => text).length} Senja has, one of them typed twice. Without their file: ${counted.counts.missingOriginals}. Permissions: ${Object.entries(counted.counts.permissions).map(([state, n]) => n + ' ' + state).join(', ')}`)
   }
-  say(`  Did not: ${refusedHere.length} files of a type it does not hold (HEIC, SVG, Office and Canva work files), 2 price lists (PDF), 2 films over 8 MB, and one Senja row with nothing in it. The panorama is here but too large to use. They are still in the folder`)
+  say(`  Did not: ${refusedHere.length} files of a type it does not hold (HEIC, SVG, Office and Canva work files), 2 price lists (PDF), 2 films over 8 MB, and one Senja row with nothing in it. ${takesParts() ? 'Nor the 11 MB panorama' : 'The panorama is here but too large to use'}. They are still in the folder`)
   say("  Only you: read and send the permission requests. Take Wendell's quote off the reviews page. Leave Saturday's teaser in Meta's planner, it goes out from there and nowhere else. Close the Senja form today")
   say('  Switch off: Senja once its last export brings nothing new and the reviews page no longer embeds its wall. Keep the folder, read only, for the files named above')
 }
 const derivesIds = await (async () => { await morning('2027-02-26T09:05:00Z'); return /no ID column/i.test(JSON.stringify(tools['import.apply'].csv)) })()
 const quotes = []
 { const seen = new Set(); for (const row of senja) { const key = row.customer_email + row.text; if (row.type === 'text' && !seen.has(key)) { seen.add(key); quotes.push(row) } } }
+
+const takesParts = () => 'parts' in (tools['import.apply'].files?.items?.properties ?? {})
+async function sendInParts(big) {
+  const size = 3_000_000, before = count.calls, answers = []
+  for (const { path, bytes } of big) {
+    const parts = Math.ceil(bytes.length / size)
+    for (let i = 0; i < parts; i++) {
+      const { error, answer } = await attempt('import.apply', { product: 'media-library', sourceSet: 'fennmoor-drive', asOf: new Date().toISOString(), items: [{ sourceId: path, media: { path: safe(path) } }],
+        files: [{ path: safe(path), mimeType: typeOf(path), sha256: sha256(bytes), bytes: bytes.length, part: i + 1, parts, base64: bytes.subarray(i * size, (i + 1) * size).toString('base64') }] })
+      if (error) { answers.push({ issue: error.reason ?? error.message }); break }
+      if (!answer.waiting) answers.push(answer.attached[0] ?? { issue: answer.preview.files[0]?.field })
+    }
+  }
+  const issues = answers.filter(item => item.issue)
+  say(`${big.length} files over 700 KB: the agent sends them itself in ${count.calls - before} calls: ${answers.length - issues.length} in the library, ${issues.length} not (${[...new Set(issues.map(item => item.issue))].join('; ')})`)
+}
 
 // What the owner's browser does in Import sources: a file is known by its name alone, plus an optional manifest.
 async function dropLargeFiles(big) {

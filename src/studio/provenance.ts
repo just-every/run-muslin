@@ -1,4 +1,4 @@
-import { decodeBase64, MAX_ASSET_BYTES } from './library/input.ts'
+import { base64Size, decodeBase64, MAX_ASSET_BYTES } from './library/input.ts'
 import { hash, Refusal } from './store.ts'
 
 export function canonical(value: unknown): string {
@@ -25,15 +25,13 @@ export function isDigest(value: unknown): value is string {
 }
 
 export function attachmentBytes(value: string): Uint8Array<ArrayBuffer> {
-  let bytes
+  const size = base64Size(value)
+  if (size > MAX_ASSET_BYTES) throw new Refusal(`This file is ${size} bytes. One file can hold at most ${MAX_ASSET_BYTES} bytes. Nothing was stored`)
   try {
-    if (value.length > Math.ceil(MAX_ASSET_BYTES / 3) * 4) throw new Error()
-    bytes = decodeBase64(value)
+    return decodeBase64(value)
   } catch {
-    throw new Refusal('Supply canonical base64 for a file of at most 8 MiB')
+    throw new Refusal('Supply the file as canonical base64')
   }
-  if (bytes.length > MAX_ASSET_BYTES) throw new Refusal('Attachment exceeds 8 MiB')
-  return bytes
 }
 
 export async function matchesBytes(file: {bytes: number; sha256: string}, bytes: Uint8Array) {

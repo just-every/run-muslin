@@ -2,23 +2,23 @@ import {publishedTours} from './tours.ts'
 import {placementHorizon} from './horizon.ts'
 import {originDelivery} from './origin.ts'
 import {agentAdmission} from './agent/native.ts'
-import {eraseCopies} from './agent/erase.ts'
 import {edit,attachRender} from './films.ts'
-import {ingest,search,read,erase} from './library/index.ts'
+import {ingest,search,read,type Asset} from './library/index.ts'
 import {Store,field,hash,Refusal,type Input} from './store.ts'
 import {recordGrant,restrict,permissions,decision,useFor,privateStudioSource} from './permissions.ts'
 import {saveBrief,makeCut,place,trace,current,copied,locateCopy,readResult,recordResult,availability,type Cut,type Brief,type Placement} from './cuts.ts'
 import {attachParticipantAsset,custodyAsset} from './custody-source.ts'
 import type {CustodyReference} from './custody-rights.ts'
 import {renderParticipant} from './custody-release.ts'
-import {eraseParticipant} from './custody-erasure.ts'
-import {decodeBase64} from './library/input.ts'
+import {eraseEvidence} from './erasure.ts'
+import {CHUNK_CHARS,decodeBase64} from './library/input.ts'
 import {containWithdrawn} from './handoff.ts'
 import {key} from './proof/data.ts'
 import {publicLink} from './campaign.ts'
-import {filtered,forgetImports,importedNames,searchSources} from './imported.ts'
+import {filtered,searchSources} from './imported.ts'
 import {importStates} from './import-consent.ts'
 import {ownFile} from './vouch.ts'
+import {checkPiece,clearPiece,inParts,takePiece,type Waiting} from './parts.ts'
 
 async function placementsWithCustody(store:Store,assetId?:string){
  const placements=await trace(store,assetId)
@@ -48,7 +48,7 @@ export async function placeForUse(store:Store,input:Input,kind:Placement['kind']
  return place(store,input,kind)
 }
 
-async function ingestSource(store:Store,input:Input){
+async function ingestSource(store:Store,input:Input):Promise<Asset|{waiting:Waiting}>{
  if(['requestId','sourceId','receiptId'].some(key=>input[key]!==undefined))return attachParticipantAsset(store,input)
  // Stored first, these bytes would stay unverified for good and could never carry a permission.
  if(input.origin==='product'&&agentAdmission(input)){
@@ -57,12 +57,25 @@ async function ingestSource(store:Store,input:Input){
  if(input.origin==='customer'||typeof input.source==='string'&&input.source.startsWith('proof:')){
   throw new Refusal('Attach customer material through the exact participant proof receipt',403)
  }
- try{return await ingest(store.db,store.actor,input,store.writeBatch)}
+ const piece=inParts(input)?checkPiece(field(input,'name',255),input.mime,input,input.bytesBase64):null
+ const taken=piece&&await takePiece(store,piece,async()=>{
+  const row=await store.db.prepare('SELECT id FROM studio_library_assets WHERE source=? AND digest=?').bind(field(input,'source',2048),piece.sha256).first<{id:string}>()
+  if(!row)return null
+  const {bytes}=await read(store.db,row.id)
+  return {bytes,slice:from=>({sql:`(SELECT base64 FROM studio_library_chunks WHERE asset_id=? AND ordinal=${from/CHUNK_CHARS})`,key:row.id})}
+ })
+ if(taken&&'waiting' in taken)return taken
+ try{
+  const asset=await ingest(store.db,store.actor,input,store.writeBatch,taken?.stored)
+  if(piece)await clearPiece(store,piece)
+  return asset
+ }
  catch(error){
   const base64=input.bytesBase64
   if(error instanceof Error&&'code' in error&&['source_conflict','storage_error'].includes(String(error.code))&&typeof base64==='string'){
-   const sha=await hash(decodeBase64(base64))
+   const sha=piece?.sha256??await hash(decodeBase64(base64))
    if(await store.db.prepare('SELECT 1 FROM proof_protected_digests WHERE digest=? LIMIT 1').bind(sha).first()){
+    if(piece)await clearPiece(store,piece)
     throw new Refusal('These bytes require their original participant proof',403)
    }
   }
@@ -173,32 +186,7 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
    }
    return store.save('removal',{placementId:p.id,evidence:'Managed access disabled'},p.use.assetIds)
   }
-  case 'proof.erase':{
-   if(input.requestId!==undefined)return eraseParticipant(store,input,secret)
-   // An imported quote can have no file, so its own record names it.
-   const record=input.recordId==null?null:field(input,'recordId')
-   if(record&&input.assetId!=null)throw new Refusal('Send assetId or recordId, not both')
-   if(record&&!await store.db.prepare('SELECT 1 FROM studio_import WHERE id=?').bind(record).first())throw new Refusal('Unknown imported record',404)
-   const held=record&&await store.db.prepare("SELECT id FROM studio_library_assets WHERE source='import:'||?").bind(record).first<{id:string}>()
-   const id=held?held.id:record??field(input,'assetId')
-   if(await custodyAsset(store,id))throw new Refusal('Use the participant request ID to erase a proof-bound source',409)
-   const asset=record&&!held?null:(await read(store.db,id)).asset
-   const imported=record??(asset?.source.startsWith('import:')?asset.source.slice(7):null)
-   if((await trace(store,id)).some(p=>p.kind!=='managed'&&p.status!=='removed'))throw new Refusal('Reconcile external copies before erasing placement details',409)
-   const at=new Date().toISOString()
-   const names=[...new Set([id,...imported?await importedNames(store.db,imported):[]])]
-   const fence=store.db.prepare('INSERT OR IGNORE INTO studio_erased SELECT value,? FROM json_each(?)').bind(at,JSON.stringify(names))
-   // The import keeps its own copy of the words and bytes. Erasing the original has to take that too.
-   const forget=imported?forgetImports(store.db,[imported]):null
-   const forgotten=forget?[forget.records,forget.files(await forget.digests())]:[]
-   const copies=await eraseCopies(store,input,secret,at,id)
-   // An export can name only the imported record, if it was made before the file arrived.
-   const remove=store.db.prepare('DELETE FROM studio_records WHERE id IN (SELECT record_id FROM studio_ingredients WHERE asset_id IN (?,?))').bind(id,imported??id)
-   if(store.writeBatch){
-    await store.writeBatch(fence,[...copies,remove,store.db.prepare('DELETE FROM studio_library_assets WHERE id=?').bind(id),...forgotten])
-   }else await erase(store.db,id,[...copies,fence,remove],forgotten)
-   return {erased:true}
-  }
+  case 'proof.erase':return eraseEvidence(store,input,secret)
   default:throw new Refusal('Unknown studio action',404)
  }
 }
