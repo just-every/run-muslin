@@ -370,6 +370,11 @@ test('an agent brings a large original in by itself, in parts, and a refused one
   const again = await f.tool('import.apply', batch(two))
   assert.deepEqual([again.receipts[0].status, again.attached[0].assetId, again.waiting], ['unchanged', assetId, undefined])
   assert.equal(await count(f, `SELECT sum(length(data)) AS n FROM studio_files WHERE digest='${sha(film)}'`), Math.ceil(film.length / 3) * 4)
+  // An early part comes without the quote it belongs to, also when the studio has the whole film already.
+  const { items, ...early } = batch(one)
+  const known = await f.tool('import.apply', { ...early, product: 'senja', sourceSet: 'wall' })
+  assert.deepEqual([known.receipts, known.waiting[0].missing], [[], []])
+  assert.match(known.waiting[0].next, /together with that item/)
 
   // The same for a single original, where a wrong part drops them all.
   const jingle = wav(5000), about = { name: 'jingle.wav', mime: 'audio/wav', origin: 'company', source: 'Drive', rightsRef: 'Ours' }

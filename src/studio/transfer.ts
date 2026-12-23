@@ -14,6 +14,9 @@ import {stops} from './stops.ts'
 
 export {encode} from './move/archive-bytes.ts'
 
+// Here a file without an item becomes a record under its own path.
+const filesNameThemselves=['screen-studio','canva','media-library']
+
 /** The bytes go in only with the record that needs them. A source that is gone meanwhile stops the whole write. */
 function chunks(store:Store,file:ImportFile,id:string,revision:string){
  const sql=[],size='stored' in file?Math.ceil(file.stored.bytes.length/3)*4:file.base64.length
@@ -129,7 +132,9 @@ export async function transfer(store:Store,action:string,input:Input,secret?:str
  const taken=split&&await takePart(store,split)
  if(split?.alone&&!taken?.held.size)return {receipts:[],attached:[],waiting:taken?.waiting}
  const ops=callbacks(store)
- const result=await apply(split?.batch??input,ops,taken?.held)
+ // A whole file that no item names yet is not a mistake in items. The answer says what to send with it.
+ const batch=split?.alone&&!filesNameThemselves.includes(String(input.product))?{...split.batch,items:[]}:split?.batch
+ const result=await apply(batch??input,ops,taken?.held)
  const attached:{source:string;assetId?:string;issue?:string}[]=[],states:ImportState[]=[]
  for(const r of result.receipts){
   if(!['applied','unchanged','reconciled'].includes(r.status))continue
