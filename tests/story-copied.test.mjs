@@ -69,3 +69,16 @@ test('a use asked in parts is not asked word for word', async t => {
   await press('Add another use')
   assert.deepEqual((await send()).choices.map(({ scope }) => scope.edits), [['excerpt'], ['verbatim'], ['verbatim', 'technical']])
 })
+
+test('each use keeps its own name and what is said beside it', async t => {
+  const { dialog, uses, send, group, press, shot } = await copied(t, { choices: [use('website'), use('paid', { channel: 'paid', attribution: other, disclosure: paid })] })
+  assert.equal(await dialog.getByLabel('Name to show beside their words').first().isVisible(), false)
+  await uses()
+  const said = async at => [await group(at).getByLabel('Name to show beside their words').inputValue(), await group(at).getByLabel('To be said beside it').inputValue()]
+  assert.deepEqual([await said(1), await said(2)], [['Dana O.', ''], [other, paid]])
+  await shot('copied-apart')
+  await press('Add another use')
+  assert.deepEqual(await said(3), [other, paid])
+  await press('Remove use 3')
+  assert.deepEqual((await send()).choices.map(({ scope }) => [scope.attribution, scope.disclosure]), [['Dana O.', ''], [other, paid]])
+})
