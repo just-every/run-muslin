@@ -33,7 +33,7 @@ Do this in a new folder. Never reset an installation before its copy is proven.
 6. A trial ends here. For a real restore run `rer dev --stop`, copy the whole saved `.dev.vars` back, and start again. Give the other agents access again and have them ask again for what waited for a yes. A yes to an older waiting call no longer works.
 7. Make a new backup and stop list. Ask the owner whether the old backups go: they still hold everybody erased since.
 
-Import the latest backup, alone: it holds everything up to its own date, also what customers took back and what was stopped. If it must be an older one, import that alone and use the stop lists as in step 4, not `--journal`. Once somebody was erased between two backups, `rer import --journal` is refused with `erasure_epoch` before anything is changed.
+Import the latest backup, alone: it holds everything up to its own date, also what customers took back and what was stopped. If it must be an older one, import that alone and use the stop lists as in step 4, not `--journal`. `rer import --journal` compares the two backups first. It refuses with `erasure_epoch` when somebody was erased between them. It also refuses, with `later_stops`, when a customer took something back or said no in between, or when a permission, a page, a private link or a lasting yes to agents was ended. Nothing is changed then, and the message says which backup to import.
 
 A hosted database can go back in place, to a moment in the last 30 days: `npx wrangler d1 time-travel restore NAME --timestamp TIME`. It takes back everything saved since, so save a stop list first and do steps 4 to 7 after it. A `.sql` file opens locally as above. `rer import` does not write to a hosted installation.
 

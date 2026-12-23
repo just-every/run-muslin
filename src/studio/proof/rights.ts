@@ -360,7 +360,7 @@ const later = (a: string | null, b: string | null) => !a || b && b > a ? b : a
 const earlier = (a: string | null, b: string | null) => !a || b && b < a ? b : a
 
 /** What a further record does to a use: nothing, other dates, or its end. A record never makes a use wider. */
-function change(terms: Pick<Choice, "language" | "scope">, record: Evidence): "none" | "dates" | "ends" {
+function change(terms: Pick<Choice, "language" | "scope">, record: Pick<Evidence, "outcome" | "language" | "scope">): "none" | "dates" | "ends" {
   if (useMismatch(record.scope, terms.scope)) return "none"
   if (record.outcome === "declined" || undated(record.scope) !== undated(terms.scope)) return "ends"
   if (record.scope.startsAt !== terms.scope.startsAt || record.scope.endsAt !== terms.scope.endsAt) return "dates"
@@ -368,10 +368,18 @@ function change(terms: Pick<Choice, "language" | "scope">, record: Evidence): "n
 }
 
 /** The days a use has left once every record that only names other dates is counted. */
-function period(terms: Pick<Choice, "language" | "scope">, records: Evidence[]) {
+function period(terms: Pick<Choice, "language" | "scope">, records: Pick<Evidence, "outcome" | "language" | "scope">[]) {
   return records.filter(record => change(terms, record) === "dates").reduce(({ startsAt, endsAt }, { scope }) =>
     ({ startsAt: later(startsAt, scope.startsAt), endsAt: earlier(endsAt, scope.endsAt) }),
     { startsAt: terms.scope.startsAt, endsAt: terms.scope.endsAt })
+}
+
+/** Whether a further record ends a use or takes days away from it. */
+export function narrows(terms: Pick<Choice, "language" | "scope">, record: Pick<Evidence, "outcome" | "language" | "scope">) {
+  const found = change(terms, record)
+  if (found !== "dates") return found === "ends"
+  const { startsAt, endsAt } = period(terms, [record])
+  return startsAt !== terms.scope.startsAt || endsAt !== terms.scope.endsAt
 }
 
 /** The person signed in, or the one who approved an agent's call, says that this record is what the customer said. */

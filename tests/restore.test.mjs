@@ -1,24 +1,52 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
+import { unstable_splitSqlQuery } from 'wrangler'
 import { createPortability } from '@runeditrun/rer/modules/portability'
-import { exportArchive } from '@runeditrun/rer/modules/portability/files'
+import { exportArchive, importArchive } from '@runeditrun/rer/modules/portability/files'
 import { wholeRestores } from '../scripts/installer/backups.mjs'
 import { commandAdapter } from '../scripts/installer/local.mjs'
 import policy from '../src/studio/portability.json' with { type: 'json' }
-import { fixture, swatch } from './studio-worker.mjs'
+import { fixture, origin, swatch } from './studio-worker.mjs'
 
-test('an older backup is not put together with a later one once somebody was erased between them', async t => {
-  const f = await fixture(t), other = await fixture(t)
-  for (const studio of [f, other]) await studio.upgradeSchema()
+async function backups(t) {
   const root = await mkdtemp(join(tmpdir(), 'muslin-restore-'))
   t.after(() => rm(root, { recursive: true }))
   const save = async (studio, name) => {
     await exportArchive(await createPortability({ db: studio.storage(), policy }), join(root, name), [])
     return join(root, name)
   }
+  /** The command a person runs refuses before it opens or makes a database, and says what to do. */
+  const refused = async (path, journal, reason, what) => {
+    const before = (await readdir(root)).sort()
+    await assert.rejects(commandAdapter.portability.import({ root, target: 'local', path, journal }), error => {
+      assert.deepEqual([error.code, error.exitCode], ['restore_refused', 4], what)
+      assert.match(error.message, /Nothing was changed.*Import the later backup alone.*stop list/s)
+      assert.match(error.message, reason, what)
+      return true
+    }, what)
+    assert.deepEqual((await readdir(root)).sort(), before)
+  }
+  return { root, save, refused }
+}
+const erasure = /\(erasure_epoch\): somebody was erased between/, stop = /\(later_stops\): customers took something back or something was stopped between/
+
+/** A new installation: every table, and nothing in it. */
+async function empty(t) {
+  const worker = new Miniflare(convertV4MiniflareOptions({ modules: true, script: 'export default {}', compatibilityDate: '2026-09-08', d1Databases: ['DB'], cf: false, telemetry: { enabled: false } }))
+  t.after(() => worker.dispose())
+  const db = await worker.getD1Database('DB')
+  for (const file of (await readdir('migrations/core')).filter(file => file.endsWith('.sql')).sort())
+    await db.batch(unstable_splitSqlQuery(await readFile(join('migrations/core', file), 'utf8')).map(statement => db.prepare(statement)))
+  return db
+}
+
+test('an older backup is not put together with a later one once somebody was erased or something was stopped between them', async t => {
+  const f = await fixture(t), other = await fixture(t), { root, save, refused } = await backups(t)
+  for (const studio of [f, other]) await studio.upgradeSchema()
   const gone = await swatch(f.tool, {}, 50), kept = await swatch(f.tool, {}, 80)
   const first = await save(f, 'first.rer')
   await kept.withdraw(kept.grant.id)
@@ -26,23 +54,120 @@ test('an older backup is not put together with a later one once somebody was era
   await f.native('proof.erase', { assetId: gone.assetId })
   const erased = await save(f, 'erased.rer'), again = await save(f, 'again.rer')
   const elsewhere = await save(other, 'elsewhere.rer')
-  const before = (await readdir(root)).sort()
 
-  // The command a person runs refuses before it opens or makes a database, and says what to do.
-  for (const path of [first, stopped]) await assert.rejects(commandAdapter.portability.import({ root, target: 'local', path, journal: erased }), error => {
-    assert.deepEqual([error.code, error.exitCode], ['restore_refused', 4])
-    assert.match(error.message, /erasure_epoch.*Nothing was changed.*Import the later backup alone.*stop list/s)
-    return true
-  })
-  assert.deepEqual((await readdir(root)).sort(), before)
+  for (const path of [first, stopped]) await refused(path, erased, erasure)
+  await refused(first, stopped, stop)
 
   // Every other restore goes on to the shared command as it was asked for.
   const seen = [], restores = wholeRestores({ legacyRecovery: true, import: async context => (seen.push(context), 'restored') })
   assert.equal(restores.legacyRecovery, true)
-  const damaged = join(root, 'damaged.rer')
+  const damaged = join(root, 'damaged.rer'), cut = join(root, 'cut.rer'), lines = (await readFile(stopped, 'utf8')).split('\n')
   await writeFile(damaged, '{"kind":')
-  const asked = [{ path: first }, { path: erased }, { path: first, journal: stopped }, { path: erased, journal: again },
-    { path: erased, journal: first }, { path: first, journal: elsewhere }, { path: first, journal: damaged }]
+  // All its records are there. Only the end that proves them is missing.
+  await writeFile(cut, lines.slice(0, -2).join('\n') + '\n')
+  const asked = [{ path: first }, { path: erased }, { path: stopped }, { path: erased, journal: again }, { path: first, journal: first },
+    { path: erased, journal: first }, { path: stopped, journal: first }, { path: first, journal: elsewhere },
+    { path: first, journal: damaged }, { path: damaged, journal: stopped }, { path: first, journal: cut }]
   for (const context of asked) assert.equal(await restores.import(context), 'restored')
   assert.deepEqual(seen, asked)
+  await assert.rejects(commandAdapter.portability.import({ root, target: 'local', path: first, journal: cut }), { code: 'transfer_failed', message: /closing_missing/ })
+})
+
+test('a later backup joins an older one only when nobody took anything back and nothing was stopped in between', async t => {
+  const f = await fixture(t, ['studio:proof', 'studio:transfer', 'studio:evidence:status', 'studio:evidence:response', 'studio:evidence:rights', 'studio:evidence:source'])
+  await f.upgradeSchema()
+  const { save, refused } = await backups(t)
+  const use = channel => ({ publisher: origin, purpose: 'Launch', channel, territory: 'Worldwide', audience: 'Public' })
+  const person = key => ({ name: key + ' Example', contact: key + '@customer.example' })
+  const scope = (key, channel, more) => ({ ...use(channel), edits: ['verbatim', 'technical'], attribution: person(key).name, disclosure: 'No payment.', ...more })
+  const words = channel => `You may use this on ${channel}.`
+  const ask = async (key, contact = key) => {
+    const request = await f.tool('proof.request.prepare', { key, participant: { ...person(key), contact: person(contact).contact }, prompts: ['What changed?'], recordingTerms: 'Private until you choose a use.',
+      choices: ['website', 'organic'].map(id => ({ id, language: words(id), scope: scope(key, id) })) })
+    const link = new URL((await f.native('proof.request.packet', { requestId: request.requestId, linkId: request.linkId })).packet.url)
+    const post = async (path, body) => {
+      const response = await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: person(key).name, ...body } })
+      assert.ok(response.ok, key + ' ' + path + ' ' + response.status)
+    }
+    return { key, ...request, post }
+  }
+  const answer = async (request, choices = ['website', 'organic']) => {
+    await request.post('answer', { outcome: 'returned', recordingAccepted: true, choices, text: `The launch went out on time, says ${request.key}.` })
+    const { response: { receiptId } } = await f.tool('proof.response.read', { requestId: request.requestId })
+    return { ...request, receiptId, ...await f.tool('proof.source.attach', { requestId: request.requestId, key: 'page', receiptId }) }
+  }
+  const mailed = async request => ({ ...request, ...await f.tool('proof.source.attach', { requestId: request.requestId, key: 'mail', kind: 'business_evidence', text: `By mail, from ${request.key}.`,
+    speaker: person(request.key).name, sourceRef: 'Mail 41', custodian: 'Owner', capturedAt: '2026-12-09T09:00:00.000Z', identityEvidence: 'Sent from the address on the order' }) })
+  /** What a letter or a mail says, recorded as evidence. */
+  const letter = async ({ key, requestId, sourceId }, version, more = {}, dates) => f.native('rights.record_evidence', { requestId, subject: { kind: 'source', id: sourceId }, key: 'letter-' + version, expectedVersion: version,
+    authority: { holder: person(key).name, capacity: 'Wrote it', evidence: 'Synthetic mail' }, outcome: 'granted', language: words('website'), scope: scope(key, 'website', dates), ...more })
+  const wall = (key, day, ...permissions) => f.tool('import.apply', { product: 'senja', sourceSet: 'wall', asOf: `2026-12-0${day}T00:00:00Z`,
+    items: [{ sourceId: key, text: 'Imported words of ' + key, contributor: { name: key, email: person(key).contact }, permissions: permissions.map((decision, at) => ({ sourceId: 'mail', version: at + 1, action: 'publication', decision })) }] })
+  const picture = async green => {
+    const made = await swatch(f.tool, {}, green)
+    return { ...made, page: await f.tool('placement.publish', { cutId: made.original.id, destination: 'Swatch ' + green, controller: 'Desk' }) }
+  }
+  const lasting = id => f.storage().prepare(`INSERT INTO agent_door_standing_approvals(id,business,installation,owner,native_owner,surface,rule,classes,granted_at,granted_by_approval)
+    VALUES(?1,'','synthetic','owner-native','owner-native','muslin.request.'||?1,'first-send','["external"]','2026-12-01T00:00:00Z','asked')`).bind(id).run()
+  const takeBack = id => f.storage().prepare("UPDATE agent_door_standing_approvals SET revoked_at='2026-12-02T00:00:00Z',revoked_by='owner-native' WHERE id=?").bind(id).run()
+
+  const people = {}
+  for (const key of ['withdraws', 'refuses', 'shortens', 'quiet']) people[key] = await answer(await ask(key))
+  for (const key of ['declines', 'closes', 'renews', 'asked']) people[key] = await ask(key)
+  for (const key of ['ends', 'answers', 'confirms']) people[key] = await mailed(await ask(key))
+  for (const key of ['ends', 'answers', 'confirms']) people[key].record = await letter(people[key], 0)
+  const ended = await picture(40), removed = await picture(70)
+  await wall('imported', 1, 'allowed')
+  await wall('never', 1, 'declined')
+  await lasting('first')
+  const first = await save(f, 'first.rer')
+
+  // New work and a new yes, and stops about things that only the later backup knows.
+  await f.native('rights.confirm_evidence', { requestId: people.confirms.requestId, recordId: people.confirms.record.id })
+  await letter(people.confirms, 1, {}, { endsAt: null })
+  await answer(await ask('newcomer'))
+  await answer(people.asked)
+  await letter(people.quiet, 0, { scope: scope('quiet', 'newsletter'), language: words('newsletter') })
+  await wall('latecomer', 2, 'allowed')
+  const closed = await ask('brief'), taken = await answer(await ask('changed')), shown = await picture(100)
+  await f.native('proof.request.expire', { requestId: closed.requestId, linkId: closed.linkId })
+  await taken.post('withdraw', { key: 'all', choice: 'private_intake', type: 'withdraw' })
+  await (await ask('stranger')).post('answer', { outcome: 'declined', recordingAccepted: false, choices: [] })
+  await shown.withdraw(shown.grant.id)
+  await f.tool('placement.remove', { placementId: shown.page.id })
+  await wall('outsider', 2, 'declined')
+  await lasting('later')
+  await takeBack('later')
+  let latest = await save(f, 'work.rer')
+  const db = await empty(t)
+  const restores = wholeRestores({ import: async ({ path, journal }) => importArchive(await createPortability({ db, policy }), path, [], journal) })
+  assert.equal((await restores.import({ path: first, journal: latest })).laterArchive, true)
+  const count = async (from, table) => (await from.prepare('SELECT count(*) AS n FROM ' + table).first()).n
+  assert.equal(await count(db, 'proof_requests'), 11)
+  assert.equal(await count(f.storage(), 'proof_requests'), 15)
+
+  // Each of these is about something the backup before it still holds open.
+  const stops = {
+    withdrawal: () => people.withdraws.post('withdraw', { key: 'site', choice: 'website', type: 'withdraw' }),
+    'a smaller use': () => people.quiet.post('withdraw', { key: 'site', choice: 'website', type: 'narrow', note: 'First name only.' }),
+    'a no on the page': () => people.declines.post('answer', { outcome: 'declined', recordingAccepted: false, choices: [] }),
+    'a no by the same person to another request': async () => (await ask('again', 'closes')).post('answer', { outcome: 'declined', recordingAccepted: false, choices: [] }),
+    'a no by letter': () => letter(people.refuses, 0, { outcome: 'declined', language: 'Please do not use it any more.' }),
+    'an earlier end for a use from the page': () => letter(people.shortens, 0, {}, { endsAt: '2027-03-01T00:00:00.000Z' }),
+    'an earlier end for a use from a mail': () => letter(people.ends, 1, {}, { endsAt: '2027-03-01T00:00:00.000Z' }),
+    'a use not given on the page after a mail': () => people.answers.post('answer', { outcome: 'returned', recordingAccepted: true, choices: ['organic'], text: 'Only the post, please.' }),
+    'an ended permission': () => ended.withdraw(ended.grant.id),
+    'a removed page': () => f.tool('placement.remove', { placementId: removed.page.id }),
+    'a closed link': () => f.native('proof.request.expire', { requestId: people.closes.requestId, linkId: people.closes.linkId }),
+    'a replaced link': () => f.native('proof.request.reissue', { requestId: people.renews.requestId, linkId: people.renews.linkId }),
+    'an import that turned to no': () => wall('imported', 3, 'allowed', 'withdrawn'),
+    'a lasting yes taken back from agents': () => takeBack('first'),
+  }
+  for (const [name, change] of Object.entries(stops)) {
+    const before = latest
+    await change()
+    latest = await save(f, name.replaceAll(' ', '-') + '.rer')
+    await refused(before, latest, stop, name)
+  }
+  await refused(first, latest, stop)
 })
