@@ -12,6 +12,7 @@ import {addressMarker,importedNo,saysNo} from '../src/studio/import-consent.ts'
 import {lastSaidNo} from '../src/studio/imported.ts'
 import {transfer} from '../src/studio/transfer.ts'
 import {current,share} from '../src/studio/cuts.ts'
+import {customerPlaces} from '../src/studio/places.ts'
 import {privateStudioSource} from '../src/studio/permissions.ts'
 import {proof,participant,bindProofMedia} from '../src/studio/proof/index.ts'
 import {confirmRecord} from '../src/studio/proof/rights.ts'
@@ -653,8 +654,31 @@ test('a use taken back in a mail stays closed after an older backup, also on a c
  assert.equal((await put()).added.letters,0)
  const made=await restored.studio('asset.ingest',assetRefs(person))
  assert.equal((await restored.studio('rights.check',{...site,assetId:made.id})).allowed,false)
- // Where the card is still known, the list closes that card and adds nothing to the records of the words.
- assert.deepEqual([(await transfer(f.store,'archive.restore',{stops},crypto.randomUUID())).added.letters,f.sqlite.prepare('SELECT count(*) AS n FROM proof_grants').get().n],[0,0])
+ // Where the card is still known, the list closes that card and adds nothing to the records of the words. A list from a
+ // studio that no longer knew the permission names the other uses of the card too. Here it is known which one they took back.
+ const [row]=stops.letters,wider={...stops,letters:[row,{...row,id:row.id+':1',scope:row.scope.replace('"website"','"paid"')}]}
+ for(const list of [stops,wider])assert.deepEqual([(await transfer(f.store,'archive.restore',{stops:list},crypto.randomUUID())).added.letters,f.sqlite.prepare('SELECT count(*) AS n FROM proof_grants').get().n],[0,0])
+})
+
+test('a customer reads where their own words stand, and other customers do not make that a longer read',async t=>{
+ const f=await fixture(t),placed=async(key,sample)=>{
+  const person=await contribute(f,key,wav(sample)),cut=await render(f,await f.studio('asset.ingest',assetRefs(person)))
+  return {...person,cut,page:await release(f,cut)}
+ }
+ const read=async requestId=>{
+  let asked=0
+  const counted=new Proxy(f.db,{get:(db,name)=>name==='prepare'?sql=>(asked++,db.prepare(sql)):typeof db[name]==='function'?db[name].bind(db):db[name]})
+  const places=await customerPlaces(counted,origin,requestId)
+  return {asked,places:places.map(({where,state,url})=>[where,state,url])}
+ }
+ const one=await placed('first-place',30),own=[['Synthetic website','shown',origin+'/share/'+one.page.id]],alone=await read(one.requestId)
+ assert.deepEqual(alone.places,own)
+ const two=await placed('second-place',31)
+ await placed('third-place',32)
+ assert.deepEqual(await read(one.requestId),alone)
+ // What another customer takes back changes their list and no other.
+ await f.studio('rights.record_withdrawal',{grantId:two.cut.grantIds[0],channel:'website',reason:'Synthetic call'})
+ assert.deepEqual([(await read(two.requestId)).places,(await read(one.requestId)).places],[[['Synthetic website','closed',origin+'/share/'+two.page.id]],own])
 })
 
 test('a no holds after an older backup that has the card and not yet the permission it named',async t=>{

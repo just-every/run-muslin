@@ -117,13 +117,13 @@ async function openUses(store:Store,list:Stops){
   &&grant.withdrawals.every(({channel})=>channel!=='*'&&channel!==row.channel)).map(({id})=>({...row,id:'closed_'+id,grantId:id})))
 }
 
-/** The noes of the list that go into the records of the words. One whose withdrawal closes the same use on a card here is
- *  left to that, which ends every yes to the use given before. */
+/** The noes of the list that go into the records of the words. One whose withdrawal names a permission held here, or closes
+ *  the same use on a card here, is left to that. It ends every yes to the use given before. */
 async function dueLetters(store:Store,list:Stops){
- const grants=await custodyGrants(store),named=new Map(list.withdrawals.map(row=>[row.id,row]))
+ const grants=await custodyGrants(store),held=new Set(grants.map(({id})=>id)),named=new Map(list.withdrawals.map(row=>[row.id,row]))
  return JSON.stringify((list.letters??[]).filter(({id,requestId,scope})=>{
-  const event=named.get(id.split(':')[0])
-  return !event||!closedBy(event as unknown as Restriction,grants).some(closed=>closed.requestId===requestId&&useKey(closed.scope)===scope)
+  const event=named.get(id.split(':')[0]) as unknown as Restriction|undefined
+  return !event||!held.has(event.grantId)&&!closedBy(event,grants).some(closed=>closed.requestId===requestId&&useKey(closed.scope)===scope)
  }))
 }
 
