@@ -54,6 +54,7 @@ test('a card for paid ads is downloaded for the place and the person the custome
   const page = await (await pages(t, f))(link.href, { viewport: { width: 390, height: 844 } })
   await page.getByRole('button', { name: 'Open private request' }).click()
   await page.getByText('Google Ads/Kim Partner').waitFor()
+  assert.match(await page.locator('#content').innerText(), /Who else gets the file\s+Google Ads\/Kim Partner/)
   await post('answer', { outcome: 'returned', recordingAccepted: true, choices: ['paid'], text: words })
 
   await tab.goto(origin + '/app?view=stories')

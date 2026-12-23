@@ -155,21 +155,21 @@ const day = (at: number) => {
 const runs = ({ startsAt, endsAt }: Scope) => "from " + (!startsAt ? "your yes" : midnight(startsAt) ? day(Date.parse(startsAt)) : minute(startsAt))
   + (!endsAt ? " until you take it back" : (midnight(endsAt) ? ", last day " + day(Date.parse(endsAt) - 1) : " until " + minute(endsAt)) + ", or until you take it back")
 
-const printed = (choice: Choice, where: string, when: string) => {
+const printed = (choice: Choice, where: string, when: string, files: string) => {
   const s = choice.scope
   return choice.language + "\n(" + [
     "shown by: " + s.publisher, "where: " + where + ", " + s.territory, "to whom: " + s.audience, "what for: " + s.purpose,
     "how: " + s.edits.map(edit => editWords[edit]).join(", "),
-    ...(s.handoffs ? ["copies for: " + s.handoffs.join(", ")] : []),
+    ...(s.handoffs ? [files + ": " + s.handoffs.join(", ")] : []),
     "named as: " + s.attribution, ...(s.disclosure ? ["said beside it: " + s.disclosure] : []),
     when,
   ].join("; ") + ")"
 }
-export const printedChoice = (choice: Choice) => printed(choice, channelWord(choice.scope.channel), runs(choice.scope))
+export const printedChoice = (choice: Choice) => printed(choice, channelWord(choice.scope.channel), runs(choice.scope), "who else gets the file")
 
 /** What a mail prepared by Muslin 0.1.29 said for the same terms. */
 const printedIn29 = (choice: Choice) => printed(choice, choice.scope.channel, "from " + (choice.scope.startsAt ? minute(choice.scope.startsAt) : "your yes")
-  + " until " + (choice.scope.endsAt ? minute(choice.scope.endsAt) + ", or until you take it back" : "you take it back"))
+  + " until " + (choice.scope.endsAt ? minute(choice.scope.endsAt) + ", or until you take it back" : "you take it back"), "copies for")
 
 /** What a mail sent by Muslin 0.1.28 or earlier said for the same terms. */
 function printedBefore(choice: Choice): string {

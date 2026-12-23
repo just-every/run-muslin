@@ -630,11 +630,11 @@ Ends: 2027-03-31T22:59:59.000Z`
 test("a mail names channels and the last day in plain words, and one prepared before stays as it was", async () => {
   const uses = [["website", null], ["paid", "2027-01-13T00:00:00.000Z"], ["organic", "2027-01-13T14:30:05.000Z"], ["trade-press", null]]
   const input = { ...specification("plain"), disclosure: null, choices: uses.map(([channel, endsAt]) => ({ id: channel, language: `You may use this on ${channel}.`,
-    scope: { ...scope, channel, startsAt: null, endsAt, disclosure: "" } })) }
+    scope: { ...scope, channel, startsAt: null, endsAt, disclosure: "", ...channel === "paid" && { handoffs: ["Ad desk/Kim Partner"] } } })) }
   const { requestId, packet } = await operate("proof.request.prepare", input)
   const said = Object.fromEntries(packet.body.split("\n").filter(line => line.startsWith("(")).map((line, i) => [uses[i][0], line]))
   assert.match(said.website, /where: website, US;.+from your yes until you take it back\)/)
-  assert.match(said.paid, /where: paid ads, US;.+from your yes, last day January 12, 2027 \(UTC\), or until you take it back\)/)
+  assert.match(said.paid, /where: paid ads, US;.+who else gets the file: Ad desk\/Kim Partner;.+from your yes, last day January 12, 2027 \(UTC\), or until you take it back\)/)
   assert.match(said.organic, /where: posts that are not ads, US;.+from your yes until 2027-01-13 14:30:05 UTC, or until you take it back\)/)
   assert.match(said["trade-press"], /where: trade-press, US;/)
   assert.ok(input.choices.every(choice => carriedChoice(packet.body, choice)))
@@ -642,7 +642,7 @@ test("a mail names channels and the last day in plain words, and one prepared be
   assert.deepEqual((await operate("proof.request.status", { requestId })).specification.choices, input.choices)
 
   // As Muslin 0.1.29 wrote it. Preparing it again returns that letter, and a yes to it stays proven.
-  const before = { ...packet, body: packet.body.replace("where: paid ads,", "where: paid,").replace(", last day January 12, 2027 (UTC),", " until 2027-01-13 00:00 UTC,")
+  const before = { ...packet, body: packet.body.replace("where: paid ads,", "where: paid,").replace("who else gets the file:", "copies for:").replace(", last day January 12, 2027 (UTC),", " until 2027-01-13 00:00 UTC,")
     .replace("where: posts that are not ads,", "where: organic,") }
   await db.prepare("UPDATE proof_links SET packet=? WHERE request_id=?").bind(JSON.stringify(before), requestId).run()
   const again = await operate("proof.request.prepare", input)
