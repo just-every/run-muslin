@@ -10,6 +10,9 @@ import type { ImportState } from "./apply.ts";
 import type { Mime } from "./model.ts";
 import { readProofSnapshot } from "./proof-snapshot.ts";
 
+// Other names the library takes for the same formats. An archive knows each by one.
+const sameType: Record<string, Mime> = { "audio/x-wav": "audio/wav", "audio/wave": "audio/wav", "text/srt": "application/x-subrip" };
+
 export async function studioSnapshot(store: Store): Promise<ArchiveSnapshot> {
   const data: ArchiveSnapshot = { sources: [], files: [], edits: [], permissions: [], rightsHistory: [], deliveries: [], placements: [] };
   const files = new ArchiveFiles();
@@ -31,7 +34,7 @@ export async function studioSnapshot(store: Store): Promise<ArchiveSnapshot> {
   const ours = (assetIds: string[]) => !assetIds.some((id) => kept.has(id));
   for (const asset of await search(store.db)) {
     if (kept.has(asset.id)) continue;
-    const file = { mimeType: asset.mime as Mime, sha256: asset.digest };
+    const file = { mimeType: sameType[asset.mime] ?? asset.mime as Mime, sha256: asset.digest };
     const { bytes } = await read(store.db, asset.id);
     if (!files.has(file)) files.add({ ...file, base64: encode(bytes) });
     const name = historicalText(asset.name);

@@ -1,3 +1,4 @@
+import { isOggAudio } from "../library/ogg.ts";
 import { matchesRecording } from "./recording-format.ts";
 import type { Mime } from "./model.ts";
 
@@ -159,6 +160,7 @@ export function matchesMedia(bytes: Uint8Array, type: Mime): boolean {
     }
     case "audio/mpeg": return mp3(bytes);
     case "audio/wav": return wave(bytes, view);
+    case "audio/ogg": return isOggAudio(bytes);
     case "application/pdf":
       return ascii(bytes, 0, "%PDF-") && /%%EOF\s*$/.test(new TextDecoder().decode(bytes.slice(-128)));
     case "text/plain":
