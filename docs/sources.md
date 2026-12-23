@@ -45,7 +45,7 @@ For mails you send yourself, a reminder can go three days after the last one, th
 
 A private link takes an answer for seven days. If it has run out, **Inspect request** makes a new one.
 
-The customer writes an answer or adds a recording of up to 16 MB. You can publish recordings of up to 8 MB, so ask for a short one.
+The customer writes an answer, records up to two minutes on the page, or adds a sound or film file. The page says before they start that it takes up to 8 MB, and refuses a larger file before it is sent. So you can publish whatever arrives there, if they allow it. An older answer can hold a larger recording. It stays private, and **Inspect request** says so.
 
 In **Stories**, select **Inspect request** to check the response and any withdrawals. [A new withdrawal](/docs/placements) is shown at the top of the studio. With a mail service connected, it is also mailed to the owner. The participant supplies their own words and permission. They can also say how to name them, and that name then stands on the card in place of the one you proposed. Prepare only a returned contribution for the channel they allowed. A website permission alone doesn’t cover an ad.
 

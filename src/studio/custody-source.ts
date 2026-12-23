@@ -130,8 +130,9 @@ export async function attachParticipantAsset(store:Store,input:Input):Promise<As
   revision_version:revision?integer(revision.version,'Proof revision version',1):0,
  } as const
  const material=await custodyMaterial(db,selection,evidence,await participantBytes(db,requestId,evidence,medium))
- if(!material||material.bytes.length>MAX_ASSET_BYTES){
-  throw new Refusal('Select available original text, a quote from it, a PCM WAV excerpt, or a recording within 8 MiB')
+ if(!material)throw new Refusal('Select available original text, a quote from it, a PCM WAV excerpt, or their recording')
+ if(material.bytes.length>MAX_ASSET_BYTES){
+  throw new Refusal('This recording is '+(Math.ceil(material.bytes.length/104857.6)/10)+' MB. Muslin can publish one of up to 8 MB, so nothing was stored. The original stays private with their answer, and you can download it. Ask for a shorter one in a new request, or publish what they wrote')
  }
  const {bytes,name,type,digest:sha}=material
  if(medium==='recording')await validateMedia(type,bytes.slice(),name)
