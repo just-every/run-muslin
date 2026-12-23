@@ -1,7 +1,6 @@
 import type { Bindings } from '../../auth.server.ts'
-import { ACCESS_REVOCATION_PATH } from '../../modules/agent-access-revocation/index.ts'
 import {
-  createAgentDoor, INSTALLER_GRANT_PATH, ToolRefusal, type AgentDoorOptions, type Capability, type Person,
+  createAgentDoor, isAgentDoorPath, ToolRefusal, type AgentDoorOptions, type Capability, type Person,
 } from '../../modules/agent-door/index.ts'
 import { specialistKeyPath, specialistKeyResponse } from '../../modules/specialist-events/challenge.ts'
 import surface from '../../../agent-surface.json' with { type: 'json' }
@@ -94,15 +93,10 @@ function studioDoor(env: Bindings, execute: Execute, show?: (picture: Picture) =
   })
 }
 
-const doorPaths = new Set([
-  '/mcp', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp',
-  '/agents', '/api/rer/agent-policy', '/api/rer/agent-decisions', ACCESS_REVOCATION_PATH, INSTALLER_GRANT_PATH,
-])
-
 export async function agentResponse(request: Request, env: Bindings, execute: Execute): Promise<Response | null> {
   const path = new URL(request.url).pathname
   if (path === specialistKeyPath) return specialistKeyResponse(request, eventPairing(env))
-  if (doorPaths.has(path) || path.startsWith('/agents/api/') || /^\/agents\/approvals\/[^/]+$/.test(path)) {
+  if (isAgentDoorPath(path)) {
     let picture: Picture | undefined
     const response = await studioDoor(env, execute, shown => { picture = shown }).handle(request)
     return response && path === '/mcp' ? withPicture(response, picture) : response
