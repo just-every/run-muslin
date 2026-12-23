@@ -12,6 +12,7 @@ import {ProofError} from './proof/data.ts'
 import {latestAnswers,requestStatus} from './proof/requests.ts'
 import {describeSend} from './proof/sending.ts'
 import {refuseAfterNo} from './import-consent.ts'
+import {lastSaidNo} from './imported.ts'
 import {permissions} from './permissions.ts'
 import {linkState,LinkConflict} from './managed.ts'
 import {trace,renderJob,type Cut} from './cuts.ts'
@@ -71,7 +72,7 @@ async function inspect(store:Store,action:string,input:Input,estimate:(input:Inp
   {subject:subject.id,widens:action!=='rights.record_withdrawal'}:null
  if(authority)classes.push({class:'access',facts:{measure:1,direction:authority.widens?'widens':'narrows'}})
  if(action==='brief.save'||!classes.length)classes.push({class:'standard',facts:{measure:1}})
- const mail=action==='proof.request.send'?await describeSend(store.db,store.actor,input):null
+ const mail=action==='proof.request.send'?await describeSend(store.db,store.actor,input,address=>lastSaidNo(store,address)):null
  return {revision,guard,reads,classes,authority,target:subject,...action==='proof.request.send'&&{sends:mail?.kind??null},
   summary:entry.readOnly?undefined:await approvalSummary(store,action,input,subject,mail)}
 }

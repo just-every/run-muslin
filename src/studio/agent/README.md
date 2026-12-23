@@ -166,13 +166,14 @@ second customer who gives the same words or file as another cannot be published.
 
 ### The first message to customers
 
-Only `muslin.proof.request.send` writes to customers, in three ways. The owner says yes to each way once, on the exact mail.
+Only `muslin.proof.request.send` writes to customers, in four ways. The owner says yes to each way once, on the exact mail.
 
 | Name | What goes out |
 | --- | --- |
 | `muslin.request.first` | A first request for a story |
 | `muslin.request.follow-up` | Another message about a request already sent |
 | `muslin.request.review` | A request to check an exact quote, clip or story and how it may be used |
+| `muslin.request.after-no` | A request to somebody who declined the last one they answered here, or another message about it |
 
 **For the owner.** The first message of each kind waits for you, even where your policy lets agents act freely. You read whom it is for and the whole mail. The customer's private link is left out, because it opens their page. Say yes to this one only, or say that later ones of this kind may go out without asking. Your lasting yeses are listed on `/agents`, where you take one back at any time. Pause and Stop still end everything. A lasting yes is for every agent of the company and names no customer, so erasing a customer leaves it in place. If this Muslin is connected to your Business, what waits for you also shows on Today there, with a link back here. You always answer in Muslin.
 

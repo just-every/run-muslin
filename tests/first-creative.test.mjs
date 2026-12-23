@@ -250,7 +250,7 @@ test('the first mail of a kind waits on the owner\'s Today, and a lasting yes le
   const code = reply => meta(reply, 'error').code
 
   // The policy lets every call run and says nothing about customers, so the agent reads that the first one waits.
-  assert.deepEqual(await listed(), { [FIRST]: 'needed', [FOLLOW]: 'needed', 'muslin.request.review': 'needed' })
+  assert.deepEqual(await listed(), { [FIRST]: 'needed', [FOLLOW]: 'needed', 'muslin.request.review': 'needed', 'muslin.request.after-no': 'needed' })
   const no = await f.ask('no'), one = await f.ask('one')
   assert.equal(one.request.tool, 'native_approval.reference')
   assert.doesNotMatch(JSON.stringify(one.request), /Synthetic customer|example\.test|What changed/)
@@ -284,6 +284,14 @@ test('the first mail of a kind waits on the owner\'s Today, and a lasting yes le
   assert.equal((await chase.approve({ yes: 'once' })).state, 'executed')
   assert.deepEqual([f.mailed('two'), (await yeses()).length], [2, 1])
   await f.ask('one', undefined, { key: 'chase', intent: 'follow_up' })
+  // A yes to first requests does not cover somebody who said no since.
+  const declining = new URL(JSON.parse((await f.storage().prepare('SELECT packet FROM proof_links WHERE id=?').bind(f.prepared.two.linkId).first()).packet).url)
+  assert.equal((await f.request(declining.pathname + '/answer', { headers: { Authorization: 'Bearer ' + declining.hash.slice(1) },
+    body: { name: 'Synthetic customer', outcome: 'declined' } })).status, 200)
+  f.prepared.anew = await f.native('proof.request.prepare', { key: 'anew', participant: { name: 'Synthetic customer', contact: 'Two@example.test' },
+    prompts: ['And now?'], recordingTerms: 'Private until you choose a use.', choices: [] })
+  assert.match((await today(await f.ask('anew'))).ask.allows, /customer who declined/)
+  assert.equal(f.mailed('two'), 2)
 
   // Pause and Stop win over it.
   await f.person('pause', { paused: true })

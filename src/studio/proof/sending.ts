@@ -7,6 +7,7 @@ export const sends = {
   "muslin.request.first": "Agents may email customers a request for their story, with the questions and proposed uses the agents prepared, without asking you about each one.",
   "muslin.request.follow-up": "Agents may email a customer again about a request that was already sent to them, without asking you about each one.",
   "muslin.request.review": "Agents may email a customer to check an exact quote, clip or story and how it may be used, without asking you about each one.",
+  "muslin.request.after-no": "Agents may email a customer who declined the last request they answered here, without asking you about each one.",
 } as const
 export type SendKind = keyof typeof sends
 
@@ -14,12 +15,13 @@ const labels: Record<SendKind, string> = {
   "muslin.request.first": "First request to this customer for this story",
   "muslin.request.follow-up": "Another message about a request already sent",
   "muslin.request.review": "Asks the customer to check an exact quote, clip or story",
+  "muslin.request.after-no": "Asks somebody again who declined the last request they answered here",
 }
 
 /** One send as the owner reads it before a yes: whom it goes to and every word of the mail. The private link opens the
  *  customer's page, so it is left out. `kind` is null where this call can no longer send anything: the attempt was
  *  already made, the link is over, or the customer answered or took back everything. None of those turns back. */
-export async function describeSend(db: D1Database, actor: string, input: Record<string, unknown>) {
+export async function describeSend(db: D1Database, actor: string, input: Record<string, unknown>, saidNo: (address: string) => Promise<boolean>) {
   const followUp = input.intent === "follow_up"
   const row = await db.prepare(`SELECT l.packet, l.review_id, r.specification,
       l.revoked_at IS NOT NULL OR l.expires_at <= ${sqlNow}
@@ -37,8 +39,10 @@ export async function describeSend(db: D1Database, actor: string, input: Record<
     .first<{ packet: string; review_id: string | null; specification: string; over: number; unclear: number; renewed: number }>()
   if (!row) return null
   // The send itself accepts a follow-up only after a recorded send, and an initial one only before it.
-  const kind: SendKind = followUp ? "muslin.request.follow-up" : row.review_id ? "muslin.request.review" : "muslin.request.first"
   const packet = unpack<Packet>(row.packet)
+  // A review asks about a story this person gave. Any other mail to somebody who said no is a way of its own.
+  const kind: SendKind = !row.review_id && await saidNo(packet.to) ? "muslin.request.after-no"
+    : followUp ? "muslin.request.follow-up" : row.review_id ? "muslin.request.review" : "muslin.request.first"
   return {
     kind: row.over ? null : kind,
     label: labels[kind],

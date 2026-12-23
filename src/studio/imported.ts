@@ -41,6 +41,14 @@ export async function requestsOfOthers(store:Store,address:string){
  return results.filter(({contact})=>contactKeys(contact).some(key=>wanted.includes(key))).map(({id,declined})=>({id,declined}))
 }
 
+/** Whether the last answer from this address to anybody here was a no to being asked. A story given since counts for more. */
+export async function lastSaidNo(store:Store,address:string){
+ const {results}=await store.db.prepare(`SELECT json_extract(r.specification,'$.participant.contact') AS contact,a.outcome
+  FROM proof_answers a JOIN proof_requests r ON r.id=a.request_id WHERE a.review_id IS NULL ORDER BY a.created_at DESC,a.rowid DESC`).all<{contact:string;outcome:string}>()
+ const wanted=contactKeys(address)
+ return results.find(({contact})=>contactKeys(contact).some(key=>wanted.includes(key)))?.outcome==='declined'
+}
+
 type Request={requestId:string;name:string;state:string}
 export async function requestsByContact(store:Store){
  const {results}=await store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,json_extract(specification,'$.participant.contact') AS contact,
