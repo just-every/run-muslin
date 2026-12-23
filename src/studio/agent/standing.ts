@@ -34,5 +34,9 @@ export async function standing(store: Store, action: string, input: Input) {
     .bind(JSON.stringify([...strings(input)]), JSON.stringify(takesAway.includes(action) ? [] : changes)).all()
   // An undo names a set, not its records. A yes covers the ones that were in it when it was asked.
   const set = action === 'import.undo' ? (await undoSelection(store, input)).map(({ source, revision }) => [source.id, revision]).sort() : []
-  return hash(new TextEncoder().encode(JSON.stringify(set.length ? [results, set] : results)))
+  // Erasing a request takes the answer with it, so a yes from before the person answered does not cover that.
+  const answers = action === 'proof.erase' && typeof input.requestId === 'string' ? (await store.db.prepare(
+    'SELECT id FROM proof_answers WHERE request_id=? ORDER BY id').bind(input.requestId.trim()).all()).results : []
+  const more = [...set.length ? [set] : [], ...answers.length ? [answers] : []]
+  return hash(new TextEncoder().encode(JSON.stringify(more.length ? [results, ...more] : results)))
 }

@@ -161,6 +161,23 @@ async function erasedButHere(store:Store,list:Stops){
  return here.flat()
 }
 
+/** What the list says was erased and is here today: participant requests, and imported records and originals. */
+export async function hereAgain(store:Store,list:Pick<Stops,'erased'|'erasedRequests'>){
+ const {db}=store
+ const present=(await db.prepare(`SELECT json_extract(value,'$.id') AS id FROM json_each(?) WHERE EXISTS(SELECT 1 FROM proof_requests WHERE id=json_extract(value,'$.id'))`)
+  .bind(JSON.stringify(list.erasedRequests)).all<{id:string}>()).results.map(row=>row.id)
+ const targets=async()=>{
+  const marks=new Set(list.erased.map(row=>row.id))
+  const people=await Promise.all((await importStates(store)).map(async({source,permissions})=>
+   marks.has(source.id)||(await Promise.all(giverAddresses(source,permissions).map(addressMarker))).some(mark=>marks.has(mark))?[source.id]:[]))
+  const imported=new Set(people.flat())
+  const originals=(await db.prepare('SELECT id,source FROM studio_library_assets').all<{id:string;source:string}>()).results
+  return [...[...imported].map(record=>({id:originals.find(row=>row.source==='import:'+record)?.id??record,imported:record as string|null})),
+   ...originals.filter(row=>marks.has(row.id)&&!(row.source.startsWith('import:')&&imported.has(row.source.slice(7)))).map(row=>({id:row.id,imported:null}))]
+ }
+ return {present,targets}
+}
+
 // One erasure can take hundreds of statements, and one request to D1 can run 1,000.
 async function forgetAgain(store:Store,input:Input,list:Stops,secret?:string){
  const {db}=store,own=new Store(db,store.actor,store.transition)
@@ -169,17 +186,10 @@ async function forgetAgain(store:Store,input:Input,list:Stops,secret?:string){
   for(const key of Object.getOwnPropertySymbols(input))Object.defineProperty(target,key,Object.getOwnPropertyDescriptor(input,key)!)
   return target
  }
- const present=(await db.prepare(`SELECT json_extract(value,'$.id') AS id FROM json_each(?) WHERE EXISTS(SELECT 1 FROM proof_requests WHERE id=json_extract(value,'$.id'))`)
-  .bind(JSON.stringify(list.erasedRequests)).all<{id:string}>()).results.map(row=>row.id)
+ const here=await hereAgain(store,list),{present}=here
  const pendingRemoval:unknown[]=[]
  for(const requestId of present.slice(0,2))pendingRemoval.push(...(await eraseParticipant(own,again({requestId}),secret)).pendingRemoval)
- const marks=new Set(list.erased.map(row=>row.id))
- const people=await Promise.all((await importStates(store)).map(async({source,permissions})=>
-  marks.has(source.id)||(await Promise.all(giverAddresses(source,permissions).map(addressMarker))).some(mark=>marks.has(mark))?[source.id]:[]))
- const imported=new Set(people.flat())
- const originals=(await db.prepare('SELECT id,source FROM studio_library_assets').all<{id:string;source:string}>()).results
- const targets=[...[...imported].map(record=>({id:originals.find(row=>row.source==='import:'+record)?.id??record,imported:record as string|null})),
-  ...originals.filter(row=>marks.has(row.id)&&!(row.source.startsWith('import:')&&imported.has(row.source.slice(7)))).map(row=>({id:row.id,imported:null}))]
+ const targets=await here.targets()
  const now=present.length?[]:targets.slice(0,20)
  if(now.length)await removeSources(own,again({}),secret,now)
  const left={requests:Math.max(0,present.length-2),records:targets.length-now.length}

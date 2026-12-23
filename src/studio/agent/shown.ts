@@ -1,7 +1,9 @@
 import type { ApprovalSummary } from '../../modules/agent-door/index.ts'
 import type { describeSend } from '../proof/sending.ts'
 import type { Input, Store } from '../store.ts'
+import { giverAddresses, importStates } from '../import-consent.ts'
 import { undoSelection } from '../imported.ts'
+import { hereAgain } from '../stops.ts'
 import { payloadFields } from './inputs.ts'
 
 const declared = payloadFields('')
@@ -23,6 +25,34 @@ function shown(value: unknown) {
   return text.length > longest ? `${text.slice(0, longest)}… (${text.length - longest} more characters not shown)` : text
 }
 
+/** How many of the records surely belong to the address. An agent may add others that only share a name. */
+async function erasing(store: Store, email: unknown, recordIds: unknown[]) {
+  const address = String(email ?? '').trim().toLowerCase(), chosen = new Set(recordIds)
+  const picked = (await importStates(store)).filter(({ source }) => chosen.has(source.id))
+  const unsure = picked.filter(({ source, permissions }) => !giverAddresses(source, permissions).includes(address)).length
+  return unsure ? [`${chosen.size - unsure} imported records of this address`, `${unsure} more that may be another person's: only the name is the same, or this address answered for somebody else`]
+    : [`${recordIds.length} imported records of one person`]
+}
+
+/** What a participant gave since they were asked, because all of it goes. */
+async function answered(store: Store, requestId: string) {
+  const row = await store.db.prepare(`SELECT (SELECT group_concat(outcome,', ') FROM (SELECT outcome FROM proof_answers WHERE request_id=?1 ORDER BY created_at)) AS outcomes,
+    (SELECT count(DISTINCT p.id) FROM studio_records p JOIN studio_ingredients i ON i.record_id=p.id JOIN studio_custody_assets c ON c.asset_id=i.asset_id
+      WHERE p.kind='placement' AND c.request_id=?1
+        AND NOT EXISTS(SELECT 1 FROM studio_records r WHERE r.kind='removal' AND json_extract(r.body,'$.placementId')=p.id)) AS places`)
+    .bind(requestId).first<{ outcomes: string | null; places: number }>()
+  return row?.outcomes ? [`The participant answered: ${row.outcomes}`, `Pages, posts and downloads made from it: ${row.places}`] : []
+}
+
+/** A stop list erases again what it names. It can come from anywhere, so the page says what it would take today. */
+async function erasedAgain(store: Store, list: Input) {
+  // An incomplete list is refused when the call runs, and erases nothing.
+  if (!Array.isArray(list.erased) || !Array.isArray(list.erasedRequests)) return []
+  const rows = (value: unknown[]) => value.filter((row): row is { id: string } => !!row && typeof (row as Input).id === 'string')
+  const { present, targets } = await hereAgain(store, { erased: rows(list.erased), erasedRequests: rows(list.erasedRequests) }), records = (await targets()).length
+  return present.length || records ? [`Erases for good, over one or more calls: ${present.length} participant requests and ${records} imported records or originals that are here today`] : []
+}
+
 /** Tells the person who decides what the call carries. Every value stands behind the name of its field, so nothing
  * an agent writes reads as a statement by Muslin. */
 export async function approvalSummary(store: Store, action: string, input: Input, subject: { kind: string; id: string },
@@ -41,7 +71,9 @@ export async function approvalSummary(store: Store, action: string, input: Input
     else if (name === 'bytesBase64') items.push(`${name}: a file, ${String(value).length} characters`)
     else items.push(`${name}: ${shown(value)}`)
   }
-  if (action === 'proof.erase' && Array.isArray(input.recordIds)) items.push(`${input.recordIds.length} imported records of one person`)
+  if (action === 'proof.erase' && Array.isArray(input.recordIds)) items.push(...await erasing(store, input.email, input.recordIds))
+  if (action === 'proof.erase' && typeof input.requestId === 'string') items.push(...await answered(store, input.requestId.trim()))
+  if (action === 'archive.restore' && input.stops) items.push(...await erasedAgain(store, input.stops as Input))
   if (action === 'import.undo') items.push(`${(await undoSelection(store, input)).length} imported records today`)
   for (const field of extra.slice(0, others)) items.push(`The agent also sent a field this action does not list, ${field}`)
   if (extra.length > others) items.push(`${extra.length - others} more such fields`)
