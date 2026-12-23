@@ -7,7 +7,7 @@ import { fixture, origin } from './studio-worker.mjs'
 
 // Run after pnpm run build. The owner asks a customer for several uses in one request, in the emitted studio.
 const day = 86_400_000, on = (days, at = Date.now()) => new Date(at + days * day).toISOString().slice(0, 10)
-const shot = async (tab, name) => process.env.USES_SHOTS && tab.screenshot({ path: join(process.env.USES_SHOTS, name + '.png') })
+const shot = async (tab, name) => process.env.USES_SHOTS && tab.screenshot({ path: join(process.env.USES_SHOTS, name + '.png'), fullPage: true })
 
 async function studio(t, viewport = { width: 1280, height: 900 }) {
   const f = await fixture(t, ['studio:proof', 'studio:evidence:status'])
@@ -22,7 +22,7 @@ async function studio(t, viewport = { width: 1280, height: 900 }) {
     if (url.origin !== origin) return route.abort()
     if (extname(path) && existsSync(path)) return route.fulfill({ path })
     if (url.pathname.endsWith('/proof.request.prepare')) prepared.push(asked.postDataJSON())
-    const response = await f.request(url.pathname + url.search, { method: asked.method(), raw: asked.postDataBuffer() ?? undefined, headers: { Cookie: f.cookie } })
+    const response = await f.request(url.pathname + url.search, { method: asked.method(), raw: asked.postDataBuffer() ?? undefined, headers: { Cookie: f.cookie, Authorization: asked.headers().authorization ?? '' } })
     await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
   })
   await tab.goto(origin + '/app')
@@ -78,6 +78,24 @@ test('one request asks for several uses, each with its own terms and last day', 
     // The day after the last day, so that all of the last day counts.
     { id: 'paid', language: 'You may show my words in ads.', scope: { ...scope, channel: 'paid', edits: ['verbatim', 'excerpt'], endsAt: on(1, Date.parse(last)) + 'T00:00:00.000Z' } },
   ])
+
+  // The customer says yes to one of them and leaves the other.
+  const link = await tab.getByRole('link', { name: 'Open the page as they see it' }).getAttribute('href')
+  await tab.setViewportSize({ width: 390, height: 844 })
+  await tab.goto(link)
+  await tab.getByRole('button', { name: 'Open private request' }).click()
+  await tab.getByLabel('Type your full name').fill('Dana Okafor')
+  await tab.getByLabel('Write in your own words').fill('The vans leave on time now.')
+  await tab.getByLabel('I agree to this').check()
+  const offer = tab.getByRole('group', { name: 'Optional permission to publish' })
+  assert.match(await offer.innerText(), /You take it back\. It has no end date[\s\S]+Last day\s+.+ \(UTC\), or until you take it back/)
+  await offer.getByRole('checkbox').nth(1).check()
+  await shot(tab, 'offer-phone')
+  await tab.getByRole('button', { name: 'Send my contribution' }).click()
+  await tab.getByRole('heading', { name: 'Your receipt' }).waitFor()
+  const receipt = await tab.locator('#content').innerText()
+  assert.match(receipt, /You may show my words in ads\./)
+  assert.doesNotMatch(receipt, /on your website/)
 })
 
 test('the first of two uses can go, a day that has passed is refused, and eight uses are the most', async t => {

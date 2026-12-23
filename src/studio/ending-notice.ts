@@ -27,7 +27,7 @@ async function compose(env: Bindings, use: Ending, copies: Copies) {
     ...part(over ? 'Still up, and to be taken down now' : 'Still up. Somebody has to take these down when that day is over', list(copies.filter(copy => copy.kind !== 'managed'),
       copy => `Looked after by ${line(copy.controller)}.` + (copy.status === 'removal requested' ? ' They were asked and have not confirmed.' : ''))),
     ...part(over ? 'Closed by Muslin. The picture no longer loads' : 'Muslin closes these by itself. The picture then no longer loads', list(copies.filter(copy => copy.kind === 'managed'),
-      copy => `The page around it can still show its description or a caption with their words. ${line(copy.controller)} has to take that out.`)),
+      copy => `The page around it can still show its description or a caption${use.requestId ? ' with their words' : ''}. ${line(copy.controller)} has to take that out.`)),
     ...copies.length ? [] : ['Nothing recorded in Muslin shows it.'],
     ...part('What else they allow', use.others.map(other => `- ${place(other.channel)}: ${other.endsAt ? 'last day ' + lastDay(other.endsAt) : 'no end date'}`)),
     use.requestId ? `To go on after that day, ask them ${over ? 'again' : 'before it ends'}: in Muslin, choose + and then Collect a story. Then make a new version under the new yes. What is up now does not come back by itself.`
