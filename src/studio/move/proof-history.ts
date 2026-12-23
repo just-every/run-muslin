@@ -185,11 +185,13 @@ export function checkProof(data: ProofHistory, files: Map<string, PortableFile>)
     }
   }
   for (const grant of data.grants) {
+    const field = "proof.grants.evidence";
+    const { outcome, revision: exact } = object(grant.evidence, field);
+    // A stop list can bring back a no about words, or about a piece, that the backup did not hold.
+    if (outcome === "declined") continue;
     if (grant.subject.startsWith("source:")) {
       sameRequest(reference(sources, grant.subject.slice(7), "grants.subject"), grant.requestId, "grants.subject");
     }
-    const field = "proof.grants.evidence";
-    const exact = object(grant.evidence, field).revision;
     if (exact !== null) {
       const row = object(exact, field);
       sameRequest(reference(revisions, versionKey(id(row.id, field), version(row.version, field)), "grants.revision"), grant.requestId, "grants.revision");

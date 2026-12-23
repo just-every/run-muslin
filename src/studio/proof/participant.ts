@@ -87,7 +87,7 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
   const answer = await getAnswer(db, owner.id, link.review_id)
   // The person can have said yes, and taken it back, on another page they were sent for the same request.
   const [{ allowed, everythingEnded }, { records }, dated] = await Promise.all([
-    studio.closed(owner.id).then(closed => allowedUses(db, owner.id, closed)),
+    allowedUses(db, owner.id, studio),
     recordedPermissions(db, owner.owner, { requestId: owner.id }, studio), pageTerms(db, owner.id),
   ])
   const here = allowed.filter(use => use.answerId === answer?.id).map(use => dated(use.choice))

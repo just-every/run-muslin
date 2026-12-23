@@ -33,10 +33,10 @@ export interface ClosedUse { sourceId: string; scope: Use; at: number }
 /** What the studio knows of a person beyond one request here: when they last can have said no to everything elsewhere,
  *  and which uses they took back in a mail or a call. */
 export interface Noes {
-  elsewhere: (requestId: string) => Promise<number | null>
-  closed: (requestId: string) => Promise<ClosedUse[]>
+  elsewhere: (requestIds: string[]) => Promise<(requestId: string) => number | null>
+  closed: (requestIds: string[]) => Promise<(requestId: string) => ClosedUse[]>
 }
-export const noNoes: Noes = { elsewhere: async () => null, closed: async () => [] }
+export const noNoes: Noes = { elsewhere: async () => () => null, closed: async () => () => [] }
 
 export interface Disclosure {
   connection: string

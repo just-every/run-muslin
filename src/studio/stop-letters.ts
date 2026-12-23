@@ -12,10 +12,10 @@ export const letters=`SELECT g.id,g.request_id AS requestId,g.subject,s.answer_i
    AND (json_extract(n.evidence,'$.outcome')='declined' OR EXISTS(SELECT 1 FROM proof_grant_confirmations WHERE grant_id=n.id)))`
 
 const v=(name:string)=>`json_extract(l.value,'$.${name}')`
-/** The ones not in force here yet. An answer attached again after the backup is another source of the same answer. */
+/** The ones not in force here yet. An answer attached again after the backup is another source of the same answer. A letter
+ *  that is not here keeps its own source, and its no counts for every yes to that use this customer gave before it. */
 const missing=`SELECT * FROM (SELECT ${v('id')} AS id,r.id AS requestId,r.specification,${v('scope')} AS scope,${v('at')} AS at,
-  CASE WHEN ${v('subject')} LIKE 'source:%' THEN (SELECT 'source:'||id FROM proof_sources WHERE request_id=r.id AND ('source:'||id=${v('subject')} OR answer_id=${v('receiptId')}))
-   ELSE ${v('subject')} END AS subject
+  coalesce((SELECT 'source:'||id FROM proof_sources WHERE request_id=r.id AND ('source:'||id=${v('subject')} OR answer_id=${v('receiptId')})),${v('subject')}) AS subject
   FROM json_each(?) l JOIN proof_requests r ON r.id=${v('requestId')}) q
  WHERE q.subject IS NOT NULL AND NOT EXISTS(SELECT 1 FROM proof_grants g WHERE g.id=q.id
   OR g.request_id=q.requestId AND g.subject=q.subject AND g.scope_key=q.scope AND g.created_at>=q.at

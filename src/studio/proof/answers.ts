@@ -78,7 +78,7 @@ export async function readAnswer(db: Db, actor: string, input: Record<string, un
   // An answer that an agent reads again under an earlier approval leaves out every withdrawal recorded since.
   // `endedUses` is one word and always the present state, so the agent still learns that uses have ended.
   return {
-    requestId: request.id, endedUses: (await allowedUses(db, request.id, await known.closed(request.id))).endedUses, response: answerView(answer),
+    requestId: request.id, endedUses: (await allowedUses(db, request.id, known)).endedUses, response: answerView(answer),
     revision: review ? { id: review.revision_id, version: review.version, offered: unpack<Choice[]>(review.terms) } : null,
     // The door leaves a record out of an answer approved before it was made. The count still says that it exists.
     withdrawalCount: withdrawals.length, withdrawals,

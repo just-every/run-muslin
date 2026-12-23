@@ -529,13 +529,12 @@ test('a no by letter holds for its source after an older backup, until a newer l
  const allowed=async asset=>(await restored.studio('rights.check',{...site,assetId:asset.id})).allowed
  const put=()=>transfer(restored.store,'archive.restore',{stops},crypto.randomUUID())
  // The person who approves reads how much the list closes here.
- assert.match((await approvalSummary(restored.store,'archive.restore',{stops},{kind:'archive',id:'stops'})).items.join(),/uses refused by letter 1/)
+ assert.match((await approvalSummary(restored.store,'archive.restore',{stops},{kind:'archive',id:'stops'})).items.join(),/uses refused by letter 2/)
  const first=await put()
- assert.deepEqual([first.added.letters,first.notHere.letters],[1,1])
- // The pieces are only made after the restore, and their use is closed all the same.
+ assert.deepEqual([first.added.letters,first.notHere.letters],[2,0])
+ // The pieces are only made after the restore, and their use is closed all the same, also where the answer is attached again.
  assert.equal(await allowed(await restored.studio('asset.ingest',assetRefs(person))),false)
  const again={requestId,receiptId,...await attach(restored,'attached-again')}
- assert.equal((await put()).added.letters,1)
  assert.equal(await allowed(await restored.studio('asset.ingest',assetRefs(again))),false)
  assert.equal((await put()).added.letters,0)
  await letter(restored,person,'granted',1)
@@ -545,6 +544,67 @@ test('a no by letter holds for its source after an older backup, until a newer l
  const {letters:_letters,...earlier}=stops
  assert.equal((await transfer(restored.store,'archive.restore',{stops:earlier},crypto.randomUUID())).inForce,true)
  await assert.rejects(transfer(restored.store,'archive.restore',{stops:{...stops,letters:[{id:'x',scope:'no'}]}},crypto.randomUUID()),/Nothing was changed/)
+})
+
+test('a no kept as a letter of its own holds after a backup from before that letter',async t=>{
+ const f=await fixture(t),person=await contribute(f,'own-letter',wav(21)),{requestId}=person
+ const asset=await f.studio('asset.ingest',assetRefs(person)),page=await release(f,await render(f,asset))
+ const file=join(await mkdtemp(join(tmpdir(),'muslin-own-letter-')),'backup.sqlite')
+ t.after(()=>rm(dirname(file),{recursive:true}))
+ f.sqlite.prepare('VACUUM INTO ?').run(file)
+ const mail=(on,key,capturedAt)=>on.operate('proof.source.attach',{requestId,key,kind:'business_evidence',text:'Please take it down.',speaker:name,sourceRef:'Mail 9',custodian:'Owner',capturedAt,identityEvidence:'Known address'})
+ const {sourceId}=await mail(f,'letter',new Date().toISOString())
+ await f.operate('rights.record_evidence',{requestId,subject:{kind:'source',id:sourceId},key:'no',expectedVersion:0,
+  authority:{holder:name,capacity:'Speaker',evidence:'Mail 9'},outcome:'declined',language:'Please take it down.',scope:site})
+ await assert.rejects(publicRead(f,page.id))
+ const {stops}=await transfer(f.store,'archive.export',{stops:true})
+
+ const restored=fixtureOn(new DatabaseSync(file,{enableForeignKeyConstraints:true}))
+ t.after(()=>restored.sqlite.close())
+ await publicRead(restored,page.id)
+ const put=()=>transfer(restored.store,'archive.restore',{stops},crypto.randomUUID())
+ const {added,notHere}=await put()
+ assert.deepEqual([added.letters,notHere.letters,(await put()).added.letters],[1,0,0])
+ await assert.rejects(publicRead(restored,page.id))
+ assert.equal(await lastSaidNo(restored.store,'own-letter@example.test'),true)
+ // The studio can still be taken out whole, and its next list carries the same no.
+ assert.ok(await transfer(restored.store,'archive.export',{}))
+ assert.deepEqual((await transfer(restored.store,'archive.export',{stops:true})).stops.letters.map(({id})=>id),stops.letters.map(({id})=>id))
+})
+
+test('a use taken back stays closed on every card when the customer looks over one of them again',async t=>{
+ const f=await fixture(t),person=await contribute(f,'looked-over',wav(22),{...site,edits:['exact_confirmation']}),{requestId,sourceId}=person
+ const piece=async startMs=>{
+  const {id,version,material}=await f.operate('proof.excerpt.edit',{requestId,sourceId,kind:'clip',startMs,endMs:startMs+200})
+  const confirm=async key=>{
+   const {packet}=await f.operate('rights.request',{requestId,key,clipMedia:preparedClip({id,version,material},22),revisionId:id,version,choices:[]})
+   assert.equal((await submit(f,packet.url,'answer',{name,outcome:'confirmed',choices:[]})).status,200)
+  }
+  await confirm('first-'+startMs)
+  const asset=await f.studio('asset.ingest',{...assetRefs(person),proofRevision:{id,version}}),cut=await render(f,asset)
+  return {asset,cut,confirm,page:await release(f,cut)}
+ }
+ const one=await piece(100),two=await piece(400)
+ for(const {page} of [one,two])await publicRead(f,page.id)
+ await f.studio('rights.record_withdrawal',{grantId:one.cut.grantIds[0],channel:'website',reason:'Synthetic letter'})
+ for(const {page} of [one,two])await assert.rejects(publicRead(f,page.id))
+ await one.confirm('second')
+ for(const {page} of [one,two])await assert.rejects(publicRead(f,page.id))
+ for(const {asset} of [one,two])assert.equal((await f.studio('rights.check',{...site,assetId:asset.id,cardFormat:'square'})).allowed,false)
+})
+
+test('a customer who answered another request since and then said no by mail counts as somebody who said no',async t=>{
+ const f=await fixture(t),answer=async key=>{
+  const {packet,requestId}=await f.operate('proof.request.prepare',{key,participant:{name,contact:'twice-asked@example.test'},prompts:['What did you do?'],recordingTerms:'Private recording and intake only.',choices:[{id:'site',language:'I allow this exact website use.',scope:site}]})
+  const {receiptId}=await (await submit(f,packet.url,'answer',response)).json()
+  return {requestId,...await f.operate('proof.source.attach',{requestId,key:'source',receiptId})}
+ }
+ const first=await answer('first-ask')
+ await answer('second-ask')
+ assert.equal(await lastSaidNo(f.store,'twice-asked@example.test'),false)
+ await f.operate('rights.record_evidence',{requestId:first.requestId,subject:{kind:'source',id:first.sourceId},key:'no',expectedVersion:0,
+  authority:{holder:name,capacity:'Speaker',evidence:'Private letter'},outcome:'declined',language:'Please do not use it.',scope:site})
+ assert.equal(await lastSaidNo(f.store,'twice-asked@example.test'),true)
 })
 
 test('a use taken back in a mail stays closed after an older backup, also on a card that is only made later',async t=>{

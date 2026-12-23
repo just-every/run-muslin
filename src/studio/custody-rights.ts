@@ -14,6 +14,8 @@ export interface CustodyReference {
 
 export interface CustodyGrant extends Grant {
  custody:CustodyReference
+ /** The latest the customer can have said this yes. Somebody can write a mail down, or show the finished piece, long after. */
+ givenAt:string
 }
 
 export async function custodyGrants(store:Store,only?:string|string[]):Promise<CustodyGrant[]>{
@@ -45,7 +47,7 @@ export async function custodyGrants(store:Store,only?:string|string[]):Promise<C
    recordedTerms(db,binding,evidence.participant,review,elsewhere),
   ])
   // The ID stands on the terms as they were given. Dates that a later record shortens do not change it, so a card stays up until then.
-  const issue=async(terms:{id:string;language:string;scope:Scope;signed:unknown[];exact:boolean;by:string;at:number;reviewed:string|null},
+  const issue=async(terms:{id:string;language:string;scope:Scope;signed:unknown[];exact:boolean;by:string;at:number;given:number;reviewed:string|null},
    {period,restriction}:Pick<Awaited<ReturnType<typeof recordedTerms>>[number],'period'|'restriction'>):Promise<CustodyGrant>=>{
    const {scope}=terms
    // A restriction on record already applies, even if another machine's clock ran ahead when it was saved.
@@ -53,7 +55,7 @@ export async function custodyGrants(store:Store,only?:string|string[]):Promise<C
    const edits=scope.edits.includes('exact_confirmation')?(terms.exact?['excerpt']:[]):scope.edits
    return {
     id:'custody-'+await hash(new TextEncoder().encode(JSON.stringify([asset_id,seal,...terms.signed]))),assetId:asset_id,holder:evidence.participant,
-    evidence:answer_id+':'+terms.id,terms:terms.language,actor:terms.by,recordedAt:new Date(terms.at).toISOString(),
+    evidence:answer_id+':'+terms.id,terms:terms.language,actor:terms.by,recordedAt:new Date(terms.at).toISOString(),givenAt:new Date(terms.given).toISOString(),
     channels:[scope.channel],publishers:[scope.publisher],purposes:[scope.purpose],audiences:[scope.audience],
     territories:[scope.territory],handoffs:scope.handoffs,edits:[...edits],
     attribution:scope.attribution,disclosure:scope.disclosure,startsAt:period.startsAt??undefined,endsAt:period.endsAt??undefined,
@@ -64,10 +66,10 @@ export async function custodyGrants(store:Store,only?:string|string[]):Promise<C
   }
   return Promise.all([
    ...choices.map(term=>issue({...term.choice,signed:[term.choice,term.confirmed?.id,term.confirmed?.fingerprint],exact:!!term.confirmed,
-    by:evidence.answer!.answer.actor.name,at:Math.max(term.recordedAt,term.confirmed?.created_at??0),reviewed:term.confirmed?.id??null},term)),
-   ...records.map(({record,...term})=>issue({...record,signed:['recorded',record.id],exact:!!record.revision,
+    by:evidence.answer!.answer.actor.name,at:Math.max(term.recordedAt,term.confirmed?.created_at??0),given:term.recordedAt,reviewed:term.confirmed?.id??null},term)),
+   ...records.map(({record,given,...term})=>issue({...record,signed:['recorded',record.id],exact:!!record.revision,
     // What the customer took back between the record and its confirmation came after their yes.
-    by:record.actor,at:record.at,reviewed:null},term)),
+    by:record.actor,at:record.at,given,reviewed:null},term)),
   ])
  }))).flat()
 }

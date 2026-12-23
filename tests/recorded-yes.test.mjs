@@ -244,6 +244,52 @@ test('a no in a letter about nothing else ends the yes from the page, and a late
   assert.ok(sourceId)
 })
 
+test('a use taken back once is over for every yes from before, and only a later yes opens it', async t => {
+  const f = await studio(t), { requestId, page, view, sourceId } = await shown(f, 'every')
+  const checked = async sourceId =>(await f.tool('rights.check', { requestId, subjects: [{ kind: 'source', id: sourceId }], use })).eligible
+  const kept = async (key, more) => {
+    const { sourceId } = await f.mailed(requestId, key, more), saved = await f.record(requestId, sourceId, {}, 'native')
+    return { sourceId, saved, asset: await f.tool('asset.ingest', { requestId, sourceId }) }
+  }
+  // Words that are here already are not kept twice, and the answer names where they are.
+  const { sourceId: twin } = await f.mailed(requestId, 'twin')
+  await f.record(requestId, twin, {}, 'native')
+  await f.refusal('asset.ingest', { requestId, sourceId: twin }, new RegExp('already holds exactly these words with sourceId ' + sourceId))
+  const mail = await kept('mail', { text: 'It saves us an hour.' }), second = await f.show(mail.asset.id)
+  const [grant] = (await f.tool('grant.find', { assetId: mail.asset.id })).items
+  await f.tool('rights.record_withdrawal', { grantId: grant.id, channel: 'website', reason: 'Mail of 20 December' })
+  assert.deepEqual([await f.open(second), await f.open(page), (await view()).allowed, (await view()).allowedByLetter], [410, 410, [], []])
+
+  // Another mail from before that day, only written down now, is no new yes.
+  const older = await kept('older', { capturedAt: '2026-12-10T09:00:00.000Z', text: 'Sure, use it.' })
+  assert.equal(older.saved.refusedSince, true)
+  assert.equal(await checked(older.sourceId), false)
+  await f.tool('variant.make', { assetId: older.asset.id, ...use, format: 'contribution' }, f.token, 'studio_refused')
+  const newer = await kept('newer', { capturedAt: new Date().toISOString(), text: 'You can use it again.' })
+  assert.deepEqual([newer.saved.refusedSince, await checked(newer.sourceId), await f.open(await f.show(newer.asset.id)), await f.open(page)], [undefined, true, 200, 410])
+})
+
+test('a no counts although a yes nobody confirmed stands before it, and an earlier end hides no yes', async t => {
+  const f = await studio(t), { requestId, page, view, sourceId } = await shown(f, 'mistaken')
+  const checked = async () => (await f.tool('rights.check', { requestId, subjects: [{ kind: 'source', id: sourceId }], use })).eligible
+  const written = async () => (await f.native('studio', {})).requests.find(row => row.id === requestId).writtenYes
+  // An agent wrote the letter down as a yes by mistake, and then as the no that it is.
+  const { sourceId: letter } = await f.mailed(requestId, 'letter', { text: 'Please take my words off your website.' })
+  await f.record(requestId, letter)
+  await f.record(requestId, letter, { outcome: 'declined', language: 'Please take my words off your website.' })
+  assert.deepEqual([await f.open(page), (await view()).allowed, await checked()], [410, [], false])
+
+  // Whoever said no gives a new yes. That is no earlier end of the old one, so a person reads it first.
+  const until = new Date(Date.now() + 9 * day).toISOString()
+  const again = await f.record(requestId, sourceId, { language: 'For another week, then.', scope: { ...scope, attribution: NAME, endsAt: until } })
+  assert.equal(await written(), 'waits')
+  await f.native('rights.confirm_evidence', { requestId, recordId: again.id })
+  assert.deepEqual([await written(), await checked()], ['confirmed', true])
+  // An earlier end that an agent writes down counts at once and leaves the confirmed yes in place until that day.
+  await f.record(requestId, sourceId, { language: 'Only until Friday.', scope: { ...scope, attribution: NAME, endsAt: new Date(Date.now() + 3 * day).toISOString() } })
+  assert.deepEqual([await written(), await checked()], ['confirmed', true])
+})
+
 test('taking everything back on the page is final for the request, and the studio asks for a new one', async t => {
   const f = await studio(t), { requestId, request } = await shown(f, 'final')
   await f.customer(request, 'withdraw', { key: 'all', choice: 'private_intake', type: 'withdraw' })

@@ -3,7 +3,7 @@ import { custodyGrants, type CustodyGrant } from './custody-rights.ts'
 import { privateStudioSource } from './custody-source.ts'
 import { saysNo } from './import-consent.ts'
 import type { ImportState } from './move/apply.ts'
-import { dimensions } from './rights/grant.ts'
+import { closedBy, endsYes } from './closed-uses.ts'
 import { field,list,Store,Refusal,type Input } from './store.ts'
 
 export {privateStudioSource}
@@ -28,9 +28,11 @@ export async function notRefused<T extends {source:string}>(store:Store,rows:T[]
 
 export async function permissions(store:Store,only?:string|string[]){
  const db=store.db,assets=only===undefined?null:JSON.stringify([only].flat())
- // One contribution can be here as text, as a recording and as a quote from it. A withdrawal recorded on one of them counts for all.
- const family=assets&&(await db.prepare(`SELECT DISTINCT n.asset_id AS id FROM studio_custody_assets c JOIN studio_custody_assets n USING(source_id)
-  WHERE c.asset_id IN (SELECT value FROM json_each(?))`).bind(assets).all<{id:string}>()).results.map(row=>row.id)
+ // What one customer said can be here as text, as a recording, as a quote and as a mail. A withdrawal recorded on one of
+ // them counts for all, so the ones that hold a withdrawal are read too.
+ const family=assets&&(await db.prepare(`SELECT DISTINCT n.asset_id AS id FROM studio_custody_assets c JOIN studio_custody_assets n USING(request_id)
+  WHERE c.asset_id IN (SELECT value FROM json_each(?1)) AND (n.asset_id IN (SELECT value FROM json_each(?1)) OR EXISTS(SELECT 1 FROM studio_ingredients i
+   JOIN studio_records w ON w.id=i.record_id AND w.kind='withdrawal' WHERE i.asset_id=n.asset_id))`).bind(assets).all<{id:string}>()).results.map(row=>row.id)
  // D1 calls outside a session run on the primary, even when replicas are enabled.
  const [events,rows,participant]=await Promise.all([
   store.all<Restriction>('withdrawal',Array.isArray(only)||family&&family.length>1?undefined:only),
@@ -40,14 +42,10 @@ export async function permissions(store:Store,only?:string|string[]){
  ])
  const grants:(Grant|CustodyGrant)[]=[...(await notRefused(store,rows.results)).map(row=>({...JSON.parse(row.body) as Grant,id:row.id,actor:row.actor})),...participant]
  const wanted=only===undefined?null:new Set([only].flat())
+ // The customer took back a use, not one row about it.
+ const closed=events.map(event=>({event,uses:closedBy(event,participant)}))
  return grants.filter(g=>!wanted||wanted.has(g.assetId)).map(g=>({...g,withdrawals:[...g.withdrawals??[],
-  ...events.filter(e=>e.grantId===g.id||sameYes(participant,e,g)).map(({at,channel,reason})=>({at,channel,reason}))]}))
-}
-/** The customer took back a use, not one row about it: every yes for that use of the same words, given before, ends too. */
-function sameYes(participant:CustodyGrant[],event:Pick<Restriction,'grantId'|'at'>,grant:Grant|CustodyGrant){
- if(!('custody' in grant)||Date.parse(grant.recordedAt)>Date.parse(event.at))return false
- const named=participant.find(g=>g.id===event.grantId)
- return !!named&&named.custody.sourceId===grant.custody.sourceId&&dimensions.every(([,many])=>named[many].join()===grant[many].join())
+  ...closed.filter(({event,uses})=>event.grantId===g.id||'custody' in g&&uses.some(use=>endsYes(use,g))).map(({event:{at,channel,reason}})=>({at,channel,reason}))]}))
 }
 export function useFor(input:Input,assetIds:string[],revision:string,edits:string[]):Use {
  return {assetIds,revision,edits,channel:field(input,'channel'),publisher:field(input,'publisher'),territory:field(input,'territory'),audience:field(input,'audience'),purpose:field(input,'purpose')}

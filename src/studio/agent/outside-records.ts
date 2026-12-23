@@ -2,7 +2,7 @@ import { noesHere } from '../closed-uses.ts'
 import { trace } from '../cuts.ts'
 import { addresses, contactKeys, people } from '../import-consent.ts'
 import type { ImportState } from '../move/apply.ts'
-import { recordedPermissions, stands, waits } from '../proof/rights.ts'
+import { recordedFor, stands, waits } from '../proof/rights.ts'
 import { ended, NEWS } from '../withdrawals.ts'
 import type { Store } from '../store.ts'
 import { first, once } from './paging.ts'
@@ -93,11 +93,9 @@ export async function outsideRecords(store: Store, from: number, limit: number):
     // Nobody but a person can say that a yes by mail is real, so it waits until one has. The studio decides by the same rule.
     first(limit, (count, skip) => rows<Written>(written('', `json_extract(g.evidence,'$.outcome')='granted' AND NOT ${tookAllBack} AND (g.created_at>${week} OR NOT ${confirmed})`),
       from, store.actor, count, skip), async (found): Promise<RecordedEvent[]> => {
-      const requests = [...new Set(found.map(row => row.requestId))]
-      const records = new Map((await Promise.all(requests.map(requestId => recordedPermissions(store.db, store.actor, { requestId }, known))))
-        .flatMap(({ records }) => records.map(record => [record.recordId, record])))
+      const recorded = await recordedFor(store.db, store.actor, [...new Set(found.map(row => row.requestId))], known)
       return found.flatMap(({ id, requestId, source, at }) => {
-        const record = records.get(id)
+        const record = recorded(requestId).find(({ recordId }) => recordId === id)
         return record && (waits(record) || stands(record) && record.confirmed && !record.shortens)
           ? [{ id, kind: 'yes_by_mail', at, waits: !record.confirmed, open: read(requestId, source) }] : []
       })

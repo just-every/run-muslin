@@ -38,13 +38,27 @@ export async function everyNo(db:Db){
 /** The latest that whoever a request is to can have said no to everything elsewhere, or null. One reader reads each no once. */
 export function noElsewhere(db:Db){
  let every:ReturnType<typeof everyNo>|undefined
- return async(requestId:string)=>{
-  const person=await db.prepare(`SELECT ${contact} AS contact FROM proof_requests r WHERE id=?`).bind(requestId).first<{contact:string|null}>()
-  const wanted=contactKeys(person?.contact??''),marks=await Promise.all(wanted.map(address=>personMark('refused',address)))
-  const [noes,{results:kept}]=await Promise.all([every??=everyNo(db),
+ return async(requestIds:string[])=>{
+  const asked=(await db.prepare(`SELECT r.id,${contact} AS contact FROM proof_requests r WHERE r.id IN (SELECT value FROM json_each(?))`)
+   .bind(JSON.stringify(requestIds)).all<{id:string;contact:string|null}>()).results
+  const persons=await Promise.all(asked.map(async({id,contact})=>{
+   const wanted=contactKeys(contact??'')
+   return {id,wanted,marks:await Promise.all(wanted.map(address=>personMark('refused',address)))}
+  }))
+  const [noes,{results}]=await Promise.all([every??=everyNo(db),
    // A no that an older archive does not hold comes with the stop list.
-   db.prepare('SELECT erased_at AS at FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(marks)).all<{at:string}>()])
-  const times=[...noes.filter(no=>no.requestId!==requestId&&no.found.some(address=>wanted.includes(address))).map(({at})=>at),...kept.map(({at})=>Date.parse(at))]
-  return times.length?Math.max(...times):null
+   db.prepare('SELECT asset_id AS id,erased_at AS at FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(persons.flatMap(({marks})=>marks))).all<{id:string;at:string}>()])
+  const kept=new Map(results.map(({id,at})=>[id,Date.parse(at)])),said=new Map<string,typeof noes>()
+  for(const no of noes)for(const address of no.found){
+   const known=said.get(address)
+   if(known)known.push(no)
+   else said.set(address,[no])
+  }
+  const latest=new Map(persons.map(({id,wanted,marks})=>{
+   const times=[...wanted.flatMap(address=>said.get(address)??[]).filter(no=>no.requestId!==id).map(({at})=>at),...marks.flatMap(mark=>kept.get(mark)??[])]
+   return [id,times.length?Math.max(...times):null]
+  }))
+  return (requestId:string)=>latest.get(requestId)??null
  }
 }

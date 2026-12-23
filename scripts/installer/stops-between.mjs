@@ -1,6 +1,6 @@
 import { fileRecords } from '@runeditrun/rer/modules/portability/files';
 import { giverAddresses, noByAddress, saysNo, spellings } from '../../src/studio/import-consent.ts';
-import { narrows } from '../../src/studio/proof/rights.ts';
+import { narrows } from '../../src/studio/proof/records.ts';
 
 /** A file that cannot be read to its end. The restore itself says what is wrong with it. */
 export class Unreadable extends Error {}

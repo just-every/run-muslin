@@ -147,7 +147,7 @@ To see when a card will close, call `muslin.placement.find` with `horizon` set t
 
 An end date the customer gives later is a further record for the same use, with the same name and edits and the earlier date in `endsAt`. Cards already up stay up until that day and close then. No person has to confirm a no or a shorter time. A record never makes the use on their page wider: a longer time or another name is a new yes, with a new card.
 
-If they take a mailed yes back by mail or in a call, call `muslin.rights.record_withdrawal` with the `grantId` from `muslin.grant.find`. If they do it on their page, it ends the mailed yes for that use too. Either way every card with these words for that use closes. Only a yes given after that opens it again. Taking everything back on the page is final for these words.
+If they take a mailed yes back by mail or in a call, call `muslin.rights.record_withdrawal` with the `grantId` from `muslin.grant.find`. If they do it on their page, it ends the mailed yes for that use too. Either way it ends every yes to that use they gave before under this request, on their page and in any mail, and every card that stands on one closes. Only a yes given after that opens it again. Looking over a finished piece is no such yes. Taking everything back on the page is final for these words.
 
 ### When a customer withdraws
 

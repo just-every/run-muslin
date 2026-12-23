@@ -1,12 +1,11 @@
 import type { ApprovalSummary } from '../../modules/agent-door/index.ts'
 import { refusedSince } from '../proof/rights.ts'
 import type { describeSend } from '../proof/sending.ts'
-import { closedUses } from '../closed-uses.ts'
+import { noesHere } from '../closed-uses.ts'
 import { custodyGrants } from '../custody-rights.ts'
 import { sameUse, type Scope } from '../proof/terms.ts'
 import type { Input, Store } from '../store.ts'
 import { contactKeys, giverAddresses, importStates } from '../import-consent.ts'
-import { noElsewhere } from '../no-elsewhere.ts'
 import { requestsOfOthers, undoSelection } from '../imported.ts'
 import { permissions } from '../permissions.ts'
 import { hereAgain, newHere } from '../stops.ts'
@@ -99,7 +98,8 @@ async function describeRecord(store: Store, input: Input) {
     .all<{ choice: string; at: number; evidence: string }>()
   const no = input.outcome !== 'granted', use = scope as unknown as Scope, requestId = String(input.requestId), sourceId = String(about.id)
   const saysYes = !no && about.kind === 'source'
-  const [refused, closed] = !saysYes ? [null, []] : await Promise.all([refusedSince(store.db, requestId, sourceId, use, noElsewhere(store.db)), closedUses(store.db)(requestId)])
+  const known = noesHere(store.db)
+  const [refused, closed] = !saysYes ? [null, []] : await Promise.all([refusedSince(store.db, requestId, sourceId, use, known), known.closed([requestId]).then(of => of(requestId))])
   const text = [
     no ? 'An agent wants to write down that a customer does not allow something.'
       : 'An agent wants to write down that a customer said yes. Your yes here makes it count, and their words can then go out as described. Check it against the mail, letter or call yourself.',
