@@ -25,7 +25,8 @@ export async function supervise({origin,installationKey,readStatus},task,folder,
   if(!identity||actor&&identity!==actor||observation.cancelled||digest!==planSha256||
      (capture?observation.startId!==startId:observation.id!==planId))throw Error('Media authority changed')
   actor=identity
-  return capture?plan.plan:plan
+  // A read grant does not show what a capture types. The invocation holds the whole plan, and its digest is checked below.
+  return capture?task.plan??plan.plan:plan
  }
  const initial=await check()
  if(await fingerprint(initial)!==planSha256)throw Error('Plan integrity failure')

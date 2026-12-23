@@ -94,6 +94,17 @@ export function safeResult(value: unknown, requests = new Set<string>()): unknow
   return project(value)
 }
 
+/** A capture as somebody reads it who may not run one. What it types into a form, sometimes a password, stays out. */
+function withoutTyped(capture: unknown): unknown {
+  if (!isRecord(capture) || !isRecord(capture.plan) || !Array.isArray(capture.plan.steps)) return capture
+  const steps = capture.plan.steps.map(step => {
+    if (!isRecord(step) || !isRecord(step.action) || step.action.type !== 'fill') return step
+    const { value, ...action } = step.action
+    return { ...step, action: { ...action, valueNeeds: 'studio:capture' } }
+  })
+  return { ...capture, plan: { ...capture.plan, steps } }
+}
+
 export async function agentResult(store: Store, scopes: Scopes, action: string, value: unknown) {
   const canRead = (kind: string) => scopes.includes('studio:evidence:' + kind)
   const sourceVisible = (asset: unknown) => isRecord(asset) &&
@@ -113,6 +124,11 @@ export async function agentResult(store: Store, scopes: Scopes, action: string, 
   }
   if (action === 'brand.get' && Array.isArray(value)) return safeResult(value.map(brief))
   if (action === 'brief' && isRecord(value)) return safeResult(brief(value))
+  if (!scopes.includes('studio:capture')) {
+    if (action === 'capture') return safeResult(withoutTyped(value))
+    if (action === 'job.status' && isRecord(value) && isRecord(value.plan) && isRecord(value.plan.plan))
+      return safeResult({ ...value, plan: withoutTyped(value.plan) })
+  }
 
   if (isRecord(value)) {
     if (action === 'proof.request.status' || action === 'proof-request') {
