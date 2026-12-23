@@ -475,6 +475,59 @@ test('an older backup put back stays closed to everyone erased, stopped or alrea
  for(const kind of ['erased','erasedRequests','erasedDigests'])for(const {id} of stops[kind])assert.ok(next[kind].some(row=>row.id===id),kind)
 })
 
+test('everything a customer took back stays closed when an older backup returns, on the pages of their reviews as well',async t=>{
+ const f=await fixture(t),person=await contribute(f,'whole',wav(15))
+ const excerpt=await f.operate('proof.excerpt.edit',{requestId:person.requestId,sourceId:person.sourceId,kind:'clip',startMs:100,endMs:300})
+ const {packet}=await f.operate('rights.request',{requestId:person.requestId,key:'review',clipMedia:preparedClip(excerpt,15),revisionId:excerpt.id,version:excerpt.version,
+  choices:[{id:'site',language:'I allow this clip in the newsletter.',scope:{...site,channel:'newsletter'}}]})
+ assert.equal((await submit(f,packet.url,'answer',{name,outcome:'confirmed',choices:['site']})).status,200)
+ const whole=await release(f,await render(f,await f.studio('asset.ingest',assetRefs(person))))
+ const clip=await f.studio('asset.ingest',{...assetRefs(person),proofRevision:{id:excerpt.id,version:excerpt.version}})
+ const letter={...site,channel:'newsletter'},cut=await render(f,clip,letter),part=await release(f,cut)
+ const file=join(await mkdtemp(join(tmpdir(),'muslin-whole-')),'backup.sqlite')
+ t.after(()=>rm(dirname(file),{recursive:true}))
+ f.sqlite.prepare('VACUUM INTO ?').run(file)
+ await current(f.store,cut.id)
+ assert.equal((await submit(f,person.url,'withdraw',{key:'all',name,choice:'private_intake',type:'withdraw'})).status,200)
+ for(const link of [whole,part])await assert.rejects(publicRead(f,link.id))
+ const {stops}=await transfer(f.store,'archive.export',{stops:true})
+ const restored=fixtureOn(new DatabaseSync(file,{enableForeignKeyConstraints:true}))
+ t.after(()=>restored.sqlite.close())
+ for(const id of [whole.cutId,cut.id])await current(restored.store,id)
+ assert.equal((await transfer(restored.store,'archive.restore',{stops},crypto.randomUUID())).inForce,true)
+ for(const link of [whole,part])await assert.rejects(publicRead(restored,link.id))
+ for(const id of [whole.cutId,cut.id])await assert.rejects(current(restored.store,id),{status:410})
+})
+
+test('a published recording in HEVC leaves out what the camera and the encoder wrote, and keeps every picture',()=>{
+ const box=(type,...body)=>{
+  const inside=Buffer.concat(body),size=Buffer.alloc(4)
+  size.writeUInt32BE(inside.length+8)
+  return Buffer.concat([size,Buffer.from(type),inside])
+ }
+ const uint=(...values)=>Buffer.concat(values.map(value=>{const bytes=Buffer.alloc(4);bytes.writeUInt32BE(value);return bytes}))
+ const short=value=>Buffer.of(value>>8,value&255)
+ const secret='x265 +48.8584+002.2945/ '+['C:','Users','Nadia'].join('\\')
+ // A note is a unit of type 39: two bytes of header, its kind, its length and its words. A picture here is of type 19.
+ const note=Buffer.concat([Buffer.of(39<<1,1,5,secret.length),Buffer.from(secret),Buffer.of(128)])
+ const shape=Buffer.of(32<<1,1,12,1,255),picture=Buffer.of(19<<1,1,175,8,64)
+ const list=(type,...units)=>Buffer.concat([Buffer.of(type),short(units.length),...units.flatMap(unit=>[short(unit.length),unit])])
+ const setup=box('hvcC',Buffer.alloc(21),Buffer.of(3,2),list(32,shape),list(39,note,note))
+ const sample=Buffer.concat([uint(note.length),note,uint(picture.length),picture])
+ const film=at=>Buffer.concat([box('ftyp',Buffer.from('isom'),uint(0)),box('moov',box('trak',box('tkhd',uint(0,0,0,1)),box('mdia',
+  box('hdlr',uint(0,0),Buffer.from('vide'),uint(0,0,0),Buffer.from('Synthetic camera\0')),
+  box('minf',box('stbl',box('stsd',uint(0,1),box('hvc1',Buffer.alloc(78),setup)),box('stsc',uint(0,1,1,1,1)),box('stsz',uint(0,sample.length,1)),box('stco',uint(0,1,at))))))),
+  box('mdat',sample)])
+ const made=film(film(0).length-sample.length),shown=Buffer.from(withoutDetails(new Uint8Array(made),'video/mp4'))
+ for(const word of ['x265','48.8584','Nadia','Synthetic camera']){assert.ok(made.includes(word),word);assert.ok(!shown.includes(word),word)}
+ // Only the notes changed. Their length, the description of the track and the picture are where they were.
+ assert.equal(shown.length,made.length)
+ for(const kept of [shape,picture])assert.ok(shown.includes(kept))
+ const units=from=>shown.indexOf(shape,from)
+ assert.equal(units(0),made.indexOf(shape))
+ assert.equal(shown.subarray(-picture.length-4).compare(made.subarray(-picture.length-4)),0)
+})
+
 test('only a participant review of the exact revision can release an exact-confirmation excerpt',async t=>{
  const f=await fixture(t),scope={...site,edits:['exact_confirmation']}
  const person=await contribute(f,'exact-review',wav(8),scope)

@@ -267,14 +267,26 @@ function clearNotes(bytes: Uint8Array, view: DataView, { start, end }: { start: 
   }
 }
 
-type Pictures = { width: number; hevc: boolean }
+type Pictures = { width: number; hevc: boolean; setup: Part }
 
 /** How the pictures of a track are written, when they are H.264 or HEVC. */
 function pictures(view: DataView, format: Part): Pictures | undefined {
   if (!["avc1", "avc3", "hvc1", "hev1"].includes(format.type)) return
   const setup = [...mp4Boxes(view, format.start + 78, format.end)].find(box => box.type === "avcC" || box.type === "hvcC")
   const hevc = setup?.type === "hvcC", at = (setup?.start ?? 0) + (hevc ? 21 : 4)
-  if (setup && at < setup.end) return { width: (view.getUint8(at) & 3) + 1, hevc }
+  if (setup && at < setup.end) return { width: (view.getUint8(at) & 3) + 1, hevc, setup }
+}
+
+/** HEVC also lists such notes where it describes the whole track, each kind in a list of its own. */
+function clearSetup(bytes: Uint8Array, view: DataView, { hevc, setup }: Pictures) {
+  if (!hevc) return
+  for (let at = setup.start + 23, lists = view.getUint8(setup.start + 22); lists > 0; lists -= 1) {
+    const start = at + 3
+    at = start
+    for (let count = view.getUint16(start - 2); count > 0; count -= 1) at += 2 + view.getUint16(at)
+    if (at > setup.end) throw new RangeError("Invalid HEVC description")
+    clearNotes(bytes, view, { start, end: at }, { width: 2, hevc, setup })
+  }
 }
 
 function clearMp4(bytes: Uint8Array, view: DataView) {
@@ -306,6 +318,7 @@ function clearMp4(bytes: Uint8Array, view: DataView) {
         empty.push({ start: format.start + 42, end: format.start + 74 })
         const film = pictures(view, format)
         if (!film || !header) continue
+        clearSetup(bytes, view, film)
         films.set(view.getUint32(header.start + (view.getUint8(header.start) === 1 ? 20 : 12)), film)
         for (const range of sampleRanges(view, box)) clearNotes(bytes, view, range, film)
       }
