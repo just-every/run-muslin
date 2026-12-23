@@ -2,7 +2,7 @@ import { linkVisits,originDelivery } from './origin.ts'
 import {ToolRefusal} from '../modules/agent-door/index.ts'
 import {agentAdmission,listsErasure,type Inspection,type NativeReceipt,type StudioEvent} from './agent/index.ts'
 import {agentResult,checkRelatedRead,checkCut,checkSavedReceipt,safeResult} from './agent/evidence.ts'
-import {lookAt,lookAtOriginal} from './agent/look.ts'
+import {lookAt,lookAtOriginal,originalPart} from './agent/look.ts'
 import {standing} from './agent/standing.ts'
 import {approvalSummary,listedFields} from './agent/shown.ts'
 import {MoveError} from './move/index.ts'
@@ -173,7 +173,9 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   const facts=await inspect(store,action,input,estimate)
   if(agent.guard!==facts.guard||agent.revision!==facts.revision)throw new ToolRefusal('revision_conflict','The studio changed between this call\'s inspection and its run; nothing ran.',{next:'Send the same call again; it is inspected at the current revision.'})
   await checkRelatedRead(store,action,input,agent.scopes)
-  const original=action==='asset.search'&&input.look===true
+  const wantsPart=action==='asset.search'&&input.part!=null
+  if(wantsPart&&input.look===true)throw new Refusal('Send look to see a picture or part to take the file, not both')
+  const original=wantsPart||action==='asset.search'&&input.look===true
   if(original)field(input,'assetId')
   const looking=action==='job.status'&&input.look===true
   if(looking&&(input.captureId||input.planId||input.key))throw new Refusal('Look at one saved version by its jobId')
@@ -188,6 +190,10 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   }
   if(original){
    if((done.result.items as unknown[]).length!==1)throw new Refusal('No original you may read has that assetId')
+   if(wantsPart){
+    const {picture,file}=await originalPart(store,field(input,'assetId'),input.part)
+    return {...done,result:{...done.result,file},picture}
+   }
    const {picture,look}=await lookAtOriginal(store,field(input,'assetId'))
    return {...done,result:{...done.result,look},picture}
   }

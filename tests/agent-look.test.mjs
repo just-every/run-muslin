@@ -335,6 +335,20 @@ test('an agent brings a large original in by itself, in parts, and a refused one
   const [{ assetId }] = done.attached
   assert.equal((await f.tool('asset.search', { assetId })).items[0].digest, sha(film))
   assert.equal(await staged(), 0)
+  // And out again: a company that leaves takes the exact file with it. Reading a customer's needs its scope.
+  const out = []
+  for (let part = 1, parts = 1; part <= parts; part++) {
+    const { result } = await f.invoke('asset.search', { assetId, part }, f.token)
+    out.push(Buffer.from(result.content.find(block => block.type === 'resource').resource.blob, 'base64'))
+    parts = result.structuredContent.file.parts
+    assert.equal(result.structuredContent.file.sha256, sha(film))
+  }
+  assert.deepEqual([out.length, sha(Buffer.concat(out))], [3, sha(film)])
+  assert.match((await f.tool('asset.search', { assetId, part: 4 }, f.token, 'studio_refused')).reason, /from 1 to 3/)
+  const ada = await f.tool('import.apply', { product: 'senja', sourceSet: 'wall', asOf: '2026-12-01T00:00:00Z',
+    items: [{ sourceId: 'ada', contributor: { name: 'Ada' }, media: { path: 'ada.wav' } }], files: [{ path: 'ada.wav', mimeType: 'audio/wav', base64: wav(4000).toString('base64') }] })
+  const plain = await f.authorize('plain', 'studio:read')
+  assert.match(JSON.stringify(await f.invoke('asset.search', { assetId: ada.attached[0].assetId, part: 1 }, plain)), /No original you may read/)
   const again = await f.tool('import.apply', batch(two))
   assert.deepEqual([again.receipts[0].status, again.attached[0].assetId, again.waiting], ['unchanged', assetId, undefined])
   assert.equal(await count(f, `SELECT sum(length(data)) AS n FROM studio_files WHERE digest='${sha(film)}'`), Math.ceil(film.length / 3) * 4)

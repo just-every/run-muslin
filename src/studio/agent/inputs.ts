@@ -109,6 +109,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
         asked: { description: 'true for imported people with a request here to the same address, false for those without. imported.requests names each request, whom it went to and its state. Asking done outside this studio shows only if it was imported as evidence.' },
         assetId: { description: 'One original by its id.' },
         look: { description: 'true with assetId returns the picture itself, as an image beside the text. Still images up to 1 MiB.' },
+        part: { description: 'Whole number from 1, with assetId. Returns that part of the exact original of any type, up to 3000000 bytes, as an embedded resource (resource.blob, base64) beside the text. file gives its name, size, sha256 and the number of parts. Join the decoded parts in order and compare the sha256. This is how files leave the studio.' },
         limit: { description: 'Integer from 1 to 100.' }, offset: { description: 'nextOffset from the last page.' },
       },
     },
