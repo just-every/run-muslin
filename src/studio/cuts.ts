@@ -188,8 +188,8 @@ export async function recordResult(store:Store,placementId:string,reading:Omit<P
  try{await store.save('placement-result',record,p.use.assetIds,undefined,id)}
  catch(error){if(!await statement.first())throw error}
 }
-export async function trace(store:Store,assetId?:string){
- const [grants,cuts,uses,removed,requests,changes,readings]=await Promise.all([permissions(store),store.all<Cut>('cut',assetId),store.all<Placement>('placement',assetId),
+export async function trace(store:Store,assetId?:string,known?:Grant[]){
+ const [grants,cuts,uses,removed,requests,changes,readings]=await Promise.all([known??permissions(store),store.all<Cut>('cut',assetId),store.all<Placement>('placement',assetId),
   store.all<{placementId:string;evidence:string}>('removal'),store.all<{placementId:string;request:string}>('removal-request'),store.all<LinkChange>('managed-revision',assetId),
   store.all<PlacementResult>('placement-result',assetId)])
  const deliveryRows=await store.db.prepare('SELECT id,body FROM studio_delivery ORDER BY json_extract(body,\'$.preparedAt\') DESC,rowid DESC').all<{id:string;body:string}>()

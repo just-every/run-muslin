@@ -23,6 +23,8 @@ import {privateFiles} from './proof/private-files.ts'
 import {trackTransition} from './agent/events.ts'
 import {agentAdmission} from './agent/native.ts'
 import {agentResponse} from './agent/index.ts'
+import {outgoing} from './outgoing.ts'
+import {mailed,noMail,openWithdrawals,tellOwner} from './withdrawal-notice.ts'
 
 async function execute(env:Bindings,actor:string,action:string,input:Input){
  const store=new Store(env.DB,actor,trackTransition(env),agentAdmission(input)?.writeBatch)
@@ -50,7 +52,10 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
     catch(error){if(error instanceof Refusal)return error.message;throw error}
    }
   }
-  if(action==='studio')return studioView(store,await managedIssue())
+  if(action==='studio'){
+   const mail=!!outgoing(env)
+   return {...await studioView(store,await managedIssue()),withdrawals:{mail,says:mail?mailed:noMail,open:await openWithdrawals(store,mail)}}
+  }
   if(action==='job.status')return renderJob(store,field(input,'jobId'))
   if(action==='job.cancel')throw new Refusal('Render completed or already submitted. Check the receipt before changing a release.',409)
   if(input.predecessorDeliveryId!==undefined&&action!=='delivery.prepare')
@@ -71,14 +76,14 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
   }
   if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId&&!input.grantId)return contribution(store,env,action,input,managedIssue)
   return run(store,action,input,env.SESSION_SECRET,action==='rights.check'?await managedIssue():undefined)
- },async request=>(await ai().quote(request)).reserveMicros)
+ },async request=>(await ai().quote(request)).reserveMicros,!!outgoing(env))
 }
 const privateFile=(data:ArrayBuffer,type:string,download?:string)=>new Response(data,{headers:{
  'Content-Type':type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
  'Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; media-src data:; style-src 'unsafe-inline'; sandbox",
  ...(download?{'Content-Disposition':'attachment; filename="'+download+(type==='video/mp4'?'.mp4':type.startsWith('text/html')?'.html':'.png')+'"'}:{})
 }})
-export async function studioResponse(request:Request,bindings:Bindings):Promise<Response|null>{
+export async function studioResponse(request:Request,bindings:Bindings,later?:(work:Promise<unknown>)=>void):Promise<Response|null>{
  const env=runtimeBindings(bindings)
  const {pathname:path}=new URL(request.url)
  bindProofMedia(env.DB,privateFiles(env.DB))
@@ -90,7 +95,10 @@ export async function studioResponse(request:Request,bindings:Bindings):Promise<
   if(shared&&!shared[2]&&['GET','HEAD'].includes(request.method))return await share(new Store(env.DB,'public'),shared[1],await viewer(env,request),request)
   if(path.startsWith('/contribute/')){
    if(new URL(request.url).origin!==env.AUTH_ORIGIN)return json({error:'Invalid participant origin'},403)
-   return await participant(request,env.DB,env.AUTH_ORIGIN)
+   return await participant(request,env.DB,env.AUTH_ORIGIN,()=>{
+    const work=tellOwner(env).catch(error=>console.error('A withdrawal is recorded and its mail to the owner is not sent yet',error))
+    return later?later(work):work
+   })
   }
   const agent=await agentResponse(request,env,(actor,action,input)=>execute(env,actor,action,input))
   if(agent)return agent

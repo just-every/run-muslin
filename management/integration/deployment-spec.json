@@ -222,6 +222,12 @@
       "name": "0036_link_visits.sql",
       "sha256": "f99108b2e2489c92748f3bb51651568434caf9ab978054c29c24f59e16363847",
       "sql": "-- How often a placement's counted link was followed, beside how often its picture was loaded.\n-- An earlier Worker names its own columns and leaves this one at zero.\nALTER TABLE studio_managed_origin ADD COLUMN visits INTEGER NOT NULL DEFAULT 0;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0037_withdrawal_notices.sql",
+      "sha256": "327b74414c2ea92fcc6102262ca480d093f67a5bfba0aca6372b6c22f90c0e48",
+      "sql": "-- Whether the owner was mailed about a customer's withdrawal. One row per withdrawal keeps it to one mail.\n-- It names no customer and goes with the withdrawal when a person is erased, also under an earlier Worker.\nCREATE TABLE studio_withdrawal_notices (\n  withdrawal_id TEXT PRIMARY KEY REFERENCES proof_withdrawals(id) ON DELETE CASCADE,\n  state TEXT NOT NULL DEFAULT 'due' CHECK (state IN ('due', 'sending', 'sent', 'uncertain')),\n  attempts INTEGER NOT NULL DEFAULT 0,\n  at INTEGER NOT NULL,\n  reason TEXT\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

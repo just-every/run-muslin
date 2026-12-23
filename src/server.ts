@@ -4,6 +4,7 @@ import { Store } from './studio/store.ts'
 import { paused } from './studio/admission.ts'
 import { expirePieces } from './studio/parts.ts'
 import { finished, lastFinished, readiness } from './studio/ready.ts'
+import { tellOwner } from './studio/withdrawal-notice.ts'
 import { expireReplayCalls } from './modules/agent-door/index.ts'
 import { studioResponse } from './studio/routes'
 import { withDemo } from './modules/demo/index.mjs'
@@ -43,6 +44,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     // Every address that ever tried to sign in keeps a row until this. A setting that stops it must not stop the rest.
     try{await operatorAuth(env).expireLimits()}
     catch(error){console.error('Finished sign-in limits were kept.',error)}
+    // The owner hears of a withdrawal while agents are paused too.
+    await tellOwner(env).catch(error=>console.error('The owner is not told of a withdrawal yet',error))
     const now=controller.scheduledTime
     if(!await paused(store)){
       await containWithdrawn(store)
@@ -65,7 +68,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
-    const studio = await studioResponse(request, env)
+    const studio = await studioResponse(request, env, work => execution.waitUntil(work))
     if (studio) return rejectedResponse(request,studio)
     const auth = await authResponse(request, env, work => execution.waitUntil(work))
     if (auth) return auth
