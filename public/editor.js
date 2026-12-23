@@ -5,6 +5,7 @@ import {showUses,format,cutLabel} from './placements.js'
 import {tour} from './production.js'
 import {recordingDialog} from './recording.js'
 import {preview} from './player.js'
+import {plain} from './reasons.js'
 import {deliveryMenu,pending,fixes} from './release.js'
 
 function changeCut(ctx,c){
@@ -55,10 +56,10 @@ function sources({cut,asset,data}){
 function restriction(data,cut){
  const details=el('details')
  const reasons=data.grants.filter(g=>cut.recordedGrants.includes(g.id)).flatMap(g=>
-  g.withdrawals.filter(w=>['*',cut.use.channel].includes(w.channel)&&Date.parse(w.at)<=Date.now()).map(w=>w.reason))
+  g.withdrawals.filter(w=>['*',cut.use.channel].includes(w.channel)&&Date.parse(w.at)<=Date.now()).map(w=>w.reason.startsWith('Participant withdrew')?'The customer took this back':w.reason))
  const summary=[...new Set(reasons)].join(' · ')||'Why this use is restricted'
  details.append(el('summary',summary))
- for(const reason of cut.reasons)details.append(el('p',reason,'sub'))
+ for(const reason of plain(cut.reasons))details.append(el('p',reason,'sub'))
  return details
 }
 function destinations(ctx){

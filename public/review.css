@@ -13,6 +13,7 @@
 .stage>span{padding:10%;color:var(--ink)}
 .stage :is(img,video,iframe){display:block;width:100%;object-fit:contain;border-radius:10px;max-height:60vh;border:0}
 .stage iframe{height:390px;background:white}
+.stage iframe.page{height:72vh;max-height:72vh}
 .stage video{background:#23141f}
 .stage:fullscreen{background:#160c14;align-content:center}.stage:fullscreen video{max-height:78vh}
 .comparison .stage{height:230px}.comparison .stage :is(img,video){max-height:228px}

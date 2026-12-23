@@ -20,7 +20,7 @@ export const pageEdits=['text']
 
 const css=`:root{color-scheme:light}body{font:1.05rem/1.55 system-ui,sans-serif;color:#211c25;background:#fff;margin:0;padding:clamp(1rem,5vw,3rem);overflow-wrap:anywhere}
 main{max-width:60rem;margin:auto}h1{font-size:clamp(1.5rem,4vw,2.4rem);line-height:1.2;margin:.2rem 0 1.2rem}p{margin:0 0 1rem}
-video{display:block;width:100%;max-height:75vh;background:#111;border-radius:.6rem;margin-bottom:1.2rem}
+video{display:block;width:100%;max-height:65vh;background:#111;border-radius:.6rem;margin-bottom:1.2rem}
 .brand{font-weight:650;margin:0}.notice{color:#5d5560;font-size:.88rem}
 a{display:inline-block;padding:.7rem 1.3rem;border-radius:.55rem;font-weight:650;text-decoration:none}a:focus-visible,video:focus-visible{outline:3px solid #211c25;outline-offset:3px}`
 

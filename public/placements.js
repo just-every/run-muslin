@@ -1,6 +1,7 @@
 import {go} from './controls.js'
 import {call,button,el,notice} from './forms.js'
 import {canRemove,removalSteps} from './removal.js'
+import {plain} from './reasons.js'
 import {placeVersion,versionSummary} from './product-version.js'
 
 const duplicate=(cut,cuts)=>cuts.some(c=>c.id!==cut.id&&c.hook===cut.hook)
@@ -34,7 +35,7 @@ function trace(p,cut){
  for(const [label,value] of [
   ['Placement',p.id],['Cut',p.cutId],['Destination',p.destination],['Custodian',p.controller],['Channel',p.channel],['Publisher',p.use.publisher],['Territory',p.use.territory],['Kind',p.kind],['Source',p.use.assetIds.join(', ')],['File',p.digest],['Purpose',p.use.purpose],['Audience',p.use.audience],['Grant',p.grantIds.join(', ')],['Recorded',p.createdAt],['Product version',p.shows?.state==='no product'?'':p.shows?.versions.join(', ')||'Not noted'],
   ['Delivery',p.deliveryId],['Controller placement',p.receipt?.placement?.id],['Version',p.receipt?.placement?.version],
-  ['Delivery issue',p.issue],['Predecessor delivery',p.predecessor?.deliveryId],['Superseded by',p.supersededBy],
+  ['Why it is closed',p.reasons.join(' · ')],['Delivery issue',p.issue],['Predecessor delivery',p.predecessor?.deliveryId],['Superseded by',p.supersededBy],
   ...(p.replacements??[]).map(r=>['Replacement delivery',r.deliveryId+' · '+(r.removal??r.issue??r.status)]),
   ['Evidence',p.evidence],['Receipt',p.receipt?.receiptId]
  ]){
@@ -72,7 +73,7 @@ export function showUses(uses,placements,cuts,cut,refresh){
   const status=p.status[0].toUpperCase()+p.status.slice(1)
   row.append(info,el('span',status,'pill'+(['available','delivered','recorded'].includes(p.status)?'':' blocked')))
   row.append(placeVersion(p,refresh))
-  for(const reason of p.reasons)row.append(el('p',reason,'sub'))
+  for(const reason of plain(p.reasons))row.append(el('p',reason,'sub'))
   if(p.removal)row.append(el('p','Removal · '+p.removal,'sub'))
   if(p.request&&p.status!=='removed')row.append(el('p','Asked '+p.controller+' · '+p.request.text,'sub'))
   row.append(trace(p,version))
