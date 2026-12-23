@@ -358,7 +358,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
       manifest: about('Object. The renderer\'s receipt, unchanged.'), bytesBase64: bytes, observation: about('Text from the trusted supervisor.'),
       document: about('Text. The exact timeline JSON. Only for an edit saved without one.'),
       assetId: about('For a still or a contribution.'), briefId: about('For a still or a quote card.'), channel: about('For a still or a contribution.'),
-      format: about('landscape, square or portrait for a still. contribution for participant material.'), hook: about('For a still.'), crop: about('For a still.'),
+      format: about('landscape, square or portrait for a still. recording for a company video. contribution for participant material.'), hook: about('For a still.'), crop: about('For a still.'),
       audience: about('For a contribution.'), cardFormat: about('For a contribution. See variant.make.'),
     },
   },
@@ -399,6 +399,7 @@ export const extraFields: Record<string, Fields> = {
   'project.edit': {
     briefId: about('The brief of a film. For a still, optional: another saved brief.'),
     assetId: about('For a still. Optional. Another original.'), format: about('For a still. Optional. landscape, square or portrait.'),
+    href: about('For the page of a recording. Optional. Where its button leads.'),
     channel: about('For a still. Optional. Another use, like the three below.'), publisher: about('For a still. Optional.'),
     purpose: about('For a still. Optional.'), territory: about('For a still. Optional.'),
     timeline: about('For a film. Object: the timeline, up to 128 sources, 24 scenes and 120 seconds.'),

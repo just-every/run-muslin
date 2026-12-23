@@ -4,7 +4,7 @@ import {requireViewer,type Viewer} from './viewer.ts'
 import {campaign,publicLink} from './campaign.ts'
 import type {Campaign,DeliveryRecord} from './delivery/index.ts'
 import {deliveryLinks} from './delivery/replacement.ts'
-import {read} from './library/index.ts'
+import {describe,read} from './library/index.ts'
 import {renderCard,getCardLayout,type Card} from './creative/index.ts'
 import {type Grant,type Use} from './rights/index.ts'
 import {permissions,requireUse,useFor,decision} from './permissions.ts'
@@ -18,6 +18,8 @@ export interface Cut {
  mime?:string;editId?:string;manifest?:import('./media/types.ts').Manifest;sources?:Record<string,string>
  use:Use;briefId:string;format:string;hook:string;alt:string;cta:string;digest:string
  grantIds:string[];disclosure:string;origin:string;sourceDigest:string;crop?:Card["crop"];width?:number;height?:number
+ /** Where the button on a recording's page leads. */
+ href?:string
 }
 export interface Placement extends Campaign {
  url?:string|null
@@ -79,7 +81,8 @@ export async function current(store:Store,cutId:string){
   const record=await store.get<{planSha256:string}>('render-plan',planId)
   if(record.actor!==cut.actor||record.planSha256!==cut.provenance?.planSha256)throw new Refusal('Render plan unavailable',410)
  }else if(!('custody' in cut)){
-  const {asset}=await read(store.db,cut.use.assetIds[0])
+  // Each visitor of a recording's page gets the page alone. Its original beside it would fill the Worker's memory.
+  const asset=cut.format==='recording'?await describe(store.db,cut.use.assetIds[0]):(await read(store.db,cut.use.assetIds[0])).asset
   if(asset.origin==='unverified'||asset.origin!==cut.origin||asset.digest!==cut.sourceDigest)throw new Refusal('Source unavailable',410)
  }
  // Strangers open public links. Check what this one shows, not every recording in the library.

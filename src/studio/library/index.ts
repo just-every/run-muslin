@@ -192,6 +192,14 @@ function validateId(id: string): void {
   }
 }
 
+/** What is on record about an original, without loading its bytes. */
+export async function describe(db: D1Database, id: string): Promise<Asset> {
+  validateId(id);
+  const row = await db.prepare(`SELECT ${columns} FROM studio_library_assets WHERE id = ?`).bind(id).first<AssetRow>();
+  if (!row) throw new LibraryError('asset_not_found', 'Original media was not found', 'id');
+  return classifyGeneration(db, toAsset(row));
+}
+
 export async function read(db: D1Database, id: string): Promise<{ asset: Asset; bytes: Uint8Array<ArrayBuffer> }> {
   validateId(id);
   let assets: D1Result<AssetRow>;

@@ -3,14 +3,16 @@ import {cutDialog} from './create-version.js'
 import {box,go,menu,status,count} from './controls.js'
 import {showUses,format,cutLabel} from './placements.js'
 import {tour} from './production.js'
+import {recordingDialog} from './recording.js'
 import {preview} from './player.js'
 import {deliveryMenu,pending,fixes} from './release.js'
 
 function changeCut(ctx,c){
  const {asset,data,refresh}=ctx
  const grant=data.grants.find(g=>g.assetId===asset.id&&(!c||c.recordedGrants.includes(g.id)))
- if(!grant||['customer','unverified'].includes(asset.origin)||!['image/png','image/jpeg'].includes(asset.mime)||asset.source.startsWith('proof:')||c?.manifest)return null
- return button(c?'Edit as new version':'Create version',()=>cutDialog(asset,grant,refresh,data.briefs.find(b=>b.id===(c||ctx.cut||ctx.cuts[0])?.briefId),c))
+ const dialog={'image/png':cutDialog,'image/jpeg':cutDialog,'video/webm':recordingDialog,'video/mp4':recordingDialog}[asset.mime]
+ if(!grant||['customer','unverified'].includes(asset.origin)||!dialog||asset.source.startsWith('proof:')||c?.manifest)return null
+ return button(c?'Edit as new version':'Create version',()=>dialog(asset,grant,refresh,data.briefs.find(b=>b.id===(c||ctx.cut||ctx.cuts[0])?.briefId),c))
 }
 export function versions({asset,cuts,cut,placements}){
  const items=[go('Private original','edit',asset)]
@@ -139,7 +141,7 @@ export function variants(ctx){
   if(!c.allowed)card.append(restriction(data,c),fixes({...ctx,cut:c}))
   grid.append(card)
  }
- if(!cuts.length)grid.append(el('p',make?'Create your first channel asset.':'A PNG or JPEG with recorded permission is required for a channel image.'))
+ if(!cuts.length)grid.append(el('p',make?'Create your first channel asset.':'A version needs a picture or video your company made, and a recorded permission for it.'))
  list.append(actions,grid)
  return list
 }
