@@ -153,9 +153,9 @@ Other work in the studio leaves a waiting request alone. The yes stands on what 
 - Unfinished parts of a large file are still dropped after a day. Under approval, ask the person to answer the parts of one file together.
 - A request made under an installer grant, not a Business key, still ends when that grant expires or is replaced.
 
-The door and revocation copies are Base's at `rer-v0.2.278`
-(`8a5c7310c9b7404551e078050b19ea5224831b74`); `base-copies.json` records each
-file. The pinned CLI is 0.2.278. Apply migration `0035` before this Worker runs:
+The door, sign-in and owner-claim copies are Base's at `rer-v0.2.281`
+(`7b5c051624c58c85f62ae015b589529afaac9a42`); `base-copies.json` records each
+file. The pinned CLI is 0.2.281. Apply migration `0035` before this Worker runs:
 without its table, sends, `tools/list` and `/agents` fail. Apply `0036` too:
 without it, visits read `unavailable`. And `0037`: without it a withdrawal is
 kept and shown, but the owner gets no mail about it.

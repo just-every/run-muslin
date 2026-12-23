@@ -53,7 +53,11 @@ export interface AuthConfig {
   branding?: AuthBranding;
   origin: string; OWNER_EMAIL: string; SESSION_SECRET: string; INSTALLATION_KEY?: string; INSTALLATION_KEY_PREVIOUS?: string; SETUP_TOKEN?: string; MAIL_FROM?: string;
   /** Local HTTP is allowed only for literal localhost, 127.0.0.1 or [::1] with matching Host. */
-  local?: boolean; allowList?: string[]; sessionSeconds?: number; linkSeconds?: number;
+  local?: boolean; allowList?: string[]; linkSeconds?: number;
+  /** How long an unused session lasts, in seconds (7 days by default, at most 30). */
+  sessionSeconds?: number;
+  /** The fixed end of a native or password session in regular use, from its sign-in: 30 days by default and at most, or sessionSeconds when only that is set. */
+  sessionMaxSeconds?: number;
   /** Invitation lifetime in seconds, up to seven days (the default); independent of sign-in/step-up links. */
   invitationSeconds?: number;
   review?: { enabled: boolean; operatorEmail: string }; reviewSeconds?: number;
@@ -141,6 +145,8 @@ export interface DeferredEmailSignIn {
   consume(digest: string, email: string, now: number, session: { id: string; hash: string; expiresAt: number }): Promise<{ returnTo: string } | null>;
 }
 export interface AuthOptions<R extends string = Role> {
+  /** Lets an Open the Business signed for its owner prove that owner; see ../owner-claim/business-open.mjs. */
+  businessOpenProof?: import('../owner-claim/business-open.mjs').BusinessOpenProof;
   businessSettings?: BusinessSettingsIntegration;
   /** Enables the deployment-signed owner mail check for this Worker version. */
   mailProofDeployment?: {
@@ -242,7 +248,8 @@ export interface OperatorAuth<R extends string = Role> {
   previewLink(request: Request, token: string | null): Promise<LinkPreview | null>;
   confirmLink(request: Request, input: { token: string }): Promise<CompletedSession<R> | StepUpConfirmed>;
   getSession(request: Request): Promise<Session<R> | null>;
-  signOut(request: Request): Promise<{ cookie: string }>;
+  /** `proofCookie` clears what a signed Business Open left in this browser. Send both, each as a Set-Cookie of its own. */
+  signOut(request: Request): Promise<{ cookie: string; proofCookie?: string }>;
   /** Remove sign-in rate counters from finished windows; call from a scheduled job. */
   expireLimits(): Promise<void>;
   /** `delivery: 'none'` means no message left this runtime (a development mail provider); `signInUrl` is then the key-gated local owner's way to open the invitation. */
@@ -275,8 +282,12 @@ export interface OperatorAuth<R extends string = Role> {
   /** Installation-local Business Open. Absent with native accounts. */
   businessOpen?: {
     begin(request: Request): Promise<Response>;
-    complete(request: Request, input: { businessOpen: string }): Promise<CompletedSession<R>>;
+    /** `proofCookie` holds the Business's signed statement in the owner's browser. Send it as a Set-Cookie of its own, beside `cookie`. */
+    complete(request: Request, input: { businessOpen: string; signed?: string }): Promise<CompletedSession<R> & { proofCookie?: string }>;
   };
+  /** Whether this session shows that its person is there: an email link, an identity provider, a password, or a signed
+   * Business Open that still holds. The installation claim, `rer signin` and the owner key never do. Absent with native accounts. */
+  provesPerson?(request: Request): Promise<boolean>;
   /** The `rer signin` owner link (GET /auth/owner-signin): its preview, or null when invalid, used, expired or not the active owner's. Absent with native accounts. */
   previewOwnerSignIn?(request: Request, token: string | null): Promise<LinkPreview | null>;
   /** Consume the owner link once; records 'owner:signin-link' in oa_auth_audit and counts as a fresh step-up. */

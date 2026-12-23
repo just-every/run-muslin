@@ -30,6 +30,18 @@ export class AuthStore {
     const { email, displayName, role, status, version, operatorCreatedAt, ...fields } = session;
     return { ...fields, operator: { id: session.operatorId, email, displayName, role, status, version, createdAt: operatorCreatedAt } };
   }
+  // Moves only the end of a session that is still live when this runs, and only
+  // later: one that has ended, or whose person changed, stays ended.
+  // A scheduled policy may deactivate people without a recent sign-in, so where
+  // one is installed (and with it last_signin_at) a renewal counts as recent.
+  async renewSession(hash, now, expiresAt, recordUse) {
+    const [renewed] = await this.batch([[`UPDATE oa_sessions SET expires_at=? WHERE token_hash=? AND expires_at<? AND expires_at>? AND revoked_at IS NULL
+      AND kind IN ('native','password') AND EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=oa_sessions.operator_id AND o.status='active' AND o.version=oa_sessions.operator_version)
+      RETURNING expires_at AS expiresAt`, [expiresAt, hash, expiresAt, now]],
+      ...recordUse ? [[`UPDATE oa_operators SET last_signin_at=? WHERE last_signin_at<?
+      AND id=(SELECT operator_id FROM oa_sessions WHERE token_hash=? AND expires_at=? AND revoked_at IS NULL)`, [now, now, hash, expiresAt]]] : []]);
+    return renewed.results[0]?.expiresAt;
+  }
   async limits(keys, now, windowMs) {
     const window = Math.floor(now / windowMs);
     const rows = await this.batch(keys.map((key) => [`INSERT INTO oa_limits(key,window,count) VALUES(?,?,1)
@@ -126,7 +138,7 @@ export class AuthStore {
     }
   }
   async preview(hash, now) {
-    return this.first(`SELECT t.kind,t.expires_at AS expiresAt,t.return_to AS returnTo,o.email,o.role,t.issuer_id AS issuerId,t.issuer_version AS issuerVersion,
+    return this.first(`SELECT t.kind,t.expires_at AS expiresAt,t.return_to AS returnTo,o.id AS operatorId,o.email,o.role,t.issuer_id AS issuerId,t.issuer_version AS issuerVersion,
       EXISTS(SELECT 1 FROM oa_dev_credentials d WHERE d.credential='oa_tokens' AND d.id=t.id) AS dev FROM oa_tokens t JOIN oa_operators o ON o.id=t.operator_id
       WHERE t.token_hash=? AND t.consumed_at IS NULL AND t.revoked_at IS NULL AND t.expires_at>? AND t.operator_version=o.version
       AND (o.status='active' OR (o.status='invited' AND t.kind='invite'))`, [hash, now]);
