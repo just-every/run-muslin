@@ -39,7 +39,8 @@ async function compose(env: Bindings, w: Withdrawal) {
     ...part('Closed by Muslin. The picture no longer loads', uses(closed, use => `${address(use)}\n  The page around it can still show its description or a caption with their words. ${line(use.controller)} has to take that out.`)),
     ...part('Already taken down', uses(w.down, address)),
     ...w.left.length || w.down.length ? [] : ['Nothing recorded in Muslin shows it.'],
-    ...part('Not withdrawn. They still allow', uses(w.allowed, address)),
+    // A customer can end several uses in a row, and each one is its own mail.
+    ...part('Not withdrawn when this mail was written. They still allowed', uses(w.allowed, address)),
     'Muslin knows only the copies that were recorded in it. If you remember another one, have it taken down too.',
     `See it in Muslin: ${env.AUTH_ORIGIN}/app?view=all`,
   ].join('\n\n')

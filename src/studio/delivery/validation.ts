@@ -51,7 +51,8 @@ export function campaignUrl(value: unknown): string {
   const [base, query, ...extra] = value.split("?")
   const url = publicHttps(base)
   const path = decodeURIComponent(url.pathname)
-  requireValue(!extra.length && !/[\\%?#@\x00-\x1f]/.test(path) &&
+  // A post on Mastodon, Threads or TikTok sits under /@account. An @ anywhere else can be somebody's mail address.
+  requireValue(!extra.length && !/[\\%?#\x00-\x1f]|(?<!\/)@/.test(path) &&
     !/\/(?:contribute|permission|signin|sign-in|invite|auth)(?:\/|$)/i.test(path))
   if (query === undefined) return value
   const seen = new Set<string>()

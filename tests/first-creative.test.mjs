@@ -80,6 +80,14 @@ test('an agent takes one product capture to two live versions and compares their
   const uncounted = await tool('placement.find', { ...find, placementId: null, serves: false }, library)
   assert.deepEqual(uncounted.items.map(item => [item.originDelivery, item.visits]), Array(3).fill([undefined, undefined]))
 
+  // Some networks put a post under /@account. An @ inside a word can be a person's address.
+  const elsewhere = { cutId: cuts[1].id, destination: 'Mastodon', controller: 'Desk' }
+  for (const path of ['mail/nadia@tidewater.example', '@tidewater/nadia%40tidewater.example']) {
+    await tool('placement.record', { ...elsewhere, url: 'https://mastodon.social/' + path }, token, 'studio_refused')
+  }
+  const profile = 'https://mastodon.social/@tidewater/114'
+  assert.equal((await tool('placement.record', { ...elsewhere, url: profile })).url, profile)
+
   await tool('placement.remove', { placementId: links[0].id })
   for (const url of [links[0].url, links[0].visitUrl]) assert.equal((await followed(url)).status, 410)
   assert.equal((await request(links[1].url)).status, 200)
