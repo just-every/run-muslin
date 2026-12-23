@@ -1,3 +1,4 @@
+import { isCaption } from "../library/captions.ts";
 import { isOggAudio } from "../library/ogg.ts";
 import { matchesRecording } from "./recording-format.ts";
 import type { Mime } from "./model.ts";
@@ -76,6 +77,8 @@ function textFormat(bytes: Uint8Array, type: Mime): boolean {
     return false;
   }
   if (text.includes("\0")) return false;
+  // Whatever the library took as captions has to fit into its archive.
+  if (type === "text/vtt" && isCaption(bytes, "vtt") || type === "application/x-subrip" && isCaption(bytes, "srt")) return true;
   if (type === "text/vtt") return /^WEBVTT(?:[ \t][^\r\n]*)?(?:\r?\n|$)/.test(text);
   if (type === "application/x-subrip") {
     return /^\s*\d+\r?\n\d\d:\d\d:\d\d,\d{3} --> \d\d:\d\d:\d\d,\d{3}/.test(text);
