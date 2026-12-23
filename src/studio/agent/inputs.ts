@@ -126,7 +126,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
         cutId: text('Version to serve.'),
         destination: text('Name of the place it will appear, for example Homepage hero.'),
         controller: text('Who looks after that place.'),
-        href: optional(text('Optional, for a new link to a version. The page people should land on when they click it: a public https address whose only query is utm_ tags. The answer then has visitUrl, a link that counts each visit and sends the visitor on to href. Ignored with sequenceId.')),
+        href: optional(text('Optional, for a new link to a version. The page people should land on when they click it: a public https address whose only query is utm_ tags, with no reserved name such as .example or .test. The answer then has visitUrl, a link that counts each visit and sends the visitor on to href. Ignored with sequenceId.')),
         placementId: text('Existing link to change. Keeps its url.'),
         expectedRevision: { type: 'number', description: 'Integer. The link\'s current revision from placement.find.' },
         sequenceId: text('A saved walkthrough, instead of cutId.'), ...campaign,

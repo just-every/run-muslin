@@ -8,5 +8,5 @@ export function campaign(input:Input){
 
 export function publicLink(input:Input,key:'url'|'ctaUrl'|'href'){
  try{return campaignUrl(input[key])}
- catch{throw new Refusal('Use a public HTTPS '+key+' with only unique UTM tags and no private link or fragment')}
+ catch{throw new Refusal(key+' must be a public HTTPS address. The only query allowed is utm_ tags, each once. No fragment, port, sign-in or private link, and no reserved name such as .example or .test')}
 }
