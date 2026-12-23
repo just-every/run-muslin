@@ -42,11 +42,34 @@ test('an agent takes one product capture to two live versions and compares their
   assert.equal(wide.field, 'hook')
   const cuts = [await tool('variant.make', { ...version, hook: null, crop: null }), await tool('variant.make', { ...version, hook: 'Swap a shift' })]
   const links = []
-  for (const cut of cuts) links.push(await tool('placement.publish', { cutId: cut.id, destination: 'Hero', controller: 'Desk' }))
+  const page = 'https://tidewater.com/planner?utm_source=home'
+  await tool('placement.publish', { cutId: cuts[0].id, destination: 'Hero', controller: 'Desk', href: 'https://tidewater.com/planner?token=1' }, token, 'studio_refused')
+  for (const cut of cuts) links.push(await tool('placement.publish', { cutId: cut.id, destination: 'Hero', controller: 'Desk', href: page }))
   for (const [index, loads] of [2, 5].entries()) for (let i = 0; i < loads; i++) {
     const response = await request(links[index].url)
+    // The company's own page may show the picture.
+    assert.equal(response.headers.get('cross-origin-resource-policy'), 'cross-origin')
     assert.equal(sha(Buffer.from(await response.arrayBuffer())), cuts[index].digest)
   }
+  // A post elsewhere gets its counted link before it has an address, and keeps it afterwards.
+  const post = await tool('placement.record', { cutId: cuts[1].id, destination: 'Bluesky', controller: 'Desk', href: page })
+  const followed = (url, method) => request(url, { method, redirect: 'manual' })
+  for (const [{ visitUrl }, visits] of [[links[0], 3], [post, 2]]) {
+    for (let i = 0; i < visits; i++) {
+      const response = await followed(visitUrl)
+      assert.deepEqual([response.status, response.headers.get('location')], [302, page])
+    }
+    // An agent can check a link without counting itself.
+    assert.equal((await followed(visitUrl, 'HEAD')).status, 302)
+  }
+  assert.equal((await request(links[0].url, { method: 'HEAD' })).status, 200)
+  await tool('placement.record', { placementId: post.id, url: 'https://bsky.app/profile/tidewater/post/abc' })
+  const visits = async () => {
+    const { items } = await tool('placement.find', { assetId, serves: true })
+    return [...links, post].map(({ id }) => items.find(item => item.id === id).visits).map(v => [v.coverage, v.total])
+  }
+  const brought = [['fromPublication', 3], ['fromPublication', 0], ['fromPublication', 2]]
+  assert.deepEqual(await visits(), brought)
 
   const find = { assetId, serves: true }
   const { items } = await tool('placement.find', find)
@@ -55,13 +78,15 @@ test('an agent takes one product capture to two live versions and compares their
   const library = await authorize('library-agent', 'studio:read')
   assert.equal((await tool('placement.find', find, library, 'insufficient_scope')).scope, 'studio:resource:placement')
   const uncounted = await tool('placement.find', { ...find, placementId: null, serves: false }, library)
-  assert.deepEqual(uncounted.items.map(item => item.originDelivery), [undefined, undefined])
+  assert.deepEqual(uncounted.items.map(item => [item.originDelivery, item.visits]), Array(3).fill([undefined, undefined]))
 
   await tool('placement.remove', { placementId: links[0].id })
-  assert.equal((await request(links[0].url)).status, 410)
+  for (const url of [links[0].url, links[0].visitUrl]) assert.equal((await followed(url)).status, 410)
   assert.equal((await request(links[1].url)).status, 200)
   await tool('rights.record_withdrawal', { grantId: grant.id, channel: 'website', reason: 'Ended' })
-  assert.equal((await request(links[1].url)).status, 410)
+  for (const url of [links[1].url, links[1].visitUrl, post.visitUrl]) assert.equal((await followed(url)).status, 410)
+  // What was counted stays, and a closed link adds nothing.
+  assert.deepEqual(await visits(), brought)
 })
 
 test('an agent asks a customer for a story, places it and sees when the customer withdrew', async t => {
@@ -129,7 +154,11 @@ test('an agent asks a customer for a story, places it and sees when the customer
     cta: 'See the planner', audience: 'Public', channel: 'website', purpose: 'Launch', claimEvidence: 'Planner page' })
   const cut = await tool('variant.make', { assetId, briefId: brief.id, ...use, publisher: origin, format: 'contribution', cardFormat: 'square', alt: 'Quote' })
   const placed = await tool('placement.publish', { cutId: cut.id, destination: 'Quote', controller: 'Desk' })
-  assert.equal((await request(placed.url)).status, 200)
+  const shown = await request(placed.url)
+  assert.equal(shown.status, 200)
+  // The card carries the company's colour, as the brief says.
+  const card = PNG.sync.read(Buffer.from(await shown.arrayBuffer()))
+  assert.deepEqual([...card.data.subarray(0, 3)], [0x14, 0x34, 0x2b])
 
   // The time to answer is over and the use still runs, so the same link still takes the withdrawal.
   await storage().prepare('UPDATE proof_links SET expires_at=(SELECT created_at+1 FROM proof_answers a WHERE a.request_id=proof_links.request_id) WHERE id=?').bind(linkId).run()

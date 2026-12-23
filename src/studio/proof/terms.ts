@@ -48,7 +48,7 @@ export function scope(value: unknown): Scope {
     channel: key(input.channel, "Channel"),
     territory: text(input.territory, "Territory"),
     audience: text(input.audience, "Audience"),
-    ...(input.handoffs===undefined?{}:{handoffs:list(input.handoffs,"Destination and recipient pairs",1,20).map(pair=>text(pair,"Destination and recipient",300))}),
+    ...(input.handoffs===undefined?{}:{handoffs:list(input.handoffs,"handoffs",1,20).map(pair=>text(pair,"Each of handoffs, written as one text such as press-desk/editor,",300))}),
     edits: [...new Set(list(input.edits, "Permitted edits", 1, edits.length)
       .map(edit => oneOf(edit, edits, "Permitted edit")))],
     attribution: literal(input.attribution, "Attribution", 500),

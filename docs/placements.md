@@ -13,6 +13,12 @@ Find the destination. The line below it names the recipient or custodian and the
 - **Blocked** means a managed use is restricted. **Removal required** means an outside copy needs follow-up. **Removal requested** means you asked its custodian and are waiting for their confirmation.
 - **Removed** records that access ended or removal was confirmed. Expand the trace for evidence.
 
+## Count what a picture or post brings
+
+Your agent can give a placement the page people should land on. The placement then has its own link, which counts each visit and sends the visitor on to that page. Use it behind the picture on your website or as the link in a post. Your agent reads the count for each one. It counts visits, not people. When permission ends or you remove the placement, the link closes and the count stays.
+
+A public picture can stand on your own website straight from its managed link. It then disappears there by itself when permission ends. A copy of the file on your website does not.
+
 ## Account for outside copies
 
 Under **Destinations**, choose **⋯ → Download** for a permitted handoff. Enter the exact destination and recipient covered by the grant. Use **Log external copy** to record an existing copy without sending it.
