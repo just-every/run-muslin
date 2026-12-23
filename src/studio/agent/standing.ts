@@ -48,8 +48,11 @@ export async function standing(store: Store, action: string, input: Input): Prom
   // An undo names a set, not its records. A yes covers the ones that were in it when it was asked.
   if (action === 'import.undo') reads['the records in this import'] = (await undoSelection(store, input)).map(({ source, revision }) => [source.id, revision]).sort()
   // Erasing a request takes the answers with it, so a yes from before the person answered does not cover that.
-  if (action === 'proof.erase' && id(input.requestId))
-    reads['the customer\'s answers'] = await all('SELECT id FROM proof_answers WHERE request_id=? ORDER BY id', id(input.requestId))
+  // A stop list erases the requests it names just the same.
+  const again = action === 'archive.restore' ? (input.stops as Input | null | undefined)?.erasedRequests : undefined
+  const erased = action === 'proof.erase' && id(input.requestId) ? [id(input.requestId)] : Array.isArray(again) ? again.map(row => id(row?.id)) : []
+  if (erased.length)
+    reads['the customer\'s answers'] = await all('SELECT id FROM proof_answers WHERE request_id IN (SELECT value FROM json_each(?)) ORDER BY id', JSON.stringify(erased))
   // A yes to a mail does not outlast the answer it asks for, nor anything the customer took back since. An answer to
   // another mail leaves it alone. So does opening the page, which changes the link's row as well.
   if (action === 'proof.request.send') {

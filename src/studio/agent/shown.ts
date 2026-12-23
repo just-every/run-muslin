@@ -58,7 +58,9 @@ async function erasedAgain(store: Store, list: Input) {
   if (!Array.isArray(list.erased) || !Array.isArray(list.erasedRequests)) return []
   const rows = (value: unknown[]) => value.filter((row): row is { id: string } => !!row && typeof (row as Input).id === 'string')
   const { present, targets } = await hereAgain(store, { erased: rows(list.erased), erasedRequests: rows(list.erasedRequests) }), records = (await targets()).length
-  return present.length || records ? [`Erases for good, over one or more calls: ${present.length} participant requests and ${records} imported records or originals that are here today`] : []
+  const answered = present.length ? await store.db.prepare('SELECT count(DISTINCT request_id) AS n FROM proof_answers WHERE request_id IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(present)).first<{ n: number }>() : null
+  return present.length || records ? [`Erases for good, over one or more calls: ${present.length} participant requests${answered?.n ? ` (${answered.n} answered)` : ''} and ${records} imported records or originals that are here today`] : []
 }
 
 /** What versions say, in the order given. A customer's own words stay out, because the decided record outlives the person. */
