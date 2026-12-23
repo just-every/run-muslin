@@ -70,15 +70,16 @@ function checked(value:unknown):Stops{
  return list
 }
 
+const each=(sql:string)=>`WITH s AS MATERIALIZED (SELECT value AS v FROM json_each(?)) ${sql}`
+const v=(name:string)=>`json_extract(s.v,'$.${name}')`
+// A link issued since is not here. The newest one of the same request stands in for it.
+const link=`coalesce((SELECT id FROM proof_links WHERE id=${v('linkId')}),
+  (SELECT id FROM proof_links WHERE request_id=${v('requestId')} ORDER BY issued_at DESC,rowid DESC LIMIT 1))`
+
 /** Puts the list into force here. Sending it again changes nothing. */
 export async function applyStops(store:Store,input:Input,secret?:string){
  const {db}=store,list=checked(input.stops),rows=(name:Name|Later)=>JSON.stringify(list[name]??[])
  if(!await isOwner(store))throw new Refusal('Only the installation owner can put stops into force',403)
- const each=(sql:string)=>`WITH s AS MATERIALIZED (SELECT value AS v FROM json_each(?)) ${sql}`
- const v=(name:string)=>`json_extract(s.v,'$.${name}')`
- // A link issued since is not here. The newest one of the same request stands in for it.
- const link=`coalesce((SELECT id FROM proof_links WHERE id=${v('linkId')}),
-  (SELECT id FROM proof_links WHERE request_id=${v('requestId')} ORDER BY issued_at DESC,rowid DESC LIMIT 1))`
  const kept='Kept from the stop list of '+list.madeAt
  const reasons=JSON.stringify({reason:kept}),evidence=JSON.stringify({evidence:kept})
  const declined=(await db.prepare(each(`SELECT q.*,l.review_id AS reviewId FROM (
@@ -152,6 +153,23 @@ async function missing(store:Store,list:Stops){
  const found=await store.db.batch<{n:number}>(names.map(name=>store.db.prepare(
   `SELECT count(*) AS n FROM json_each(?) WHERE json_extract(value,'$.id') NOT IN (${places[name]})`).bind(JSON.stringify(list[name]))))
  return Object.fromEntries(names.map((name,at)=>[name,found[at].results[0].n])) as Record<keyof typeof places,number>
+}
+/** How much a whole list would newly stop or record here today. What it names and this studio does not hold stays out. */
+export async function newHere(store:Store,value:Input){
+ let list:Stops
+ try{list=checked(value)}catch{return null}
+ const fresh=(name:keyof typeof places)=>`${v('id')} NOT IN (${places[name]})`
+ const count=(name:Name,where:string)=>store.db.prepare(each(`SELECT count(*) AS n FROM s WHERE ${where}`)).bind(JSON.stringify(list[name]))
+ const [withdrawals,answersWithdrawn,declined,closedLinks,removals,sent]=(await store.db.batch<{n:number}>([
+  count('withdrawals',`${fresh('withdrawals')} AND EXISTS(SELECT 1 FROM studio_library_assets WHERE id=${v('assetId')})`),
+  count('answersWithdrawn',`${fresh('answersWithdrawn')} AND EXISTS(SELECT 1 FROM proof_answers WHERE id=${v('answerId')})`),
+  count('declined',`${fresh('declined')} AND EXISTS(SELECT 1 FROM proof_links l WHERE l.id=${link} AND l.request_id=${v('requestId')}
+   AND NOT EXISTS(SELECT 1 FROM proof_answers a WHERE a.request_id=l.request_id AND a.review_id IS l.review_id))`),
+  count('closedLinks',`EXISTS(SELECT 1 FROM proof_links WHERE id=${v('id')} AND revoked_at IS NULL)`),
+  count('removals',`${fresh('removals')} AND EXISTS(SELECT 1 FROM studio_records WHERE id=${v('placementId')} AND kind='placement')`),
+  count('sent',`${fresh('sent')} AND EXISTS(SELECT 1 FROM proof_requests WHERE id=${v('requestId')})`),
+ ])).map(({results})=>results[0].n)
+ return {withdrawals,answersWithdrawn,declined,closedLinks,removals,sent}
 }
 async function erasedButHere(store:Store,list:Stops){
  const marks=new Set(list.erased.map(row=>row.id)),again=new Set(list.erasedRequests.map(row=>row.id))

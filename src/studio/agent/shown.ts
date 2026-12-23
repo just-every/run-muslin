@@ -3,7 +3,7 @@ import type { describeSend } from '../proof/sending.ts'
 import type { Input, Store } from '../store.ts'
 import { contactKeys, giverAddresses, importStates } from '../import-consent.ts'
 import { requestsOfOthers, undoSelection } from '../imported.ts'
-import { hereAgain } from '../stops.ts'
+import { hereAgain, newHere } from '../stops.ts'
 import { payloadFields } from './inputs.ts'
 
 const declared = payloadFields('')
@@ -42,6 +42,14 @@ async function answered(store: Store, requestId: string) {
         AND NOT EXISTS(SELECT 1 FROM studio_records r WHERE r.kind='removal' AND json_extract(r.body,'$.placementId')=p.id)) AS places`)
     .bind(requestId).first<{ outcomes: string | null; places: number }>()
   return row?.outcomes ? [`The participant answered: ${row.outcomes}`, `Pages, posts and downloads made from it: ${row.places}`] : []
+}
+
+const stopped = { withdrawals: 'withdrawn permissions', answersWithdrawn: 'withdrawals by customers', declined: 'requests declined', closedLinks: 'private links to close', removals: 'placements taken down', sent: 'earlier mails to put on record' }
+/** A stop list also ends permissions and links for good, so the page says how much it would change here. */
+async function stopsAgain(store: Store, list: Input) {
+  const found = await newHere(store, list)
+  const named = found ? Object.entries(stopped).flatMap(([name, words]) => found[name as keyof typeof stopped] ? [`${words} ${found[name as keyof typeof stopped]}`] : []) : []
+  return named.length ? [`Also puts into force what is not so here today: ${named.join(', ')}`] : []
 }
 
 /** A stop list erases again what it names. It can come from anywhere, so the page says what it would take today. */
@@ -86,7 +94,7 @@ export async function approvalSummary(store: Store, action: string, input: Input
   }
   if (action === 'proof.erase' && Array.isArray(input.recordIds)) items.push(...await erasing(store, input.email, input.recordIds))
   if (action === 'proof.erase' && typeof input.requestId === 'string') items.push(...await answered(store, input.requestId.trim()))
-  if (action === 'archive.restore' && input.stops) items.push(...await erasedAgain(store, input.stops as Input))
+  if (action === 'archive.restore' && input.stops) items.push(...await erasedAgain(store, input.stops as Input), ...await stopsAgain(store, input.stops as Input))
   if (action === 'import.undo') items.push(`${(await undoSelection(store, input)).length} imported records today`)
   for (const field of extra.slice(0, others)) items.push(`The agent also sent a field this action does not list, ${field}`)
   if (extra.length > others) items.push(`${extra.length - others} more such fields: ${shown(unlisted.slice(others).map(name => JSON.stringify(visible(name).slice(0, 60))))}`)
