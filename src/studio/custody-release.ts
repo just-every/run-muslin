@@ -1,12 +1,13 @@
 import {read} from './library/index.ts'
 import {type Brief,type Cut} from './cuts.ts'
 import {permissions,requireUse,useFor} from './permissions.ts'
-import type {CustodyReference} from './custody-rights.ts'
+import type {CustodyGrant,CustodyReference} from './custody-rights.ts'
 import {custodyAsset} from './custody-source.ts'
 import type {CardFormat} from './creative/index.ts'
 import {renderQuote} from './creative/quote.ts'
 import {holdsPrivateLink} from './proof/data.ts'
 import {escape,pageHead,pageWithPlayer} from './player-page.ts'
+import type {Grant} from './rights/index.ts'
 import {field,hash,Refusal,Store,type Input} from './store.ts'
 
 function document(bytes:Uint8Array,mime:string,notice:string){
@@ -31,9 +32,12 @@ export async function renderParticipant(store:Store,input:Input){
  const edits=[binding.revision_id?'excerpt':'verbatim',...cardFormat?['technical']:[]]
  const use=useFor(input,[assetId],revision,edits)
  const grants=await permissions(store,assetId)
- const {grantIds}=requireUse(grants,use),end=(id:string)=>Date.parse(grants.find(grant=>grant.id===id)!.endsAt??'')||Infinity
- // Of several yeses to this use the one that runs longest, so that the version does not close with an earlier one.
- const grantId=grantIds.reduce((best,id)=>end(id)>end(best)?id:best)
+ const {grantIds}=requireUse(grants,use),able=grants.filter(grant=>grantIds.includes(grant.id))
+ // Several yeses to one use can differ in the name, in what stands beside it and in who gets the file. The screen names the one it shows.
+ const says=({attribution='',disclosure='',handoffs=[]}:{attribution?:unknown;disclosure?:unknown;handoffs?:unknown})=>JSON.stringify([attribution,disclosure,handoffs])
+ const shown=able.find(grant=>says(grant)===says(input))??able[0]!,end=(grant:Grant|CustodyGrant)=>Date.parse(grant.endsAt??'')||Infinity
+ // Of those that say the same, the one that runs longest, so that the version does not close with an earlier one.
+ const {id:grantId}=able.filter(grant=>says(grant)===says(shown)).reduce((best,grant)=>end(grant)>end(best)?grant:best)
  // Pin one complete participant decision, including its accompanying disclosure.
  const {disclosures,bindings:[custody]}=requireUse(grants.filter(grant=>grant.id===grantId),use)
  const {asset,bytes}=await read(store.db,assetId)
