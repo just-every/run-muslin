@@ -19,7 +19,7 @@ Find the destination. The line below it names the recipient or custodian and the
 Every place with a screenshot or recording says which product version it shows, such as **Shows 4.1, current is 4.2**. A customer’s written words show no product, so their quotes have no version and are not counted.
 
 1. Note the version when you **Add source** or **Record a demo**. For a source you already have, choose **Note version** beside one of its places. The note counts for everything made from that source. A verified capture brings its own build.
-2. In **Where it went**, choose **Set current version** and enter the version that is out now.
+2. In **Where it went**, choose **Set current version** and enter the version that is out now. The button is there once something that shows your product is up somewhere. A customer’s words alone show no version.
 3. Read the line at the top, such as “3 of 5 places show 4.2 · 1 out of date · 1 without a noted version”. **Out of date** shows only the places to renew.
 
 Write the version the same way each time. Muslin compares the words and does not guess which version is newer. A place without a note stays **Version not noted** and never counts as current. Removed places are not counted. There is one current version for the whole studio.

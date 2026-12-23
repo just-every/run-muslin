@@ -24,7 +24,7 @@ When the customer takes the permission back, cards on Muslin links close at once
 
 A WebM or MP4 video that your company made becomes a plain page with a player. This works for a [tab or window you recorded](/docs/sources#record-a-demo) and for a video of up to 8 MB that you add with origin **company**. Record its permission under **Rights** first. The edit `text` is enough, because the video is shown whole.
 
-Choose **Versions → Create version**. Enter a title and what the video shows and says, so people who can’t see or hear it can follow. A button below the player is optional and needs its words and an HTTPS address. Watch the page, then share, download, replace or remove it like any other version. When its permission ends, the link closes. The published copy leaves out where and with what the video was made.
+Choose **Versions → Create version**. Enter a title and what the video shows and says, so people who can’t see or hear it can follow. Say where your claim can be checked: the recording itself will often do. A button below the player is optional and needs its words and an HTTPS address. Watch the page, then share, download, replace or remove it like any other version. When its permission ends, the link closes. The published copy leaves out where and with what the video was made.
 
 ## Build a walkthrough
 
