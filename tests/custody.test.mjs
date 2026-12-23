@@ -119,7 +119,7 @@ async function submit(f,url,path,body,bytes){
   payload=JSON.stringify(body)
   headers['Content-Type']='application/json'
  }
- return participant(new Request(endpoint,{method:'POST',headers,body:payload}),f.db,origin)
+ return participant(new Request(endpoint,{method:'POST',headers,body:payload}),f.db,origin,async()=>'Sample Company')
 }
 
 async function prepare(f,key,scope=site){

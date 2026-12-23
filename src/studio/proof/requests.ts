@@ -28,7 +28,7 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
   const url = origin + "/contribute/" + linkId + "#" + secret
   const issued = now()
   const expires = issued + ttl * 1_000
-  const subject = review ? "Review your contribution in Muslin" : "A private contribution request from " + requester
+  const subject = review ? requester + " asks you to check your contribution" : "A private contribution request from " + requester
   const terms = review ? unpack<Choice[]>(review.terms) : spec.choices
   const intro = review
     ? requester + " has asked you to review the exact material and proposed terms on the private page."

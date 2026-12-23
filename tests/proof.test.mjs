@@ -75,7 +75,7 @@ async function capability(link, action, body, from = origin) {
     method: body === undefined ? "GET" : "POST",
     headers,
     body,
-  }), db, origin)
+  }), db, origin, async () => "Thread & Needle")
 }
 
 async function success(reply) {
@@ -195,10 +195,13 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   assert.equal(checked.receipts.find(row => row.observation === "sent").actual_sender, "Synthetic sender")
   assert.equal((await operate("proof.request.status", base)).state, "sent")
 
-  const page = await participant(new Request(packet.url), db, origin)
+  const page = await participant(new Request(packet.url), db, origin, async () => "Thread & Needle")
   assert.equal(page.status, 200)
   assert.match(page.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/)
-  assert.match(await page.text(), /Open private request/)
+  const html = await page.text()
+  assert.match(html, /Open private request/)
+  // A customer knows the company, not this product.
+  assert.ok(html.includes("<header>Thread &#38; Needle</header>") && !html.includes("Muslin"))
   assert.equal((await operate("proof.request.status", base)).state, "sent")
   const firstView = await success(await capability(packet.url, "view"))
   assert.equal(firstView.participant, participantName)

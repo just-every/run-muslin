@@ -101,8 +101,9 @@ async function getOriginal(db: Db, binding: D1Database, link: LinkRow) {
   return readOriginal(binding, unpack<Original>(answer.original))
 }
 
-/** `withdrawn` runs once a withdrawal is on record. The customer's answer never depends on it. */
-export async function participant(request: Request, db: D1Database, origin: string, withdrawn?: () => unknown): Promise<Response | null> {
+/** `company` names whose page it is: a customer knows the company, not this product.
+ *  `withdrawn` runs once a withdrawal is on record. The customer's answer never depends on it. */
+export async function participant(request: Request, db: D1Database, origin: string, company: () => Promise<string>, withdrawn?: () => unknown): Promise<Response | null> {
   const url = new URL(request.url)
   if (!url.pathname.startsWith("/contribute/")) return null
   try {
@@ -116,7 +117,7 @@ export async function participant(request: Request, db: D1Database, origin: stri
     )
     if (!endpoint) {
       const nonce = id().replaceAll("-", "")
-      return new Response(contributionPage(nonce), { headers: {
+      return new Response(contributionPage(nonce, await company()), { headers: {
         ...headers,
         "Content-Type": "text/html; charset=utf-8",
         "Content-Security-Policy": "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; " +

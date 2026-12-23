@@ -95,7 +95,7 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
   if(shared&&!shared[2]&&['GET','HEAD'].includes(request.method))return await share(new Store(env.DB,'public'),shared[1],await viewer(env,request),request)
   if(path.startsWith('/contribute/')){
    if(new URL(request.url).origin!==env.AUTH_ORIGIN)return json({error:'Invalid participant origin'},403)
-   return await participant(request,env.DB,env.AUTH_ORIGIN,()=>{
+   return await participant(request,env.DB,env.AUTH_ORIGIN,()=>publisher(env),()=>{
     const work=tellOwner(env).catch(error=>console.error('A withdrawal is recorded and its mail to the owner is not sent yet',error))
     return later?later(work):work
    })

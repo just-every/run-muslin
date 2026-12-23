@@ -46,17 +46,18 @@ dt{font-weight:650}dd{margin:0;overflow-wrap:anywhere}
 @media(min-width:48rem){.grid{grid-template-columns:minmax(14rem,1fr) minmax(0,1.75fr)}}
 `
 
-export function contributionPage(nonce: string): string {
+export function contributionPage(nonce: string, company: string): string {
+  const name = company.replace(/[<>&"']/g, c => "&#" + c.charCodeAt(0) + ";")
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Private contribution · Muslin</title>
+<title>Private contribution · ${name}</title>
 <style nonce="${nonce}">${css}</style>
 </head>
 <body>
-<header>Muslin</header>
+<header>${name}</header>
 <main>
   <div class="hero">
     <h1 id="title">Private contribution</h1>

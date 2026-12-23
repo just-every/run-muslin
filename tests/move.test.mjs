@@ -388,7 +388,7 @@ async function participantRequest(db, capability, action, body) {
       body = JSON.stringify(body);
     }
   }
-  return participant(new Request(url, { method: body ? "POST" : "GET", body, headers }), db, proofOrigin);
+  return participant(new Request(url, { method: body ? "POST" : "GET", body, headers }), db, proofOrigin, async () => "Sample Company");
 }
 
 async function savedProof(db) {
