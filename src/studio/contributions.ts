@@ -2,6 +2,8 @@ import {dispatchable} from './proof/requests.ts'
 import {proof} from './proof/index.ts'
 import {active,paused} from './admission.ts'
 import {agentAdmission} from './agent/native.ts'
+import {askRelay,sendLetter} from './letters/relay.ts'
+import {refuseStopped,stopOf,whereAndWhen} from './letters/stops.ts'
 import {importedNo,leaveOut,refuseAfterNo,saidStop,wasErased} from './import-consent.ts'
 import {requestsByContact,requestsOfOthers} from './imported.ts'
 import {publisher} from './viewer.ts'
@@ -23,15 +25,15 @@ async function requester(store:Store,env:Bindings){
 async function heardBefore(store:Store,input:Input){
  // No address is this long, and the request below refuses it in its own words.
  if(String((input.participant as Input|undefined)?.contact??'').length>320)return {}
- const {sure,possible,erased,stopped,asked}=await importedNo(store,(input.participant??{}) as Input)
- // The same key reads back a request that is already here.
- if((sure.length||erased||stopped)&&agentAdmission(input)&&!await store.db.prepare('SELECT 1 FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).first())
-  throw new Refusal(erased?`${wasErased} Nothing was prepared. ${leaveOut}`:!sure.length?`${saidStop} Nothing was prepared. ${leaveOut}`:`This person already said no, in imported ${sure.join(', ')}. Nothing was prepared. Leave them out. If they said yes since, import that as a later version of the same evidence. Only a person signed in to the studio can decide to ask again`)
  const contact=String((input.participant as Input|undefined)?.contact??'')
+ const [{sure,possible,erased,stopped,asked},said]=await Promise.all([importedNo(store,(input.participant??{}) as Input),stopOf(store.db,contact)])
+ // The same key reads back a request that is already here.
+ if((said||sure.length||erased||stopped)&&agentAdmission(input)&&!await store.db.prepare('SELECT 1 FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).first())
+  throw new Refusal(said?`This person told the company not to write to them, ${whereAndWhen(said)}. Nothing was prepared. Do not write to them with another tool either.`:erased?`${wasErased} Nothing was prepared. ${leaveOut}`:!sure.length?`${saidStop} Nothing was prepared. ${leaveOut}`:`This person already said no, in imported ${sure.join(', ')}. Nothing was prepared. Leave them out. If they said yes since, import that as a later version of the same evidence. Only a person signed in to the studio can decide to ask again`)
  const {results:known}=await store.db.prepare('SELECT id FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).all<{id:string}>()
  const earlier=(await requestsByContact(store))(contact).flatMap(({requestId,state})=>requestId===known[0]?.id?[]:[{requestId,state}])
  const declinedElsewhere=contact.trim()&&(await requestsOfOthers(store,contact)).some(({declined})=>declined)
- return {...(earlier.length&&{earlierRequests:earlier}),...(declinedElsewhere&&{declinedHere:'This address declined a request from a colleague here. Check with the owner before you send'}),...(sure.length&&{saidNo:sure}),...(erased&&{erasedHere:true}),...(stopped&&{stoppedHere:true}),
+ return {...(earlier.length&&{earlierRequests:earlier}),...(declinedElsewhere&&{declinedHere:'This address declined a request from a colleague here. Check with the owner before you send'}),...(said&&{saidStop:said}),...(sure.length&&{saidNo:sure}),...(erased&&{erasedHere:true}),...(stopped&&{stoppedHere:true}),
   ...(asked&&{askedHere:'This person was already asked here, before an older backup was put back. Check with the owner before you send'}),
   ...(possible.length&&{possibleNo:{recordIds:possible,reason:'Somebody of the same name said no in these imported records. Check that this is another person before you send it'}})}
 }
@@ -59,26 +61,30 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  if(action!=='proof.request.send')return perform(action,input)
  if(agentAdmission(input))await refuseAfterNo(store,input)
  const mail=outgoing(env)
+ await refuseStopped(store,input,mail?contact=>askRelay(env,contact):undefined)
  if(!mail)throw new Refusal('No eligible sender is configured. The packet is still private. The person you work for can copy its link from this request in the studio and send it to the participant themselves')
  if(await paused(store))throw new Refusal('Sending is paused',403)
  const reservation=await perform(action,{...input,transport:env.MAIL_PROVIDER}) as {attemptId:string;requestId:string;disposition:string;packetSha256:string;packet?:{to:string;subject:string;body:string}}
  const {attemptId,requestId,packet}=reservation
  if(reservation.disposition!=='send'||!packet)return reservation
  await active(store)
- if(await paused(store)||!await dispatchable(env.DB.withSession('first-primary'),store.actor,attemptId,reservation.packetSha256,standing)){
+ // The stop can have come while this was being prepared.
+ const said=await stopOf(store.db,packet.to)
+ if(said||await paused(store)||!await dispatchable(env.DB.withSession('first-primary'),store.actor,attemptId,reservation.packetSha256,standing)){
   return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:attemptId,observation:'not_sent',
-   evidence:'Dispatch stopped before transport. Check Pause, the owner\'s lasting yes, the private link and the current response.'})
+   evidence:said?`Nothing left. This person told the company not to write to them, ${whereAndWhen(said)}.`:'Dispatch stopped before transport. Check Pause, the owner\'s lasting yes, the private link and the current response.'})
  }
- // Only the relay takes a message key. Every other provider refuses the whole message, so nothing would leave.
- const message={deliveryId:attemptId,...env.MAIL_PROVIDER==='rer'&&{messageKey:attemptId},from:mail.from,to:[packet.to],subject:packet.subject,text:packet.body}
- let report
- try{report=await mail.sender.send(message)}
+ let sent
+ try{sent=await sendLetter(env,mail,{deliveryId:attemptId,to:packet.to,subject:packet.subject,text:packet.body})}
  catch(error){
   const unsent=error instanceof MailValidationError&&neverLeft(error.code)
   return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:attemptId,...unsent
    ?{observation:'not_sent',evidence:'Nothing left. The sender refused the message or its settings: '+error.code}
    :{observation:'uncertain',evidence:'No acknowledgement from the configured sender. Verify the original attempt.'}})
  }
+ const {report}=sent,heard=sent.stopped?await stopOf(store.db,packet.to):null
+ const why=heard?`Nothing left. The mail relay refused the letter: this person told the company not to write to them, ${whereAndWhen(heard)}. Do not write to them with another tool either.`:sent.unsent
+ if(why)return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:attemptId,observation:'not_sent',evidence:why})
  const observation=report.status==='accepted'?'sent':report.status==='rejected'||report.status==='rate_limited'?'not_sent':'uncertain'
  return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:report.providerMessageId??attemptId,observation,actualSender:mail.from,evidence:report.provider+' · '+report.status})
 }

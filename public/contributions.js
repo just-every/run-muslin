@@ -2,8 +2,9 @@ import {el,ask,button,call,modal} from './forms.js'
 
 const area=()=>modal.querySelector('.fields')
 function showPacket(result,answered=false){
- const {packet,expiresAt,saidNo,possibleNo}=result
- const warning=saidNo?'This person said no before, in '+saidNo.length+' imported record'+(saidNo.length>1?'s':'')+'. Send this only if you have a reason to ask again.'
+ const {packet,expiresAt,saidStop,saidNo,possibleNo}=result
+ const warning=saidStop?'This person said on '+saidStop.at.slice(0,10)+' that the company should not write to them'+(saidStop.said_to?' ('+saidStop.said_to+')':'')+'. Muslin sends them nothing. Do not send this from another mail tool either.'
+  :saidNo?'This person said no before, in '+saidNo.length+' imported record'+(saidNo.length>1?'s':'')+'. Send this only if you have a reason to ask again.'
   :possibleNo?'Somebody of this name said no before. Check that this is another person before you send it.':''
  const link=el('a','Open private request')
  link.href=packet.url
