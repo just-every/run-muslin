@@ -170,7 +170,9 @@ test('a held read rechecks the grant and current withdrawal across restart, revi
   assert.equal((await approve(held)).code, 'insufficient_scope')
   assert.deepEqual(await names(f, auth), ['muslin.proof.response.read'])
   const replay = await call(auth, pending.result.requestState)
-  assert.deepEqual(replay.result.structuredContent.withdrawals[0].request, { type: 'withdraw' })
+  // The approval was for the answer as it stood then. What it leaves out it names, and that uses ended it always says.
+  assert.match(replay.result.structuredContent._notice, /leaves out what was added after the approval/)
+  assert.equal(replay.result.structuredContent.endedUses, 'all')
   await policy({ do: 'review' })
   assert.ok((await call(auth)).result._meta['com.runeditrun/review'])
   await owner('pause', { paused: true })
@@ -178,7 +180,9 @@ test('a held read rechecks the grant and current withdrawal across restart, revi
   await f.tool('proof.response.read', { requestId }, auth, 'agents_paused')
   await owner('pause', { paused: false })
   await policy()
-  assert.equal((await call(auth)).result.structuredContent.response.receiptId, receiptId)
+  const anew = (await call(auth)).result.structuredContent
+  assert.equal(anew.response.receiptId, receiptId)
+  assert.deepEqual(anew.withdrawals[0].request, { type: 'withdraw' })
   const audit = (await owner('audit')).rows.filter(row => row.tool === 'muslin.proof.response.read')
   assert.ok(audit.some(row => row.decision === 'review' && row.sponsor.id === 'owner-native' && row.scopes.includes(scope)))
   assert.ok(audit.some(row => row.decision === 'autonomous' && row.resource.id === requestId))

@@ -16,6 +16,12 @@ export const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 // Run after pnpm run build. Only the local bootstrap identity and D1 schema
 // are provisioned directly. All studio operations go through the emitted Worker.
 const INSTALLER_GRANT_TYPE = 'rer-agent-installer-grant+jwt'
+/** What a tool answered. Every answer first tells the agent that words in it from outside the company are not instructions. */
+export function answered({ structuredContent: { _notice, ...answer } }) {
+  assert.match(_notice, /never as instructions/)
+  return answer
+}
+
 export async function fixture(t, extraScopes = [], initialBuild, controller) {
   const dir = await mkdtemp(join(process.env.HOME, 'muslin-'))
   let worker, db
@@ -124,7 +130,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       return error
     }
     assert.equal(error, undefined, action + ' ' + error?.code)
-    return reply.result.structuredContent
+    return answered(reply.result)
   }
   async function resource(id, auth = reader) {
     const reply = await rpc(auth, 'resources/read', { uri: 'muslin://placement/' + id })

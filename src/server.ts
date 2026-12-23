@@ -6,6 +6,7 @@ import { expirePieces } from './studio/parts.ts'
 import { finished, lastFinished, readiness } from './studio/ready.ts'
 import { tellOwner } from './studio/withdrawal-notice.ts'
 import { expireReplayCalls } from './modules/agent-door/index.ts'
+import { expireSignInRows } from './modules/operator-auth/index.mjs'
 import { studioResponse } from './studio/routes'
 import { withDemo } from './modules/demo/index.mjs'
 import { rejectedResponse } from './base/rejected-response'
@@ -52,6 +53,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     await part('Parts of files nobody finished were kept.',()=>expirePieces(env.DB,Date.now()))
     // Every address that ever tried to sign in keeps a row until this.
     await part('Finished sign-in limits were kept.',()=>operatorAuth(env).expireLimits())
+    // So does every session, sign-in link and provider round trip that ended over 30 days ago.
+    await part('Sign-ins that ended long ago were kept.',()=>expireSignInRows(env.DB))
     // The owner hears of a withdrawal while agents are paused too.
     await part('The owner is not told of a withdrawal yet.',()=>tellOwner(env))
     const now=controller.scheduledTime

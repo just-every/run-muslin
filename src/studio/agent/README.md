@@ -147,15 +147,18 @@ A call that needs a yes waits as long as the company's rule says, up to 30 days.
 
 The person reads the record the call acts on, each value behind the name of its field, and who a customer request goes to. A field the action does not list is shown as such, so send only the fields that `tools/list` gives. Text a capture types is not shown.
 
-Other work in the studio leaves a waiting request alone. The yes stands on what the call names: if that record, its delivery, or a permission, withdrawal, removal, link change, capture or erasure that concerns it is recorded while the request waits, the yes answers `approval_evidence_changed`. Ask again under a new `idempotency_key`. So two calls that record permissions on one original are best answered one at a time. A withdrawal or a link removal stands on the record it names alone. An `import.undo` stands on the records it would remove when it was asked. Leave `expected_revision` out of a call that may wait: with it, the yes still needs the studio at that revision.
+Other work in the studio leaves a waiting request alone. The yes stands on what the call names: if that record, its delivery, or a permission, withdrawal, removal, link change, capture or erasure that concerns it is recorded while the request waits, the request ends with `revision_conflict` and `changed` says in words what it was, such as `the permissions`. It ends at the yes, or as soon as you repeat the call. Ask again under a new `idempotency_key`. So two calls that record permissions on one original are best answered one at a time. A withdrawal or a link removal stands on the record it names alone. An `import.undo` stands on the records it would remove when it was asked. A mail to a customer ends when they answer or when its private link is revoked. Opening the page does not end it. `expected_revision` is compared once, when you send the call.
 
 - What the request acts on keeps its own lifetime. A customer link lasts 7 days unless `proof.request.prepare` sets `ttlSeconds`, up to 30 days, and nothing is sent on an expired link.
 - Unfinished parts of a large file are still dropped after a day. Under approval, ask the person to answer the parts of one file together.
 - A request made under an installer grant, not a Business key, still ends when that grant expires or is replaced.
 
-The door and revocation copies are Base's at `rer-v0.2.278`
-(`8a5c7310c9b7404551e078050b19ea5224831b74`); `base-copies.json` records each
-file. The pinned CLI is 0.2.278. Apply migration `0035` before this Worker runs:
+One agent can leave 200 calls waiting, with 36 MB of arguments between them. The
+next one answers `too_many_waiting` and names the request that ends first.
+
+The door and revocation copies are Base's at `rer-v0.2.282`
+(`a4492b07312521036c1ae6f57fa4bc959d7721fc`); `base-copies.json` records each
+file. The pinned CLI is 0.2.282. Apply migration `0035` before this Worker runs:
 without its table, sends, `tools/list` and `/agents` fail. Apply `0036` too:
 without it, visits read `unavailable`. And `0037`: without it a withdrawal is
 kept and shown, but the owner gets no mail about it. And `0038`: without it a
@@ -355,7 +358,10 @@ missing approval. For a completed write follow the receipt procedure below.
 
 On a lost reply, use the same agent, sponsor, client, arguments and original
 idempotency key. For an approved read retain `requestState` and the original
-consent and scopes. The read runs again against current visibility. A mutation
+consent and scopes. The read runs again against current visibility. It leaves out
+records added since the approval, a later withdrawal among them, and its
+`_notice` says so: call again without `requestState` to see them. `endedUses` in
+`muslin.proof.response.read` and `muslin.proof.rights.inspect` is always as of now. A mutation
 returns its saved result only after current admission and the native evidence
 checks. Do not issue a fresh key, reconstruct a missing receipt or infer delivery.
 
@@ -849,6 +855,8 @@ Save the whole `stops` object from the first answer as a private file and pass i
 
 Read imports back with `muslin.asset.search` and at least one field, such as `{"imported": true, "inUse": true, "permission": "uncovered"}`. Each imported fact sits under `imported`, with the supplied evidence, what it amounts to today, its known uses and any request already made to the same address. `saidNo` names the records in which that address said no. Customer records need `studio:evidence:source`. Without it the supplied evidence is left out, and `withheld` counts every customer record held back, whatever you searched for. `{}` lists originals as before, without those a customer gave.
 
+In a Muslin linked to a Business the owner can close **Records coming in** on `/agents`. Then `import.preview`, `import.apply`, `import.reconcile` and `archive.restore` answer `imports_closed`, and `next` says who opens them again. `import.undo`, a `stops` list, single uploads with `asset.ingest` and everything else keep working, and so does the owner's own **+ → Import sources**. When the link to the Business ends, imports close until the owner opens them for the app's own agents. A deployment that sets `RER_IMPORT_DOOR=off` keeps them closed whatever the owner chose. Without a Business link nothing changes: the `studio:transfer` grant decides.
+
 To move a whole company, follow [Move in from other tools](../../../docs/moving-in.md). A played move is in [tests/move-in](../../../tests/move-in/README.md).
 
 Use `studio:read` for `muslin.brand.get` and `muslin.asset.search`. These reads, private briefs and individual asset uploads require no import grant. For installation backups see [Operations](../../../OPERATIONS.md).
@@ -859,11 +867,11 @@ Call `agentAdmission(input)` at dispatcher entry. It reads immutable, in-process
 
 Three internal dispatcher actions use the same metadata. Keep them inside the server dispatcher and require genuine admission for them.
 
-- `agent.inspect` receives `{ action, payload, replay }` and returns an `Inspection`. It is a read-only preflight over current native records. Validate actor access and action arguments. Resolve the audit-safe native target, numeric revision, bounded opaque guard and, for a mutation, `stands`, an opaque snapshot of what is recorded about the things the call names. Compute Base classes from actual destinations, amounts, rights, disclosure, provider eligibility and other effect facts. For an access change, identify the actual subject and direction so Base can refuse self-escalation. For a mutation, supply an audit-safe summary of the planned effect. For `proof.request.send` also supply `sends`, the kind of customer message or `null` when the call can send nothing, and a summary with the recipient and the whole mail without its private link. For a completed replay, recheck the current actor's access to the retained receipt without depending on an unconsumed preparation record. Base retains the original effect facts on replay.
+- `agent.inspect` receives `{ action, payload, replay }` and returns an `Inspection`. It is a read-only preflight over current native records. Validate actor access and action arguments. Resolve the audit-safe native target, numeric revision, bounded opaque guard and, for a mutation, `reads`: what is recorded about the things the call names, under plain names without personal details. Compute Base classes from actual destinations, amounts, rights, disclosure, provider eligibility and other effect facts. For an access change, identify the actual subject and direction so Base can refuse self-escalation. For a mutation, supply an audit-safe summary of the planned effect. For `proof.request.send` also supply `sends`, the kind of customer message or `null` when the call can send nothing, and a summary with the recipient and the whole mail without its private link. For a completed replay, recheck the current actor's access to the retained receipt without depending on an unconsumed preparation record. Base retains the original effect facts on replay.
 - `agent.resource.read` receives `{ kind, id }` and returns the current permitted read projection or `null`. Apply current role, client, consent, source rights and erasure checks to every read, including event visibility. Serialize projections without private object keys, credentials or raw media URLs.
 - `agent.erasure.fenced` receives `{ action, payload }` and returns whether the authorized native target is under an active subject erasure fence. Consult the same native fence used by the mutation transaction. The erasure operation itself follows the native erasure service's own admission.
 
-For effects, compare the admitted revision and guard with the current native state at the effect boundary. Include the relevant rights and authority revisions in the guard even when they update separately from the edited record. Base's approval evidence binds `stands`, not the studio-wide guard: a person may answer weeks later, so work on other records must leave it unchanged. Each effect rechecks what could forbid it when it runs. Record actual attempted effects and provider receipts using the original operation identity. An uncertain delivery must reconcile its original delivery ID before any retry. Keep Pause, current permissions, spend and duration limits, and rights effective when queued work runs. A request for prohibited promotion is a native refusal. Authentic contributor testimony, rights-holder evidence and OS capture permission come through their native flows.
+For effects, compare the admitted revision and guard with the current native state at the effect boundary. Include the relevant rights and authority revisions in the guard even when they update separately from the edited record. A request that waits for a person is bound to `reads`, not to the studio-wide guard: they may answer weeks later, so work on other records must leave it unchanged. Each effect rechecks what could forbid it when it runs. Record actual attempted effects and provider receipts using the original operation identity. An uncertain delivery must reconcile its original delivery ID before any retry. Keep Pause, current permissions, spend and duration limits, and rights effective when queued work runs. A request for prohibited promotion is a native refusal. Authentic contributor testimony, rights-holder evidence and OS capture permission come through their native flows.
 
 Return `NativeReceipt` with `result` as the native JSON object, and optional `resources` and `events` from observed native state. Put stable IDs, limits, actual effects and unresolved destination state in `result`. Use the released `ToolRefusal` for typed refusals where execution made no effect. An ambiguous or partial effect needs a durable native receipt. Never return credentials, contribution-link tokens, private originals or authority-bearing URLs in retained tool results, summaries or events.
 

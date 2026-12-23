@@ -4,7 +4,7 @@ import surface from '../agent-surface.json' with { type: 'json' }
 import { autonomousPolicy } from './agent-crypto.mjs'
 import generation from './bindings/generation.mjs'
 import origin from './bindings/origin.mjs'
-import { fixture } from './studio-worker.mjs'
+import { answered, fixture } from './studio-worker.mjs'
 
 const receipt = 'com.runeditrun/receipt'
 const decision = 'com.runeditrun/decision'
@@ -116,7 +116,7 @@ test('built Worker withholds two different estimates and returns the original ap
   assert.equal(original.decision.revision, first.approval.revision)
   assert.equal(money(original.decision.classes), money(first.approval.classes))
   assert.equal(result._meta[decision].disposition, 'autonomous')
-  assert.deepEqual(result.structuredContent, JSON.parse(saved).result)
+  assert.deepEqual(answered(result), JSON.parse(saved).result)
   assert.equal(await f.count('agent_door_usage'), usage)
   await f.person('pause', { paused: true })
   withheld(await first.retry(), 'agents_paused')

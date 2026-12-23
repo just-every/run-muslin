@@ -68,7 +68,7 @@ test('the same Business token follows native role changes while event polling st
   const decision = await (await f.request(path + '/approve', { headers, body })).json()
   assert.equal(decision.approval.state, 'refused')
   assert.equal(decision.approval.decision_id, approval.decision_id)
-  assert.equal(decision.approval.code, 'execution_failed')
+  assert.equal(decision.approval.code, 'forbidden')
   await role('admin')
   await catalogue(f, auth, scopes)
   assert.deepEqual(await read(), briefs)

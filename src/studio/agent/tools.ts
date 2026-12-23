@@ -18,8 +18,8 @@ export type Inspection = {
   revision: number | null
   /** Opaque snapshot of the native facts and authority that execution must fence. */
   guard: string
-  /** For a write: opaque snapshot of what is recorded about the things it names, which a person's yes stands on. */
-  stands?: string
+  /** For a write: what is recorded about the things it names, under plain names. A request that waits for a person rests on these alone. */
+  reads?: Record<string, unknown>
   summary?: ApprovalSummary
   authority?: Authority | null
   /** For a tool that writes to customers: the kind of message this call sends, or null when it sends none. */
@@ -51,13 +51,20 @@ const sender = 'proof.request.send'
 // The door ends this one with whether the owner's first yes is still missing, so agent-surface.json pins no text for it.
 const sending = 'Send the scoped packet to its intended participant and record the transport receipt.'
 
+// The owner can close these on /agents. Taking an import back stays open. So does a stop list, which brings no record in:
+// it erases again and closes again.
+const bringsIn: Partial<Record<string, ToolDefinition['imports']>> = {
+  'import.preview': true, 'import.apply': true, 'import.reconcile': true,
+  'archive.restore': ({ payload }) => !isRecord(payload) || payload.stops === undefined,
+}
+
 function inspection(value: unknown, readOnly: boolean): Inspection {
   if (!isRecord(value) || !Array.isArray(value.classes)
     || !(value.target === null || isRecord(value.target))
     || !(value.revision === null || typeof value.revision === 'number'
       && Number.isSafeInteger(value.revision) && value.revision >= 0)
     || typeof value.guard !== 'string' || !/^[A-Za-z0-9_.:-]{1,256}$/.test(value.guard)
-    || (!readOnly && (!isRecord(value.summary) || !Object.keys(value.summary).length || typeof value.stands !== 'string'))) {
+    || (!readOnly && (!isRecord(value.summary) || !Object.keys(value.summary).length || !isRecord(value.reads)))) {
     throw new ToolRefusal('native_inspection_invalid','Muslin answered this call\'s inspection in a shape the door cannot read; nothing ran.',{next:'Report native_inspection_invalid with the tool name to the person you work for and carry on with other tools.'})
   }
   return value as Inspection
@@ -139,13 +146,11 @@ export function studioTools(execute: Execute, origin = 'this installation\'s ori
 
     if (!readOnly) {
       tool.revision = async (args, ctx) => (await plan(args, ctx)).revision
-      tool.summary = async (args, ctx) => {
-        const { summary, stands } = await plan(args, ctx)
-        // The door leaves an id in brackets out of what a person reads. It stays part of what they answer.
-        const state = action === sender ? `As recorded (${stands!.slice(0, 8)}-${stands!.slice(8)})` : `State: ${stands}`
-        return { ...summary, items: [...summary?.items ?? [], state] }
-      }
+      tool.reads = async (args, ctx) => (await plan(args, ctx)).reads!
+      tool.summary = async (args, ctx) => (await plan(args, ctx)).summary!
     }
+    const imports = bringsIn[action]
+    if (imports) tool.imports = imports
     if (action === sender) {
       tool.title = 'Email a customer a request'
       // The first message of each kind waits for the owner. They can let later ones of that kind go out.

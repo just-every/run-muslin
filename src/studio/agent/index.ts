@@ -59,7 +59,7 @@ function studioDoor(env: Bindings, execute: Execute, show?: (picture: Shown) => 
     capabilities: surface.capabilities as Capability[],
     tools: studioTools(execute, env.AUTH_ORIGIN, show), resources, prompts,
     notTools: surface.notTools as AgentDoorOptions['notTools'],
-    installer,
+    installer, imports: { setting: env.RER_IMPORT_DOOR },
     filterTools: studioToolFilter(env.DB),
     // Approval execution has a saved principal, without the original bearer.
     // Recheck the exact grant, including supersession, before a held read runs.

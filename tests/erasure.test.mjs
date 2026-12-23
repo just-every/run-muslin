@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createPortability } from '@runeditrun/rer/modules/portability'
 import policy from '../src/studio/portability.json' with { type: 'json' }
 import { autonomousPolicy } from './agent-crypto.mjs'
-import { fixture, sha, swatch } from './studio-worker.mjs'
+import { answered, fixture, sha, swatch } from './studio-worker.mjs'
 
 const previous = process.env.MUSLIN_ERASURE_BASE
 
@@ -205,12 +205,12 @@ test('participant erasure requires the owner and preserves the active MCP decisi
   const owner = await issue('studio:erasure')
   const decision = () => f.storage().prepare(`SELECT decision_id FROM agent_door_calls
     WHERE key='erase-request' AND json_extract(outcome,'$.result.erased')=1`).first('decision_id')
-  const receipt = (await erase(owner)).result.structuredContent
+  const receipt = answered((await erase(owner)).result)
   assert.deepEqual(receipt, { erased: true, unconfirmedCopies: 0, pendingRemoval: [] })
   const id = await decision()
   assert.ok(id)
   await f.start()
-  assert.deepEqual((await erase(owner)).result.structuredContent, receipt)
+  assert.deepEqual(answered((await erase(owner)).result), receipt)
   assert.equal(await decision(), id)
   await attach('subject_erased')
   assert.equal(await f.storage().prepare('SELECT count(*) AS n FROM proof_sources').first('n'), 0)

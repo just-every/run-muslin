@@ -1,8 +1,17 @@
 import { undoSelection } from '../imported.ts'
-import { hash, type Input, type Store } from '../store.ts'
+import type { Input, Store } from '../store.ts'
 
 // Records that change what may be done with something, as against records that only use it.
 const changes = ['grant', 'withdrawal', 'removal', 'removal-request', 'managed-revision', 'placement-result', 'capture-event']
+
+// What a person and an agent read when one of these ends a request. No ID and no personal detail belongs here.
+const names: Record<string, string> = {
+  grant: 'the permissions', withdrawal: 'the withdrawals', removal: 'what was taken down', 'removal-request': 'what was taken down',
+  'managed-revision': 'the public link', 'placement-result': 'the results', 'capture-event': 'the capture',
+  brief: 'the brief', cut: 'the version', placement: 'the placement', sequence: 'the sequence',
+  erased: 'what was erased', delivery: 'the delivery', 'delivery-event': 'the delivery', import: 'the imported records',
+}
+const other = 'the record it names'
 
 function strings(value: unknown, into = new Set<string>()): Set<string> {
   if (typeof value === 'string') {
@@ -15,28 +24,35 @@ function strings(value: unknown, into = new Set<string>()): Set<string> {
 // Acts that only take away. Another change to the same original must not leave a permission or a link standing.
 const takesAway = ['rights.record_withdrawal', 'placement.remove']
 
-/** What is recorded about the things a call names. A person says yes to a call while this stands, which may be
- * weeks after it was asked, so other work in the studio must leave it alone. */
-export async function standing(store: Store, action: string, input: Input) {
-  const { results } = await store.db.prepare(`WITH named(id) AS (SELECT value FROM json_each(?1)),
+const id = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+
+/** What is recorded about the things a call names, under names a person understands. A person says yes to a call while
+ * this stands, which may be weeks after it was asked, so other work in the studio must leave it alone. */
+export async function standing(store: Store, action: string, input: Input): Promise<Record<string, unknown>> {
+  const all = async (sql: string, ...values: unknown[]) => (await store.db.prepare(sql).bind(...values).all()).results
+  const reads: Record<string, unknown[]> = { [other]: [] }
+  const rows = await all(`WITH named(id) AS (SELECT value FROM json_each(?1)),
     things(id) AS (SELECT id FROM studio_records WHERE id IN named
       UNION SELECT id FROM studio_library_assets WHERE id IN named
       UNION SELECT cut_id FROM studio_delivery WHERE id IN named),
     used(id) AS (SELECT id FROM things UNION SELECT asset_id FROM studio_ingredients WHERE record_id IN things)
-    SELECT 'record' AS source, id, body AS state FROM studio_records
+    SELECT kind AS source, id, body AS state FROM studio_records
       WHERE id IN named OR kind IN (SELECT value FROM json_each(?2))
         AND EXISTS(SELECT 1 FROM json_each(studio_records.body) WHERE value IN used)
     UNION ALL SELECT 'erased', asset_id, erased_at FROM studio_erased WHERE asset_id IN used
     UNION ALL SELECT 'delivery', id, body FROM studio_delivery WHERE id IN named
     UNION ALL SELECT 'delivery-event', id, body FROM studio_delivery_events WHERE id IN named
     UNION ALL SELECT 'import', id, revision FROM studio_import WHERE id IN named
-    ORDER BY source, id`)
-    .bind(JSON.stringify([...strings(input)]), JSON.stringify(takesAway.includes(action) ? [] : changes)).all()
+    ORDER BY source, id`, JSON.stringify([...strings(input)]), JSON.stringify(takesAway.includes(action) ? [] : changes))
+  for (const row of rows) (reads[names[String(row.source)] ?? other] ??= []).push(row)
   // An undo names a set, not its records. A yes covers the ones that were in it when it was asked.
-  const set = action === 'import.undo' ? (await undoSelection(store, input)).map(({ source, revision }) => [source.id, revision]).sort() : []
-  // Erasing a request takes the answer with it, so a yes from before the person answered does not cover that.
-  const answers = action === 'proof.erase' && typeof input.requestId === 'string' ? (await store.db.prepare(
-    'SELECT id FROM proof_answers WHERE request_id=? ORDER BY id').bind(input.requestId.trim()).all()).results : []
-  const more = [...set.length ? [set] : [], ...answers.length ? [answers] : []]
-  return hash(new TextEncoder().encode(JSON.stringify(more.length ? [results, ...more] : results)))
+  if (action === 'import.undo') reads['the records in this import'] = (await undoSelection(store, input)).map(({ source, revision }) => [source.id, revision]).sort()
+  // Erasing a request takes the answer with it, so a yes from before the person answered does not cover that. Nor does
+  // a yes to a mail that asks for the answer.
+  if (['proof.erase', 'proof.request.send'].includes(action) && id(input.requestId))
+    reads['the customer\'s answers'] = await all('SELECT id FROM proof_answers WHERE request_id=? ORDER BY id', id(input.requestId))
+  // Opening the page changes the link's row as well, and must not end a mail that waits.
+  if (action === 'proof.request.send')
+    reads['the customer\'s private link'] = await all('SELECT id,packet_digest,revoked_at FROM proof_links WHERE id=? AND request_id=?', id(input.linkId), id(input.requestId))
+  return reads
 }

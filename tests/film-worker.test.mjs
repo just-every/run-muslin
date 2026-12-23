@@ -255,7 +255,7 @@ test('exact film revisions through the Worker', async t => {
   await native('rights.record_withdrawal', { ...withdrawal, grantId: grants[0].id })
   const decision = await request(path + '/approve', { headers,
     body: { revision: approval.revision, summary_sha256: approval.summary_sha256 } })
-  assert.equal((await decision.json()).approval.code, 'approval_evidence_changed')
+  assert.equal((await decision.json()).approval.code, 'revision_conflict')
   assert.equal(await count('edit'), 1)
 })
 

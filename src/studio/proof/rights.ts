@@ -1,4 +1,4 @@
-import { getAnswer, withdrawalList, type AnswerEvidence } from "./answers.ts"
+import { endedUses, getAnswer, withdrawalList, type AnswerEvidence } from "./answers.ts"
 import {
   conflict, digest, id, integer, invalid, json, key, list, literal, now, object, oneOf, owned, rows, text, unpack,
   type Db, type RequestRow, type SourceRow,
@@ -117,11 +117,12 @@ async function inspectParticipant(db: Db, requestId: string, answerId: string) {
   const answer = await getAnswer(db, requestId, null)
   if (answer?.id !== answerId || answer.outcome !== "returned") return null
   const { participant, actor, choices, recordingTerms } = unpack<AnswerEvidence>(answer.evidence)
+  const withdrawals = await withdrawalList(db, answer.id)
   return {
     receiptId: answer.id, evidenceSha256: answer.fingerprint, linkId: answer.link_id,
     recordedAt: new Date(answer.created_at).toISOString(), participant, actor, choices, recordingTerms,
     originalSha256: answer.original ? unpack<{ sha256: string }>(answer.original).sha256 : null,
-    withdrawals: await withdrawalList(db, answer.id),
+    endedUses: endedUses(choices, withdrawals), withdrawals,
   }
 }
 

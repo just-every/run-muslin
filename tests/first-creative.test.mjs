@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { setTimeout } from 'node:timers/promises'
 import { PNG } from 'pngjs'
 import { autonomousPolicy, heldPolicy } from './agent-crypto.mjs'
 import { DAY, heldMail, meta } from './held-mail.mjs'
@@ -381,7 +382,7 @@ test('a waiting permission call survives other work, and a change to its origina
   const also = await hold('rights.record_withdrawal', withdraw(second), 'second')
   await ingest('b.png')
   assert.equal(await approve(one), 'executed')
-  assert.equal(await approve(two), 'approval_evidence_changed', 'another permission on this original was recorded')
+  assert.equal(await approve(two), 'revision_conflict', 'another permission on this original was recorded')
   assert.equal(await approve(stop), 'executed')
   assert.equal(await approve(also), 'executed')
 })
@@ -406,10 +407,13 @@ test('a sign-in link says it was asked for, reaches the owner once and a request
   })
   await upgradeSchema()
   await allowCustomerMail()
-  const signIn = async (kind, status = 202) => {
+  // The answer is the same whatever becomes of the mail, which goes after it.
+  const signIn = async (kind, tries = 1) => {
     relay = kind
     posts.length = delivered.length = 0
-    assert.equal((await request('/auth/magic-link', { body: { email: owner } })).status, status)
+    assert.equal((await request('/auth/magic-link', { body: { email: owner } })).status, 202)
+    for (let wait = 0; posts.length < tries && wait < 100; wait++) await setTimeout(50)
+    await setTimeout(200)
     return [posts.map(mail => mail.kind), delivered.length]
   }
   const enter = async () => {
@@ -419,11 +423,11 @@ test('a sign-in link says it was asked for, reaches the owner once and a request
   }
   assert.deepEqual(await signIn('current'), [['auth'], 1])
   // A relay that does not know the field refuses it, and the link still arrives and works.
-  assert.deepEqual(await signIn('older'), [['auth', undefined], 1])
+  assert.deepEqual(await signIn('older', 2), [['auth', undefined], 1])
   assert.equal(await enter(), true)
   // The mail may have left, so it is not sent again. Any other refusal is final.
   assert.deepEqual(await signIn('lost'), [['auth'], 1])
-  assert.deepEqual(await signIn('closed', 503), [['auth'], 0])
+  assert.deepEqual(await signIn('closed'), [['auth'], 0])
 
   relay = 'current'
   posts.length = 0

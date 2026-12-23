@@ -37,6 +37,8 @@ export interface Bindings {
  RER_DEV_KEY?: string
  RER_DEV_IDENTITY?: string
  RER_INSTALLATION_ID?: string
+ /** `off` keeps records from coming in through agents, whatever the owner chose on /agents. */
+ RER_IMPORT_DOOR?: string
  RER_MANAGEMENT_ORIGIN?: string
  OWNER_EMAIL: string
  SESSION_SECRET: string
@@ -80,7 +82,7 @@ async function handleAuthResponse(request: Request, original: Bindings, waitUnti
  if (url.pathname === '/auth/owner-claim') return createIdpOwnerClaimHandler({db:env.DB,authConfig:authConfig(env),clientIp:req=>req.headers.get('CF-Connecting-IP')??''})(request)
  // The shared server-rendered sign-in page: plain forms that work before any script.
  if (url.pathname === '/signin') {
-  const page = await createSignInHandler(operatorAuth(env), {
+  const page = await createSignInHandler(operatorAuth(env, waitUntil), {
    defaultReturnTo: '/setup',
   })(request)
   if (page) return fontDocumentResponse(page)

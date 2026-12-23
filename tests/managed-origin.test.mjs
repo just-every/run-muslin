@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PNG } from 'pngjs'
 import { autonomousPolicy } from './agent-crypto.mjs'
-import { fixture, origin, sha, swatch } from './studio-worker.mjs'
+import { answered, fixture, origin, sha, swatch } from './studio-worker.mjs'
 
 test('managed origin counts follow the served revision through refresh, restart and undo', async t => {
   const { cookie, start, request, tool, resource, token, upgradeSchema, storage } = await fixture(t)
@@ -208,7 +208,7 @@ test('walkthrough publication reconciles lost replies and emits one change per m
     // Only after every record and authorized byte matches, exercise replay.
     const receipt = { sequenceId, url, parts, created: true }
     const { result } = await invoke('placement.publish', payload, token, key)
-    assert.deepEqual(result.structuredContent, receipt)
+    assert.deepEqual(answered(result), receipt)
     assert.deepEqual(result.content.filter(c => c.type === 'resource_link').map(c => c.uri),
       parts.map(id => 'muslin://placement/' + id))
     assert.deepEqual(await publish(payload, key + '-again'), { ...receipt, created: false })

@@ -40,7 +40,7 @@ async function populate(f) {
       VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<400)
       INSERT INTO agent_door_${queue}(id,state,saved)
       SELECT 'hidden-'||n,state,json_set(saved,'$.${refs}',json_array('person:elsewhere-'||n),
-        '$.decision_id','hidden-'||n,'$.summary.target.id','hidden-target') FROM agent_door_${queue},seq WHERE id=?`).bind(ids[queue]).run()
+        '$.decision_id','hidden-'||n,'$.summary.target.id','hidden-target','$.principal.agent.id','elsewhere-'||n) FROM agent_door_${queue},seq WHERE id=?`).bind(ids[queue]).run()
     assert.equal(inserted.meta.changes, 400)
   }
   return { headers, ids, brief, replay: () => save('older-brief', brief),

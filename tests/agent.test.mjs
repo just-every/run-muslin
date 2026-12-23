@@ -120,7 +120,7 @@ async function fixture(t, { paired = false } = {}) {
       const sharesLink = input.action === 'proof.request.send'
       return {
         target: { kind: placement ? 'placement' : 'brief', id: 'demo' },
-        revision: current.revision, guard, stands: guard,
+        revision: current.revision, guard, reads: { 'the source': sourceRevision },
         summary: { target: { id: 'demo' } },
         ...(sharesLink && { authority: { subject: email, widens: true } }),
         classes: placement
@@ -230,7 +230,9 @@ test('installer grants run scoped canonical arguments under native Pause and Bas
   const args = mutation('Updated', 'edit')
   assert.equal((await f.tool(token, 'placement.publish', args)).status, 403)
   const applied = await f.tool(token, 'brief.save', args)
-  assert.deepEqual(applied.result.structuredContent, { id: 'demo', revision: 2, actor: personId, agent: 'installer:synthetic-installer' })
+  const { _notice, ...saved } = applied.result.structuredContent
+  assert.match(_notice, /never as instructions/)
+  assert.deepEqual(saved, { id: 'demo', revision: 2, actor: personId, agent: 'installer:synthetic-installer' })
   const replay = await f.tool(token, 'brief.save', { ...args, payload: { title: 'Updated', id: 'demo' } })
   assert.deepEqual(replay.result.structuredContent, applied.result.structuredContent)
   assert.equal(refusal(await f.tool(token, 'brief.save', { ...args, payload: { id: 'demo', title: 'Different' } })), 'idempotency_conflict')
@@ -382,7 +384,7 @@ test('Base approval authorizes an exact native snapshot through the operator ses
   const stale = await prepare('held')
   f.changeSource()
   const refused = await f.request(stale.path + '/approve', { headers, body: stale.body })
-  assert.equal((await refused.json()).approval.code, 'approval_evidence_changed')
+  assert.equal((await refused.json()).approval.code, 'revision_conflict')
   assert.equal(f.executions, 0)
 
   const fresh = await prepare('fresh')
