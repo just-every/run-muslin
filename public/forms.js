@@ -86,7 +86,8 @@ export function ask(title,definitions,verb,handle,context){
 export const channels=['website','organic','paid']
 const sourceFields=[
   ['file','Original file','','file'],['origin','Origin','unverified',['company','product','customer','third-party','generated','unverified']],
-  ['source','Source URL, capture or file reference'],['rightsRef','Rights reference or outstanding question']
+  ['source','Source URL, capture or file reference'],['rightsRef','Rights reference or outstanding question'],
+  ['productVersion','Product version or build it shows','','text',true]
 ]
 async function saveSource(refresh,{file,...input}){
   const bytesBase64=await new Promise((resolve,reject)=>{

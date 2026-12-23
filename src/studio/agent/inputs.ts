@@ -58,6 +58,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
         bytesBase64: text('Standard base64 of the file, or of this part of it. ' + callHolds + ' ' + partRule),
         sha256: text('With part. 64 lowercase hex characters of the whole file.'), ...partFields,
         capturedAt: text('Optional UTC time such as 2026-12-01T09:00:00Z.'),
+        productVersion: optional(text('Optional. The product version or build it shows, such as 4.2, written the same way each time. Send the same file and source again to note it later or correct it. Not for a customer\'s answer.')),
       },
     },
     'brief.save': {
@@ -70,6 +71,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
         channel: text('Where it will be used, for example website.'),
         purpose: text('Why it is used, for example Launch. Reuse the same words in the permission.'),
         claimEvidence: text('Page or document that supports the message, and the detail in it.'),
+        currentVersion: optional(text('Optional. The product version that is out from now on, such as 4.2. placement.find then compares every place with it.')),
       },
     },
     'rights.record_evidence': {
@@ -134,7 +136,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
       },
     },
     'placement.find': {
-      description: 'assetId, placementId, url, campaignId, sequenceId or horizon, or nothing for every placement. openWithdrawals, if a customer withdrew and a copy is still to deal with, comes first in every answer, then endingUses, if a use ends within 14 days or ended with a copy still up. Add serves:true for what each one brought: loads of the picture, and visits through its visitUrl.',
+      description: 'assetId, placementId, url, campaignId, sequenceId or horizon, or nothing for every placement. openWithdrawals, if a customer withdrew and a copy is still to deal with, comes first in every answer, then endingUses, if a use ends within 14 days or ended with a copy still up. Add serves:true for what each one brought: loads of the picture, and visits through its visitUrl. shows says which product version each place shows: versions, current, and state, one of current, out of date, not noted, no current version, no product or removed. not noted is unknown, not current. no product is a piece of written words alone, such as a quote card.',
       fields: {
         assetId: optional(text('Every placement of this original.')), placementId: optional(text('One placement, with every result reading.')),
         url: optional(text('The exact address recorded for an outside copy. Finds the piece behind a post. Not with horizon.')), campaignId: optional(text('Every placement with this campaign reference. Not with horizon.')),

@@ -22,15 +22,16 @@ import {mailAnswers} from './request-state.ts'
 import {importStates} from './import-consent.ts'
 import {noesHere} from './closed-uses.ts'
 import {ownFile} from './vouch.ts'
+import {noteVersion,shownVersions,withVersion} from './product-version.ts'
 import {checkPiece,clearPiece,inParts,takePiece,type Waiting} from './parts.ts'
 
 async function placementsWithCustody(store:Store,assetId?:string){
  const placements=await trace(store,assetId)
  const cuts=await store.all<{custody?:CustodyReference}>('cut',assetId)
- const evidence=new Map(cuts.filter(cut=>cut.custody).map(cut=>[cut.id,cut.custody!]))
+ const evidence=new Map(cuts.filter(cut=>cut.custody).map(cut=>[cut.id,cut.custody!])),shows=await shownVersions(store)
  return placements.map(placement=>{
   const custody=evidence.get(placement.cutId)
-  return {...placement,custody:custody?[custody]:[]}
+  return {...placement,shows:shows(placement),custody:custody?[custody]:[]}
  })
 }
 
@@ -53,7 +54,10 @@ export async function placeForUse(store:Store,input:Input,kind:Placement['kind']
 }
 
 async function ingestSource(store:Store,input:Input):Promise<Asset|{waiting:Waiting}>{
- if(['requestId','sourceId','receiptId'].some(key=>input[key]!==undefined))return attachParticipantAsset(store,input)
+ if(['requestId','sourceId','receiptId'].some(key=>input[key]!==undefined)){
+  if(input.productVersion!=null)throw new Refusal('productVersion is for your own screenshots and recordings. Leave it out for a customer\'s answer')
+  return attachParticipantAsset(store,input)
+ }
  // Stored first, these bytes would stay unverified for good and could never carry a permission.
  if(input.origin==='product'&&agentAdmission(input)){
   throw new Refusal('An uploaded file cannot prove it is a product capture, so nothing was stored. Use origin company for a screenshot the company made, or capture.prepare to record a verified take')
@@ -70,7 +74,8 @@ async function ingestSource(store:Store,input:Input):Promise<Asset|{waiting:Wait
  })
  if(taken&&'waiting' in taken)return taken
  try{
-  const asset=await ingest(store.db,store.actor,input,store.writeBatch,taken?.stored)
+  const asset=await withVersion(store,input,async()=>piece?.sha256??hash(decodeBase64(String(input.bytesBase64))),
+   facts=>ingest(store.db,store.actor,facts,store.writeBatch,taken?.stored))
   if(piece)await clearPiece(store,piece)
   return asset
  }
@@ -110,6 +115,7 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
   case 'studio': return studioView(store)
   case 'brand.get': return store.all<Brief>('brief')
   case 'brief.save': return saveBrief(store,input)
+  case 'product.version': return noteVersion(store,input)
   case 'asset.search': return filtered(input)?searchSources(store,input):search(store.db)
   case 'grant.find':return {items:await permissions(store,field(input,'assetId'))}
   case 'cut.find':{

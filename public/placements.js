@@ -1,5 +1,6 @@
 import {go} from './controls.js'
 import {ask,call,button,el,notice} from './forms.js'
+import {placeVersion,versionSummary} from './product-version.js'
 
 const duplicate=(cut,cuts)=>cuts.some(c=>c.id!==cut.id&&c.hook===cut.hook)
 export function cutTitle(cut,cuts){
@@ -23,7 +24,7 @@ function trace(p,cut){
  details.dataset.evidence='placement:'+p.id
  details.append(el('h3',p.destination),el('p',p.status))
  for(const [label,value] of [
-  ['Placement',p.id],['Cut',p.cutId],['Destination',p.destination],['Custodian',p.controller],['Channel',p.channel],['Publisher',p.use.publisher],['Territory',p.use.territory],['Kind',p.kind],['Source',p.use.assetIds.join(', ')],['File',p.digest],['Purpose',p.use.purpose],['Audience',p.use.audience],['Grant',p.grantIds.join(', ')],['Recorded',p.createdAt],
+  ['Placement',p.id],['Cut',p.cutId],['Destination',p.destination],['Custodian',p.controller],['Channel',p.channel],['Publisher',p.use.publisher],['Territory',p.use.territory],['Kind',p.kind],['Source',p.use.assetIds.join(', ')],['File',p.digest],['Purpose',p.use.purpose],['Audience',p.use.audience],['Grant',p.grantIds.join(', ')],['Recorded',p.createdAt],['Product version',p.shows?.state==='no product'?'':p.shows?.versions.join(', ')||'Not noted'],
   ['Delivery',p.deliveryId],['Controller placement',p.receipt?.placement?.id],['Version',p.receipt?.placement?.version],
   ['Delivery issue',p.issue],['Predecessor delivery',p.predecessor?.deliveryId],['Superseded by',p.supersededBy],
   ...(p.replacements??[]).map(r=>['Replacement delivery',r.deliveryId+' · '+(r.removal??r.issue??r.status)]),
@@ -49,8 +50,10 @@ export function showUses(uses,placements,cuts,cut,refresh){
  const here=cut?placements.filter(p=>p.cutId===cut.id):placements
  uses.replaceChildren(el('h2',(cut?'Where this version went':'Everywhere it went')+' · '+here.length))
  if(!here.length)uses.append(el('p',cut?'No place is on record for this version.':'No place is on record for this source.'))
+ uses.append(versionSummary(here,state=>{for(const row of uses.querySelectorAll('.placement'))row.hidden=!!state&&row.dataset.shows!==state},refresh))
  for(const p of here){
   const row=el('div','','placement'),info=el('div'),version=byId.get(p.cutId)
+  row.dataset.shows=p.shows?.state??''
   info.append(el('strong',p.destination.replace(/ · [a-f0-9-]{36} · /,' · Step ')),el('p',p.controller+' · '+p.channel,'sub'))
   if(!cut){
    const name=version?cutLabel('strong',version,cuts):el('strong','Version unresolved')
@@ -60,6 +63,7 @@ export function showUses(uses,placements,cuts,cut,refresh){
   }
   const status=p.status[0].toUpperCase()+p.status.slice(1)
   row.append(info,el('span',status,'pill'+(['available','delivered','recorded'].includes(p.status)?'':' blocked')))
+  row.append(placeVersion(p,refresh))
   for(const reason of p.reasons)row.append(el('p',reason,'sub'))
   if(p.removal)row.append(el('p','Removal · '+p.removal,'sub'))
   if(p.request&&p.status!=='removed')row.append(el('p','Asked '+p.controller+' · '+p.request.text,'sub'))

@@ -8,10 +8,13 @@ import {describe,read} from './library/index.ts'
 import {renderCard,getCardLayout,type Card} from './creative/index.ts'
 import {type Grant,type Use} from './rights/index.ts'
 import {permissions,requireUse,useFor,decision} from './permissions.ts'
+import {readVersion} from './product-version.ts'
 import {field,hash,Refusal,Store,type Input,type Row} from './store.ts'
 
 export interface Brief {
  brand:string;colour:string;product:string;audience:string;hook:string;cta:string;claimEvidence:string;channel:string;purpose:string;destination:string;font:string;logo?:string
+ /** The product version that is out from now on. */
+ currentVersion?:string
 }
 export interface Cut {
  provenance?:{status:'verified';planId:string;planSha256:string;outputSha256:string}
@@ -37,7 +40,8 @@ export interface PlacementResult {
 export async function saveBrief(store:Store,input:Input){
  const colour=field(input,'colour',7)
  if(!/^#[0-9a-f]{6}$/i.test(colour))throw new Refusal('Choose a six-digit brand colour')
- const brief:Brief={brand:field(input,'brand'),colour,product:field(input,'product'),audience:field(input,'audience'),
+ const currentVersion=readVersion(input,'currentVersion')
+ const brief:Brief={brand:field(input,'brand'),colour,...(currentVersion&&{currentVersion}),product:field(input,'product'),audience:field(input,'audience'),
   hook:field(input,'hook',108),cta:field(input,'cta',48),claimEvidence:field(input,'claimEvidence',2000),
   purpose:field(input,'purpose'),channel:field(input,'channel'),destination:field(input,input.destination?'destination':'channel'),font:'Barlow SemiBold',
   ...(input.logo?{logo:field(input,'logo')}:{})}
