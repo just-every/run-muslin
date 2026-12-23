@@ -193,13 +193,13 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
         await start(root)
       }
     }
-    async function settings({ subject = signer.installationId, detached = false } = {}) {
+    async function settings({ subject = signer.installationId, detached = false, team = null } = {}) {
       await trustSettings(subject)
       const iat = Math.floor(now() / 1000)
       const signed = await signJws(keys.privateKey, signer.kid, 'rer-business-settings+jwt', {
         v: 1, iss: signer.issuer, aud: origin, sub: subject, business: business.business,
         email: bindings.OWNER_EMAIL, owner_id: business.person.sub, jti: crypto.randomUUID(),
-        rev: ++revision, iat, exp: iat + 60, values: { display_name: 'Synthetic' }, team: null, logo: null,
+        rev: ++revision, iat, exp: iat + 60, values: { display_name: 'Synthetic' }, team, logo: null,
         ...(detached && { detached: true }),
       })
       const response = await request('/api/rer/business-settings', { body: { settings: signed } })

@@ -205,7 +205,7 @@ Measured on a local Worker and database, with an original of 8,388,608 bytes: 40
 
 ## Wait for a person
 
-A call that needs a yes waits as long as the company's rule says, up to 30 days. It does not end with a paired agent's key. If a grant from `rer agent-grant` asked, it ends when that grant expires or a new one replaces it, although `/agents` may still list it: ask again. Read `expires_at` from the held reply, and later repeat the same call with the same `idempotency_key` under any live key of the same agent. That returns the same request and, once it has run, its receipt, which stays with the key for 30 days after completion. A No, Stop, unpairing and a revoked key, agent or consent end the request at once. A policy that now forbids the act stops it at the yes.
+A call that needs a yes waits as long as the company's rule says, up to 30 days. It does not end with a paired agent's key. If a grant from `rer agent-grant` asked, it ends when that grant expires or a new one replaces it, although `/agents` may still list it: ask again. Read `expires_at` from the held reply, and later repeat the same call with the same `idempotency_key` under any live key of the same agent. That returns the same request and, once it has run, its receipt, which stays with the key for 30 days after completion. A No, Stop, unpairing and a revoked key, agent or consent end the request at once. So does removing a colleague, for what their agent asked and for what company policy lets only them approve by name. Giving them access again brings no request back: ask again. A policy that now forbids the act stops it at the yes.
 
 The person reads the record the call acts on, each value behind the name of its field, who a customer request goes to, and the headline, button and description of a version that goes live or out. A walkthrough shows the headline of each step. A customer's own words are named as such and not repeated. A field the action does not list is shown as such, so send only the fields that `tools/list` gives. Text a capture types is not shown.
 
@@ -227,8 +227,10 @@ kept and shown, but the owner gets no mail about it. `0038`: without it a
 second customer who gives the same words or file as another cannot be published.
 `0039`: without it no yes given by mail can carry a card. `0040`: without it
 nothing is mailed to the agent's mailbox. `0041`: without it an owner cannot
-sign in by opening Muslin from their Business. And `0042`: without it
+sign in by opening Muslin from their Business. `0042`: without it
 `muslin.outside.list` fails, and an import that holds a new no is refused.
+`0043`: without it a request that only a removed colleague could answer waits
+until it expires.
 
 ### What `muslin.outside.list` says
 
@@ -984,7 +986,7 @@ Return `NativeReceipt` with `result` as the native JSON object, and optional `re
 
 Use the recorded `agent-door` with [batched erasure](#erase-a-busy-source) and the Muslin event projection, `agent-access-revocation`, `operator-auth`, `specialist-events`, `owner-claim` and their transitive imports in `src/modules`. Use Foundation's `Bindings`, `authConfig(env)` and `operatorAuth(env).getSession(request)`. The same operator allow list and native session rules apply here. Business subjects resolve through the durable owner and team mappings.
 
-- Use the numbered Muslin migrations, including 0019, 0024 and 0033 to 0042. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
+- Use the numbered Muslin migrations, including 0019, 0024 and 0033 to 0043. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
 - Apply operator-auth's native schemas, Business settings migrations `0001` through `0003`, and the import door's revoked key ledger. Adopt signed Business settings through the existing settings handler before admitting Business tokens.
 - Supply the canonical `AUTH_ORIGIN`, `DB`, `OWNER_EMAIL` and the existing `SESSION_SECRET` used by Foundation. Paired installs use `RER_OWNER_CLAIM_ISSUER`, `RER_OWNER_CLAIM_INSTALLATION_ID`, `RER_OWNER_CLAIM_PUBLIC_KEYS` and optional matching `RER_OWNER_CLAIM_APP_ORIGIN`.
 - Supply `RER_AGENT_INSTALLER_KEYS` only where the deployer issues installer grants. For a Business-managed installer, use `muslin-studio` as the studio job in deployment configuration. Archive and erasure have separate jobs and scopes. Request the subset needed for the job. In this Base release, retained event polling uses a Business token with `events:read` and the relevant resource scopes because installer job validation covers native tool and resource scopes.
