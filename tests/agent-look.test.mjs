@@ -298,6 +298,13 @@ test('an imported no is not asked again, stays after undo, and an erased row sta
   const older = edited.sameAnswer[0].find(row => !row.inThisBatch).sourceId
   assert.equal((await f.tool('import.undo', { product: 'senja', sourceSet: 'late', sourceIds: [older] })).removed.length, 1)
   assert.equal((await f.tool('import.apply', words('So much progress. She passed!'))).sameAnswer, undefined)
+  // The next one corrects her line and no longer has Ole. The preview says both before anything is written.
+  const third = role => ({ ...words(''), asOf: '2026-12-01T00:00:00Z', csv: `customer_name,customer_email,customer_tagline,text,date\nVera,vera@customer.example,${role},So much progress. She passed!,2026-04-21` })
+  const ahead = await f.tool('import.preview', third('"Samoyed, Leeds"'))
+  assert.deepEqual([ahead.alreadyHere.unchanged, ahead.alreadyHere.changed.length, ahead.alreadyHere.conflicts, ahead.absent.total], [0, 1, [], 1])
+  assert.equal((await f.tool('import.apply', third('"Samoyed, Leeds"'))).receipts[0].status, 'applied')
+  assert.equal((await f.tool('import.preview', third('Someone else'))).alreadyHere.conflicts[0].field, 'source.contributor.role')
+  assert.deepEqual((await f.tool('asset.search', { imported: true, query: 'she passed' })).items.map(item => item.imported.contributor.role), ['Samoyed, Leeds'])
 
   // A row without an ID is the same row whether or not the agent gave it one.
   const eraser = await f.authorize('eraser', 'studio:erasure', 'muslin-erasure')

@@ -147,6 +147,7 @@ async function sourceResult(
     id, source: sourceKey, kind, visibility: "private", legacyLinks, uses, attachmentPaths, attachments,
     ...(title !== undefined && { title }), ...(text !== undefined && { text }),
     ...(contributor && Object.keys(contributor).length > 0 && { contributor }),
+    ...((title ?? contributor?.company ?? contributor?.role) !== undefined && { describedAt: batch.asOf }),
     ...(sourceDate !== undefined && { sourceDate }), ...(legacyConsent && Object.keys(legacyConsent).length > 0 && { legacyConsent }),
     ...(stepParent && { stepPosition: stepParent.position }),
     ...(others.length && { otherColumns: { asOf: batch.asOf, values: others } }),
