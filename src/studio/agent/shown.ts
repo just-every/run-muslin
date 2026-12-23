@@ -1,7 +1,7 @@
 import type { ApprovalSummary } from '../../modules/agent-door/index.ts'
 import type { describeSend } from '../proof/sending.ts'
 import type { Input, Store } from '../store.ts'
-import { contactKey, giverAddresses, importStates } from '../import-consent.ts'
+import { contactKeys, giverAddresses, importStates } from '../import-consent.ts'
 import { requestsOfOthers, undoSelection } from '../imported.ts'
 import { hereAgain } from '../stops.ts'
 import { payloadFields } from './inputs.ts'
@@ -27,7 +27,7 @@ function shown(value: unknown) {
 
 /** How many of the records surely belong to the address. An agent may add others that only share a name. */
 async function erasing(store: Store, email: unknown, recordIds: unknown[]) {
-  const address = contactKey(String(email ?? '')), chosen = new Set(recordIds)
+  const [address] = contactKeys(String(email ?? '')), chosen = new Set(recordIds)
   const picked = (await importStates(store)).filter(({ source }) => chosen.has(source.id))
   const unsure = picked.filter(({ source, permissions }) => !giverAddresses(source, permissions).includes(address)).length
   return unsure ? [`${chosen.size - unsure} imported records of this address`, `${unsure} more that may be another person's: only the name is the same, or this address answered for somebody else`]

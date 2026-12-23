@@ -47,8 +47,11 @@ const tidy=(value:string)=>value.normalize('NFKC').replace(/[\u00ad\u200b-\u200f
 export const addresses=(value?:string):string[]=>[...new Set(written(tidy(value??'')).map(address=>address.replace(/[.!?]+$/,'')))]
 /** Every spelling a mark can have been kept under: marks made before addresses had one spelling do not change. */
 export const spellings=(value?:string):string[]=>[...new Set([...addresses(value),...written(value??'')])]
-/** What requests to one person are found by: their address, or whatever was typed when it holds none. */
-export const contactKey=(value:string)=>addresses(value)[0]??value.trim().toLowerCase()
+/** What requests to a person are found by: every address in the contact, or whatever was typed when it holds none. */
+export const contactKeys=(value:string)=>{
+ const found=addresses(value)
+ return found.length?found:[value.trim().toLowerCase()]
+}
 export const plain=(value?:string)=>value?.normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ')
 const people=({source,permissions}:ImportState)=>[source.contributor?.email,source.contributor?.name,...permissions.map(entry=>entry.authority)]
 

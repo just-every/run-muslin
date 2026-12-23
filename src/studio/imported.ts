@@ -5,7 +5,7 @@ import {product} from './move/model.ts'
 import {id,list} from './move/value.ts'
 import {search,type Asset} from './library/index.ts'
 import {agentAdmission} from './agent/native.ts'
-import {contactKey,everNo,fromCustomer,importStates,noByAddress,saysNo,standing} from './import-consent.ts'
+import {contactKeys,everNo,fromCustomer,importStates,noByAddress,saysNo,standing} from './import-consent.ts'
 import {ownFile} from './vouch.ts'
 import {field,Refusal,type Input,type Store} from './store.ts'
 
@@ -37,7 +37,8 @@ export async function requestsOfOthers(store:Store,address:string){
  const {results}=await store.db.prepare(`SELECT id,json_extract(specification,'$.participant.contact') AS contact,
    EXISTS(SELECT 1 FROM proof_answers a WHERE a.request_id=r.id AND a.review_id IS NULL AND a.outcome='declined') AS declined
   FROM proof_requests r WHERE owner<>? ORDER BY created_at`).bind(store.actor).all<{id:string;contact:string;declined:number}>()
- return results.filter(({contact})=>contactKey(contact)===contactKey(address)).map(({id,declined})=>({id,declined}))
+ const wanted=contactKeys(address)
+ return results.filter(({contact})=>contactKeys(contact).some(key=>wanted.includes(key))).map(({id,declined})=>({id,declined}))
 }
 
 type Request={requestId:string;name:string;state:string}
@@ -48,11 +49,12 @@ export async function requestsByContact(store:Store){
     WHEN EXISTS(SELECT 1 FROM proof_transport t WHERE t.request_id=r.id AND t.state='sent') THEN 'sent' ELSE 'prepared' END) AS state
   FROM proof_requests r WHERE owner=? ORDER BY created_at`).bind(store.actor).all<{id:string;name:string;contact:string;state:string}>()
  const found=new Map<string,Request[]>()
- for(const {id,name,contact,state} of results){
-  const key=contactKey(contact)
+ for(const {id,name,contact,state} of results)for(const key of contactKeys(contact))
   found.set(key,[...found.get(key)??[],{requestId:id,name,state}])
+ return (contact:string)=>{
+  const theirs=contactKeys(contact).flatMap(key=>found.get(key)??[])
+  return theirs.filter(({requestId},at)=>theirs.findIndex(other=>other.requestId===requestId)===at)
  }
- return found
 }
 
 function whole(input:Input,key:string,fallback:number,min:number,max:number){
@@ -94,14 +96,15 @@ export async function searchSources(store:Store,input:Input){
  const records=states.map(state=>{
   const {source:record}=state,asset=copies.get(record.id)
   if(asset)used.add(asset.id)
-  const {product,...ref}=record.source,contact=record.contributor?.email&&contactKey(record.contributor.email)
+  const {product,...ref}=record.source,contact=record.contributor?.email
+  const no=contact?[...new Set(contactKeys(contact).flatMap(key=>refusals.get(key)??[]))]:[]
   return {private:fromCustomer(record),asset,digest:record.original?.sha256,imported:{
    recordId:record.id,from:product,...ref,kind:record.kind==='proof'?'customer':'creative',title:record.title,text:record.text,
    contributor:record.contributor,sourceDate:record.sourceDate,otherColumns:record.otherColumns?.values,permission:permissionOf(state,asset?.origin==='company',now),
    ...(source&&{evidence:state.permissions,legacyConsent:record.legacyConsent}),uses:record.uses,legacyLinks:record.legacyLinks,
-   missingOriginal:!!record.media&&!record.original,file:record.original?.path,requests:contact?requests.get(contact)??[]:[],
+   missingOriginal:!!record.media&&!record.original,file:record.original?.path,requests:contact?requests(contact):[],
    // The same person can have said no on another record.
-   ...(contact&&refusals.has(contact)&&{saidNo:refusals.get(contact)}),
+   ...(no.length&&{saidNo:no}),
   }}
  })
  const all=[...records,...assets.filter(asset=>!used.has(asset.id)).map(asset=>({private:customer(asset),asset,digest:asset.digest,imported:undefined}))]

@@ -2,7 +2,7 @@ import {dispatchable} from './proof/requests.ts'
 import {proof} from './proof/index.ts'
 import {active,paused} from './admission.ts'
 import {agentAdmission} from './agent/native.ts'
-import {contactKey,importedNo,leaveOut,refuseAfterNo,saidStop,wasErased} from './import-consent.ts'
+import {importedNo,leaveOut,refuseAfterNo,saidStop,wasErased} from './import-consent.ts'
 import {requestsByContact,requestsOfOthers} from './imported.ts'
 import {publisher} from './viewer.ts'
 import type {Use} from './rights/index.ts'
@@ -29,7 +29,7 @@ async function heardBefore(store:Store,input:Input){
   throw new Refusal(erased?`${wasErased} Nothing was prepared. ${leaveOut}`:!sure.length?`${saidStop} Nothing was prepared. ${leaveOut}`:`This person already said no, in imported ${sure.join(', ')}. Nothing was prepared. Leave them out. If they said yes since, import that as a later version of the same evidence. Only a person signed in to the studio can decide to ask again`)
  const contact=String((input.participant as Input|undefined)?.contact??'')
  const {results:known}=await store.db.prepare('SELECT id FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).all<{id:string}>()
- const earlier=((await requestsByContact(store)).get(contactKey(contact))??[]).flatMap(({requestId,state})=>requestId===known[0]?.id?[]:[{requestId,state}])
+ const earlier=(await requestsByContact(store))(contact).flatMap(({requestId,state})=>requestId===known[0]?.id?[]:[{requestId,state}])
  const declinedElsewhere=contact.trim()&&(await requestsOfOthers(store,contact)).some(({declined})=>declined)
  return {...(earlier.length&&{earlierRequests:earlier}),...(declinedElsewhere&&{declinedHere:'This address declined a request from a colleague here. Check with the owner before you send'}),...(sure.length&&{saidNo:sure}),...(erased&&{erasedHere:true}),...(stopped&&{stoppedHere:true}),
   ...(asked&&{askedHere:'This person was already asked here, before an older backup was put back. Check with the owner before you send'}),

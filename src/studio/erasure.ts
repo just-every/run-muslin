@@ -80,7 +80,7 @@ async function erasePerson(store:Store,input:Input,secret?:string){
  if(recordIds===undefined){
   // Erasing is one permission, reading what customers gave is another.
   const agent=agentAdmission(input),may=(scope:string)=>!agent||agent.scopes.includes(scope)
-  const named=may('studio:evidence:source'),requests=(await requestsByContact(store)).get(email)??[]
+  const named=may('studio:evidence:source'),requests=(await requestsByContact(store))(email)
   return {erased:false,records:theirs.map(state=>listed(state,named)),possible:possible.map(({state,because})=>({...listed(state,named),because})),
    requests:may('studio:evidence:status')?requests:requests.map(({requestId})=>({requestId})),...elsewhere,...(!named&&{namesNeed:'studio:evidence:source'}),
    next:'Nothing is erased yet. Check the list with the person you work for. Then send email and recordIds with every recordId under records. Add one from possible only when you know it is the same person. Each request needs its own call with requestId.'}
@@ -102,7 +102,7 @@ async function erasePerson(store:Store,input:Input,secret?:string){
   if(await holding(store.db,email)===seen)throw error
   throw new Refusal('Nothing was erased. The list changed meanwhile. Send email alone to read it again',409)
  }
- const own=((await requestsByContact(store)).get(email)??[]).map(({requestId})=>({requestId}))
+ const own=(await requestsByContact(store))(email).map(({requestId})=>({requestId}))
  return {erased:true,recordIds:records,...((own.length||others.length)&&{...(own.length&&{requests:own}),...elsewhere,
   next:'Only the imported records are erased. The requests to this person are still here, with their name, address and answers. Each needs its own call with requestId.'})}
 }
