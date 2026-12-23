@@ -197,6 +197,7 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   assert.equal(packet.to, "participant@example.test")
   assert.match(packet.body, /Face the light/)
   assert.match(packet.body, /Sample Company has invited you/)
+  assert.match(packet.body, /\n\nKind regards,\nSample Company\n\n/)
   // A person reads the question and where to answer before any terms.
   const order = ["What", packet.url, "What happens with your answer", "(shown by: Synthetic Studio"].map(part => packet.body.indexOf(part))
   assert.deepEqual(order, order.toSorted((a, b) => a - b))

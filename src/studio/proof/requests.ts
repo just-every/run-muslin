@@ -41,6 +41,7 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
     "You can decline. A positive response is never required.",
     ...(terms.length || !review ? ["Keep this link. You can send one answer, and later take back what you allowed on the same page."] : []),
     "The page shows the same terms as this mail does below.",
+    "Kind regards,\n" + requester,
     ...(!review && spec.filmingNotes ? ["Filming notes\n" + spec.filmingNotes] : []),
     ...(review ? [] : [intakeHeading + "\n" + spec.recordingTerms]),
     terms.length ? "Optional uses\n" + terms.map(printedChoice).join("\n\n") : "The contribution stays private.",
