@@ -254,7 +254,11 @@ test('an imported no is not asked again, stays after undo, and an erased row sta
   const say = (action, decision, version = 1) => [{ sourceId: 'mail', version, action, decision }]
   const person = (name, permissions) => ({ sourceId: name, text: 'Words of ' + name, contributor: { name, email: name + '@customer.example' }, permissions })
   await f.tool('import.apply', { ...wall, items: [person('Willa', say('publication', 'withdrawn')), person('Cy', say('recording', 'declined')),
-    { ...person('Bo'), legacyConsent: { choice: 'No' } }, { ...person('Ana'), legacyConsent: { choice: 'approved' } }] })
+    { ...person('Bo'), legacyConsent: { choice: 'No' } }, { ...person('Ana'), legacyConsent: { choice: 'approved' }, attachments: ['ana.png'] }],
+    files: [{ path: 'ana.png', mimeType: 'image/png', base64: PNG.sync.write(new PNG({ width: 16, height: 16 })).toString('base64') }] })
+  // A picture that came with somebody's words is named beside them.
+  const kept = (await f.tool('asset.search', { query: 'Words of' })).items.map(({ imported }) => [imported.contributor.name, imported.attachments])
+  assert.deepEqual(kept.filter(([, files]) => files), [['Ana', ['ana.png']]])
   const ask = (name, contact = name.toLowerCase() + '@customer.example') => ({ key: name + contact.length, participant: { name, contact },
     prompts: ['May we ask?'], recordingTerms: 'Private until you choose.', choices: [] })
   for (const name of ['Willa', 'Cy', 'Bo']) assert.match((await f.tool('proof.request.prepare', ask(name), f.token, 'studio_refused')).reason, /already said no/)

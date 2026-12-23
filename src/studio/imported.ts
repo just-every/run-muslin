@@ -102,7 +102,9 @@ export async function searchSources(store:Store,input:Input){
    recordId:record.id,from:product,...ref,kind:record.kind==='proof'?'customer':'creative',title:record.title,text:record.text,
    contributor:record.contributor,sourceDate:record.sourceDate,otherColumns:record.otherColumns?.values,permission:permissionOf(state,asset?.origin==='company',now),
    ...(source&&{evidence:state.permissions,legacyConsent:record.legacyConsent}),uses:record.uses,legacyLinks:record.legacyLinks,
-   missingOriginal:!!record.media&&!record.original,file:record.original?.path,requests:contact?requests(contact):[],
+   missingOriginal:!!record.media&&!record.original,file:record.original?.path,
+   // Pictures and papers kept beside the words. They travel in archive.export.
+   ...(record.attachments.length&&{attachments:record.attachments.map(file=>file.path)}),requests:contact?requests(contact):[],
    // The same person can have said no on another record.
    ...(no.length&&{saidNo:no}),
   }}
