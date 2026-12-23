@@ -116,7 +116,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
     'brand.get': { description: 'No fields. Lists every brief.', fields: {} },
     'variant.make': variant,
     'project.edit': {
-      description: 'For a still: cutId and what changes. For a film see the capture and film guide.',
+      description: 'For a still: cutId and what changes. A field left out or null stays as it is. A crop of x 0, y 0, width 1, height 1 shows the whole picture again. For a film see the capture and film guide.',
       fields: { cutId: optional(text('Version to revise. The original stays saved.')), hook: optional(text('New headline, up to 108 characters.')),
         alt: optional(text('New description.')), crop },
     },

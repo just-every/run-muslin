@@ -140,7 +140,9 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
   case 'project.edit':{
    if(input.timeline)return edit(store,input)
    const old=await store.get<Cut>('cut',field(input,'cutId'))
-   return makeCut(store,{...old.use,briefId:old.briefId,assetId:old.use.assetIds[0],format:old.format,hook:old.hook,alt:old.alt,crop:old.crop,...input})
+   // A field sent as null is left out, so the version keeps what it says.
+   const changed=Object.fromEntries(Object.entries(input).filter(([,value])=>value!==null))
+   return makeCut(store,{...old.use,briefId:old.briefId,assetId:old.use.assetIds[0],format:old.format,hook:old.hook,alt:old.alt,crop:old.crop,...changed})
   }
   case 'placement.publish':return placeForUse(store,input,'managed')
   case 'placement.record':{

@@ -42,6 +42,7 @@ test('an agent takes one product capture to two live versions and compares their
   const wide = await tool('variant.make', { ...version, hook: 'WWWWWWWWWWWW '.repeat(8).trim() }, token, 'text_overflow')
   assert.equal(wide.field, 'hook')
   const cuts = [await tool('variant.make', { ...version, hook: null, crop: null }), await tool('variant.make', { ...version, hook: 'Swap a shift' })]
+  assert.equal((await tool('project.edit', { cutId: cuts[1].id, hook: null, alt: 'Planner board' })).hook, 'Swap a shift')
   const links = []
   const page = 'https://tidewater.com/planner?utm_source=home'
   await tool('placement.publish', { cutId: cuts[0].id, destination: 'Hero', controller: 'Desk', href: 'https://tidewater.com/planner?token=1' }, token, 'studio_refused')
