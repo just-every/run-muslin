@@ -1,5 +1,6 @@
 import {el,ask,button,call} from './forms.js'
 import {showPacket} from './request-letter.js'
+import {companyName,named} from './company-name.js'
 import {after,places,when} from './dates.js'
 
 const most=8,kept=['publisher','purpose','audience','territory']
@@ -40,6 +41,7 @@ function uses(changed){
   field('purpose','What for',el('input'))
   field('audience','To whom',el('input'))
   field('territory','In which countries',el('input'))
+  inputs.publisher.value=companyName()
   if(before)for(const name of kept)inputs[name].value=before.inputs[name].value
   tick('technical','You may fit their words, for example into a picture or a card',true)
   tick('excerpt','You may show short parts of what they say',false)
@@ -79,7 +81,8 @@ function uses(changed){
  return {list,first:cards[0].inputs.channel.name,choices}
 }
 
-export function collect(refresh,participant=''){
+export const collect=(refresh,participant='')=>named(refresh,()=>request(refresh,participant))
+function request(refresh,participant){
  const key=crypto.randomUUID()
  let steps
  const asked=uses(input=>steps.changed(input))

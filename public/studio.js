@@ -10,12 +10,12 @@ import {candidates,releaseButton} from './release.js'
 import {edit,ledger,variants,versions} from './editor.js'
 import {format,cutLabel} from './placements.js'
 import {withdrawn} from './withdrawals.js'
-import {askedBy,named} from './company-name.js'
+import {askedBy,learn} from './company-name.js'
 
 const desk=document.querySelector('#desk')
 const query=new URLSearchParams(location.search)
 const creation=menu('Add media',[
- button('Record a demo',()=>record(refresh)),button('Collect a story',()=>named(customersRead,refresh,()=>collect(refresh))),
+ button('Record a demo',()=>record(refresh)),button('Collect a story',()=>collect(refresh)),
  button('Add source',()=>sourceDialog(refresh)),button('Import sources',()=>moveIn(refresh))
 ],'+')
 const historyMenu=menu('History options',[
@@ -112,7 +112,7 @@ function render(ctx){
   const open=query.get('request')
   query.delete('request')
   stories(data.requests,refresh,open)
-  desk.append(askedBy(customersRead,refresh),el('p',data.withdrawals.says))
+  desk.append(askedBy(refresh),el('p',data.withdrawals.says))
   if(!data.requests.length)desk.append(el('p','No customer stories yet. Choose Collect a story from + to prepare a private packet.'))
  }else if(view==='briefs'){
   const briefs=privateBriefs(data.briefs)
@@ -121,13 +121,13 @@ function render(ctx){
   desk.append(briefs)
  }else desk.append(library(ctx))
 }
-let turn=0,customersRead={company:true}
+let turn=0
 async function refresh(assetId,cutId,page){
  const ticket=++turn
  try{
   const data=await call('studio')
   if(ticket!==turn)return
-  customersRead=data.customersRead
+  learn(data.customersRead)
   const requested=page||query.get('view')
   const view=Object.hasOwn(tabs,requested)||Object.hasOwn(sections,requested)?requested:'edit'
   const editor=Object.hasOwn(tabs,view)
