@@ -41,7 +41,11 @@ test('an owner without a Business or mail lets an agent look or work, answers it
   const cookie = await f.sessionFor('owner-native', true), owner = hands(f, cookie)
   assert.match(await owner.page('/app'), /<body[^>]* data-owner>/)
   assert.match(await owner.page('/agents'), /href="\/agents\/keys"/)
-  assert.match(await owner.page('/agents/keys'), /data-own-key-form/)
+  const form = await owner.page('/agents/keys')
+  assert.match(form, /data-own-key-form/)
+  // The owner reads what looking means here before they choose it, and once is enough.
+  assert.match(form, /<div id="access-look"><p class="meta">It reads\. It cannot change anything\. It also reads what your customers wrote, said or filmed for you/)
+  assert.equal(form.split('your customers wrote').length, 2)
   const { assetId, original } = await swatch(f.tool)
 
   const look = await owner.make('look'), work = await owner.make('work')
@@ -90,6 +94,48 @@ test('an owner without a Business or mail lets an agent look or work, answers it
   const { keys } = await owner.person('keys')
   assert.deepEqual(keys.map(key => [key.access, key.state]).sort(), [['look', 'stopped'], ['work', 'active']])
   assert.ok(!JSON.stringify(keys).includes('rerk_'))
+})
+
+test('where mail reaches the owner, a key takes a sign-in or a mailed link of the last ten minutes', async t => {
+  const mail = []
+  const f = await fixture(t, [], undefined, {
+    bindings: { MAIL_PROVIDER: 'resend', MAIL_FROM: 'studio@example.test', MAIL_API_KEY: 'synthetic' },
+    async fetch(call) {
+      mail.push(await call.json())
+      return Response.json({ id: 'message-' + mail.length })
+    },
+  })
+  await f.upgradeSchema()
+  const ask = cookie => hands(f, cookie).person('keys', { name: 'Agent', access: 'look', days: 7 })
+  assert.equal((await ask(f.cookie)).status, 201)
+
+  // A browser left open since this morning, and one that a printed link signed in just now.
+  const older = await f.sessionFor('owner-native')
+  await f.storage().prepare('UPDATE oa_sessions SET created_at=created_at-660000').run()
+  const printed = await f.sessionFor('owner-native', true)
+  const waits = async cookie => {
+    const { status, code } = await ask(cookie), page = await hands(f, cookie).page('/agents/keys')
+    assert.deepEqual([status, code], [403, 'step_up_required'])
+    assert.match(page, /data-own-key-confirm/)
+    assert.doesNotMatch(page, /data-own-key-form/)
+  }
+  await waits(older)
+  await waits(printed)
+
+  const post = (path, fields, cookie) => f.navigate(path, fields, { Origin: origin, Cookie: cookie })
+  assert.equal((await post('/auth/step-up', { action: 'credentials:mint', returnTo: '/agents/keys' }, older)).status, 303)
+  assert.deepEqual([mail.length, [mail[0].to].flat()], [1, ['owner@example.test']])
+  const token = new URL(/https:\/\/[^\s"<]+\/auth\/confirm\?token=[^\s"<]+/.exec(mail[0].text)[0]).searchParams.get('token')
+  // The link counts in the browser that asked for it, and only there.
+  assert.equal((await post('/auth/confirm', { token }, printed)).status, 400)
+  assert.equal((await post('/auth/confirm', { token }, older)).status, 303)
+  await waits(printed)
+  assert.match(await hands(f, older).page('/agents/keys'), /data-own-key-form/)
+  const { status, key } = await ask(older)
+  assert.equal(status, 201)
+  assert.equal((await read(f, key.token, 'asset.search')).status, 200)
+  // Stopping takes away, so it waits for nothing.
+  assert.equal((await hands(f, printed).stop(key)).status, 200)
 })
 
 const use = { purpose: 'Launch', territory: 'Worldwide', audience: 'Public', publisher: origin }
@@ -205,8 +251,9 @@ test('with a Business, whoever only holds the deployment reads, and the owner wh
 
 test('a store of the published version keeps its people, requests and Business grants, forward and back', { skip: !published }, async t => {
   const f = await fixture(t, [], published)
-  await f.upgradeSchema(undefined, '0038')
-  const { original } = await swatch(f.tool)
+  await f.upgradeSchema(undefined, '0039')
+  // The published tools answer without the notice this fixture looks for, so the owner makes the picture in the studio.
+  const { original } = await swatch(f.native)
   const policy = autonomousPolicy()
   policy.rules.push({ id: 'live', class: 'live', do: 'approval', approver: ['role:owner'], wait: 'P30D' })
   const issue = await f.pair(policy, published), business = () => issue('studio:read studio:delivery')
@@ -216,7 +263,7 @@ test('a store of the published version keeps its people, requests and Business g
   const people = async () => (await f.storage().prepare('SELECT id,email,role,status,version FROM oa_operators ORDER BY id').all()).results
   const known = await people()
 
-  await f.upgradeSchema('0038')
+  await f.upgradeSchema('0039')
   await f.start()
   assert.deepEqual(await people(), known)
   const owner = hands(f, f.cookie)
