@@ -87,9 +87,24 @@ test('managed origin counts follow the served revision through refresh, restart 
 })
 
 test('walkthrough publication reconciles lost replies and emits one change per managed step', async t => {
-  const { request, start, tool, resource, reader, token, upgradeSchema, pair, invoke } = await fixture(t, ['studio:resource:placement'])
+  const { request, start, tool, resource, reader, token, upgradeSchema, pair, invoke, storage, scheduled } = await fixture(t, ['studio:resource:placement'])
   await upgradeSchema()
   const observer = await (await pair())('events:read studio:resource:placement')
+  // The scheduled job stood still for three days. A permission that ended meanwhile is still told, once.
+  const day = 24 * 3600 * 1000, ended = new Date(Date.now() - 2 * day).toISOString()
+  await scheduled()
+  await storage().batch([
+    storage().prepare("UPDATE studio_locks SET until_at=? WHERE id LIKE 'scheduled-%'").bind(Date.now() - 3 * day),
+    storage().prepare("INSERT INTO studio_records VALUES('ended','grant','owner-native',?,?)").bind(ended, JSON.stringify({ endsAt: ended })),
+  ])
+  const late = await (await request('/health')).json()
+  assert.deepEqual([late.ok, late.scheduledJob.late, late.needs.length], [true, true, 1])
+  await scheduled()
+  await scheduled()
+  const told = await storage().prepare("SELECT count(*) AS n,min(body) AS body FROM rer_specialist_events WHERE event_id='expiry:ended'").first()
+  assert.deepEqual([told.n, JSON.parse(told.body).occurredAt], [1, ended])
+  assert.equal((await (await request('/health')).json()).scheduledJob.late, false)
+  await storage().prepare("DELETE FROM studio_records WHERE id='ended'").run()
   const long = 'x'.repeat(469) // The generated destination fits through step 9 only.
   const { assetId, grant, original, withdraw } = await swatch(tool, {
     placements: ['Page', long], attribution: 'Studio', disclosure: 'Demo',

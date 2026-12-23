@@ -3,6 +3,7 @@ import { sendDueStudioEvent, studioEventStatement } from './studio/agent/index.t
 import { Store } from './studio/store.ts'
 import { paused } from './studio/admission.ts'
 import { expirePieces } from './studio/parts.ts'
+import { finished, lastFinished, readiness } from './studio/ready.ts'
 import { expireReplayCalls } from './modules/agent-door/index.ts'
 import { studioResponse } from './studio/routes'
 import { withDemo } from './modules/demo/index.mjs'
@@ -18,7 +19,10 @@ import { authResponse, operatorAuth, runtimeBindings, type Bindings } from './au
 import { identity } from './identity'
 
 const api = new Hono<{ Bindings: Bindings }>()
-api.get('/health', (context) => context.json({ status: 'ok', ...deploymentHealth(context.env) }))
+api.get('/health', async (context) => {
+  const ready = await readiness(runtimeBindings(context.env))
+  return context.json({ status: ready.ok ? 'ok' : 'needs_attention', ...deploymentHealth(context.env), ...ready }, ready.ok ? 200 : 503)
+})
 
 // Start documents keep their own cache policy and add no-transform, so no proxy
 // rewrites the HTML React hydrates (Cloudflare's email address obfuscation
@@ -39,17 +43,24 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     // Every address that ever tried to sign in keeps a row until this. A setting that stops it must not stop the rest.
     try{await operatorAuth(env).expireLimits()}
     catch(error){console.error('Finished sign-in limits were kept.',error)}
-    if(await paused(store))return
-    await containWithdrawn(store)
-    if(!env.RER_OWNER_CLAIM_ISSUER)return
-    const due=await env.DB.prepare(`SELECT id,json_extract(body,'$.endsAt') AS ends FROM studio_records
-     WHERE kind='grant' AND julianday(json_extract(body,'$.endsAt')) BETWEEN julianday(?,'unixepoch') AND julianday(?,'unixepoch')`)
-     .bind(controller.scheduledTime/1000-3600,controller.scheduledTime/1000).all<{id:string;ends:string}>()
-    for(const row of due.results){
-      const statement=studioEventStatement(env,{type:'rights.expired',eventId:'expiry:'+row.id,occurredAt:new Date(row.ends).toISOString(),resource:{kind:'grant',id:row.id}})
-      if(statement)await statement.run()
+    const now=controller.scheduledTime
+    if(!await paused(store)){
+      await containWithdrawn(store)
+      if(env.RER_OWNER_CLAIM_ISSUER){
+        // Permissions that ended while this did not run, or while agents were paused, are told now.
+        const since=Math.min(await lastFinished(env.DB,'scheduled-rights')??now,now)-3600_000
+        const due=await env.DB.prepare(`SELECT id,json_extract(body,'$.endsAt') AS ends FROM studio_records
+         WHERE kind='grant' AND julianday(json_extract(body,'$.endsAt')) BETWEEN julianday(?,'unixepoch') AND julianday(?,'unixepoch')`)
+         .bind(since/1000,now/1000).all<{id:string;ends:string}>()
+        for(const row of due.results){
+          const statement=studioEventStatement(env,{type:'rights.expired',eventId:'expiry:'+row.id,occurredAt:new Date(row.ends).toISOString(),resource:{kind:'grant',id:row.id}})
+          if(statement)await statement.run()
+        }
+        await finished(env.DB,'scheduled-rights',now).run()
+        await sendDueStudioEvent(env)
+      }
     }
-    await sendDueStudioEvent(env)
+    await finished(env.DB,'scheduled-job',now).run()
   },
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
