@@ -68,7 +68,7 @@ test('a withdrawal reaches the owner once by mail, and agents read it first unti
   await nadia.withdraw('website')
   const first = await f.settled(1)
   assert.deepEqual([first.to, first.from, first.subject], [[OWNER], MAIL.MAIL_FROM, 'Nadia Example withdrew their permission'])
-  for (const part of ['You may use this on website.', 'Customer page', origin + page.url, 'Closed by Muslin', 'The launch went out on time, says nadia.',
+  for (const part of ['You may use this on website.', 'Customer page', origin + page.url, 'Closed by Muslin', 'Muslin is the studio where you and your agent keep what customers gave you', 'The launch went out on time, says nadia.',
     'Not withdrawn when this mail was written. They still allowed','https://bsky.app/profile/tidewater/post/abc', origin + '/app?view=all']) assert.ok(first.text.includes(part), part)
   assert.ok(!first.text.includes('Still up'))
 

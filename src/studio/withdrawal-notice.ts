@@ -42,7 +42,7 @@ async function compose(env: Bindings, w: Withdrawal) {
     ...w.left.length || w.down.length ? [] : ['Nothing recorded in Muslin shows it.'],
     // A customer can end several uses in a row, and each one is its own mail.
     ...part('Not withdrawn when this mail was written. They still allowed', uses(w.allowed, address)),
-    'Muslin knows only the copies that were recorded in it. If you remember another one, have it taken down too.',
+    'Muslin is the studio where you and your agent keep what customers gave you and what they allow. It knows only the copies that were recorded in it. If you remember another one, have it taken down too.',
     `See it in Muslin: ${env.AUTH_ORIGIN}/app?view=all`,
   ].join('\n\n')
   // An agent or the customer may have written the address into a place, a name or the words themselves.
