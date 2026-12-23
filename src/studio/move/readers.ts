@@ -96,6 +96,7 @@ export function readCsv(csv: string, product: Product, overrides?: Record<string
   }
   if (!indexes.size) invalid("csv.header");
   const read = new Set(indexes.values());
+  const attachments = product === "senja" ? normalized.indexOf("attachments") : -1;
   return { unreadColumns: header.filter((_, index) => !read.has(index)), hasIds: indexes.has("sourceId"), rows: rows.map((row) => {
     if (row.length !== header.length) return null;
     const cell = (key: Column) => {
@@ -106,18 +107,20 @@ export function readCsv(csv: string, product: Product, overrides?: Record<string
     // Ratings, tags and hidden form fields stay with the record under the name the old product gave them.
     const others = header.flatMap((column, index) => !read.has(index) && column.trim() && row[index]?.trim()
       ? [{ column, value: withoutSecrets(row[index]!) }] : []);
-    return Object.assign(cell, { others });
+    return Object.assign(cell, { others, attached: row[attachments]?.split(",").map((url) => url.trim()).filter(Boolean) ?? [] });
   }) };
 }
 
 // A signed link stops working and can carry a key, so its query is left out here as everywhere else.
 const withoutSecrets = (value: string) => value.replace(/(https?:\/\/[^\s,?#]+)[?#][^\s,]*/g, "$1");
 
-export type CsvRow = ((key: Column) => string | undefined) & { others: { column: string; value: string }[] };
+export type CsvRow = ((key: Column) => string | undefined) & { others: { column: string; value: string }[]; attached: string[] };
 export function csvItem(cell: CsvRow, supplement?: Item): Item {
   const type = cell("type")?.trim().toLowerCase();
   const path = cell("mediaPath")?.trim();
-  const url = cell("mediaUrl")?.trim();
+  // Senja lists the answer to the first question under attachments, beside any pictures.
+  const url = cell("mediaUrl")?.trim() ?? cell.attached.find((entry) => /\.(mp4|mov|m4v|webm)([?#]|$)/i.test(entry))
+    ?? (cell("text") === undefined && supplement?.text === undefined ? cell.attached.find((entry) => /^https?:/i.test(entry)) : undefined);
   const expiresAt = cell("mediaExpiresAt")?.trim();
   const sha256 = cell("mediaSha256")?.trim().toLowerCase();
   const media = path || url || expiresAt || sha256 || /^(video|audio)( testimonial| response)?$|^true$/.test(type ?? "")
