@@ -29,10 +29,12 @@ export async function describeSend(db: D1Database, actor: string, input: Record<
         OR (? AND EXISTS (SELECT 1 FROM proof_transport t WHERE t.link_id = l.id AND t.state = 'sent')) AS over,
       -- A sender answers within a minute. Later, or after an unclear answer, somebody else recorded what became of the mail.
       EXISTS (SELECT 1 FROM proof_transport t JOIN proof_links m ON m.id = t.link_id JOIN proof_transport_receipts s ON s.attempt_id = t.id
-        WHERE t.request_id = l.request_id AND m.review_id IS l.review_id AND t.state = 'not_sent' AND (s.observation = 'uncertain' OR s.observed_at - t.created_at >= 600000)) AS unclear
+        WHERE t.request_id = l.request_id AND m.review_id IS l.review_id AND t.state = 'not_sent' AND (s.observation = 'uncertain' OR s.observed_at - t.created_at >= 600000)) AS unclear,
+      EXISTS (SELECT 1 FROM proof_transport t JOIN proof_links m ON m.id = t.link_id
+        WHERE t.request_id = l.request_id AND m.review_id IS l.review_id AND t.link_id <> l.id AND t.state = 'sent') AS renewed
     FROM proof_links l JOIN proof_requests r ON r.id = l.request_id WHERE l.id = ? AND r.id = ? AND r.owner = ?`)
     .bind(String(input.key), followUp ? 0 : 1, String(input.linkId), String(input.requestId), actor)
-    .first<{ packet: string; review_id: string | null; specification: string; over: number; unclear: number }>()
+    .first<{ packet: string; review_id: string | null; specification: string; over: number; unclear: number; renewed: number }>()
   if (!row) return null
   // The send itself accepts a follow-up only after a recorded send, and an initial one only before it.
   const kind: SendKind = followUp ? "muslin.request.follow-up" : row.review_id ? "muslin.request.review" : "muslin.request.first"
@@ -40,7 +42,7 @@ export async function describeSend(db: D1Database, actor: string, input: Record<
   return {
     kind: row.over ? null : kind,
     label: labels[kind],
-    again: row.unclear ? "An earlier mail of this request had no clear answer and was then recorded as not sent. The customer may already have it" : null,
+    again: row.renewed ? "The customer already got a mail of this request, with an earlier link" : row.unclear ? "An earlier mail of this request had no clear answer and was then recorded as not sent. The customer may already have it" : null,
     name: unpack<Specification>(row.specification).participant.name,
     to: packet.to,
     text: letter(packet),
