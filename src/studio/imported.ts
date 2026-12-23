@@ -12,7 +12,7 @@ import {field,Refusal,type Input,type Store} from './store.ts'
 type Permission=EvidenceStatus|'company'
 const statuses:Permission[]=['withdrawn','declined','documented','not-started','expired','incomplete','unmatched-source','unknown','company']
 const ended=['removed','expired']
-const filters=['query','assetId','imported','kind','permission','inUse','asked','limit','offset','look']
+const filters=['query','assetId','imported','kind','permission','inUse','asked','limit','offset','look','part']
 
 // Lower case without accents, so "ostersund" finds Östersund and "zdjecie" finds zdjęcie.
 const letters:Record<string,string>={ł:'l',ø:'o',đ:'d',ß:'ss',æ:'ae',œ:'oe',þ:'th',ð:'d'}

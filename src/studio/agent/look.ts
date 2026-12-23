@@ -6,8 +6,12 @@ import { read } from '../library/index.ts'
 import { Refusal, type Row, type Store } from '../store.ts'
 import { encode } from '../move/archive-bytes.ts'
 import { requireEvidence } from './evidence.ts'
+import { resourceUri } from './resources.ts'
 
 export type Picture = { data: string; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' }
+/** Part of a file, as an MCP embedded resource. */
+type FilePart = { uri: string; mimeType: string; blob: string }
+export type Shown = Picture | FilePart
 
 // The door caps requests, not replies. Agent clients still limit the images
 // they open, so a larger rendition travels as a full-size JPEG copy.
@@ -49,17 +53,29 @@ export async function lookAtOriginal(store: Store, id: string) {
   return { picture: { data: encode(bytes), mimeType } satisfies Picture, look: { mimeType, bytes: bytes.length, exact: true } }
 }
 
+const partBytes = 3_000_000
+
+/** The exact bytes of an original, a part at a time, so that a company can take its files elsewhere. */
+export async function originalPart(store: Store, id: string, part: unknown) {
+  await privateStudioSource(store, id)
+  const { asset, bytes } = await read(store.db, id)
+  const parts = Math.ceil(bytes.length / partBytes)
+  if (typeof part !== 'number' || !Number.isInteger(part) || part < 1 || part > parts) throw new Refusal(`Check part: a whole number from 1 to ${parts} for this original`)
+  return { picture: { uri: resourceUri({ kind: 'source', id }), mimeType: asset.mime, blob: encode(bytes.subarray((part - 1) * partBytes, part * partBytes)) } satisfies FilePart,
+    file: { name: asset.name, mimeType: asset.mime, bytes: bytes.length, sha256: asset.digest, part, parts } }
+}
+
 /**
  * Adds the picture to a finished tools/call reply as an MCP image. It never enters
  * the tool's result, which the door keeps with an approval. A refused or held call
  * has no structuredContent and carries no picture.
  */
-export async function withPicture(response: Response, picture: Picture | undefined): Promise<Response> {
+export async function withPicture(response: Response, picture: Shown | undefined): Promise<Response> {
   if (!picture || response.status !== 200) return response
   const reply = await response.json<{ result?: { isError?: boolean; structuredContent?: unknown; content?: unknown[] } }>()
   const result = reply.result
   if (result?.structuredContent && !result.isError && Array.isArray(result.content))
-    result.content.push({ type: 'image', ...picture })
+    result.content.push('blob' in picture ? { type: 'resource', resource: picture } : { type: 'image', ...picture })
   const headers = new Headers(response.headers)
   headers.delete('content-length')
   return new Response(JSON.stringify(reply), { status: 200, headers })

@@ -7,7 +7,7 @@ import { specialistKeyPath, specialistKeyResponse } from '../../modules/speciali
 import surface from '../../../agent-surface.json' with { type: 'json' }
 import { agentPeople, agentTrust, installerRing } from './bindings.ts'
 import { eventPairing, eventRef, type StudioEvent } from './events.ts'
-import { withPicture, type Picture } from './look.ts'
+import { withPicture, type Shown } from './look.ts'
 import { executeAs, isRecord, payloadOf, type Execute } from './native.ts'
 import { prompts } from './prompts.ts'
 import { resourceUri, studioResources } from './resources.ts'
@@ -18,7 +18,7 @@ export { sendDueStudioEvent, studioEventStatement } from './events.ts'
 export type { Inspection, NativeReceipt } from './tools.ts'
 export type { StudioEvent } from './events.ts'
 
-function studioDoor(env: Bindings, execute: Execute, show?: (picture: Picture) => void) {
+function studioDoor(env: Bindings, execute: Execute, show?: (picture: Shown) => void) {
   const people = agentPeople(env)
   const resources = studioResources(execute)
   const installer: NonNullable<AgentDoorOptions['installer']> = {
@@ -103,7 +103,7 @@ export async function agentResponse(request: Request, env: Bindings, execute: Ex
   const path = new URL(request.url).pathname
   if (path === specialistKeyPath) return specialistKeyResponse(request, eventPairing(env))
   if (doorPaths.has(path) || path.startsWith('/agents/api/') || /^\/agents\/approvals\/[^/]+$/.test(path)) {
-    let picture: Picture | undefined
+    let picture: Shown | undefined
     const response = await studioDoor(env, execute, shown => { picture = shown }).handle(request)
     return response && path === '/mcp' ? withPicture(response, picture) : response
   }
