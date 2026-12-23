@@ -5,6 +5,8 @@ export const lastDay=at=>midnight(at)?new Date(Date.parse(at)-1).toLocaleDateStr
 export const until=at=>(midnight(at)?'The end of ':'')+lastDay(at)
 /** The moment a use stops when `day`, as a date field gives it, is the last day it runs. */
 export const after=day=>new Date(Date.parse(day)+86400000).toISOString()
+/** The other way round: the last day of a use that stops at `at`, as a date field takes it. */
+export const dayOf=at=>new Date(Date.parse(at)-1).toISOString().slice(0,10)
 
 export const places={website:'Your website',organic:'Posts you do not pay for',paid:'Paid ads'}
 export const where=channel=>Object.hasOwn(places,channel)?places[channel]:channel

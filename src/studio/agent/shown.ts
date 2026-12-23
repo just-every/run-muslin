@@ -112,6 +112,7 @@ async function describeRecord(store: Store, input: Input) {
       ...from.identityEvidence ? ['How the person was recognised: ' + shown(from.identityEvidence)] : []].join('\n'),
     ['Where: ' + shown(scope.channel ?? '') + ', ' + shown(scope.territory ?? ''), 'Shown by: ' + shown(scope.publisher ?? ''),
       'To whom: ' + shown(scope.audience ?? ''), 'What for: ' + shown(scope.purpose ?? ''), 'Named as: ' + shown(scope.attribution ?? ''),
+      ...Array.isArray(scope.handoffs) ? ['Who else may get the file: ' + shown(scope.handoffs.join(', '))] : [],
       ...scope.disclosure ? ['Said beside it: ' + shown(scope.disclosure)] : [], ...no ? [] : ['Until: ' + until(scope.endsAt)]].join('\n'),
     ...back.map(({ at, choice, evidence }) => {
       const terms = (JSON.parse(evidence).choices as { id: string; language: string }[]).find(item => item.id === choice)

@@ -24,6 +24,10 @@ Every use says where the words appear, who shows them, what for, to whom and in 
 - **You may fit their words, for example into a picture or a card** is on. Without it only their unchanged text or recording can be shown, and no quote card can be made.
 - **You may show short parts of what they say** is off. Tick it if you want to quote a sentence out of a longer answer.
 
+**What they read and say yes to** starts with a sentence that fits the place. Change it as you like. **To whom** starts with everybody and **In which countries** with `Worldwide`, because Muslin’s own links work for that. They also work for people in this studio only, and for one country, written as a two-letter code such as `DE`. If you choose **Somebody else**, the form says at once that no link of Muslin can be used.
+
+**Who else may get the file** is optional. Links need none of it. To [download a file](/docs/placements), for example for a paid ad, name where it goes and who gets it, such as `Google Ads` and `Kim Partner`. The participant reads that before they say yes, and the download works for exactly those names.
+
 **Last day** is optional. A use with a last day runs until that day ends in UTC, the same moment for everybody, and then [closes by itself](/docs/rights). The form shows what time that is where you are. Without a last day the use runs until the participant takes it back.
 
 Review the request before **Prepare private packet**. Preparation sends nothing.
