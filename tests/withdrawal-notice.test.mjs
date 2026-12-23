@@ -1,0 +1,241 @@
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import test from 'node:test'
+import { chromium } from '@playwright/test'
+import { fixture, origin } from './studio-worker.mjs'
+
+// Run after pnpm run build. Customers withdraw on their own page of the emitted Worker. Only the mail provider is faked.
+const OWNER = 'owner@example.test', NOTICE = '0037_withdrawal_notices.sql'
+const MAIL = { MAIL_PROVIDER: 'resend', MAIL_FROM: 'stories@example.test', MAIL_API_KEY: 'synthetic' }
+const use = { purpose: 'Launch', territory: 'Worldwide', audience: 'Public' }
+
+async function studio(t, { migrated = true, bindings = MAIL } = {}) {
+  const mail = [], provider = { status: 200 }
+  const f = await fixture(t, ['studio:proof', 'studio:evidence:status', 'studio:evidence:response', 'studio:evidence:rights'], undefined, {
+    bindings,
+    async fetch(call) {
+      assert.equal(call.url, 'https://api.resend.com/emails')
+      const message = await call.json()
+      if (provider.status === 200 || provider.status >= 500) mail.push(message)
+      return provider.status === 200 ? Response.json({ id: 'message-' + mail.length }) : new Response('{}', { status: provider.status })
+    },
+  })
+  await f.upgradeSchema(undefined, migrated ? undefined : NOTICE)
+
+  /** One customer gets their link by hand, says yes to every use offered and can come back to their page. */
+  async function customer(key, { name = 'Nadia Example', contact = key + '@customer.example', text = `The launch went out on time, says ${key}.`, channels = ['website', 'organic'] } = {}) {
+    const scope = channel => ({ ...use, channel, publisher: origin, edits: ['verbatim', 'technical'], attribution: name, disclosure: 'No payment.' })
+    const { requestId, linkId } = await f.tool('proof.request.prepare', { key, participant: { name, contact }, prompts: ['What changed?'],
+      recordingTerms: 'Private until you choose a use.', choices: channels.map(id => ({ id, language: `You may use this on ${id}.`, scope: scope(id) })) })
+    const link = new URL((await f.native('proof.request.packet', { requestId, linkId })).packet.url)
+    const post = async (path, body) => {
+      const response = await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name, ...body } })
+      assert.ok(response.ok, path + ' ' + response.status)
+      return response.json()
+    }
+    await post('answer', { outcome: 'returned', recordingAccepted: true, choices: channels, text })
+    const { response: { receiptId } } = await f.tool('proof.response.read', { requestId })
+    const { sourceId } = await f.tool('proof.source.attach', { requestId, key, receiptId })
+    const { id: assetId } = await f.tool('asset.ingest', { requestId, sourceId, receiptId })
+    const brief = await f.tool('brief.save', { brand: 'Tidewater', product: 'Planner', colour: '#14342b', hook: 'Every crew covered',
+      cta: 'See the planner', audience: use.audience, channel: 'website', purpose: use.purpose, claimEvidence: 'Planner page' })
+    const cut = async channel => (await f.tool('variant.make', { assetId, briefId: brief.id, ...use, channel, publisher: origin, format: 'contribution', cardFormat: 'square', alt: 'Quote' })).id
+    const withdraw = (choice, key = 'stop-' + choice, more = { type: 'withdraw' }) => post('withdraw', { key, choice, ...more })
+    return { requestId, cut, withdraw }
+  }
+  /** The mail leaves after the customer has their answer. */
+  async function settled(count) {
+    for (let i = 0; i < 100 && mail.length < count; i++) await new Promise(done => setTimeout(done, 20))
+    await new Promise(done => setTimeout(done, 100))
+    assert.equal(mail.length, count)
+    return mail.at(-1)
+  }
+  const notices = async () => (await f.storage().prepare('SELECT state,attempts,reason FROM studio_withdrawal_notices ORDER BY rowid').all()).results
+  const daily = async () => (await f.tool('placement.find', {})).openWithdrawals
+  return { ...f, mail, provider, customer, settled, notices, daily }
+}
+const site = f => async cutId => f.tool('placement.publish', { cutId, destination: 'Customer page', controller: 'Web desk' })
+const posted = f => async cutId => f.tool('placement.record', { cutId, destination: 'Bluesky', controller: 'Social desk', url: 'https://bsky.app/profile/tidewater/post/abc' })
+
+test('a withdrawal reaches the owner once by mail, and agents read it first until every copy is down', async t => {
+  const f = await studio(t)
+  const nadia = await f.customer('nadia')
+  const page = await site(f)(await nadia.cut('website')), post = await posted(f)(await nadia.cut('organic'))
+  assert.equal(await f.daily(), undefined)
+  assert.match((await f.tool('proof.request.status', { requestId: nadia.requestId })).whenWithdrawn, /writes to the owner at once/)
+
+  await nadia.withdraw('website')
+  const first = await f.settled(1)
+  assert.deepEqual([first.to, first.from, first.subject], [[OWNER], MAIL.MAIL_FROM, 'Nadia Example withdrew their permission'])
+  for (const part of ['You may use this on website.', 'Customer page', origin + page.url, 'Closed by Muslin', 'The launch went out on time, says nadia.',
+    'Not withdrawn. They still allow', 'https://bsky.app/profile/tidewater/post/abc', origin + '/app?view=all']) assert.ok(first.text.includes(part), part)
+  assert.ok(!first.text.includes('Still up'))
+
+  // The same withdrawal again, the schedule and the wider one afterwards.
+  await nadia.withdraw('website')
+  await nadia.withdraw('website', 'again')
+  await f.scheduled()
+  await f.settled(1)
+  await nadia.withdraw('private_intake')
+  const second = await f.settled(2)
+  assert.match(second.text, /Everything they gave you[\s\S]+Still up, until somebody takes it down[\s\S]+bsky\.app[\s\S]+Looked after by Social desk/)
+  await nadia.withdraw('organic')
+  await f.scheduled()
+  await f.settled(2)
+
+  // The withdrawal comes before anything else in the daily read, with what is left and how to end it.
+  const found = await f.tool('placement.find', {})
+  assert.equal(Object.keys(found)[0], 'openWithdrawals')
+  const [all, one] = found.openWithdrawals
+  assert.deepEqual([all.requestId, all.channel, one.channel, all.ownerMail.state], [nadia.requestId, '*', 'website', 'sent'])
+  assert.deepEqual(all.left.map(item => item.placementId).sort(), [page.id, post.id].sort())
+  assert.equal(Object.keys(await f.tool('proof.request.status', { requestId: nadia.requestId }))[0], 'openWithdrawals')
+  // Another agent without the evidence scope reads what to take down and not whose request it was.
+  const library = await f.authorize('library-agent', 'studio:read')
+  const [narrow] = (await f.tool('placement.find', {}, library)).openWithdrawals
+  assert.deepEqual([narrow.requestId, narrow.left.length], [undefined, 2])
+
+  await f.tool('placement.remove', { placementId: page.id })
+  assert.deepEqual((await f.daily()).map(w => w.left.map(item => item.placementId)), [[post.id]])
+  await f.tool('placement.remove', { placementId: post.id, request: 'Social desk, asked by mail' })
+  assert.equal((await f.daily())[0].left[0].status, 'removal requested')
+  await f.tool('placement.reconcile', { placementId: post.id, custodianReceipt: 'Social desk: deleted' })
+  assert.equal(await f.daily(), undefined)
+  await f.settled(2)
+})
+
+test('the mail to the owner never holds the customer\'s address, wherever somebody wrote it', async t => {
+  const f = await studio(t)
+  // In their name, in their own words, in another case and encoded in what an agent wrote.
+  const contact = 'nadia+shop@customer.example'
+  const named = await f.customer('named', { name: 'Nadia (NADIA+shop@customer.example)', contact, text: 'Write to Nadia+Shop@Customer.example for more.' })
+  await f.tool('placement.record', { cutId: await named.cut('organic'), destination: 'Post for ' + contact, controller: 'Desk, list=nadia%2Bshop%40customer.example' })
+  await named.withdraw('private_intake')
+  await f.settled(1)
+  // Recorded with the address in place of a name.
+  const bare = await f.customer('bare', { name: 'bare@customer.example' })
+  await site(f)(await bare.cut('website'))
+  await bare.withdraw('website')
+  const last = await f.settled(2)
+  assert.equal(last.subject, 'A customer withdrew their permission')
+  const sent = f.mail.map(message => decodeURIComponent(JSON.stringify(message)).toLowerCase())
+  for (const text of sent) assert.ok(!text.includes('customer.example'), text)
+  assert.ok(sent[0].includes('[their address]'))
+})
+
+test('a refused mail is tried again, an unclear one never, and Pause does not hold it', async t => {
+  const f = await studio(t)
+  const [refused, unclear, paused] = [await f.customer('refused'), await f.customer('unclear'), await f.customer('paused')]
+  await posted(f)(await refused.cut('organic'))
+  const later = () => f.storage().prepare('UPDATE studio_withdrawal_notices SET at=at-86400000').run()
+  const tried = async count => {
+    for (let i = 0; i < 100 && (await f.notices()).filter(row => !['due', 'sending'].includes(row.state) || row.attempts && row.state === 'due').length < count; i++)
+      await new Promise(done => setTimeout(done, 20))
+  }
+  f.provider.status = 422
+  await refused.withdraw('organic')
+  await tried(1)
+  assert.deepEqual((await f.notices()).map(row => [row.state, row.attempts]), [['due', 1]])
+  assert.match((await f.daily())[0].ownerMail.why, /has not left .+ tries again .+ Tell the owner yourself/)
+  f.provider.status = 200
+  // Not at every turn of the schedule, but later.
+  await f.scheduled()
+  await f.settled(0)
+  await later()
+  await f.scheduled()
+  await f.settled(1)
+
+  f.provider.status = 502
+  await unclear.withdraw('website')
+  await f.settled(2)
+  f.provider.status = 200
+  for (let i = 0; i < 2; i++) { await later(); await f.scheduled() }
+  await f.settled(2)
+  assert.equal((await f.daily())[0].ownerMail.state, 'unknown')
+  // A Worker that stopped in the middle of a send counts as unclear too.
+  await f.storage().prepare("UPDATE studio_withdrawal_notices SET state='sending' WHERE state='sent'").run()
+  await later()
+  await f.scheduled()
+  await f.settled(2)
+  assert.deepEqual((await f.notices()).map(row => row.state), ['uncertain', 'uncertain'])
+
+  const pause = await f.request('/agents/api/pause', { headers: { Cookie: f.cookie }, body: { paused: true } })
+  assert.equal(pause.status, 200)
+  f.provider.status = 422
+  await paused.withdraw('website')
+  await tried(3)
+  f.provider.status = 200
+  await later()
+  await f.scheduled()
+  await f.settled(3)
+})
+
+test('a narrower use, erasure and a database without the new table each keep the withdrawal true', async t => {
+  const f = await studio(t)
+  const nadia = await f.customer('nadia')
+  await site(f)(await nadia.cut('website'))
+  await nadia.withdraw('website', 'less', { type: 'narrow', note: 'First name only.' })
+  const mail = await f.settled(1)
+  assert.equal(mail.subject, 'Nadia Example asked for a narrower use')
+  assert.match(mail.text, /treats the old permission as ended/)
+  assert.equal((await f.daily())[0].type, 'narrow')
+  assert.equal((await f.native('proof.erase', { requestId: nadia.requestId })).erased, true)
+  assert.deepEqual([await f.notices(), await f.daily()], [[], undefined])
+  await f.scheduled()
+  await f.settled(1)
+
+  // The new Worker runs before its migration: nobody is mailed, nothing is lost, and the mail goes out once it is applied.
+  const old = await studio(t, { migrated: false })
+  const early = await old.customer('early')
+  const page = await site(old)(await early.cut('website'))
+  await early.withdraw('website')
+  assert.equal((await old.request(page.url)).status, 410)
+  await old.settled(0)
+  const [open] = await old.daily()
+  assert.deepEqual([open.left.length, open.ownerMail.state], [1, 'not_sent'])
+  await old.scheduled()
+  await old.upgradeSchema(NOTICE)
+  await old.scheduled()
+  await old.settled(1)
+})
+
+test('where no mail is set up, agents and the owner\'s screen say so and show what is still open', async t => {
+  const f = await studio(t, { bindings: { MAIL_PROVIDER: 'none' } })
+  const nadia = await f.customer('nadia')
+  const page = await site(f)(await nadia.cut('website')), post = await posted(f)(await nadia.cut('organic'))
+  await nadia.withdraw('private_intake')
+  await f.settled(0)
+  const status = await f.tool('proof.request.status', { requestId: nadia.requestId })
+  assert.match(status.whenWithdrawn, /^No mail is set up/)
+  assert.match(status.openWithdrawals[0].ownerMail.why, /^No mail is set up.+Tell the owner yourself\.$/)
+
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const tab = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  // The built files and the Worker both answer at the synthetic origin.
+  await tab.route('**/*', async route => {
+    const asked = route.request(), url = new URL(asked.url()), path = join('dist/client', url.pathname)
+    if (url.origin !== origin) return route.abort()
+    if (extname(path) && existsSync(path)) return route.fulfill({ path })
+    const response = await f.request(url.pathname + url.search, { method: asked.method(), raw: asked.postDataBuffer() ?? undefined, headers: { Cookie: f.cookie } })
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
+  })
+  const open = tab.locator('#withdrawn')
+  for (const view of ['cuts', 'stories', 'all']) {
+    await tab.goto(`${origin}/app?view=${view}`)
+    await open.getByRole('heading', { name: 'Nadia Example withdrew their permission' }).waitFor()
+    assert.match(await open.innerText(), /No mail is set up in this Muslin[\s\S]*Everything they gave you|Everything they gave you[\s\S]*No mail is set up in this Muslin/)
+  }
+  if (process.env.WITHDRAWAL_SHOT) await tab.screenshot({ path: process.env.WITHDRAWAL_SHOT, fullPage: true })
+  assert.match(await open.innerText(), /Bluesky[\s\S]*Still up until Social desk takes it down/)
+  await open.getByRole('button', { name: 'The code is out' }).click()
+  await tab.getByRole('button', { name: 'It is out' }).click()
+  await open.getByText('Customer page').waitFor({ state: 'detached' })
+  assert.deepEqual((await f.daily())[0].left.map(item => item.placementId), [post.id])
+  await f.tool('placement.reconcile', { placementId: post.id, custodianReceipt: 'Deleted' })
+  await tab.reload()
+  await tab.getByRole('heading', { name: 'Placements', exact: true }).waitFor()
+  assert.equal(await open.locator('*').count(), 0)
+  assert.equal((await f.request(page.url)).status, 410)
+})

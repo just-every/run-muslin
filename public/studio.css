@@ -116,6 +116,8 @@ main{margin-left:var(--rail);padding:28px clamp(20px,2.2vw,48px) 80px;overflow-w
 .cut-id{display:block;font:500 14px/1.45 system-ui;letter-spacing:0;color:#614353}
 .library{background:white;padding:0;gap:0}
 .library>*{padding:18px!important}.library>.row:first-child{border:0}
+#withdrawn{display:grid;gap:14px}#withdrawn:not(:empty){margin-bottom:26px}
+#withdrawn .card{border-color:var(--ink);background:var(--soft)}
 .uses h2{margin:18px 0}
 .placement{padding:20px 0;align-items:start}
 .placement strong{display:block}.placement .version-name{font-weight:500}

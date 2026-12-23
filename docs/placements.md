@@ -19,6 +19,17 @@ Your agent can give a placement the page people should land on. The placement th
 
 A public picture can stand on your own website straight from its managed link. The picture then disappears there by itself when permission ends. Its description (`alt`) is part of your page and stays, so keep a customer's words and name out of it and remove the code after a withdrawal. A copy of the file on your website stays up too.
 
+## When a customer withdraws
+
+A customer can take back their permission on their private page at any time. Muslin closes its own link at once and writes to the owner: what it is about, where it is still up, and who looks after that copy. The mail is sent once and never holds the customer's address. If no mail is set up, **Stories** says so.
+
+The withdrawal also stands at the top of the studio until every copy on record is down.
+
+- For a picture on your own page, have its code taken out, with its description and any caption. Look at the page, then choose **The code is out**.
+- For a copy elsewhere, choose **Ask for it or record its removal**.
+
+Muslin knows only the copies that were recorded. If you remember another one, have it taken down too.
+
 ## Account for outside copies
 
 Under **Destinations**, choose **⋯ → Download** for a permitted handoff. Enter the exact destination and recipient covered by the grant. Use **Log external copy** to record an existing copy without sending it.

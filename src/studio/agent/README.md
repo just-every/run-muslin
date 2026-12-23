@@ -66,7 +66,7 @@ Give each place its own placement with `href`, the page people should land on. T
 <a href="<origin>/share/<id>/go"><img src="<origin>/share/<id>" alt="<what the picture shows>"></a>
 ```
 
-The `alt` is text in the page, and it stays when the picture closes. For a customer's piece do not put their words or name in it: write for example `A customer on what changed for them`, and have this code removed after a withdrawal.
+The `alt` is text in the page, and it stays when the picture closes. For a customer's piece do not put their words or name in it: write for example `A customer on what changed for them`, and have this code removed [after a withdrawal](#when-a-customer-withdraws).
 
 If you host a copy of the file instead, it stays up until a person takes it down. Record that copy as an outside one.
 
@@ -85,9 +85,29 @@ Asking, sending and reading an answer need more scopes than the grant above. Add
 
 1. `muslin.proof.request.prepare` saves the request privately. Offer each use as its own choice, because the customer accepts or declines them one by one. Read `managedIssues` before you send: it names each choice that a managed link could not carry, usually because of the publisher. Prepare it again with a fresh `key` to correct it. An answer to the wrong terms cannot be edited, so you would have to ask the customer twice. Keep the `requestId`, because no tool lists requests. An address that said no in an imported record is refused, here and at the send, and the refusal names the records. If they said yes since, import that as a later version of the same evidence. `possibleNo` means somebody of the same name said no: check that this is another person.
 2. `muslin.proof.request.send` with `intent: "initial"`. The first one [waits for the owner](#the-first-message-to-customers) unless their policy names `external`. Only `state: "sent"` means the provider accepted it. `not_sent` means nothing left, and its evidence says why. `uncertain` means the answer was lost: ask the mail provider, then record what you find with `muslin.proof.request.reconcile`. It is never sent again by itself. If you lost the reply to the send itself, read `sends` in `muslin.proof.request.status`: the request's own `state` stays `prepared` until a send is confirmed. Reconcile an attempt that is still `pending` after 10 minutes the same way. The customer reads the company's name, or the operator's before the studio has one. Their link takes an answer for seven days unless you set `ttlSeconds`, up to 30 days. Once they have answered, the same link stays open for as long as they can withdraw, even past the `expires_at` in its status. From then on it shows their answer and takes a withdrawal, but no longer plays their recording. If they lose it, a person in the studio can find it under **Inspect request**. If they tell you instead, record it with `muslin.rights.record_withdrawal`.
-3. Read `muslin.proof.request.status` until `state` is `returned` or `declined`. Muslin does not message the owner or an agent with a local grant when a customer answers or withdraws. While a customer's piece is up anywhere, read the status each day, and tell the owner that you do. Silence is no permission. `intent: "follow_up"` sends one more message on the same link.
+3. Read `muslin.proof.request.status` until `state` is `returned` or `declined`. Muslin messages nobody when a customer answers. When one withdraws on their page, [the owner gets a mail and you read it first](#when-a-customer-withdraws). Silence is no permission. `intent: "follow_up"` sends one more message on the same link.
 4. `muslin.proof.response.read`, `muslin.proof.source.attach`, then `muslin.asset.ingest` with `requestId`, `sourceId` and `receiptId`. Make a quote card with `muslin.variant.make`, `format: "contribution"` and a `cardFormat`. Look at it and publish it as above. For a copy someone else runs, see [Post a permitted piece with another tool](#post-a-permitted-piece-with-another-tool).
-5. After a withdrawal the managed link closes by itself. Code around it on a website stays, so have that removed. Call `muslin.placement.find` with the `requestId`. Its reason gives the time the customer withdrew, and `history[].authorization` the time the piece was shown with permission. An outside copy reads `removal required`. [Get it taken down](#when-permission-ends).
+5. While a customer's piece is up anywhere, call `muslin.placement.find` each day, with an empty `payload` if you need nothing else. Withdrawals somebody still has to act on come first in the answer.
+
+### When a customer withdraws
+
+The managed link closes at once. The code around it on a website stays, with its `alt` and any caption, and so does every copy elsewhere. People still have to take those down.
+
+**The owner gets one mail**, right after the customer withdraws on their private page. It says which words or picture it is about, what is still up and where, what Muslin closed, what the customer still allows, and links to Muslin. It never holds the customer's address. A mail the provider refuses is tried again for seven days. One with an unclear answer is not sent twice. The mail also goes out during Pause and Stop, because it writes to the owner and not to customers. It stays in the owner's mailbox if you erase the customer later.
+
+**You read it first.** `muslin.placement.find` and `muslin.proof.request.status` start with `openWithdrawals` until every copy on record is down. A withdrawal that nothing on record shows is listed for seven days. Each entry has:
+
+- `ownerMail.state`: `sent` means the owner has the mail. With `not_sent` or `unknown`, tell the owner yourself. `whenWithdrawn` in the request's status says beforehand whether this Muslin has mail at all. Without it the owner sees an open withdrawal only at the top of the studio, so check each day and tell them.
+- `left`: every copy still to deal with, with its place, who looks after it and the `next` step.
+  - For `kind: "managed"`, have the code taken out of the page and look at the page yourself. Then call `muslin.placement.remove` with the `placementId`. Until then the entry stays, though the picture is gone.
+  - For an outside copy, [get it taken down](#when-permission-ends).
+- `stillAllowed`: placements the customer did not withdraw. Leave them up.
+- `type: "narrow"` means the customer asked for a narrower use. The old use has ended all the same. Offer new terms in a new request.
+- `requestId`, with `studio:evidence:status` or `studio:evidence:rights`. `muslin.placement.find` with it gives the time the customer withdrew, and in `history[].authorization` the time the piece was shown with permission.
+
+Do not tell anyone that a picture is gone everywhere until `left` is empty. Muslin knows only the copies you recorded.
+
+A withdrawal the customer told you, and you recorded with `muslin.rights.record_withdrawal`, is not mailed and not in `openWithdrawals`. Its answer has the `affected` placements. Tell the owner yourself.
 
 Run `node tests/creative-week.mjs` after a build to play [a full week](../../../tests/creative-week.mjs) of this for an invented company, with the trace and the report to its owner.
 
@@ -135,7 +155,8 @@ The door and revocation copies are Base's at `rer-v0.2.278`
 (`8a5c7310c9b7404551e078050b19ea5224831b74`); `base-copies.json` records each
 file. The pinned CLI is 0.2.278. Apply migration `0035` before this Worker runs:
 without its table, sends, `tools/list` and `/agents` fail. Apply `0036` too:
-without it, visits read `unavailable`.
+without it, visits read `unavailable`. And `0037`: without it a withdrawal is
+kept and shown, but the owner gets no mail about it.
 
 ### The first message to customers
 
@@ -645,7 +666,7 @@ A search by `url` or `campaignId` returns every matching piece. Each `results` l
 
 ### When permission ends
 
-Managed links stop serving by themselves. Work through the outside copies:
+Managed links stop serving by themselves. The page around one still has its description or a caption, so have that code taken out too. Then work through the outside copies:
 
 1. For one customer call `muslin.placement.find` with their `requestId` and take every `removal required`. For everything at once use `copies: "external"` with a `horizon`. Start with `withdrawn` and `expired`, and look up `unverified` ones by `requestId`, because that list cannot read a customer's private terms.
 2. Cancel or delete each post with the tool that posted it. A post that also shows other pieces has to go as a whole, though those pieces still read as allowed. If someone else runs it, ask them and log that with `muslin.placement.remove` and `request`.
@@ -834,7 +855,7 @@ Return `NativeReceipt` with `result` as the native JSON object, and optional `re
 
 Use the recorded `agent-door` with [batched erasure](#erase-a-busy-source) and the Muslin event projection, `agent-access-revocation`, `operator-auth`, `specialist-events`, `owner-claim` and their transitive imports in `src/modules`. Use Foundation's `Bindings`, `authConfig(env)` and `operatorAuth(env).getSession(request)`. The same operator allow list and native session rules apply here. Business subjects resolve through the durable owner and team mappings.
 
-- Use the numbered Muslin migrations, including 0019, 0024 and 0033 to 0036. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
+- Use the numbered Muslin migrations, including 0019, 0024 and 0033 to 0037. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
 - Apply operator-auth's native schemas, Business settings migrations `0001` through `0003`, and the import door's revoked key ledger. Adopt signed Business settings through the existing settings handler before admitting Business tokens.
 - Supply the canonical `AUTH_ORIGIN`, `DB`, `OWNER_EMAIL` and the existing `SESSION_SECRET` used by Foundation. Paired installs use `RER_OWNER_CLAIM_ISSUER`, `RER_OWNER_CLAIM_INSTALLATION_ID`, `RER_OWNER_CLAIM_PUBLIC_KEYS` and optional matching `RER_OWNER_CLAIM_APP_ORIGIN`.
 - Supply `RER_AGENT_INSTALLER_KEYS` only where the deployer issues installer grants. For a Business-managed installer, use `muslin-studio` as the studio job in deployment configuration. Archive and erasure have separate jobs and scopes. Request the subset needed for the job. In this Base release, retained event polling uses a Business token with `events:read` and the relevant resource scopes because installer job validation covers native tool and resource scopes.
