@@ -566,8 +566,11 @@ test('through the company’s mail relay a request is a letter, and stops go bot
   const learned = await stops('read', {})
   assert.deepEqual(learned.stops.map(stop => stop.email), ['asked@example.test', 'complained@example.test'])
 
-  // The relay hears what was said here, once, and not what it said itself.
+  // The relay hears what was said here, at once and only once, and not what it said itself.
   await stops('take', { stops: [{ email: 'here@example.test', at: '2026-05-05T08:00:00Z', said_to: 'The front desk' }] })
+  for (let wait = 0; wait < 50 && !told.length; wait++) await new Promise(resolve => setTimeout(resolve, 100))
+  assert.equal(told.length, 1, 'the relay hears of a stop before the next schedule')
+  await new Promise(resolve => setTimeout(resolve, 300))
   await f.scheduled()
   await f.scheduled()
   assert.deepEqual(told, [{ email: 'here@example.test', at: '2026-05-05T08:00:00.000Z' }])
