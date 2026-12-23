@@ -107,7 +107,8 @@ const vouched: Fields = {
   rightsRef: about('Text up to 2048 characters. With origin company: the document or statement that says the files are the company\'s own.'),
 }
 const importRequired = 'Required: product, sourceSet, asOf, and items, files or csv as the product allows. No other fields are accepted.'
-const vouching = 'Files stay unverified and cannot carry a permission until a person says the company made them. For that, write a .json file with product, sourceSet, rightsRef (the statement that says so) and sourceIds (up to 1000), and ask them to add it under Import sources in the studio. Leave out what customers or hired photographers made.'
+const same = 'sameAnswer groups records of one person and one moment: the words were edited in the old product, or typed twice. Nothing is merged. To keep one, give it the permissions and uses of the other, then take the other back with import.undo and its sourceId.'
+const vouching ='Files stay unverified and cannot carry a permission until a person says the company made them. For that, write a .json file with product, sourceSet, rightsRef (the statement that says so) and sourceIds (up to 1000), and ask them to add it under Import sources in the studio. Leave out what customers or hired photographers made.'
 
 const revisionRef = (description: string) => group(description, {
   id: about('Text. The asset ID.'), revision: about('Text. That asset\'s digest from asset.search.'),
@@ -224,8 +225,8 @@ export const productionFields: Record<string, { description: string; fields: Fie
       limit: about('Optional whole number from 1 to 50. Defaults to 20.'), cursor: about('Optional. nextCursor from the last page.'),
     },
   },
-  'import.preview': { description: `${importRequired} Saves nothing. Read rejected entries: each names the field to fix. unreadColumns lists CSV columns this studio has no field for, such as a rating or tags. Their values are kept with each record as otherColumns, where asset.search finds and returns them. Map one with columns if it has a field here. A mistake in the batch as a whole is refused and names the field. Correct it and send it again with a new idempotency_key.`, fields: { ...importFields, ...vouched } },
-  'import.apply': { description: `${importRequired} Send a batch that previewed without error. Everything stays private. Sending it again changes nothing. attached names each library original, or why a file is not one. waiting names a file whose parts are not all here. Read the records back with asset.search. ${vouching}`, fields: importFields },
+  'import.preview': { description: `${importRequired} Saves nothing. Read rejected entries: each names the field to fix. unreadColumns lists CSV columns this studio has no field for, such as a rating or tags. Their values are kept with each record as otherColumns, where asset.search finds and returns them. Map one with columns if it has a field here. ${same} A mistake in the batch as a whole is refused and names the field. Correct it and send it again with a new idempotency_key.`, fields: { ...importFields, ...vouched } },
+  'import.apply': { description: `${importRequired} Send a batch that previewed without error. Everything stays private. Sending it again changes nothing. attached names each library original, or why a file is not one. ${same} waiting names a file whose parts are not all here. Read the records back with asset.search. ${vouching}`, fields: importFields },
   'import.reconcile': { description: `${importRequired} Send the same batch again after a lost or uncertain apply.`, fields: importFields },
   'import.undo': {
     description: 'Required: product, sourceSet. Takes an import back, so the same files can be imported again. A record that a permission or version here already uses, or in which somebody ever said no or stop, stays and is listed under kept. This is not an erasure: use proof.erase when a person asks for their data to go.',

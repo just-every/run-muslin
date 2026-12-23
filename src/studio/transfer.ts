@@ -74,7 +74,25 @@ async function previewHere(store:Store,input:Input){
   ...await Promise.all(giverAddresses(source,permissions.map(entry=>entry.evidence)).map(addressMarker))]})))
  const {results}=await store.db.prepare('SELECT asset_id AS name FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(names.flatMap(entry=>entry.under))).all<{name:string}>()
  const gone=new Set(results.map(row=>row.name))
- return withoutErased(report,new Set(names.flatMap(entry=>entry.under.some(name=>gone.has(name))?[entry.id]:[])))
+ const here=withoutErased(report,new Set(names.flatMap(entry=>entry.under.some(name=>gone.has(name))?[entry.id]:[])))
+ return {...here,...await sameAnswer(store,here)}
+}
+/** Records of one person and one moment under different names: the words were edited in the old product, or typed twice.
+ Both are kept, because only the company can say which one counts. The words themselves stay out of the receipt. */
+async function sameAnswer(store:Store,{product,sourceSet,sources}:Report){
+ const batch=sources.flatMap(entry=>'source' in entry&&entry.status!=='duplicate'?[entry.source]:[]).filter(source=>source.kind==='proof')
+ if(!batch.length)return {}
+ const {results}=await store.db.prepare(`SELECT json_extract(body,'$.source') AS source FROM studio_import
+  WHERE json_extract(body,'$.source.source.product')=? AND json_extract(body,'$.source.source.sourceSet')=?`).bind(product,sourceSet).all<{source:string}>()
+ const sent=new Set(batch.map(source=>source.id)),groups=new Map<string,Map<string,typeof batch[number]>>()
+ for(const source of [...results.map(row=>JSON.parse(row.source) as typeof batch[number]),...batch]){
+  const person=(source.contributor?.email??source.contributor?.name)?.trim().toLowerCase(),date=source.sourceDate?.trim()
+  if(!person||!date)continue
+  const key=JSON.stringify([person,date])
+  groups.set(key,(groups.get(key)??new Map()).set(source.id,source))
+ }
+ const found=[...groups.values()].map(group=>[...group.values()]).filter(group=>group.length>1&&group.some(source=>sent.has(source.id)))
+ return found.length?{sameAnswer:found.map(group=>group.map(source=>({recordId:source.id,sourceId:source.source.sourceId,inThisBatch:sent.has(source.id)})))}:{}
 }
 export async function transfer(store:Store,action:string,input:Input,secret?:string){
  if(['archive.export','archive.restore'].includes(action)&&input.stops!==undefined)return stops(store,action,input,secret)
@@ -120,5 +138,6 @@ export async function transfer(store:Store,action:string,input:Input,secret?:str
  }
  const waiting=split?taken?.waiting.length?taken.waiting:await settlePart(store,split,result):[]
  const erased=new Set(result.receipts.filter(r=>'field' in r&&r.field==='source.erased').map(r=>r.assetId))
- return {...result,preview:withoutErased(result.preview,erased),attached,...(waiting.length&&{waiting})}
+ const preview=withoutErased(result.preview,erased)
+ return {...result,preview,attached,...await sameAnswer(store,preview),...(waiting.length&&{waiting})}
 }

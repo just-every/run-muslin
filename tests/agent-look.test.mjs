@@ -291,6 +291,15 @@ test('an imported no is not asked again, stays after undo, and an erased row sta
   const vouched = await f.native('import.vouch', { product: 'media-library', sourceSet: 'inbox', rightsRef: 'Ours', sourceIds: ['greta'] })
   assert.deepEqual([vouched.company, vouched.kept.length], [[], 1])
 
+  // Yuki's owner added a line in the old product. A later export brings that as a new record, and the answer names both.
+  const words = text => ({ ...wall, sourceSet: 'late', csv: `customer_name,customer_email,text,date\nVera,vera@customer.example,${text},2026-04-21\nOle,ole@customer.example,Ole words.,2026-04-22` })
+  const [before] = (await f.tool('import.apply', words('So much progress.'))).receipts
+  const edited = await f.tool('import.apply', words('So much progress. She passed!'))
+  assert.deepEqual(edited.sameAnswer.map(group => group.map(row => [row.recordId === before.assetId, row.inThisBatch]).sort()), [[[false, true], [true, false]]])
+  const older = edited.sameAnswer[0].find(row => !row.inThisBatch).sourceId
+  assert.equal((await f.tool('import.undo', { product: 'senja', sourceSet: 'late', sourceIds: [older] })).removed.length, 1)
+  assert.equal((await f.tool('import.apply', words('So much progress. She passed!'))).sameAnswer, undefined)
+
   // A row without an ID is the same row whether or not the agent gave it one.
   const eraser = await f.authorize('eraser', 'studio:erasure', 'muslin-erasure')
   const csv = 'customer_name,customer_email,text,date\nZoe,zoe@customer.example,Zoe words.,2026-02-02'
