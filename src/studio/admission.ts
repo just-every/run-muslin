@@ -14,6 +14,7 @@ import {latestAnswers} from './proof/requests.ts'
 import {requestState} from './request-state.ts'
 import {describeSend} from './proof/sending.ts'
 import {refuseAfterNo} from './import-consent.ts'
+import {refuseSpent} from './own-send.ts'
 import {lastSaidNo} from './imported.ts'
 import {permissions} from './permissions.ts'
 import {linkState,LinkConflict} from './managed.ts'
@@ -174,7 +175,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    if(input.replay)await checkSavedReceipt(store,name,agent.agent.id,agent.idempotencyKey)
    await checkRelatedRead(store,name,input.payload as Input,agent.scopes)
    // Nobody is asked for a yes to a mail that would be refused.
-   if(name==='proof.request.send'&&!input.replay)await refuseAfterNo(store,input.payload as Input)
+   if(name==='proof.request.send'&&!input.replay){await refuseAfterNo(store,input.payload as Input);await refuseSpent(store,input.payload as Input)}
    return await inspect(store,name,input.payload as Input,estimate)
   }
   const facts=await inspect(store,action,input,estimate)

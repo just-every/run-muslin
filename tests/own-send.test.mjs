@@ -192,6 +192,22 @@ test('a use past its last day is not offered any more, and a request with nothin
   assert.deepEqual(response.choices.map(({ id }) => id), ['site'])
 })
 
+test('an agent mails nobody for uses that are all over, and still reads back what it sent before', async t => {
+  const f = await studio(t), endsAt = new Date(Math.floor(Date.now() / DAY) * DAY + 2 * DAY).toISOString()
+  await f.allowCustomerMail()
+  const agent = name => f.authorize(name, 'studio:read studio:edit studio:proof studio:contact')
+  const first = await agent('first'), brief = { ...scope, channel: 'paid', endsAt }
+  const [gil, hana] = [await f.prepare('gil', undefined, [{ id: 'ads', language: 'In our ads.', scope: brief }]), await f.prepare('hana', undefined, [{ id: 'ads', language: 'In our ads.', scope: brief }])]
+  const mail = ({ requestId, linkId }) => ({ requestId, linkId, intent: 'initial', key: 'first' })
+  assert.equal((await f.tool('proof.request.send', mail(gil), first, undefined, 'gil')).state, 'sent')
+  await f.later(3 * DAY)
+  const later = await agent('later')
+  const refused = await f.tool('proof.request.send', mail(hana), later, 'studio_refused', 'hana')
+  assert.match(refused.reason, /has passed its last day.+Nothing was sent\. Prepare a new request with a later endsAt/)
+  assert.equal((await f.tool('proof.request.send', mail(gil), later, undefined, 'gil-again')).state, 'sent')
+  assert.equal(f.mail.length, 1)
+})
+
 test('without a mail service the owner copies the link and reads why',async t => {
   const f = await studio(t, {}), open = await pages(t, f), asked = await f.prepare('dana')
   const page = await open('/app?view=stories&request=' + asked.requestId, { cookie: f.cookie, permissions: ['clipboard-read', 'clipboard-write'] })
