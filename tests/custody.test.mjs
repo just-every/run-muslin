@@ -364,6 +364,9 @@ test('an older backup put back stays closed to everyone erased, stopped or alrea
  for(const person of [gone,stopped])links.push(await release(f,await render(f,await f.studio('asset.ingest',assetRefs(person)))))
  const declines=await prepare(f,'declines'),mailed=await prepare(f,'mailed')
  const send={requestId:mailed.requestId,linkId:mailed.packet.linkId??mailed.linkId,key:'first',intent:'initial',transport:'synthetic'}
+ // Two lasting yeses to agents. One is taken back after the backup.
+ for(const kind of ['first','review'])f.sqlite.prepare(`INSERT INTO agent_door_standing_approvals(id,business,installation,owner,native_owner,surface,rule,classes,granted_at,granted_by_approval)
+  VALUES(?,'','synthetic',?,?,?,'first-send','["external"]','2026-12-01T00:00:00Z',?)`).run('yes-'+kind,owner,owner,'muslin.request.'+kind,'asked-'+kind)
 
  // The backup is made here. Everything below happens after it.
  const file=join(await mkdtemp(join(tmpdir(),'muslin-stops-')),'backup.sqlite')
@@ -376,6 +379,8 @@ test('an older backup put back stays closed to everyone erased, stopped or alrea
   assert.equal((await submit(f,request.packet.url,'answer',{name,outcome:'declined',choices:[],recordingAccepted:false})).status,200)
  const {attemptId}=await f.operate('proof.request.send',send)
  await f.operate('proof.request.receipt',{requestId:mailed.requestId,attemptId,key:'sent',reference:'message-1',observation:'sent',actualSender:'studio@example.test',evidence:'accepted'})
+ f.sqlite.prepare("UPDATE agent_door_standing_approvals SET revoked_at='2026-12-02T00:00:00Z',revoked_by=? WHERE id='yes-first'").run(owner)
+ f.sqlite.prepare("INSERT INTO studio_withdrawal_notices SELECT id,'sent',1,created_at,NULL FROM proof_withdrawals").run()
  const {stops}=await transfer(f.store,'archive.export',{stops:true})
  for(const word of [name,'Private reason','gone@','stopped@','mailed@'])assert.ok(!JSON.stringify(stops).includes(word),word)
  // It covers every admin's requests, so another admin cannot read it, and an approval page only says which list it is.
@@ -398,6 +403,13 @@ test('an older backup put back stays closed to everyone erased, stopped or alrea
  await assert.rejects(restored.operate('proof.request.send',{...send,key:'second'}),{status:409})
  // The backup never knew this person. The list still says that they said no.
  assert.equal((await importedNo(restored.store,{contact:'asked-later@example.test'})).stopped,true)
+ // Agents ask the owner again before they write to customers, and the owner gets no second mail about the same withdrawal.
+ assert.equal(put.added.takenBack,1)
+ assert.deepEqual(restored.sqlite.prepare('SELECT id FROM agent_door_standing_approvals WHERE revoked_at IS NULL').all().map(row=>row.id),['yes-review'])
+ assert.deepEqual(restored.sqlite.prepare('SELECT state FROM studio_withdrawal_notices').all().map(row=>row.state),['sent'])
+ // A list made before 0.1.27 names neither, and still goes into force.
+ const {takenBack:_takenBack,ownerMail:_ownerMail,...earlier}=stops
+ assert.equal((await transfer(restored.store,'archive.restore',{stops:earlier},secret)).inForce,true)
  const again=await transfer(restored.store,'archive.restore',{stops},secret)
  assert.deepEqual([again.inForce,again.erased,Object.values(again.added).some(Boolean)],[true,{requests:0,records:0},false])
  // The one who declined after the backup is not in it. A list from another installation must not read as if it held here.

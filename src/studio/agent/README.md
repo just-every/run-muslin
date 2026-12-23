@@ -95,7 +95,7 @@ The managed link closes at once. The code around it on a website stays, with its
 
 **The owner gets one mail**, right after the customer withdraws on their private page. It says which words or picture it is about, what is still up and where, what Muslin closed, what the customer still allows, and links to Muslin. It never holds the customer's address. A mail the provider refuses is tried again for seven days. One with an unclear answer is not sent twice. The mail also goes out during Pause and Stop, because it writes to the owner and not to customers. It stays in the owner's mailbox if you erase the customer later.
 
-**You read it first.** `muslin.placement.find` and `muslin.proof.request.status` start with `openWithdrawals` until every copy on record is down. A withdrawal that nothing on record shows is listed for seven days. Each entry has:
+**You read it first.** `muslin.placement.find`, `muslin.asset.search` and `muslin.proof.request.status` start with `openWithdrawals` until every copy on record is down. A withdrawal that nothing on record shows is listed for seven days. Each entry has:
 
 - `ownerMail.state`: `sent` means the owner has the mail. With `not_sent` or `unknown`, tell the owner yourself. `whenWithdrawn` in the request's status says beforehand whether this Muslin has mail at all. Without it the owner sees an open withdrawal only at the top of the studio, so check each day and tell them.
 - `left`: every copy still to deal with, with its place, who looks after it and the `next` step.
@@ -176,7 +176,7 @@ Only `muslin.proof.request.send` writes to customers, in three ways. The owner s
 
 **What a policy changes.** A rule that names `external` and lets it go (`autonomous` or `review`) is the owner's yes already, and nothing is asked. A `*` rule names no customers, so the first message still waits. An `external` rule with `approval` asks every time, and one with `blocked` stops every message. Read the company's `external` rules before you promise when a mail will go out.
 
-An archive carries the lasting yeses. After you restore an older one, look at `/agents`: a yes taken back since then stands again.
+A backup of the installation carries the lasting yeses. When an older one is put back, a yes taken back since then would stand again: the [stop list](#keep-stops-after-an-older-backup) ends it. Look at `/agents` all the same.
 
 ## Save exact policy limits
 
@@ -844,7 +844,7 @@ An installation backup knows nothing of what was erased, withdrawn or sent after
 {"name":"muslin.archive.restore","arguments":{"payload":{"stops":{"schema":"muslin-stops/1","madeAt":"…"}},"idempotency_key":"stops-back-1"}}
 ```
 
-Save the whole `stops` object from the first answer as a private file and pass it back unchanged. Each call erases up to two participants or 20 imported records. Repeat it, each time with a new `idempotency_key`, until `inForce` is true. Then work through `pendingRemoval` and `stillHere`, the requests to an address that was erased. `notHere` counts what this backup does not hold: right for things made after it, wrong if it is everything. Mail that already left is recorded, so it does not go twice. Somebody who answered no, or stopped through their own link, is refused to every agent, also when the backup never knew them. A withdrawal you recorded for one channel closes that channel only. Keep every list: the next one holds the older marks, but only the IDs that are here.
+Save the whole `stops` object from the first answer as a private file and pass it back unchanged. Each call erases up to two participants or 20 imported records. Repeat it, each time with a new `idempotency_key`, until `inForce` is true. Then work through `pendingRemoval` and `stillHere`, the requests to an address that was erased. `notHere` counts what this backup does not hold: right for things made after it, wrong if it is everything. Mail that already left is recorded, so it does not go twice, and a lasting yes the owner took back ends again. A list made by 0.1.26 knows no lasting yes, so look at `/agents` after using one. Somebody who answered no, or stopped through their own link, is refused to every agent, also when the backup never knew them. A withdrawal you recorded for one channel closes that channel only. Keep every list: the next one holds the older marks, but only the IDs that are here.
 
 Read imports back with `muslin.asset.search` and at least one field, such as `{"imported": true, "inUse": true, "permission": "uncovered"}`. Each imported fact sits under `imported`, with the supplied evidence, what it amounts to today, its known uses and any request already made to the same address. `saidNo` names the records in which that address said no. Customer records need `studio:evidence:source`. Without it the supplied evidence is left out, and `withheld` counts every customer record held back, whatever you searched for. `{}` lists originals as before, without those a customer gave.
 

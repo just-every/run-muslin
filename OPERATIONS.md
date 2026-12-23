@@ -16,7 +16,7 @@ A backup is four private things. Keep them together, away from this computer. No
 3. **The code.** Your own branch with your branding, for example `git bundle create exports/DATE.bundle HEAD`.
 4. **The stop list.** While Muslin runs, the owner's agent with `studio:archive` (installer job `muslin-archive`) calls `muslin.archive.export` with `{"stops":true}` and saves the answer's `stops` as a private `.json` file. It says who was erased, what was stopped and which mail left, as IDs, one-way marks and your own sending address. If no agent has that access yet, read the list from the copy you prove the backup with. A new `rer agent-grant` for the same agent on the installation itself ends the requests of that agent that wait for a yes.
 
-Save a new stop list also after every erasure, withdrawal and "no", and keep the earlier ones. They are the only thing that keeps these true when an older backup comes back. After an erasure make a new full backup too, and ask the owner whether the older ones go.
+Save a new stop list also after every erasure, withdrawal and "no", and after you take a lasting yes back from agents. Keep the earlier ones. They are the only thing that keeps these true when an older backup comes back. After an erasure make a new full backup too, and ask the owner whether the older ones go.
 
 An export leaves out sign-in sessions and agent access. It holds everything else, waiting requests included.
 

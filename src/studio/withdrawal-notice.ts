@@ -67,7 +67,7 @@ export async function tellOwner(env: Bindings) {
   const mail = outgoing(env)
   if (!mail) return
   const due = await db.prepare(`SELECT n.withdrawal_id AS id FROM studio_withdrawal_notices n JOIN proof_withdrawals w ON w.id=n.withdrawal_id
-    WHERE n.state='due' AND w.created_at>? AND (n.attempts=0 OR n.at+${15 * MINUTE}*(1<<n.attempts)<=?) ORDER BY w.rowid LIMIT 20`)
+    WHERE n.state='due' AND w.created_at>? AND (n.attempts=0 OR n.at+${15 * MINUTE}*(1<<n.attempts)<=?) ORDER BY w.created_at, w.rowid LIMIT 20`)
     .bind(now - NEWS, now).all<{ id: string }>()
   for (const { id } of due.results) {
     const claimed = await db.prepare(`UPDATE studio_withdrawal_notices SET state='sending', attempts=attempts+1, at=? WHERE withdrawal_id=? AND state='due' RETURNING 1`)

@@ -10,7 +10,7 @@ export const NEWS = 7 * 86_400_000
 
 /** SQL for a withdrawal `w` that says again what the customer already withdrew. */
 export const repeated = `EXISTS (SELECT 1 FROM proof_withdrawals e
-  WHERE e.answer_id=w.answer_id AND e.rowid<w.rowid AND e.choice IN ('private_intake',w.choice)
+  WHERE e.answer_id=w.answer_id AND (e.created_at,e.rowid)<(w.created_at,w.rowid) AND e.choice IN ('private_intake',w.choice)
     AND (json_extract(e.request,'$.type')='withdraw' OR e.request=w.request AND e.choice=w.choice))`
 
 type Row = {
