@@ -10,8 +10,8 @@ import { contributionPage } from "./page.ts"
 import { readReviewClip } from "./clip-media.ts"
 import type { Packet } from "./requests.ts"
 import type { ReviewMaterial } from "./reviews.ts"
-import { pageTerms, recordedPermissions, writtenUses } from "./rights.ts"
-import { noNoes, type Choice, type Noes, type Specification } from "./terms.ts"
+import { recordedPermissions, writtenUses } from "./rights.ts"
+import { isOver, noNoes, sameUse, type Choice, type Noes, type Specification } from "./terms.ts"
 
 const headers = {
   "Cache-Control": "private, no-store",
@@ -88,11 +88,12 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
   const spec = unpack<Specification>(owner.specification)
   const answer = await getAnswer(db, owner.id, link.review_id)
   // The person can have said yes, and taken it back, on another page they were sent for the same request.
-  const [{ allowed, everythingEnded }, { records }, dated] = await Promise.all([
-    allowedUses(db, owner.id, studio),
-    recordedPermissions(db, owner.owner, { requestId: owner.id }, studio), pageTerms(db, owner.id),
+  const [{ allowed, past, everythingEnded }, { records }] = await Promise.all([
+    allowedUses(db, owner.id, studio), recordedPermissions(db, owner.owner, { requestId: owner.id }, studio),
   ])
-  const here = allowed.filter(use => use.answerId === answer?.id).map(use => dated(use.choice))
+  const here = allowed.filter(use => use.answerId === answer?.id).map(use => use.choice)
+  const written = answer ? writtenUses(records) : [], running = written.filter(use => !isOver(use.scope))
+  const told = ({ language, scope }: Omit<Choice, "id">) => ({ language, scope })
   // A list that cannot be read is said to be missing, never shown as empty. The receipt and the way to withdraw stay.
   const known = !answer || !studio.places ? undefined : await studio.places(owner.id).catch(error => {
     console.error("A customer's page cannot list where their words stand", error)
@@ -115,9 +116,12 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
     everythingEnded, allowed: here.map(choice => choice.id),
     // The dates of each allowed use today. Somebody may have written down an earlier end that the customer asked for.
     dates: Object.fromEntries(here.map(({ id, scope: { startsAt, endsAt } }) => [id, { startsAt, endsAt }])),
-    allowedElsewhere: allowed.filter(use => use.answerId !== answer?.id).map(use => dated(use.choice)),
+    allowedElsewhere: allowed.filter(use => use.answerId !== answer?.id).map(use => use.choice),
     // What they allowed in a mail or a call and a person here stands behind.
-    allowedByLetter: answer ? writtenUses(records).map(({ language, scope }) => ({ language, scope })) : [],
+    allowedByLetter: running.map(told),
+    // What they allowed until a day that has passed, wherever they said so, and did not allow for longer since.
+    past: answer ? [...past.map(use => use.choice), ...written.filter(use => !running.includes(use))]
+      .filter(({ scope }) => ![...allowed.map(use => use.choice), ...running].some(use => sameUse(use.scope, scope))).map(told) : [],
     letters: await studio.letters?.said(spec.participant.contact),
   }
 }

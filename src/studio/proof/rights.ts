@@ -445,7 +445,7 @@ export const waits = (record: RecordedYes) => stands(record) && !record.confirme
 /** The yeses from a mail or a call that count today, each use once and with the dates that stand for it now. */
 export const writtenUses = (records: RecordedYes[]) => records.filter(record => record.confirmed && stands(record) && !record.shortens)
   .filter((record, at, all) => !all.slice(at + 1).some(next => next.sourceId === record.sourceId && sameUse(next.scope, record.scope)))
-  .map(({ recordId, language, scope, period }) => ({ id: recordId, language, scope: { ...scope, ...period } }))
+  .map(({ recordId, language, scope, period, revision }) => ({ id: recordId, language, scope: { ...scope, ...period }, revision }))
 
 /** The requests that hold a yes somebody wrote down, and whether one of them still waits for a person to read it. */
 export async function writtenYes(db: Db, actor: string, known: Noes) {
@@ -535,13 +535,6 @@ export async function against(
   if (!source) return { refused: null, back: [] }
   const { after, everything, back } = laterNoes(known(requestId), source, revision)
   return { refused: everything.length ? "final" : after({ scope, at: now() }).length ? "later" : null, back: back(scope) }
-}
-
-/** The uses given on the page, each with the dates that stand for it now that somebody may have written down an earlier end. */
-export async function pageTerms(db: Db, requestId: string) {
-  const records = (await recordsOf(db, [requestId]))(requestId).filter(({ onPage }) => onPage).flatMap(({ records }) => records)
-    .filter(record => record.current && !record.revision)
-  return (choice: Choice): Choice => ({ ...choice, scope: { ...choice.scope, ...period(choice, records) } })
 }
 
 /** These grants come from the exact original answer or an authentic review of the exact excerpt. */

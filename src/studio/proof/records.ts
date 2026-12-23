@@ -104,6 +104,12 @@ export function period(terms: Terms, records: Said[]) {
     { startsAt: terms.scope.startsAt, endsAt: terms.scope.endsAt })
 }
 
+/** The uses given on the page, each with the dates that stand for it now that somebody may have written down an earlier end. */
+export function pageTerms(words: Words[]) {
+  const records = words.filter(({ onPage }) => onPage).flatMap(({ records }) => records).filter(record => record.current && !record.revision)
+  return (choice: Choice): Choice => ({ ...choice, scope: { ...choice.scope, ...period(choice, records) } })
+}
+
 /** Whether a record only takes days away from a use that was given already and still stood. Nobody has to stand behind that. */
 export function shortens(record: Said, terms: Terms, between: Said[]) {
   if (record.outcome !== "granted" || change(terms, record) !== "dates" || between.some(other => change(terms, other) === "ends")) return false

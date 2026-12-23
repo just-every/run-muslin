@@ -27,6 +27,9 @@ export type Use = Pick<Scope, "publisher" | "purpose" | "channel" | "territory" 
 export const sameUse = (one: Use, other: Use) =>
   (["publisher", "purpose", "channel", "territory", "audience"] as const).every(field => one[field] === other[field])
 
+/** Whether a use is over by its own end date. */
+export const isOver = ({ endsAt }: Pick<Scope, "endsAt">, at = new Date().toISOString()) => !!endsAt && at >= endsAt
+
 /** A use that ended because the customer took it back in a mail or a call. The studio keeps these, this module does not. */
 export interface ClosedUse { sourceId: string; scope: Use; at: number }
 

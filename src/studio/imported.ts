@@ -57,8 +57,9 @@ async function heardIn(db:D1Database,{id,owner,name,at,declined,back}:Heard){
  const heard=[...closed.map(no=>no.at),...back===null?[]:[back],...noes.map(no=>no.at),
   ...records.flatMap(record=>record.own&&record.outcome==='granted'&&record.confirmed?[Date.parse(record.givenAt)]:[])]
  if(at===null&&!heard.length)return null
- const {allowed,refusedByLetter}=await allowedUses(db,id,known)
- const left=allowed.length>0||writtenUses(records).length>0
+ const {allowed,past,refusedByLetter}=await allowedUses(db,id,known)
+ // A yes that ran until its last day is no no.
+ const left=allowed.length+past.length>0||writtenUses(records).length>0
  return {at:Math.max(at??0,...heard),no:!!back||!left&&(!!declined||refusedByLetter||closed.length>0||at===null&&(noes.length>0||records.some(record=>record.refusedSince)))}
 }
 /** Whether this address last said no to anybody here: it declined the request it was last heard in, took back everything it

@@ -73,6 +73,12 @@ export const browser = String.raw`(() => {
     finally { control.disabled = false; }
   }
 
+  // A use stops at the moment in endsAt. At midnight UTC that is the end of the day before.
+  const lastDay = at => {
+    const whole = at.endsWith("T00:00:00.000Z");
+    return whole ? new Date(Date.parse(at) - 1).toLocaleDateString([], { dateStyle: "long", timeZone: "UTC" }) + " (UTC)"
+      : new Date(at).toLocaleString([], { dateStyle: "long", timeStyle: "short" });
+  };
   const editWords = ${JSON.stringify(editWords)};
   const conditions = s => [
     ["Shown by", s.publisher], ["Where", s.channel + ", " + s.territory], ["To whom", s.audience], ["What for", s.purpose],
@@ -80,7 +86,7 @@ export const browser = String.raw`(() => {
     ...(s.handoffs ? [["Copies for", s.handoffs.join(", ")]] : []),
     ["Named as", s.attribution], ...(s.disclosure ? [["Said beside it", s.disclosure]] : []),
     ["From", s.startsAt ? new Date(s.startsAt).toLocaleString() : "Your yes"],
-    ["Until", (s.endsAt ? new Date(s.endsAt).toLocaleString() + ", or until you" : "You") + " take it back"],
+    s.endsAt ? ["Last day", lastDay(s.endsAt) + ", or until you take it back"] : ["Until", "You take it back. It has no end date"],
   ];
   function term(heading, language, entries) {
     const item = node("div", "", "term"), definition = node("dl");
@@ -104,6 +110,10 @@ export const browser = String.raw`(() => {
   function standing(data) {
     return { over: data.everythingEnded, allowed: data.response.choices.filter(choice => data.allowed.includes(choice.id))
       .map(choice => ({ ...choice, scope: { ...choice.scope, ...data.dates[choice.id] } })) };
+  }
+  // Whether every use they allowed has passed its last day, so that none runs any more.
+  function over(data) {
+    return data.past.length > 0 && !data.allowed.length && !data.allowedElsewhere.length && !data.allowedByLetter.length;
   }
   // The page of the first answer takes everything back, also from somebody who declined there and said yes in a mail later.
   function takesAll(data) {
@@ -196,7 +206,7 @@ ${recorderScript}
     briefing.append(node("p", !data.response ? "Answer by " + by + "." + (data.review && !data.choices.length ? ""
       : " Keep this link. You can send one answer, and later take back what you allowed on the same page.")
       : all || data.response.choices.length ? "Your answer cannot be changed here. To say it differently, write to " + data.requester + ". Keep this link: with it you can "
-        + (!left.over && (all || left.allowed.length) ? "take back what you allowed." : "read this receipt again.")
+        + (left.over || !all && !left.allowed.length ? "read this receipt again." : over(data) ? "take back everything you sent." : "take back what you allowed.")
         : "Link expires " + by + ".", "detail"));
     grid.append(briefing, data.response ? readback(data) : compose(data));
     content.replaceChildren(...(data.response ? takenBack(data) : []), grid, ...(data.letters ? [letters(data)] : []));
