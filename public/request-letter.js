@@ -6,6 +6,8 @@ const area=()=>modal.querySelector('.fields')
 const fail=error=>{modal.querySelector('[role=alert]').textContent=error.message}
 const left={sent:'Mailed',not_sent:'Not sent',uncertain:'Unknown whether it left',pending:'Being sent'}
 
+const named=uses=>uses.map(({id})=>'“'+id+'”').join(', ')
+
 /** The private link, to give to the customer by hand. */
 function copyLink(url){
  const row=el('div','','copy'),input=el('input'),said=el('span','','sub')
@@ -81,6 +83,8 @@ async function show(place,{requestId,linkId},refresh){
   box.onchange=()=>{send.disabled=!box.checked}
   place.append(sure)
  }
+ // The whole of it stands above the link, and a long letter pushes that out of sight.
+ if(letter.managedIssues.length)place.append(el('strong','Before you send this: no link of Muslin could show '+named(letter.managedIssues)+', even after a yes. The top of this window says how to change that.'))
  place.append(send)
 }
 
@@ -90,7 +94,7 @@ function unusable(issues){
  if(!issues.length||!place)return
  place.replaceChildren(...[...new Set(issues.map(({issue})=>issue))].map(issue=>{
   const said=el('p')
-  said.append(el('strong','Even after a yes, no link of Muslin could show '+issues.filter(use=>use.issue===issue).map(({id})=>'“'+id+'”').join(', ')+'.'),' '+issue)
+  said.append(el('strong','Even after a yes, no link of Muslin could show '+named(issues.filter(use=>use.issue===issue))+'.'),' '+issue)
   return said
  }),el('p','To change that, copy this into a new request and correct it there.'+(area().querySelector('.cancel')?' Then cancel this one.':'')),again)
 }
