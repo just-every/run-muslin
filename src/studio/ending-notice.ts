@@ -35,7 +35,7 @@ function compose(env: Bindings, use: Ending, copies: Copies, cuts: Map<string, N
     ...part(over ? 'Closed by Muslin. The picture no longer loads' : 'Muslin closes these by itself. The picture then no longer loads', list(copies.filter(copy => copy.kind === 'managed'),
       copy => `The page around it can still show its description or a caption${use.requestId ? ' with their words' : ''}. ${line(copy.controller)} has to take that out.`)),
     ...copies.length ? [] : ['Nothing recorded in Muslin shows it.'],
-    ...part('What else they allow', use.others.map(other => `- ${place(other.channel)}: ${other.endsAt ? 'last day ' + lastDay(other.endsAt) : 'no end date'}`)),
+    ...part('What else they allow', use.others.map(other => `- ${place(other.channel)}${other.but ? ', ' + other.but : ''}: ${other.endsAt ? 'last day ' + lastDay(other.endsAt) : 'no end date'}`)),
     use.longer ? 'They have allowed the same use for longer since, so you need not ask again. What is up now stays under the earlier yes and closes with it. To go on, make a new version under the newer one.'
       : use.requestId ? `To go on after that day, ask them ${over ? 'again' : 'before it ends'}: in Muslin, choose + and then Collect a story. Then make a new version under the new yes. What is up now does not come back by itself.`
       : 'To go on after that day, write down the new permission in Muslin, unless it is there already, and make a new version under it. What is up now does not come back by itself.',
@@ -132,7 +132,7 @@ export async function endingUses(store: Store, mail: boolean, owner?: string, kn
     left: left.map(copy => ({ placementId: copy.id, ...copy.deliveryId && { deliveryId: copy.deliveryId }, kind: copy.kind, destination: copy.destination,
       controller: copy.controller, url: copy.url, status: copy.status, next: next(copy, use) })),
     // A use without an end date says so. It never stands here as a guess.
-    ...use.requestId && { stillAllowed: use.others.map(({ channel, endsAt }) => ({ channel, lastDay: endsAt ? lastDay(endsAt) : 'no end date' })) },
+    ...use.requestId && { stillAllowed: use.others.map(({ channel, endsAt, but }) => ({ channel, ...but && { but }, lastDay: endsAt ? lastDay(endsAt) : 'no end date' })) },
     ...use.longer && { allowedForLonger: true },
     toGoOn: use.longer ? 'The customer has allowed this use for longer since, so do not ask again. Make and publish a new version under that newer yes. What is up now closes all the same.'
       : use.requestId ? 'Ask the customer for a new yes in a new request, then make and publish a new version under it. What is up now closes all the same.'

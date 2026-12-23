@@ -49,9 +49,11 @@ export async function studio(t, bindings = MAIL) {
     token = await f.authorize('agent-' + days, ['studio:read', 'studio:edit', 'studio:rights', 'studio:delivery', 'studio:removal', ...scopes].join(' '))
   }
   /** One customer is asked for each use in `ends`, with its end or none, and says yes to those in `takes`. */
-  async function customer(key, ends, takes = Object.keys(ends)) {
-    const { requestId, linkId } = await tool('proof.request.prepare', { key, participant: { name: NAME, contact: key + '@customer.example' }, prompts: ['What changed?'], recordingTerms: 'Private until you choose a use.',
-      choices: Object.entries(ends).map(([channel, endsAt]) => ({ id: channel, language: `You may use this on ${channel}.`, scope: { ...use, channel, edits: ['verbatim', 'technical'], attribution: NAME, ...endsAt && { endsAt } } })) })
+  const customer = (key, ends, takes) => answered(key, Object.entries(ends).map(([channel, endsAt]) =>
+    ({ id: channel, language: `You may use this on ${channel}.`, scope: { ...use, channel, edits: ['verbatim', 'technical'], attribution: NAME, ...endsAt && { endsAt } } })), takes)
+  /** The same with each choice written out. */
+  async function answered(key, choices, takes = choices.map(({ id }) => id)) {
+    const { requestId, linkId } = await tool('proof.request.prepare', { key, participant: { name: NAME, contact: key + '@customer.example' }, prompts: ['What changed?'], recordingTerms: 'Private until you choose a use.', choices })
     const link = (await native('proof.request.packet', { requestId, linkId })).packet.url, at = new URL(link)
     const page = async (path, body) => {
       const response = await f.request(at.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + at.hash.slice(1) }, ...body && { body: { name: NAME, ...body } } })
@@ -66,7 +68,14 @@ export async function studio(t, bindings = MAIL) {
     /** They write that one use may run until `endsAt`, or for good, and a person stands behind the letter. */
     const letter = (channel, endsAt, expectedVersion = 0) => native('rights.record_evidence', { requestId, subject: { kind: 'source', id: sourceId }, key: 'letter-' + expectedVersion, expectedVersion, outcome: 'granted',
       authority: { holder: NAME, capacity: 'Wrote it', evidence: 'Letter' }, language: 'Keep it for the year.', scope: { ...use, channel, edits: ['verbatim', 'technical'], attribution: NAME, ...endsAt && { endsAt } } })
-    return { requestId, sourceId, assetId, link, page, make, letter, withdraw: choice => page('withdraw', { key: 'stop-' + choice, choice, type: 'withdraw' }) }
+    /** They mail other words, and say in the same mail that those may stay on `channel`, until `endsAt` or for good. */
+    const mailed = async (channel, endsAt) => {
+      const other = await native('proof.source.attach', { requestId, key: 'mail', kind: 'business_evidence', text: 'The office is calmer too.', speaker: NAME, sourceRef: 'Mail 9', custodian: 'Owner', capturedAt: new Date(now()).toISOString(), identityEvidence: 'Known address' })
+      await native('rights.record_evidence', { requestId, subject: { kind: 'source', id: other.sourceId }, key: 'mail', expectedVersion: 0, outcome: 'granted',
+        authority: { holder: NAME, capacity: 'Wrote it', evidence: 'Mail 9' }, language: 'These words may stay.', scope: { ...use, channel, edits: ['verbatim', 'technical'], attribution: NAME, ...endsAt && { endsAt } } })
+      return tool('asset.ingest', { requestId, sourceId: other.sourceId })
+    }
+    return { requestId, sourceId, assetId, link, page, make, letter, mailed, withdraw: choice => page('withdraw', { key: 'stop-' + choice, choice, type: 'withdraw' }) }
   }
   async function settled(count) {
     for (let i = 0; i < 100 && mail.length < count; i++) await new Promise(done => setTimeout(done, 20))
@@ -104,5 +113,5 @@ export async function studio(t, bindings = MAIL) {
     await tab.goto(url)
     return tab
   }
-  return { ...f, tool, native, on, mail, provider, customer, settled, spent, notices, daily, share, post, status, open, session: () => cookie }
+  return { ...f, tool, native, on, mail, provider, customer, answered, settled, spent, notices, daily, share, post, status, open, session: () => cookie }
 }

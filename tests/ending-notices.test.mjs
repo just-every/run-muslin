@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { said, shot, stops, studio } from './ending-studio.mjs'
+import { NAME, said, shot, stops, studio, use } from './ending-studio.mjs'
 import { origin, swatch } from './studio-worker.mjs'
 
 // Run after pnpm run build. Which ends the owner and their agent hear of, when many come together or something changes in between.
@@ -65,6 +65,42 @@ test('a use allowed for longer since is told of while a copy still ends on the e
   assert.equal(await f.daily(), undefined)
   await f.on(30)
   assert.equal(await f.status(link.url), 200)
+})
+
+test('a longer yes to other words of the same person does not stand in for the one that ends', async t => {
+  const f = await studio(t), end = stops(20)
+  const dana = await f.customer('dana', { website: end }), link = await f.share(await dana.make('website'))
+  await dana.mailed('website')
+  // Nothing of Omar's is up, and their other words end on the same day.
+  const omar = await f.customer('omar', { website: end }), card = await omar.mailed('website', end)
+  const other = await f.share(await f.tool('variant.make', { assetId: card.id, ...use, channel: 'website', format: 'contribution' }))
+  await f.on(10)
+  await f.scheduled()
+  await f.settled(3)
+  for (const { text } of f.mail) {
+    assert.match(text, /What else they allow\n- your website, for other words of theirs: (no end date|last day)[\s\S]+ask them before it ends/)
+    assert.doesNotMatch(text, /need not ask again/)
+  }
+  const uses = await f.daily()
+  assert.ok(uses.every(use => !use.allowedForLonger && use.stillAllowed[0].but === 'for other words of theirs'))
+  // Each copy stands under the words it shows.
+  assert.deepEqual(uses.map(({ requestId, left }) => [requestId, left.map(copy => copy.placementId)]).sort((a, b) => b[1].length - a[1].length).map(String).sort(),
+    [[dana.requestId, link.id], [omar.requestId, other.id], [omar.requestId, '']].map(String).sort())
+})
+
+test('a longer yes on other terms does not stand in for the one that ends', async t => {
+  const f = await studio(t), end = stops(5), terms = { language: 'You may use this in ads.' }
+  const scope = { ...use, channel: 'paid', edits: ['verbatim', 'technical'], attribution: NAME }
+  const offers = { handoffs: { handoffs: ['Google Ads/Kim'] }, disclosure: { disclosure: 'Gift' }, attribution: { attribution: 'Dana O.' } }
+  for (const [key, more] of Object.entries(offers)) await f.answered(key, [{ ...terms, id: 'until', scope: { ...scope, ...more, endsAt: end } }, { ...terms, id: 'always', scope }])
+  // The order of a list is no other term.
+  const pairs = ['Google Ads/Kim', 'Meta/Lee']
+  await f.answered('order', [{ ...terms, id: 'until', scope: { ...scope, handoffs: pairs, endsAt: end } }, { ...terms, id: 'always', scope: { ...scope, handoffs: pairs.toReversed() } }])
+  await f.scheduled()
+  await f.settled(3)
+  const uses = await f.daily()
+  assert.deepEqual(uses.map(use => [use.allowedForLonger, use.stillAllowed]), Object.keys(offers).map(() => [undefined, [{ channel: 'paid', but: 'on other terms', lastDay: 'no end date' }]]))
+  assert.ok(f.mail.every(({ text }) => /- paid ads, on other terms: no end date[\s\S]+ask them before it ends/.test(text)))
 })
 
 test('a last day that moves after the mail left is told of once more', async t => {
