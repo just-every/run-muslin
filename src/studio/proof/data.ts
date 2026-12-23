@@ -52,6 +52,9 @@ export function plainName(name: string): boolean {
   return seen.length <= 60 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}/\\@:]|[.。]\p{L}{2}/u.test(seen)
 }
 
+/** Whether words hold a private link together with its key, also over two lines as mail programs break it. Whoever reads it can answer and withdraw on that page. */
+export const holdsPrivateLink = (words: string): boolean => /(?:\/|%2f)contribute(?:\/|%2f).{0,200}[a-f0-9]{64}/i.test(words.replace(/\s+/g, ""))
+
 export function literal(value: unknown, label: string, max: number): string {
   text(value, label, max)
   return value as string

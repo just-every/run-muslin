@@ -7,6 +7,7 @@ import {CardError,getCardLayout,type CardFormat} from './creative/index.ts'
 import {encodePng} from './creative/png.ts'
 import {Raster} from './creative/raster.ts'
 import {drawText,planText} from './creative/typography.ts'
+import {holdsPrivateLink} from './proof/data.ts'
 import {withoutDetails} from './proof/media-formats.ts'
 import {field,hash,Refusal,Store,type Input} from './store.ts'
 
@@ -73,7 +74,8 @@ export async function renderParticipant(store:Store,input:Input){
  const {disclosures,bindings:[custody]}=requireUse(grants.filter(grant=>grant.id===grantId),use)
  const {asset,bytes}=await read(store.db,assetId)
  const disclosure=disclosures.join(' · ')
- const wording=cardFormat?new TextDecoder().decode(bytes):''
+ const wording=binding.medium==='text'?new TextDecoder().decode(bytes):''
+ if(holdsPrivateLink(wording))throw new Refusal('These words hold a private link with its key. Publish a quote that leaves the link out')
  const output=cardFormat&&brief?await quoteCard(cardFormat,wording,disclosure,brief):document(bytes,asset.mime,disclosure)
  const cut:Cut & {custody:CustodyReference}={
   use,briefId:brief?.id??'',format:cardFormat??'contribution',hook:'Customer contribution',

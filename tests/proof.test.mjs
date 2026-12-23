@@ -238,6 +238,11 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   assert.match(await refusal({ name: "Synthetic", text: "", recordingAccepted: false }),
     /full name.*Synthetic participant\. Write your answer or add a recording\. Tick “I agree to this”/)
   assert.equal((await capability(link, "answer", recording(payload, Buffer.from("not a wave")))).status, 400)
+  // Their own private link never goes into words that can become public.
+  for (const own of [link, link.replace("#", "#\n")]) {
+    const shared = await capability(link, "answer", { ...payload, text: "This is my page: " + own + " Thanks." })
+    assert.deepEqual([shared.status, /Take the link out/.test((await shared.json()).message)], [400, true])
+  }
   assert.equal((await operate("proof.response.read", base)).response, null)
 
   const bytes = wav()

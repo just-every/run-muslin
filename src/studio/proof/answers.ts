@@ -1,5 +1,5 @@
 import {
-  conflict, digest, flag, id, invalid, json, key, linkOpen, missing, now, object, oneOf, owned, rows, sqlNow, text, unpack,
+  conflict, digest, flag, holdsPrivateLink, id, invalid, json, key, linkOpen, missing, now, object, oneOf, owned, rows, sqlNow, text, unpack,
   type AnswerRow, type Db, type LinkRow, type RequestRow, type ReviewRow,
 } from "./data.ts"
 import { allowedUses } from "./allowed-uses.ts"
@@ -137,6 +137,9 @@ export async function submitAnswer(
   }
   const existing = await getAnswer(db, request.id, link.review_id)
   if (existing) return replay(existing)
+  if (holdsPrivateLink(originalText)) {
+    return invalid("Your words hold a private link. Whoever reads it could answer for you. Take the link out and send them again.")
+  }
   const original = upload ? await storeOriginal(binding, request.id, upload) : null
   const answerId = id()
   let saved: AnswerRow | null
