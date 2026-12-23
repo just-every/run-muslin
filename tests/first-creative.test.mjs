@@ -100,7 +100,7 @@ test('an agent takes one product capture to two live versions and compares their
   assert.match(person.headers.get('content-type'), /^text\/html/)
   const unknown = await request('/share/' + '0'.repeat(40) + '/go', { redirect: 'manual', headers: { Accept: 'text/html' } })
   const said = await person.text()
-  assert.match(said, /This link is no longer in use/)
+  assert.match(said, /This link is closed/)
   assert.equal(await unknown.text(), said)
   // What was counted stays, and a closed link adds nothing.
   assert.deepEqual(await visits(), brought)

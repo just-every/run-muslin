@@ -98,10 +98,9 @@ export const browser = String.raw`(() => {
         option.language, lists[i].filter(([field]) => !shared.has(field)))),
     ];
   }
-  // A yes ends with the first request about it. The one for the private answer ends every use of it.
+  // What of this answer the person can still take back here.
   function standing(data) {
-    const ended = new Set(data.withdrawals.map(entry => entry.choice)), over = ended.has("private_intake");
-    return { over, allowed: over ? [] : data.response.choices.filter(choice => !ended.has(choice.id)) };
+    return { over: data.everythingEnded, allowed: data.response.choices.filter(choice => data.allowed.includes(choice.id)) };
   }
   // Two uses on one channel differ in something. Name the first condition that the other does not share.
   function called(option, options) {

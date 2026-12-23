@@ -2,6 +2,7 @@ import {
   conflict, digest, flag, id, invalid, json, key, linkOpen, missing, now, object, oneOf, owned, rows, sqlNow, text, unpack,
   type AnswerRow, type Db, type LinkRow, type RequestRow, type ReviewRow,
 } from "./data.ts"
+import { allowedUses } from "./allowed-uses.ts"
 import {
   discardOriginal, inspectUpload, originalInfo, readOriginal, storeOriginal, type Original,
 } from "./media.ts"
@@ -70,20 +71,13 @@ export async function readAnswer(db: Db, actor: string, input: Record<string, un
   }
   const review = reviewId ? await db.prepare(`SELECT id, revision_id, version, terms FROM proof_reviews
     WHERE id = ?`).bind(reviewId).first<ReviewRow>() : null
-  const response = answerView(answer), withdrawals = await withdrawalList(db, answer.id)
+  // An answer that an agent reads again under an earlier approval leaves out every withdrawal recorded since.
+  // `endedUses` is one word and always the present state, so the agent still learns that uses have ended.
   return {
-    requestId: request.id, endedUses: endedUses(response.choices, withdrawals), response,
+    requestId: request.id, endedUses: (await allowedUses(db, request.id)).endedUses, response: answerView(answer),
     revision: review ? { id: review.revision_id, version: review.version, offered: unpack<Choice[]>(review.terms) } : null,
-    withdrawals,
+    withdrawals: await withdrawalList(db, answer.id),
   }
-}
-
-/** An answer that an agent reads again under an earlier approval leaves out every withdrawal recorded since.
- * This one word is always the present state, so the agent still learns that uses have ended. */
-export function endedUses(choices: Choice[], withdrawals: { choice: string }[]): "none" | "some" | "all" {
-  const ended = new Set(withdrawals.map(entry => entry.choice))
-  if (!ended.size) return "none"
-  return ended.has("private_intake") || choices.every(option => ended.has(option.id)) ? "all" : "some"
 }
 
 /** `unmet` holds what else is still missing, so that one refusal names all of it. */

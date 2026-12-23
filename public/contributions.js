@@ -53,14 +53,15 @@ function inspect(row,refresh){
   const everything=status.withdrawals.find(w=>w.choice==='private_intake')
   list.append(el('h3',row.name+' · '+(everything?'everything taken back':status.state)))
   for(const w of status.withdrawals){
-   const term=response?.choices.find(term=>term.id===w.choice)
-   list.append(el('strong',(w.request.type==='narrow'?'Asked to allow less: ':'Took back: ')+(w.choice==='private_intake'?'everything':term?.scope.channel??w.choice)+' · '+new Date(w.created_at).toLocaleString()))
+   // A review has terms of its own, which can carry the same ID as one of the first answer.
+   const term=w.reviewId?null:response?.choices.find(term=>term.id===w.choice)
+   list.append(el('strong',(w.request.type==='narrow'?'Asked to allow less: ':'Took back: ')+(w.choice==='private_intake'?'everything':term?.scope.channel??w.choice)+(w.reviewId?', for a piece they checked':'')+' · '+new Date(w.created_at).toLocaleString()))
    if(w.request.note)list.append(el('p',w.request.note))
   }
   if(response){
    list.append(el('p',response.originalText||response.comment),el('p',response.receiptId,'sub'))
    for(const term of response.choices){
-    const ended=everything??status.withdrawals.find(w=>w.choice===term.id)
+    const ended=everything??status.withdrawals.find(w=>!w.reviewId&&w.choice===term.id)
     list.append(el('p',(ended?'No longer allowed: ':'')+term.language))
     if(response.outcome!=='returned'||!term.scope.edits.includes('verbatim')||ended)continue
     for(const medium of ['text','recording']){

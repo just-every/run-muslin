@@ -110,6 +110,10 @@ export const linkOpen = `l.revoked_at IS NULL AND (l.expires_at > ${sqlNow} OR E
     AND (a.outcome = 'returned' OR EXISTS (SELECT 1 FROM json_each(a.evidence, '$.choices') c
       WHERE COALESCE(unixepoch(json_extract(c.value, '$.scope.endsAt'), 'subsec') * 1000 > ${sqlNow}, 1)))))`
 
+/** Whether the customer took back everything they gave for a request. Nothing about it is sent to them after that. */
+export const tookAllBack = (request: string) => `EXISTS (SELECT 1 FROM proof_answers a JOIN proof_withdrawals w ON w.answer_id = a.id
+  WHERE a.request_id = ${request} AND a.review_id IS NULL AND w.choice = 'private_intake')`
+
 export async function digest(value: string | ArrayBuffer): Promise<string> {
   const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value
   const hash = await crypto.subtle.digest("SHA-256", bytes)

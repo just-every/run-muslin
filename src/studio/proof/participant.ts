@@ -1,3 +1,4 @@
+import { allowedUses } from "./allowed-uses.ts"
 import { answerView, getAnswer, requestWithdrawal, submitAnswer, withdrawalList } from "./answers.ts"
 import {
   digest, id, invalid, linkOpen, missing, now, ProofError, secureOrigin, unpack,
@@ -80,6 +81,8 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
   }
   const spec = unpack<Specification>(owner.specification)
   const answer = await getAnswer(db, owner.id, link.review_id)
+  // The person can have said yes, and taken it back, on another page they were sent for the same request.
+  const { allowed, everythingEnded } = await allowedUses(db, owner.id)
   return {
     requester: unpack<Packet>(link.packet).requester,
     participant: spec.participant.name,
@@ -92,6 +95,8 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
     mediaAvailable: answering(link),
     response: answer ? answerView(answer) : null,
     withdrawals: answer ? await withdrawalList(db, answer.id) : [],
+    everythingEnded, allowed: allowed.filter(use => use.answerId === answer?.id).map(use => use.choice.id),
+    allowedElsewhere: allowed.filter(use => use.answerId !== answer?.id).map(use => use.choice),
   }
 }
 

@@ -310,8 +310,8 @@ test('a person who opens a closed link reads a sentence, also once the customer 
     assert.match(await answer.text(), words)
   }
   const both = async () => {
-    await read(page.url, /This link is no longer in use.*What was here has been taken down/)
-    await read(post.visitUrl, /This link is no longer in use.*The picture you pressed has been taken down/)
+    await read(page.url, /This link is closed.*What was here has been taken down, or is not open to everyone/)
+    await read(post.visitUrl, /This link is closed.*The picture you pressed has been taken down, or is not open to everyone/)
   }
   await both()
   // Her picture and words go at once. The post stays recorded until somebody says that it is down.

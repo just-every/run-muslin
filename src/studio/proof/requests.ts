@@ -2,7 +2,7 @@ import type { StandingGuard } from "../../modules/agent-door/index.ts"
 import { withdrawalView, type WithdrawalRow } from "./answers.ts"
 import { readReviewClip } from "./clip-media.ts"
 import {
-  conflict, digest, id, integer, invalid, json, key, linkOpen, missing, now, owned, plainName, rows, sqlNow, text, unpack,
+  conflict, digest, id, integer, invalid, json, key, linkOpen, missing, now, owned, plainName, rows, sqlNow, text, tookAllBack, unpack,
   type Db, type LinkRow, type RequestRow, type ReviewRow,
 } from "./data.ts"
 import { intakeHeading, printedChoice, specification, type Choice, type Specification } from "./terms.ts"
@@ -187,13 +187,16 @@ async function attemptReceipt(db: Db, attempt: TransportRow) {
   return transportView(attempt, link.packet_digest, evidence)
 }
 
-/** The ten newest answers to any request of this operator, so nobody has to ask for each request to find a new one. */
-export async function latestAnswers(db: Db, actor: string) {
+/** The ten newest answers to any request of this operator, so nobody has to ask for each request to find a new one.
+ *  `named` adds who answered, for a reader who may also read the answers. */
+export async function latestAnswers(db: Db, actor: string, named: boolean) {
   const found = await rows<{ requestId: string; participant: string; reviewId: string | null; outcome: string; at: number }>(db,
     `SELECT r.id AS requestId, json_extract(r.specification, '$.participant.name') AS participant, a.review_id AS reviewId, a.outcome, a.created_at AS at
     FROM proof_answers a JOIN proof_requests r ON r.id = a.request_id
     WHERE r.owner = ? ORDER BY a.created_at DESC, a.rowid DESC LIMIT 10`, actor)
-  return found.map(({ reviewId, at, ...answer }) => ({ ...answer, ...(reviewId && { reviewId }), at: new Date(at).toISOString() }))
+  return found.map(({ requestId, participant, reviewId, outcome, at }) => ({
+    requestId, ...(named && { participant }), ...(reviewId && { reviewId }), outcome, at: new Date(at).toISOString(),
+  }))
 }
 
 export async function requestStatus(db: Db, actor: string, input: Record<string, unknown>) {
@@ -245,6 +248,7 @@ export async function reserveSend(db: Db, actor: string, input: Record<string, u
     SELECT ?, l.request_id, l.id, ?, ?, ?, ?, ?
     FROM proof_links l WHERE l.id = ? AND l.revoked_at IS NULL AND l.expires_at > ${sqlNow}
       AND NOT EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id = l.request_id AND a.review_id IS l.review_id)
+      AND NOT ${tookAllBack("l.request_id")}
       AND (? = 'follow_up') = EXISTS (SELECT 1 FROM proof_transport t WHERE t.link_id = l.id AND t.state = 'sent')${whileStanding(standing)}
     ON CONFLICT DO NOTHING`)
     .bind(attemptId, clientKey, intent, transport, actor, now(), link.id, intent, ...standing?.values ?? []).run()
@@ -276,7 +280,8 @@ export async function dispatchable(db: Db, actor: string, attemptId: string, pac
     JOIN proof_requests r ON r.id=t.request_id
     WHERE t.id=? AND t.actor=? AND r.owner=? AND t.state='pending'
       AND l.packet_digest=? AND l.revoked_at IS NULL AND l.expires_at>${sqlNow}
-      AND NOT EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id=t.request_id AND a.review_id IS l.review_id)${whileStanding(standing)}`)
+      AND NOT EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id=t.request_id AND a.review_id IS l.review_id)
+      AND NOT ${tookAllBack("t.request_id")}${whileStanding(standing)}`)
     .bind(attemptId, actor, actor, packetSha256, ...standing?.values ?? []).first()
 }
 

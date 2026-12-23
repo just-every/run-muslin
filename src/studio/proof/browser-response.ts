@@ -146,7 +146,16 @@ export const responseScript = String.raw`
     if (allowed.length) {
       section.append(node("h3", "Publication uses you allow"), ...uses(allowed));
     } else if (r.outcome === "returned" || r.outcome === "confirmed") {
-      section.append(node("p", r.choices.length ? "You allow no use any more." : "You granted no publication permission."));
+      section.append(node("p", !r.choices.length ? "You granted no publication permission."
+        : data.allowedElsewhere.length ? "You allow none of the uses on this page any more." : "You allow no use any more."));
+    }
+    if (over && !data.withdrawals.some(entry => entry.choice === "private_intake")) {
+      section.append(paragraph("You took back everything you sent, on the page where you first answered. That ended the uses on this page too."));
+    }
+    if (data.allowedElsewhere.length) {
+      section.append(node("h3", "You also allow, on another page you were sent"), ...uses(data.allowedElsewhere),
+        paragraph("To take one of these back, open the link in the mail that asked for it."
+          + (r.outcome === "returned" ? " Taking back everything here ends them too." : "")));
     }
     for (const entry of data.withdrawals) {
       const use = r.choices.find(choice => choice.id === entry.choice);

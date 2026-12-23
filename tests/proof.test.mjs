@@ -564,7 +564,7 @@ test("decline records no terms, and expiry is checked on the current link", asyn
   assert.equal((await capability(waiting.packet.url, "answer", { name: participantName, outcome: "declined" })).status, 404)
 })
 
-test("a yes stays proven by the mail it answered, as Muslin 0.1.27 worded it", () => {
+test("a yes stays proven by the mail it answered, as Muslin 0.1.28 worded it", () => {
   const sent = `Private intake terms
 Private until you choose a use.
 

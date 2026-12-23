@@ -126,7 +126,7 @@ export function printedChoice(choice: Choice): string {
   ].join("; ") + ")"
 }
 
-/** What a mail sent by Muslin 0.1.27 or earlier said for the same terms. */
+/** What a mail sent by Muslin 0.1.28 or earlier said for the same terms. */
 function printedBefore(choice: Choice): string {
   const s = choice.scope
   return [

@@ -49,7 +49,7 @@ Dispatch the stored `packet.to`, `packet.subject` and `packet.body` verbatim und
 
 | Action | Input and result |
 | --- | --- |
-| `proof.response.read` | `requestId, reviewId?, receiptId?`. Reads the exact received contribution or review, accepted terms, attribution, media digest and withdrawal history. `endedUses` is `none`, `some` or `all`, as of now: an answer read again under an earlier approval leaves out withdrawals recorded since, so when it says `some` or `all`, call again without `requestState`. Readback includes the review's exact revision and offered terms. |
+| `proof.response.read` | `requestId, reviewId?, receiptId?`. Reads the exact received contribution or review, accepted terms, attribution, media digest and withdrawal history. `endedUses` is `none`, `some` or `all`, as of now and over every yes to this request, the reviews' included: an answer read again under an earlier approval leaves out withdrawals recorded since, so when it says `some` or `all`, call again without `requestState`. Readback includes the review's exact revision and offered terms. |
 | `proof.response.original` | `requestId, receiptId`. Reads the contribution's authenticated original as a streamed `Response`, with content type, attachment disposition, private cache headers and SHA-256. |
 | `proof.source.attach` | `requestId, key, receiptId` to attach the exact returned source. For supplied evidence use `requestId, key, kind, text?, file?, filename?, durationMs?, sourceRef?, custodian?, speaker?, capturedAt?, identityEvidence?, recordingPermission?, cameraOperator?`. The `file` is a Worker Blob or File. |
 | `proof.source.describe` and `proof.source.original` | `requestId, sourceId`. Read scoped source metadata or original bytes, respectively. |

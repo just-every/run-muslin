@@ -47,12 +47,18 @@ export async function standing(store: Store, action: string, input: Input): Prom
   for (const row of rows) (reads[names[String(row.source)] ?? other] ??= []).push(row)
   // An undo names a set, not its records. A yes covers the ones that were in it when it was asked.
   if (action === 'import.undo') reads['the records in this import'] = (await undoSelection(store, input)).map(({ source, revision }) => [source.id, revision]).sort()
-  // Erasing a request takes the answer with it, so a yes from before the person answered does not cover that. Nor does
-  // a yes to a mail that asks for the answer.
-  if (['proof.erase', 'proof.request.send'].includes(action) && id(input.requestId))
+  // Erasing a request takes the answers with it, so a yes from before the person answered does not cover that.
+  if (action === 'proof.erase' && id(input.requestId))
     reads['the customer\'s answers'] = await all('SELECT id FROM proof_answers WHERE request_id=? ORDER BY id', id(input.requestId))
-  // Opening the page changes the link's row as well, and must not end a mail that waits.
-  if (action === 'proof.request.send')
-    reads['the customer\'s private link'] = await all('SELECT id,packet_digest,revoked_at FROM proof_links WHERE id=? AND request_id=?', id(input.linkId), id(input.requestId))
+  // A yes to a mail does not outlast the answer it asks for, nor anything the customer took back since. An answer to
+  // another mail leaves it alone. So does opening the page, which changes the link's row as well.
+  if (action === 'proof.request.send') {
+    const link = [id(input.linkId), id(input.requestId)]
+    reads['the customer\'s private link'] = await all('SELECT id,packet_digest,revoked_at FROM proof_links WHERE id=? AND request_id=?', ...link)
+    reads['the customer\'s answers'] = await all(`SELECT a.id FROM proof_answers a JOIN proof_links l
+      ON l.request_id=a.request_id AND l.review_id IS a.review_id WHERE l.id=? AND l.request_id=? ORDER BY a.id`, ...link)
+    ;(reads['the withdrawals'] ??= []).push(...await all(`SELECT w.id FROM proof_withdrawals w
+      JOIN proof_answers a ON a.id=w.answer_id WHERE a.request_id=? ORDER BY w.id`, id(input.requestId)))
+  }
   return reads
 }

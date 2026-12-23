@@ -1,5 +1,6 @@
 import type {ImportState} from './move/apply.ts'
 import type {PermissionEvidence,SourceAsset} from './move/model.ts'
+import {tookAllBack} from './proof/data.ts'
 import {hash,Refusal,type Input,type Store} from './store.ts'
 
 const isNo=({decision}:PermissionEvidence)=>decision==='declined'||decision==='withdrawn'
@@ -95,6 +96,10 @@ export async function importedNo(store:Store,{name,contact}:{name?:unknown;conta
 export const wasErased='Everything imported about this person was erased here.',saidStop='This person said no or stop here before an older backup was put back.',leaveOut='Leave them out. Only a person signed in to the studio can decide to ask again'
 // The no can arrive after the request was prepared. An answer given here since, or an attempt already made, stands.
 export async function refuseAfterNo(store:Store,input:Input){
+ if(await store.db.prepare(`SELECT 1 FROM proof_requests r WHERE id=? AND owner=? AND ${tookAllBack('r.id')}
+  AND NOT EXISTS(SELECT 1 FROM proof_transport WHERE request_id=r.id AND client_key=?)`)
+  .bind(String(input.requestId),store.actor,String(input.key)).first())
+  throw new Refusal('This person took back everything they gave for this request. Nothing was sent. Leave them out')
  const row=await store.db.prepare(`SELECT json_extract(specification,'$.participant.contact') AS contact FROM proof_requests r WHERE id=? AND owner=?
   AND NOT EXISTS(SELECT 1 FROM proof_answers WHERE request_id=r.id AND outcome='returned')
   AND NOT EXISTS(SELECT 1 FROM proof_transport WHERE request_id=r.id AND client_key=?)`)

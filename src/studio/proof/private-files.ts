@@ -1,4 +1,4 @@
-import {ProofError} from './data.ts'
+import {ProofError,tookAllBack} from './data.ts'
 import type {PrivateMedia} from './media.ts'
 
 /** A recorded original, unless it was erased. Only the owner's own archive reads one whose private intake was withdrawn. */
@@ -11,8 +11,7 @@ export async function keptOriginal(db:D1Database,key:string,condition=''){
  const body=await new Blob(parts.map(([b])=>new Uint8Array(b))).arrayBuffer()
  return {body,size:body.byteLength,checksums:{sha256:await crypto.subtle.digest('SHA-256',body)}}
 }
-const inUse=`AND NOT EXISTS(SELECT 1 FROM proof_answers a JOIN proof_withdrawals w ON w.answer_id=a.id
-  WHERE a.request_id=o.request_id AND a.review_id IS NULL AND w.choice='private_intake')`
+const inUse=`AND NOT ${tookAllBack('o.request_id')}`
 
 /** The same private D1 installation stores participant bytes in ordered chunks. */
 export function privateFiles(db:D1Database) {
