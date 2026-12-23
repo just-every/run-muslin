@@ -108,7 +108,9 @@ function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
   // Somebody who said yes can say no later, and the old product then exports only the no. It is taken over with its
   // own date. The other way is a conflict, as is a no that is known to be older, by its own date or its export's.
   const older = moment(next.describedAt) < moment(before.describedAt) || moment(newConsent?.date) < moment(oldConsent?.date);
-  const nowNo = !older && !!oldConsent?.choice && collectorSaysNo(next) && !collectorSaysNo(before);
+  const nowNo = !older && !!oldConsent && collectorSaysNo(next) && !collectorSaysNo(before);
+  // Words edited together with it do not hold the no back. Those that are here stay.
+  const kept: typeof same = (known, sent, field) => nowNo ? known ?? sent : same(known, sent, field);
   const legacyConsent = nowNo ? {
     choice: newConsent!.choice, terms: newConsent!.terms ?? oldConsent.terms, date: newConsent!.date,
     evidence: newConsent!.evidence ?? oldConsent.evidence,
@@ -131,8 +133,8 @@ function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
   return asset({
     ...before, media, original, contributor, legacyConsent,
     title, describedAt,
-    text: same(before.text, next.text, "source.text"),
-    sourceDate: same(before.sourceDate, next.sourceDate, "source.date"),
+    text: kept(before.text, next.text, "source.text"),
+    sourceDate: kept(before.sourceDate, next.sourceDate, "source.date"),
     stepPosition: same(before.stepPosition, next.stepPosition, "source.step-position"),
     legacyLinks: unique([...before.legacyLinks, ...next.legacyLinks]),
     otherColumns: latestColumns(before.otherColumns, next.otherColumns),
