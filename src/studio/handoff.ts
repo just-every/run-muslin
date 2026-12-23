@@ -1,5 +1,6 @@
 import {DeliveryError,DeliveryService,type DeliveryRecord,type DeliveryPersistence,type HttpDestination,type DeliverySource} from './delivery/index.ts'
 import {predecessorOf,supersededBy} from './delivery/replacement.ts'
+import {missingPair} from './refused-copy.ts'
 import {Store,field,hash,Refusal,type Input} from './store.ts'
 import {active,paused} from './admission.ts'
 import {current,trace,type Cut,type Placement} from './cuts.ts'
@@ -140,7 +141,11 @@ export async function handoff(store:Store,env:DeliveryBindings,action:string,inp
    sources:[{kind:origins[cut.origin],reference:cut.use.assetIds[0],revision:cut.sourceDigest}],
    cta:{text:cut.cta,url:publicLink(attribution,'ctaUrl')},disclosures:cut.disclosure?[cut.disclosure]:[],
    grant:{reference:cut.grantIds[0],statusUrl:permissionOrigin+'/permission/'+id,terms:grants.map(g=>g.terms)}
-  }})
+  }}).catch(async error=>{
+   if(!(error instanceof DeliveryError)||error.code!=='rights')throw error
+   const missing=await missingPair(store,cut,destination+'/'+field(input,'recipientId'))
+   throw missing?new DeliveryError('rights',missing.reason,missing.field):error
+  })
  }
  const id=field(input,'deliveryId')
  if(input.placementId!==undefined&&input.placementId!=='delivery_'+id)throw new Refusal('Check the placement ID against the delivery ID')

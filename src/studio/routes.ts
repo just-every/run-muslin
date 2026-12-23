@@ -12,6 +12,7 @@ import type {Use} from './rights/index.ts'
 import {privateStudioSource} from './permissions.ts'
 import {current,follow,share,renderJob} from './cuts.ts'
 import {closed} from './closed.ts'
+import {refusedCopy} from './refused-copy.ts'
 import {admit} from './admission.ts'
 import {handoff} from './handoff.ts'
 import {observedTake,observedRender} from './runner-receipt.ts'
@@ -159,11 +160,13 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
   if(!input||typeof input!=='object'||Array.isArray(input))throw new Refusal('Invalid studio input')
   const action=path.slice('/api/studio/'.length)
   if(action==='download'){
-   const cut=await current(store,field(input,'cutId'))
-   const data=await store.bytes(cut.id,cut.digest)
-   await placeForUse(store,input,'download')
-   await current(store,cut.id)
-   return privateFile(data,cut.mime??'image/png',cut.id)
+   try{
+    const cut=await current(store,field(input,'cutId'))
+    const data=await store.bytes(cut.id,cut.digest)
+    await placeForUse(store,input,'download')
+    await current(store,cut.id)
+    return privateFile(data,cut.mime??'image/png',cut.id)
+   }catch(error){throw error instanceof Refusal?await refusedCopy(store,input,error):error}
   }
   const response=await execute(env,store.actor,action,input)
   return response instanceof Response?response:json(response)
@@ -184,7 +187,7 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
   if(error instanceof ProofError)return json({error:error.message,code:error.code},error.status)
   // A fault here says nothing about the page.
   if(shared||tour)return json({error:'This page cannot be shown right now. Try again later.'},503)
-  if(error instanceof Refusal)return json({error:error.message},error.status)
+  if(error instanceof Refusal)return json({error:error.message,...error.field&&{field:error.field}},error.status)
   if(error instanceof SyntaxError)return json({error:'Invalid JSON'},400)
   return json({error:'Could not complete this operation.'},500)
  }
