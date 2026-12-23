@@ -220,6 +220,12 @@ test("a collector's export without IDs keeps the same records when a later one a
   assert.equal(columns().tags, "drift");
   assert.ok((await apply(request("senja", { csv }), store.callbacks)).receipts.every(({ status }) => status === "unchanged"));
 
+  // Senja's own columns for a film: attachments for the first question, video_mp4_url for a later one. Such rows have no words.
+  const films = await preview(request("senja", { csv: "customer_name,text,attachments,video_mp4_url\n" +
+    `Ada,,"https://media.example.test/a.jpg, ${redacted}?Signature=synthetic",\nBob,,,${redacted}\nCy,Words,https://media.example.test/c.jpg,` }));
+  assert.deepEqual(films.sources.map(({ status, source }) => [status, source.media?.links]), [["missing-media", [redacted]], ["missing-media", [redacted]], ["ready", undefined]]);
+  assert.doesNotMatch(JSON.stringify(films), /synthetic"|Signature/);
+
   const other = await preview(request("testimonial.to", { csv: await readFile(new URL("./move-in/testimonial-to-export.csv", import.meta.url), "utf8") }));
   assert.equal(other.counts.acceptedSources, 4);
   assert.deepEqual(other.sources[0].source.contributor, { name: "Ingrid Solheim-Marsh", email: "ingrid@solheimmarsh.example", role: "Drift owner, Kendal" });
