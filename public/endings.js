@@ -9,7 +9,8 @@ export function ending(place,ctx){
  const cards=open.map(use=>{
   const over=use.state==='ended',grant=use.grantId&&data.grants.find(g=>g.id===use.grantId),channels=use.channel.split(', ')
   const name=use.grantId?grant?.holder||'Your company':data.requests.find(r=>r.id===use.requestId)?.name||'A customer'
-  const card=box('card'+(over?' over':'')),told=mail[use.ownerMail.state]?.(use.ownerMail)??(data.endings.mail&&'The owner has not been written to about this.')
+  const card=box('card'+(over?' over':'')),told=mail[use.ownerMail.state]?.(use.ownerMail)
+   ??(use.ownerMail.otherDay?use.ownerMail.why:data.endings.mail&&'The owner has not been written to about this.')
   card.append(el('h2',name+': permission for '+(channels.includes('*')?'any use':channels.map(where).map(text=>text[0].toLowerCase()+text.slice(1)).join(', '))+(over?' ended':' ends')+' on '+lastDay(use.endsAt)),
    el('p',over?'This use passed its last day. What stands outside Muslin has to be taken down.'
     :use.allowedForLonger?'They have allowed this for longer since. What is up now still closes after that day. To go on, make a new version. You need not ask again.'

@@ -102,7 +102,7 @@ export const saysEndings = (mail: boolean) => mail ? 'Muslin writes to the owner
   : 'No mail is set up in this Muslin, so it cannot write to the owner before a use ends.'
 
 function told(use: Ending, notice: Notice | undefined, mail: boolean) {
-  if (notice && outdated(use, notice)) return { state: 'not_sent', why: `The owner was written to before the last day moved, and the mail named another one.${mail ? ' Muslin writes once more.' : ''} Tell the owner yourself.` }
+  if (notice && outdated(use, notice)) return { state: 'not_sent', otherDay: true, why: `The owner was written to before the last day moved, and the mail named another one.${mail ? ' Muslin writes once more.' : ''} Tell the owner yourself.` }
   if (notice?.state === 'sent') return { state: 'sent', at: new Date(notice.at).toISOString() }
   if (notice?.state === 'sending') return { state: 'sending' }
   if (notice?.state === 'uncertain') return { state: 'unknown', why: 'The mail service gave no clear answer, and Muslin does not send twice. Tell the owner yourself.' }
