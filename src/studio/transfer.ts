@@ -3,7 +3,7 @@ import {exportHistory,restoreHistory,searchHistory} from './move/stored-history.
 import {field,Refusal,type Store,type Input} from './store.ts'
 import {ingest,LibraryError} from './library/index.ts'
 import {undoImport} from './imported.ts'
-import {addressMarker,giverAddresses,saysNo} from './import-consent.ts'
+import {addressMarker,consentWords,giverAddresses,saysNo} from './import-consent.ts'
 import {markCompany,requirePerson,vouchImport} from './vouch.ts'
 import type {ImportFile} from './move/files.ts'
 import {against} from './move/apply.ts'
@@ -92,7 +92,8 @@ async function previewHere(store:Store,input:Input){
   else if(outcome==='changed')changed.push(named(source))
   else conflicts.push({...named(source),...outcome})
  }
- return {...here,...(unchanged.length+changed.length+conflicts.length&&{alreadyHere:{unchanged:unchanged.length,changed,conflicts}}),...compared(states,here,!!input.csv)}
+ const said=consentWords(here.sources.flatMap(entry=>'source' in entry&&entry.status!=='duplicate'?[entry.source]:[]))
+ return {...here,...(said.length&&{consentWords:said}),...(unchanged.length+changed.length+conflicts.length&&{alreadyHere:{unchanged:unchanged.length,changed,conflicts}}),...compared(states,here,!!input.csv)}
 }
 type Source=ImportState['source']
 type RecordName={recordId:string;sourceId:string}
