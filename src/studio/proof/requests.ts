@@ -18,6 +18,11 @@ function lifetime(value: unknown): number {
   return value === undefined ? 7 * 86_400 : integer(value, "Link lifetime in seconds", 60, 30 * 86_400)
 }
 
+// The company's mail opens with this line. A name copied from elsewhere can hold a link or lines of its own.
+function greeting(name: string): string {
+  return /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]|:\/\/|www\./iu.test(name) ? "Hi," : "Hi " + name + ","
+}
+
 export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: number, review: ReviewRow | null, requester: string) {
   const spec = unpack<Specification>(row.specification)
   const linkId = id()
@@ -36,7 +41,7 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
     "Private intake terms\n" + spec.recordingTerms,
   ]
   const body = [
-    "Hi " + spec.participant.name + ",", intro, ...invitation,
+    greeting(spec.participant.name), intro, ...invitation,
     terms.length ? "Optional uses\n" + terms.map(printedChoice).join("\n\n") : "The contribution stays private.",
     ...(spec.disclosure ? ["Material connection\n" + spec.disclosure.wording] : []),
     "You can decline. A positive response is never required.",
