@@ -10,6 +10,8 @@ A channel name alone never authorizes a use. Ask the holder for any missing perm
 
 For a restricted customer story, **Prepare new permission request** opens **Collect a story** with the participant’s name. Review the new terms before preparing the private packet. The original grant stays unchanged.
 
+When a customer takes something back on their private page, the page says at the top what was taken back, since when, which links are closed and what you still have to take down. They read the same when they open the link again.
+
 ## Confirm a yes that came by mail
 
 A customer can also say yes in a mail, a letter or a call. Your agent writes down their words, the yes and where it stands. Approve that call, or choose **Stories** in the menu, press **Inspect request** beside the customer and then **This is their yes** once you have read the mail yourself. A card can then be made for exactly the uses, the name and the time written there. A yes nobody confirmed opens nothing.

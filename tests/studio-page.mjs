@@ -16,7 +16,9 @@ export async function pages(t, f, options = {}) {
       const { authorization, 'content-type': type, accept, range } = asked.headers()
       const response = await f.request(at.pathname + at.search, { method: asked.method(), raw: asked.postDataBuffer() ?? undefined,
         headers: { ...cookie && { Cookie: cookie }, ...authorization && { Authorization: authorization }, ...type && { 'Content-Type': type },
-          ...accept && { Accept: accept }, ...range && { Range: range } } })
+          ...accept && { Accept: accept }, ...range && { Range: range } } }).catch(() => null)
+      // The Worker of a test that ended is gone. The page meets that as it would a lost connection.
+      if (!response) return route.abort()
       await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
     })
     await page.goto(new URL(path, origin).href)

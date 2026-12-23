@@ -1,5 +1,6 @@
 import { recorderScript } from "./browser-recorder.ts"
 import { responseScript } from "./browser-response.ts"
+import { takenBackScript } from "./browser-taken-back.ts"
 import { editWords } from "./terms.ts"
 
 export const browser = String.raw`(() => {
@@ -197,9 +198,10 @@ ${recorderScript}
         + (!left.over && (all || left.allowed.length) ? "take back what you allowed." : "read this receipt again.")
         : "Link expires " + by + ".", "detail"));
     grid.append(briefing, data.response ? readback(data) : compose(data));
-    content.replaceChildren(grid);
+    content.replaceChildren(...(data.response ? takenBack(data) : []), grid);
   }
 ${responseScript}
+${takenBackScript}
 
   open.addEventListener("click", () => busy(open, async () => {
     render(await api("view"));

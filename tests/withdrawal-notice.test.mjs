@@ -166,6 +166,19 @@ test('a customer takes everything back in one step on their page and reads that 
   await tab.getByText('Taken back: everything').waitFor({ timeout: 10_000 })
   const receipt = await tab.locator('#content').innerText()
   assert.match(receipt, /It counts from this moment/)
+  // First comes what changed, since when, which links are closed and what somebody still has to take down.
+  const confirmed = tab.locator('.taken-back')
+  for (const come of ['pressed', 'opened again']) {
+    const said = await confirmed.innerText()
+    assert.match(said, /Everything you sent is taken back\s+In effect since .+ may not use your words, your recording or your name any more\. Nobody has to agree\./, come)
+    assert.match(said, /Closed, it no longer loads: Customer page \(website\)\.\s+Still to be taken down by .+: Bluesky \(organic\)\./, come)
+    if (come === 'pressed') {
+      assert.ok(await confirmed.evaluate(box => box === document.activeElement))
+      await tab.reload()
+      await tab.getByRole('button', { name: 'Open private request' }).click()
+      await confirmed.waitFor()
+    }
+  }
   assert.match(receipt, /You allow no use any more/)
   assert.ok(!receipt.includes('You may use this on'))
   const { text } = await f.settled(1)
