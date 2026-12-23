@@ -103,7 +103,7 @@ The managed link closes at once. The code around it on a website stays, with its
   - For an outside copy, [get it taken down](#when-permission-ends).
 - `stillAllowed`: placements the customer did not withdraw. Leave them up.
 - `type: "narrow"` means the customer asked for a narrower use. The old use has ended all the same. Offer new terms in a new request.
-- `requestId`, with `studio:evidence:status` or `studio:evidence:rights`. `muslin.placement.find` with it gives the time the customer withdrew, and in `history[].authorization` the time the piece was shown with permission.
+- `requestId`, with `studio:evidence:status` or `studio:evidence:rights`, except in a list by `horizon`. Without either scope you see only withdrawals with a copy to take down, and `muslin.proof.request.status` gives just the state and a count. `muslin.placement.find` with the `requestId` gives the time the customer withdrew, and in `history[].authorization` the time the piece was shown with permission.
 
 Do not tell anyone that a picture is gone everywhere until `left` is empty. Muslin knows only the copies you recorded.
 

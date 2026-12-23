@@ -181,11 +181,13 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   if(looking&&(input.captureId||input.planId||input.key))throw new Refusal('Look at one saved version by its jobId')
   const value=await effect()
   const done=receipt(action,await agentResult(store,agent.scopes,action,value))
-  if(['asset.search','placement.find','proof.request.status'].includes(action)){
+  const may=(kind:string)=>agent.scopes.includes('studio:evidence:'+kind)
+  if(['asset.search','placement.find'].includes(action)||action==='proof.request.status'&&may('status')){
    // What agents read each day starts with what customers withdrew, until every copy is down.
-   const open=await openWithdrawals(store,mail,store.actor)
-   const named=['status','rights'].some(kind=>agent.scopes.includes('studio:evidence:'+kind))
-   done.result={...(open.length&&{openWithdrawals:open.map(({requestId,...item})=>({...(named&&{requestId}),...item}))}),
+   // Without a scope that reads withdrawals, only copies to take down are told. The list by horizon names no request.
+   const named=may('status')||may('rights')
+   const open=(await openWithdrawals(store,mail,store.actor)).filter(({left})=>named||left.length)
+   done.result={...(open.length&&{openWithdrawals:open.map(({requestId,...item})=>({...(named&&input.horizon==null&&{requestId}),...item}))}),
     ...done.result,...(action==='proof.request.status'&&{whenWithdrawn:mail?mailed:noMail})}
   }
   if(original){
