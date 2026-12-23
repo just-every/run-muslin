@@ -1,21 +1,7 @@
 import {el,ask,button,call,modal} from './forms.js'
+import {newLink,showPacket} from './request-letter.js'
 
 const area=()=>modal.querySelector('.fields')
-function showPacket(result,answered=false){
- const {packet,expiresAt,saidNo,possibleNo}=result
- const warning=saidNo?'This person said no before, in '+saidNo.length+' imported record'+(saidNo.length>1?'s':'')+'. Send this only if you have a reason to ask again.'
-  :possibleNo?'Somebody of this name said no before. Check that this is another person before you send it.':''
- const link=el('a','Open private request')
- link.href=packet.url
- link.target='_blank'
- link.rel='noopener noreferrer'
- const summary=el('details')
- summary.append(el('summary','View exact packet'),el('pre',packet.body))
- area().replaceChildren(...warning?[el('strong',warning)]:[],el('strong',packet.subject),el('p','Prepared for '+packet.to+'. Keep this link private. '+(answered?'It stays open for as long as they can withdraw.':'They can answer until '+new Date(expiresAt).toLocaleString()+'.')),link,summary)
- modal.querySelector('[type=submit]').hidden=true
- modal.scrollTop=0
- return link
-}
 
 export function collect(refresh,participant=''){
  const key=crypto.randomUUID()
@@ -30,7 +16,7 @@ export function collect(refresh,participant=''){
   const result=await call('proof.request.prepare',{key,participant:{name,contact},prompts:[question],recordingTerms,
    choices:[{id:'requested-use',language,scope:{...scope,edits:['verbatim']}}]})
   await refresh()
-  return showPacket(result)
+  return showPacket(result,refresh)
  },{subject:'Private packet',steps:[['Participant','name'],['Private review','recordingTerms'],['Proposed use','publisher']]})
 }
 const stages={prepared:'Not mailed',cancelled:'Cancelled, never mailed',refused:'You said no to the mail',waits:'Not mailed, the mail waits for your yes',unclear:'Unknown whether the mail left',sent:'Mailed, no answer yet',opened:'Opened, no answer yet',returned:'Answered',declined:'Said no'}
@@ -145,18 +131,20 @@ function inspect(row,refresh){
     setTimeout(()=>URL.revokeObjectURL(a.href),30000)
    }))
    const own=status.links.find(l=>!l.review_id&&!l.revoked_at)
-   if(own&&response.outcome==='returned')list.append(button('Find their private link',async()=>showPacket(await call('proof.request.packet',{requestId,linkId:own.id}),true)))
+   if(own&&response.outcome==='returned')list.append(button('Find their private link',async()=>showPacket(await call('proof.request.packet',{requestId,linkId:own.id}),refresh,true)))
   }else if(!records.length){
-   const link=status.links.find(l=>!l.review_id&&!l.revoked_at&&l.expires_at>Date.now())
-   if(link)showPacket(await call('proof.request.packet',{requestId,linkId:link.id}))
-   if(['prepared','refused'].includes(status.state)){
-    const note=el('p','Nothing was mailed. If you gave somebody the link yourself, cancelling closes it for them too.','sub')
+   const link=status.links.find(l=>!l.review_id&&!l.revoked_at)
+   if(link?.expires_at>Date.now())await showPacket(await call('proof.request.packet',{requestId,linkId:link.id}),refresh)
+   else if(link)list.append(newLink(requestId,link.id,refresh))
+   if(['prepared','refused'].includes(status.state)&&!status.transport.some(({state})=>state!=='not_sent')){
+    const box=el('div','','cancel'),note=el('p','Nothing was mailed. If you gave somebody the link yourself, cancelling closes it for them too.','sub')
     const cancel=button('Cancel this request',async()=>{
      cancel.disabled=true
      try{await call('proof.request.cancel',{requestId});modal.close();await refresh()}
      catch(error){cancel.disabled=false;modal.querySelector('[role=alert]').textContent=error.message}
     })
-    list.append(note,cancel)
+    box.append(note,cancel)
+    list.append(box)
    }
   }
   for(const record of records)list.append(recorded(record,row,response,refresh))

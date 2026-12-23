@@ -108,17 +108,22 @@ export async function importedNo(store:Store,{name,contact}:{name?:unknown;conta
 
 export const wasErased='Everything imported about this person was erased here.',saidStop='This person said no or stop here before an older backup was put back.',leaveOut='Leave them out. Only a person signed in to the studio can decide to ask again'
 // The no can arrive after the request was prepared. An answer given here since, or an attempt already made, stands.
-export async function refuseAfterNo(store:Store,input:Input){
+export async function noBefore(store:Store,input:Input):Promise<{code:'took_back'|'erased'|'stopped'|'imported';records:string[]}|null>{
  if(await store.db.prepare(`SELECT 1 FROM proof_requests r WHERE id=? AND owner=? AND ${tookAllBack('r.id')}
   AND NOT EXISTS(SELECT 1 FROM proof_transport WHERE request_id=r.id AND client_key=?)`)
   .bind(String(input.requestId),store.actor,String(input.key)).first())
-  throw new Refusal('This person took back everything they gave for this request. Nothing was sent. Leave them out')
+  return {code:'took_back',records:[]}
  const row=await store.db.prepare(`SELECT json_extract(specification,'$.participant.contact') AS contact FROM proof_requests r WHERE id=? AND owner=?
   AND NOT EXISTS(SELECT 1 FROM proof_answers WHERE request_id=r.id AND outcome='returned')
   AND NOT EXISTS(SELECT 1 FROM proof_transport WHERE request_id=r.id AND client_key=?)`)
   .bind(String(input.requestId),store.actor,String(input.key)).first<{contact:string}>()
  const {sure,erased,stopped}=row?await importedNo(store,row):{sure:[],erased:false,stopped:false}
- if(erased)throw new Refusal(`${wasErased} Nothing was sent. ${leaveOut}`)
- if(stopped&&!sure.length)throw new Refusal(`${saidStop} Nothing was sent. ${leaveOut}`)
- if(sure.length)throw new Refusal(`This person said no, in imported ${sure.join(', ')}. Nothing was sent. Leave them out. Only a person signed in to the studio can decide to ask again`)
+ return erased?{code:'erased',records:[]}:sure.length?{code:'imported',records:sure}:stopped?{code:'stopped',records:[]}:null
+}
+/** The same no in the words an agent reads. */
+export async function refuseAfterNo(store:Store,input:Input){
+ const no=await noBefore(store,input)
+ if(no)throw new Refusal(no.code==='took_back'?'This person took back everything they gave for this request. Nothing was sent. Leave them out'
+  :no.code==='erased'?`${wasErased} Nothing was sent. ${leaveOut}`:no.code==='stopped'?`${saidStop} Nothing was sent. ${leaveOut}`
+  :`This person said no, in imported ${no.records.join(', ')}. Nothing was sent. Leave them out. Only a person signed in to the studio can decide to ask again`)
 }

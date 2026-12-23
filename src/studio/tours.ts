@@ -47,7 +47,7 @@ SELECT (SELECT count(*) FROM answers)
  + (SELECT count(*) FROM proof_withdrawals WHERE answer_id IN answers)
  + (SELECT count(*) FROM proof_grants WHERE request_id IN requests) AS revision`
 
-export async function publishSequence(store:Store,input:Input,origin:string,publisher:string){
+export async function publishSequence(store:Store,input:Input,origin:string,publisher:string|string[]){
  const tour=await store.get<Sequence>('sequence',field(input,'sequenceId'))
  const destination=field(input,'destination'),controller=field(input,'controller')
  const cuts=await frames(store,tour.cuts)

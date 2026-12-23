@@ -1,22 +1,19 @@
-import { company, operatorAuth, type Bindings } from '../auth.server'
+import { operatorAuth, type Bindings } from '../auth.server'
 import branding from '../branding.json' with { type: 'json' }
+import { businessName, savedNames } from './company-name.ts'
 import type { Use } from './rights/index.ts'
 import { Refusal } from './store.ts'
 
 export type Viewer = {
-  publisher: string
+  publisher: string | string[]
   origin: string
   country?: string
   editor: boolean
 }
 
-/** The name the owner saved for the company, if there is one. */
-export async function companyName(env: Bindings) {
-  return (await company(env).publicBrand()).displayName
-}
-
-export async function publisher(env: Bindings) {
-  return await companyName(env) ?? branding.name
+/** The names a permission can give for whoever shows something here: this installation's, and those a person saved for the company. */
+export async function publishers(env: Bindings) {
+  return [await businessName(env) ?? branding.name, ...await savedNames(env.DB)]
 }
 
 export async function viewer(env: Bindings, request: Request): Promise<Viewer> {
@@ -26,13 +23,14 @@ export async function viewer(env: Bindings, request: Request): Promise<Viewer> {
   const person = session?.operator
   // Only the Worker runtime supplies this location. A forwarded header is not evidence.
   const country = (request as Request & { cf?: { country?: string } }).cf?.country
-  return { origin, country, publisher: await publisher(env),
+  return { origin, country, publisher: await publishers(env),
     editor: person?.status === 'active' && ['owner', 'admin'].includes(person.role) }
 }
 
-export function requireManagedScope(use: Use, name: string, origin: string) {
-  if (use.publisher !== name && use.publisher !== origin)
-    throw new Refusal(`The publisher must match this installation’s name or origin. Use “${name}” or ${origin} in both the permission and the version, if the terms allow it.`)
+export function requireManagedScope(use: Use, publisher: string | string[], origin: string) {
+  const names = [publisher].flat()
+  if (use.publisher !== origin && !names.includes(use.publisher))
+    throw new Refusal(`The publisher must match this installation’s name or origin. Use ${names.map(name => `“${name}”`).join(', ')} or ${origin} in both the permission and the version, if the terms allow it.`)
   if (!['public', 'studio editors'].includes(use.audience.toLowerCase()))
     throw new Refusal('This link cannot verify the requested audience. Public or Studio editors require matching evidence. Save the brief with one of those as its audience, then make the version again.')
   if (!/^(worldwide|[a-z]{2})$/i.test(use.territory))

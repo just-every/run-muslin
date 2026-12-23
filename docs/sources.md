@@ -12,7 +12,23 @@ A browser recording stays private in your studio. You can’t share it or make v
 
 A customer can only open their link when your studio is [online](/docs/hosting). On your own computer you can prepare a request and look at the page yourself.
 
-Choose **Collect a story**. Enter the participant, an open question, the private review terms and the exact proposed use. Each request in the studio asks for one use, with no end date. Review the request before **Prepare private packet**. Preparation sends nothing. Send the private link yourself, or let your AI agent mail it once a mail service is connected. Keep the link confidential.
+Choose **Collect a story**. Enter the participant, an open question, the private review terms and the exact proposed use. Each request in the studio asks for one use, with no end date. Review the request before **Prepare private packet**. Preparation sends nothing.
+
+The first time, Muslin asks for your company’s name. Customers read it in the mail and on their private page. **Stories** shows it, and you can change it there.
+
+### Send the request
+
+With a mail service connected, the prepared request shows the whole mail and **Send this mail**. Read it and press once: that sends one mail, however often you press. Your AI agent can also mail it. Without a mail service Muslin says so. Choose **Copy the link** and send it yourself. Keep the link confidential, because whoever has it can answer.
+
+The same stops hold for you and for your agent:
+
+- Muslin sends nothing to somebody who said no or stop in a record you moved in, was erased here, or took back everything they gave for this request.
+- If they said no the last time they were asked here, you have to say that you want to ask them again.
+- While agents are paused, no mail to a customer leaves.
+- A reminder can go three days after the last mail. After three mails about one request Muslin sends no more. Fifty mails to customers can leave in 24 hours.
+- If it is unknown whether a mail left, Muslin never sends it again by itself. Look in your mail service, then choose what you found in **Inspect request**.
+
+A private link takes an answer for seven days. If it has run out, **Inspect request** makes a new one.
 
 The customer writes an answer or adds a recording of up to 16 MB. You can publish recordings of up to 8 MB, so ask for a short one.
 
