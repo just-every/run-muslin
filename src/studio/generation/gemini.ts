@@ -91,10 +91,12 @@ export async function callGemini(
 export function identifyReceipt(body: Record<string, unknown> | undefined, job: GenerationJob, candidate?: string) {
   if (!body || !validReference(body.id)) return;
   const current = job.receipt?.reference;
+  const label = jsonObject(body.labels)?.muslin_job;
   if (body.model !== undefined && body.model !== job.estimate.model) return;
+  if (label !== undefined && label !== job.id) return;
   if (candidate && (candidate !== body.id || (current && current !== candidate))) return;
   // A recovered ID must be correlated by metadata returned by authenticated GET.
-  if (candidate && !current && (body.model !== job.estimate.model || jsonObject(body.labels)?.muslin_job !== job.id)) return;
+  if (candidate && !current && (body.model !== job.estimate.model || label !== job.id)) return;
   const status = typeof body.status === 'string' && interactionStatuses.has(body.status) ? body.status : 'unknown';
   return { reference: body.id, status };
 }
