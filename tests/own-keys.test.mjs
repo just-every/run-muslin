@@ -77,7 +77,9 @@ test('an owner without a Business or mail lets an agent look or work, answers it
   assert.equal((await f.request('/agents/api/keys', { headers: { Authorization: 'Bearer ' + work.token }, body: { name: 'x', access: 'work', days: 1 } })).status, 403)
 
   await owner.person('pause', { paused: true })
-  assert.equal(code(await read(f, work.token, 'asset.search')), 'agents_paused')
+  const paused = await read(f, work.token, 'asset.search')
+  assert.equal(code(paused), 'agents_paused')
+  assert.match(JSON.stringify(paused), /Lifting the pause is a person's step at \S*\/agents/)
   assert.equal((await owner.person('pause', { paused: false })).status, 200)
   assert.equal(code(await read(f, work.token, 'asset.search')), undefined)
 

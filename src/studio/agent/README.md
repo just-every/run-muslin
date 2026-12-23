@@ -12,7 +12,7 @@ An owner lets the agent on their own computer in without a Business account, a m
 | --- | --- |
 | Look only | Every read of the studio, with briefs, versions, placements, permissions and what customers wrote. Nothing that writes. |
 | Look and work | The same, and originals, briefs, versions, captures, generation, publishing, removals and customer requests. The owner's policy says which calls wait for a yes. |
-| Neither | `studio:rights`, `studio:erasure`, `studio:archive` and `studio:transfer`. The owner records a permission in the studio with **Record permission**, and an ended one with **Restrict use**. For an agent that moves, saves or erases records, use [an installer grant](#connect-an-agent-to-a-local-studio). |
+| Neither | `studio:rights`, `studio:erasure`, `studio:archive` and `studio:transfer`. The owner records a permission in the studio under **Rights → ⋯ → Record permission**, and an ended one with **Restrict use**. For an agent that moves, saves or erases records, use [an installer grant](#connect-an-agent-to-a-local-studio). |
 
 The key is the owner's agent, not the owner: it never answers an approval. A refused write says which scope is missing; ask the owner for a **Look and work** key rather than trying again. A call that waits answers with a link for the owner. When they said yes, send the same call again with the same `idempotency_key`.
 

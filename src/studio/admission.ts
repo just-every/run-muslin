@@ -150,7 +150,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
  }
  try{
   if(agent.person.id!==store.actor)throw new ToolRefusal('insufficient_scope','This agent acts for a different person than the one this studio call runs as; nothing ran.',{next:'Call again through the agent door paired for this studio\'s person, or report the mismatch to the person you work for.'})
-  if(await paused(store))throw new ToolRefusal('agents_paused','A person paused agents in this studio; no Muslin tool runs while the pause holds.')
+  if(await paused(store))throw new ToolRefusal('agents_paused','A person paused agents in this studio; no Muslin tool runs while the pause holds.',{next:'Lifting the pause is a person\'s step at /agents in this studio. Stop calling tools here, tell the person you work for that agents are paused here, and carry on with work in other apps.'})
   if(action==='agent.resource.read')return await agentResult(store,agent.scopes,String(input.kind),await resource(store,input,agent.scopes))
   if(action==='agent.outside')return await outside(store,{since:field(input,'since'),limit:Number(input.limit)})
   if(action==='agent.erasure.fenced'){
