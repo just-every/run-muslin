@@ -10,6 +10,16 @@ If a headline is too long for one shape, Muslin names the shape and about how ma
 
 **Edit as new version** carries the selected image’s message into a new draft, with its own shape ticked. **All three shapes** ticks the rest. Check the scope again. **Brief** opens its saved claim evidence. For video edits, use the [timeline renderer](https://github.com/just-every/run-muslin/blob/main/scripts/render/README.md).
 
+## Make a quote card
+
+A customer’s answer can become a picture: their exact words, a quotation mark in your colour, their name as they allowed it and anything that has to be said beside it. Open **Stories → Inspect request** and press **Make a quote card** under the use they allowed. Your brand name and colour come from your latest brief. All three shapes are ticked.
+
+If they allowed their words in parts, mark a part in the box and press **Use only the marked part**. The words cannot be typed over. A card holds up to 512 characters, and fewer when the name or disclosure is long. The studio says when there is no room, and finished shapes stay.
+
+There is no button when the customer did not allow their words to be fitted in size, sound or format. The studio says so there, with what to ask for in a new request.
+
+When the customer takes the permission back, cards on Muslin links close at once. Ask for copies elsewhere to be taken down, as with any [placement](/docs/placements).
+
 ## Build a walkthrough
 
 In **Versions**, choose **Walkthrough** for a permitted version. Enter the step numbers in order, separated by commas. Check the title, call to action, HTTPS destination, placement and custodian before **Create link**. Only use steps cleared for that same use.
