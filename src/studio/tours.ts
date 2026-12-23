@@ -90,6 +90,9 @@ export async function publishSequence(store:Store,input:Input,origin:string,publ
  return {sequenceId:tour.id,url:'/share/'+id,parts,created:true}
 }
 
+/** Each step of a walkthrough is recorded under the walkthrough's place, its ID and the step's number. People read the place. */
+export const plainPlace=(destination:string)=>destination.replace(/ · [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12} · \d+$/,'')
+
 async function commitTour(store:Store,releaseId:string,release:Release,
  steps:Awaited<ReturnType<typeof preparePlacement>>[],active:string[],revision:number|null){
  const {sequenceId,destination,controller}=release

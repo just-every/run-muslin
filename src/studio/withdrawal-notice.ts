@@ -36,6 +36,7 @@ async function compose(env: Bindings, w: Withdrawal, asked: number[]) {
     w.type === 'narrow' ? `${name} ${narrower}. Until you agree on new terms, Muslin treats the old permission as ended. What they ask for is in Muslin, under Stories.`
       : `${name} took back their permission on ${day(w.at)}.${asked.length ? ` Before that they ${narrower}. What they asked for is in Muslin, under Stories.` : ''}`,
     'What it is about\n' + (w.everything ? 'Everything they gave you, and every use of it.' : `“${line(w.language ?? '')}” (${w.channel})`),
+    'Muslin is the studio where you and your agent keep what customers gave you and what they allow.',
     ...part('Still up, until somebody takes it down', uses(outside, use => `${address(use)}\n  Looked after by ${line(use.controller)}.`
       + (use.status === 'removal requested' ? ' They were asked and have not confirmed.' : ''))),
     ...part('Closed by Muslin. The picture no longer loads', uses(closed, use => `${address(use)}\n  The page around it can still show its description or a caption with their words. ${line(use.controller)} has to take that out.`)),
@@ -44,7 +45,7 @@ async function compose(env: Bindings, w: Withdrawal, asked: number[]) {
     // A customer can end several uses in a row, and each one is its own mail.
     ...part('Not withdrawn when this mail was written. They still allowed', uses(w.allowed, address)),
     ...w.allowed.length ? ['Ask them once whether that may stay. People who take back one use often mean the others too.'] : [],
-    'Muslin is the studio where you and your agent keep what customers gave you and what they allow. It knows only the copies that were recorded in it. If you remember another one, have it taken down too.',
+    'Muslin knows only the copies that were recorded in it. If you remember another one, have it taken down too.',
     `See it in Muslin: ${env.AUTH_ORIGIN}/app?view=all`,
   ].join('\n\n')
   // An agent or the customer may have written the address into a place, a name or the words themselves.

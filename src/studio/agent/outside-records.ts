@@ -1,28 +1,52 @@
+import { noesHere } from '../closed-uses.ts'
 import { trace } from '../cuts.ts'
 import { addresses, contactKeys, people } from '../import-consent.ts'
 import type { ImportState } from '../move/apply.ts'
+import { recordedPermissions, stands, waits } from '../proof/rights.ts'
 import { ended, NEWS } from '../withdrawals.ts'
 import type { Store } from '../store.ts'
+import { first, once } from './paging.ts'
 
 /** What somebody wrote down here since a time about a customer's no or yes. Each row is one event of `muslin.outside.list`. */
 export type RecordedEvent = {
   id: string; kind: 'no_by_letter' | 'no_in_import' | 'yes_by_mail' | 'use_ended'; at: number; waits: boolean
   open: { tool: string; args: Record<string, string> }
 }
-type Written = { id: string; requestId: string; source: string; at: number; outcome: 'granted' | 'declined'; confirmed: number; used: number }
-type Ended = { id: string; requestId: string; source: string; at: number; used: number }
-type Restricted = { id: string; assetId: string; at: number; used: number }
+type Written = { id: string; requestId: string; source: string; at: number }
+type Placed = Written & { used: number }
+type Restricted = { id: string; assetId: string; requestId: string | null; at: number; used: number }
 type Refused = { id: string; at: number; body: string; assetId: string | null }
 
-const placed = `EXISTS (SELECT 1 FROM studio_custody_assets c JOIN studio_ingredients i ON i.asset_id=c.asset_id
-  JOIN studio_records p ON p.id=i.record_id AND p.kind='placement' WHERE c.request_id=g.request_id)`
+const placed = (request: string) => `EXISTS (SELECT 1 FROM studio_custody_assets c JOIN studio_ingredients i ON i.asset_id=c.asset_id
+  JOIN studio_records p ON p.id=i.record_id AND p.kind='placement' WHERE c.request_id=${request})`
 // A later no, or a later yes that a person stands behind, takes the place of a record about the same use.
 const replaced = `EXISTS (SELECT 1 FROM proof_grants n WHERE n.request_id=g.request_id AND n.subject=g.subject AND n.scope_key=g.scope_key
   AND n.version>g.version AND (json_extract(n.evidence,'$.outcome')='declined' OR EXISTS (SELECT 1 FROM proof_grant_confirmations WHERE grant_id=n.id)))`
 const tookAllBack = `EXISTS (SELECT 1 FROM proof_answers o JOIN proof_withdrawals w ON w.answer_id=o.id
   WHERE o.request_id=g.request_id AND w.choice='private_intake' AND json_extract(w.request,'$.type')='withdraw')`
+const written = (columns: string, where: string) => `SELECT g.id, g.request_id AS requestId, s.id AS source, g.created_at AS at ${columns}
+  FROM proof_grants g CROSS JOIN proof_requests r ON r.id=g.request_id CROSS JOIN proof_sources s ON s.id=substr(g.subject,8)
+  WHERE g.created_at>=? AND g.subject GLOB 'source:*' AND r.owner=? AND NOT ${replaced} AND ${where}
+  ORDER BY g.created_at, g.rowid LIMIT ? OFFSET ?`
 /** The words of the index `proof_grants_ends`. */
 const endsAt = "json_extract(g.evidence,'$.scope.endsAt')"
+// An end counts for a yes that counts: one from the page, or one that a person stands behind, also in an earlier record of the same use.
+const endings = `SELECT g.id, g.request_id AS requestId, s.id AS source, max(unixepoch(${endsAt},'subsec')*1000, g.created_at) AS at, ${placed('g.request_id')} AS used
+  FROM (SELECT id AS due FROM proof_grants g WHERE json_extract(g.evidence,'$.outcome')='granted' AND ${endsAt}>=?1 AND ${endsAt}<=?2
+      UNION SELECT id FROM proof_grants g WHERE created_at>=?3 AND json_extract(g.evidence,'$.outcome')='granted' AND ${endsAt}<?1)
+    CROSS JOIN proof_grants g ON g.id=due CROSS JOIN proof_requests r ON r.id=g.request_id CROSS JOIN proof_sources s ON s.id=substr(g.subject,8)
+  WHERE g.subject GLOB 'source:*' AND r.owner=?4 AND NOT ${replaced} AND NOT ${tookAllBack}
+    AND (s.answer_id IS NOT NULL OR EXISTS (SELECT 1 FROM proof_grants n JOIN proof_grant_confirmations c ON c.grant_id=n.id
+      WHERE n.request_id=g.request_id AND n.subject=g.subject AND n.scope_key=g.scope_key AND n.version<=g.version))
+  ORDER BY at, g.rowid LIMIT ?5 OFFSET ?6`
+// Closed for one card, a use is closed for every card with the same words, so all of theirs count.
+const closed = `SELECT w.id, w.at, w.assetId, o.request_id AS requestId, ${placed('o.request_id')} OR EXISTS (SELECT 1 FROM studio_ingredients i
+    JOIN studio_records p ON p.id=i.record_id AND p.kind='placement' WHERE i.asset_id=w.assetId) AS used
+  FROM (SELECT id, rowid AS place, created_at, json_extract(body,'$.assetId') AS assetId, unixepoch(created_at,'subsec')*1000 AS at
+      FROM studio_records WHERE kind='withdrawal' AND created_at>=?) w
+    LEFT JOIN studio_custody_assets o ON o.asset_id=w.assetId ORDER BY w.created_at, w.place LIMIT ? OFFSET ?`
+const importNoes = `SELECT n.id, n.at, i.body, a.id AS assetId FROM studio_import_noes n CROSS JOIN studio_import i ON i.id=n.record_id
+  LEFT JOIN studio_library_assets a ON a.source='import:'||i.id WHERE n.at>=? ORDER BY n.at, n.id LIMIT ? OFFSET ?`
 
 /** What still has to be taken down, and what is down already, by request and by original. */
 async function copies(store: Store) {
@@ -44,60 +68,53 @@ async function requestsTo(store: Store, body: string) {
 
 /** A no by letter or in an import, a yes by mail and a use that ended. Each query starts at an index by time. */
 export async function outsideRecords(store: Store, from: number, limit: number): Promise<RecordedEvent[]> {
-  const now = Date.now()
-  const [written, dated, restricted, refused] = await Promise.all([
-    store.db.prepare(`SELECT g.id, g.request_id AS requestId, s.id AS source, g.created_at AS at, json_extract(g.evidence,'$.outcome') AS outcome,
-        EXISTS (SELECT 1 FROM proof_grant_confirmations WHERE grant_id=g.id) AS confirmed, ${placed} AS used
-      FROM proof_grants g CROSS JOIN proof_requests r ON r.id=g.request_id CROSS JOIN proof_sources s ON s.id=substr(g.subject,8)
-      WHERE g.created_at>=? AND g.subject GLOB 'source:*' AND r.owner=? AND NOT ${replaced}
-        AND (json_extract(g.evidence,'$.outcome')='declined' OR NOT ${tookAllBack} AND (s.answer_id IS NULL OR EXISTS (SELECT 1 FROM proof_grants n
-          WHERE n.request_id=g.request_id AND n.subject=g.subject AND n.scope_key=g.scope_key AND n.version<g.version AND json_extract(n.evidence,'$.outcome')='declined')))
-      ORDER BY g.created_at, g.rowid LIMIT ?`).bind(from, store.actor, limit).all<Written>(),
-    store.db.prepare(`SELECT g.id, g.request_id AS requestId, s.id AS source, max(unixepoch(${endsAt},'subsec')*1000, g.created_at) AS at, ${placed} AS used
-      FROM (SELECT id AS due FROM proof_grants g WHERE json_extract(g.evidence,'$.outcome')='granted' AND ${endsAt}>=?1 AND ${endsAt}<=?2
-          UNION SELECT id FROM proof_grants g WHERE created_at>=?3 AND json_extract(g.evidence,'$.outcome')='granted' AND ${endsAt}<?1)
-        CROSS JOIN proof_grants g ON g.id=due CROSS JOIN proof_requests r ON r.id=g.request_id CROSS JOIN proof_sources s ON s.id=substr(g.subject,8)
-      WHERE g.subject GLOB 'source:*' AND r.owner=?4 AND NOT ${replaced} AND NOT ${tookAllBack}
-        AND (s.answer_id IS NOT NULL OR EXISTS (SELECT 1 FROM proof_grant_confirmations WHERE grant_id=g.id))
-      ORDER BY at LIMIT ?5`).bind(new Date(from).toISOString(), new Date(now).toISOString(), from, store.actor, limit).all<Ended>(),
-    store.db.prepare(`SELECT w.id, json_extract(w.body,'$.assetId') AS assetId, unixepoch(w.created_at,'subsec')*1000 AS at,
-        EXISTS (SELECT 1 FROM studio_ingredients i JOIN studio_records p ON p.id=i.record_id AND p.kind='placement'
-          WHERE i.asset_id=json_extract(w.body,'$.assetId')) AS used
-      FROM studio_records w WHERE w.kind='withdrawal' AND w.created_at>=? ORDER BY w.created_at LIMIT ?`)
-      .bind(new Date(from).toISOString(), limit).all<Restricted>(),
-    store.db.prepare(`SELECT n.id, n.at, i.body, a.id AS assetId FROM studio_import_noes n CROSS JOIN studio_import i ON i.id=n.record_id
-      LEFT JOIN studio_library_assets a ON a.source='import:'||i.id WHERE n.at>=? ORDER BY n.at LIMIT ?`).bind(from, limit).all<Refused>(),
-  ])
+  const now = Date.now(), week = now - NEWS, known = noesHere(store.db)
   // Where a copy stands now needs the whole ledger, so it is read only when something that ended was placed somewhere.
-  const needed = refused.results.length > 0 || [written, dated, restricted].some(({ results }) => results.some(row => row.used))
-  const { left, down } = needed ? await copies(store) : { left: new Set<string>(), down: new Set<string>() }
+  const ledger = once(() => copies(store))
   /** Listed while a copy is still up, and otherwise for a week, unless everything is down already. */
-  const over = (at: number, about: string[]) => {
+  const over = async (at: number, about: string[]) => {
+    const { left, down } = about.length ? await ledger() : { left: new Set<string>(), down: new Set<string>() }
     const waits = about.some(id => left.has(id))
-    return waits || !about.some(id => down.has(id)) && at > now - NEWS ? { waits } : null
+    return waits || !about.some(id => down.has(id)) && at > week ? { waits } : null
   }
+  const rows = async <Row>(sql: string, ...values: (string | number)[]) => (await store.db.prepare(sql).bind(...values).all<Row>()).results
+  const each = <Row>(tell: (row: Row) => Promise<RecordedEvent | null>) => async (found: Row[]) =>
+    (await Promise.all(found.map(tell))).filter(event => event !== null)
   const read = (requestId: string, sourceId: string) => ({ tool: 'muslin.proof.rights.inspect', args: { requestId, sourceId } })
-  const imported = await Promise.all(refused.results.map(async ({ id, at, body, assetId }): Promise<RecordedEvent[]> => {
-    const listed = over(at, [...assetId ? [assetId] : [], ...left.size || down.size ? await requestsTo(store, body) : []])
-    return listed ? [{ id, kind: 'no_in_import', at, ...listed,
-      open: { tool: 'muslin.asset.search', args: { query: (JSON.parse(body) as ImportState).source.id } } }] : []
-  }))
-  return [
-    ...written.results.flatMap(({ id, requestId, source, at, outcome, confirmed, used }): RecordedEvent[] => {
-      const open = read(requestId, source)
-      // Nobody but a person can say that a yes by mail is real, so it waits until one has.
-      if (outcome === 'granted') return !confirmed || at > now - NEWS ? [{ id, kind: 'yes_by_mail', at, waits: !confirmed, open }] : []
-      const listed = over(at, used ? [requestId] : [])
-      return listed ? [{ id, kind: 'no_by_letter', at, ...listed, open }] : []
+  const since = new Date(from).toISOString(), today = new Date(now).toISOString()
+  const confirmed = 'EXISTS (SELECT 1 FROM proof_grant_confirmations WHERE grant_id=g.id)'
+
+  return (await Promise.all([
+    first(limit, (count, skip) => rows<Placed>(written(`, ${placed('g.request_id')} AS used`, "json_extract(g.evidence,'$.outcome')='declined'"), from, store.actor, count, skip),
+      each(async ({ id, requestId, source, at, used }) => {
+        const listed = await over(at, used ? [requestId] : [])
+        return listed && { id, kind: 'no_by_letter', at, ...listed, open: read(requestId, source) }
+      })),
+    // Nobody but a person can say that a yes by mail is real, so it waits until one has. The studio decides by the same rule.
+    first(limit, (count, skip) => rows<Written>(written('', `json_extract(g.evidence,'$.outcome')='granted' AND NOT ${tookAllBack} AND (g.created_at>${week} OR NOT ${confirmed})`),
+      from, store.actor, count, skip), async (found): Promise<RecordedEvent[]> => {
+      const requests = [...new Set(found.map(row => row.requestId))]
+      const records = new Map((await Promise.all(requests.map(requestId => recordedPermissions(store.db, store.actor, { requestId }, known))))
+        .flatMap(({ records }) => records.map(record => [record.recordId, record])))
+      return found.flatMap(({ id, requestId, source, at }) => {
+        const record = records.get(id)
+        return record && (waits(record) || stands(record) && record.confirmed && !record.shortens)
+          ? [{ id, kind: 'yes_by_mail', at, waits: !record.confirmed, open: read(requestId, source) }] : []
+      })
     }),
-    ...dated.results.flatMap(({ id, requestId, source, at, used }): RecordedEvent[] => {
-      const listed = over(at, used ? [requestId] : [])
-      return listed ? [{ id: id + ':ended', kind: 'use_ended', at, ...listed, open: read(requestId, source) }] : []
-    }),
-    ...restricted.results.flatMap(({ id, assetId, at, used }): RecordedEvent[] => {
-      const listed = over(at, used ? [assetId] : [])
-      return listed ? [{ id, kind: 'use_ended', at, ...listed, open: { tool: 'muslin.grant.find', args: { assetId } } }] : []
-    }),
-    ...imported.flat(),
-  ]
+    first(limit, (count, skip) => rows<Placed>(endings, since, today, from, store.actor, count, skip), each(async ({ id, requestId, source, at, used }) => {
+      const listed = await over(at, used ? [requestId] : [])
+      return listed && { id: id + ':ended', kind: 'use_ended', at, ...listed, open: read(requestId, source) }
+    })),
+    first(limit, (count, skip) => rows<Restricted>(closed, since, count, skip), each(async ({ id, assetId, requestId, at, used }) => {
+      const listed = await over(at, used ? [assetId, ...requestId ? [requestId] : []] : [])
+      return listed && { id, kind: 'use_ended', at, ...listed, open: { tool: 'muslin.grant.find', args: { assetId } } }
+    })),
+    first(limit, (count, skip) => rows<Refused>(importNoes, from, count, skip), each(async ({ id, at, body, assetId }) => {
+      const { left, down } = await ledger()
+      const listed = await over(at, [...assetId ? [assetId] : [], ...left.size || down.size ? await requestsTo(store, body) : []])
+      return listed && { id, kind: 'no_in_import', at, ...listed,
+        open: { tool: 'muslin.asset.search', args: { query: (JSON.parse(body) as ImportState).source.id } } }
+    })),
+  ])).flat()
 }

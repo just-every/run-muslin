@@ -22,6 +22,7 @@ import {contribution} from './contributions.ts'
 import {participant,bindProofMedia,ProofError} from './proof/index.ts'
 import {decodeBase64} from './library/input.ts'
 import {privateFiles} from './proof/private-files.ts'
+import {noesHere} from './closed-uses.ts'
 import {customerPlaces} from './places.ts'
 import {trackTransition} from './agent/events.ts'
 import {agentAdmission} from './agent/native.ts'
@@ -108,7 +109,7 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
      tellAgent(env).catch(error=>console.error('The agent is not told of a change yet',error)),
     ])
     return later?later(work):work
-   },requestId=>customerPlaces(env.DB,env.AUTH_ORIGIN,requestId))
+   },{...noesHere(env.DB),places:requestId=>customerPlaces(env.DB,env.AUTH_ORIGIN,requestId)})
   }
   const agent=await agentResponse(request,env,(actor,action,input)=>execute(env,actor,action,input))
   if(agent)return agent

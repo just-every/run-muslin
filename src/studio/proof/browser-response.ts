@@ -149,12 +149,12 @@ export const responseScript = String.raw`
     if (r.cameraOperator) section.append(paragraph("Camera operator: " + r.cameraOperator));
     if (r.comment) section.append(paragraph(r.comment));
     if (r.recordingTerms) section.append(node("h3", "What happens with your answer"), paragraph(r.recordingTerms));
-    const { over, allowed } = standing(data);
+    const { over, allowed } = standing(data), all = takesAll(data), written = data.allowedByLetter;
     if (allowed.length) {
       section.append(node("h3", "Publication uses you allow"), ...uses(allowed));
     } else if (r.outcome === "returned" || r.outcome === "confirmed") {
-      section.append(node("p", !r.choices.length ? "You granted no publication permission."
-        : data.allowedElsewhere.length ? "You allow none of the uses on this page any more." : "You allow no use any more."));
+      section.append(node("p", !r.choices.length ? "You granted no publication permission on this page."
+        : data.allowedElsewhere.length || written.length ? "You allow none of the uses on this page any more." : "You allow no use any more."));
     }
     if (over && !data.withdrawals.some(entry => entry.choice === "private_intake")) {
       section.append(paragraph("You took back everything you sent, on the page where you first answered. That ended the uses on this page too."));
@@ -164,7 +164,12 @@ export const responseScript = String.raw`
         paragraph("To take one of these back, open the link in the mail that asked for it."
           + (r.outcome === "returned" ? " Taking back everything here ends them too." : "")));
     }
-    if (data.places !== undefined && (r.outcome === "returned" || r.outcome === "confirmed")) section.append(...whereWordsStand(data));
+    if (written.length) {
+      section.append(node("h3", "You also allow, as " + data.requester + " wrote down from a mail, a letter or a call"), ...uses(written),
+        paragraph(all ? "Taking back everything here ends this too. To take back one of these alone, or if you did not say this, write to " + data.requester + "."
+          : "To take this back, open the page where you first answered, or write to " + data.requester + "."));
+    }
+    if (data.places !== undefined && (all || r.outcome === "confirmed" || written.length)) section.append(...whereWordsStand(data));
     for (const entry of data.withdrawals) {
       const use = r.choices.find(choice => choice.id === entry.choice);
       const about = entry.choice === "private_intake" ? "everything" : use ? called(use, r.choices) : entry.choice;
@@ -173,7 +178,7 @@ export const responseScript = String.raw`
         ". It counts from this moment, and nobody has to agree." + (back ? "" : " This use has ended until you say yes to new terms.") +
         (entry.request.note ? "\n" + entry.request.note : "") + "\nReceipt " + entry.id));
     }
-    if (!over && (r.outcome === "returned" || allowed.length)) section.append(withdraw(data, allowed));
+    if (!over && (all || allowed.length)) section.append(withdraw(data, allowed));
     return section;
   }
   // What is on record, said as such. A copy nobody wrote down is not known here.
@@ -186,8 +191,8 @@ export const responseScript = String.raw`
       recorded: "Written down as put there. Whether it is still up was not checked.",
       unknown: "Planned or sent there. Whether it can be seen is not known.",
       closed: "Closed. The picture no longer loads. Text around it on that page may still be there until somebody takes it out.",
-      to_remove: "Not allowed any more. It still has to be taken down there.",
-      asked: "Not allowed any more. They were asked to take it down and have not confirmed.",
+      to_remove: "It is to go. It still has to be taken down there.",
+      asked: "It is to go. They were asked to take it down and have not confirmed.",
       removed: "Taken down.",
     };
     const list = node("ul");
@@ -208,7 +213,7 @@ export const responseScript = String.raw`
     const fields = node("fieldset");
     fields.append(node("legend", "Take back or change what you allowed"));
     const terms = allowed.map(choice => [choice.id, "Only this use: " + called(choice, allowed)]);
-    if (data.response.outcome === "returned") terms.unshift(["private_intake", "Everything I sent, in every use"]);
+    if (takesAll(data)) terms.unshift(["private_intake", "Everything I sent, in every use"]);
     const choice = options(terms);
     const type = options([["withdraw", "Take it back"], ["narrow", "Allow less than before"]]);
     const note = node("textarea");

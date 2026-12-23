@@ -5,7 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { plainPlace } from "../src/studio/tours.ts";
 import { walkthrough } from "../src/studio/walkthrough/index.ts";
+
+test("a customer reads the place of a walkthrough and not how its steps are numbered", () => {
+  assert.equal(plainPlace("Our home page · 3f2b8c1a-9d4e-4f6a-8b7c-0123456789ab · 1"), "Our home page");
+  for (const place of ["Our home page", "Shop · 2", "Shop · spring · 1"]) assert.equal(plainPlace(place), place);
+});
 
 const page = "https://demo.example/share/release_1";
 const tour = {

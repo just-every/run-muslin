@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { first } from '../src/studio/agent/paging.ts'
 import { fixture, origin, swatch } from './studio-worker.mjs'
 
 // Run after pnpm run build. What somebody wrote down about a customer's no or yes reaches the owner's own agent
@@ -97,6 +98,41 @@ test('a use that reached its end date or was restricted is told once it has ende
   assert.equal((await f.call(restricted.open.tool, restricted.open.args)).items[0].id, grant.id)
   await f.tool('placement.remove', { placementId: picture.id })
   assert.deepEqual((await f.told()).filter(([kind]) => kind === 'use_ended'), [])
+})
+
+test('the list and the studio agree on which yes waits, and an end or a no counts for every card with the words', async t => {
+  const f = await studio(t), mail = await f.mailed('agree')
+  const written = async () => (await f.native('studio', {})).requests.find(row => row.id === mail.requestId).writtenYes
+  await f.record(mail, 0, {}, 'native')
+  const page = await f.show(mail)
+  // An agent writes down an earlier end. It counts at once, so nobody has to read it, and the end is told when it comes.
+  const endsAt = new Date(Date.now() + 2_500).toISOString()
+  await f.record(mail, 1, { language: 'Only until tonight.', scope: { ...scope, endsAt } })
+  assert.deepEqual([await f.told(), await written()], [[['yes_by_mail', false]], 'confirmed'])
+  await new Promise(done => setTimeout(done, Math.max(0, Date.parse(endsAt) - Date.now()) + 50))
+  assert.equal((await f.request(page.url)).status, 410)
+  assert.deepEqual((await f.told()).filter(([kind]) => kind === 'use_ended'), [['use_ended', true]])
+  await f.tool('placement.remove', { placementId: page.id })
+
+  // A no to one card is a no to the same use of the words on every other card, and their copies wait too.
+  const two = await f.mailed('two')
+  await f.record(two, 0, {}, 'native')
+  const { id: first } = await f.tool('asset.ingest', two), shown = await f.show(two), day_ = new Date(Date.now() - 1).toISOString()
+  const quote = await f.native('proof.story.edit', { ...two, kind: 'quote', ranges: [{ start: 0, end: 15 }] })
+  const { id: part } = await f.native('asset.ingest', { ...two, proofRevision: { id: quote.id, version: quote.version } })
+  assert.notEqual(part, first)
+  const [grant] = (await f.tool('grant.find', { assetId: part })).items
+  await f.tool('rights.record_withdrawal', { grantId: grant.id, channel: 'website', reason: 'Mail of 20 December' })
+  assert.equal((await f.request(shown.url)).status, 410)
+  assert.deepEqual(await f.told(day_), [['use_ended', true]])
+})
+
+test('what is over takes no place from what still waits', async () => {
+  const rows = Array.from({ length: 250 }, (_, at) => at), asked = []
+  const read = async (count, skip) => { asked.push(skip); return rows.slice(skip, skip + count) }
+  assert.deepEqual(await first(3, read, found => found.filter(at => at > 240)), [241, 242, 243])
+  assert.deepEqual(asked, [0, 100, 200])
+  assert.equal((await first(101, read, found => found)).length, 101)
 })
 
 test('a no in an import is told the first time the studio learns of it', async t => {

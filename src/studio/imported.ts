@@ -6,7 +6,9 @@ import {id,list} from './move/value.ts'
 import {search,type Asset} from './library/index.ts'
 import {agentAdmission} from './agent/native.ts'
 import {contactKeys,everNo,fromCustomer,importStates,noByAddress,saysNo,standing} from './import-consent.ts'
+import {noesHere} from './closed-uses.ts'
 import {allowedUses} from './proof/allowed-uses.ts'
+import {recordedPermissions,writtenUses} from './proof/rights.ts'
 import {tookAllBack} from './proof/data.ts'
 import {ownFile} from './vouch.ts'
 import {cancelled} from './proof/requests.ts'
@@ -44,14 +46,28 @@ export async function requestsOfOthers(store:Store,address:string){
  return results.filter(({contact})=>contactKeys(contact).some(key=>wanted.includes(key))).map(({id,declined})=>({id,declined}))
 }
 
-/** Whether this address last said no to anybody here: it declined the request it answered last, took back everything it
- *  gave for it, or refused the last of its uses by letter. A story given since counts for more. */
+type Heard={id:string;owner:string;contact:string;at:number|null;declined:number;back:number}
+/** What one request says of its customer: when they last answered or said yes, and whether they left a no. Null when nobody heard from them. */
+async function heardIn(db:D1Database,{id,owner,at,declined,back}:Heard){
+ const known=noesHere(db),closed=await known.closed(id)
+ const {records}=await recordedPermissions(db,owner,{requestId:id},known)
+ const given=records.filter(record=>record.own&&(record.outcome==='declined'||record.confirmed))
+  .map(record=>Math.min(Date.parse(record.recordedAt),record.onPage?Infinity:Date.parse(record.capturedAt??'')||Infinity))
+ if(at===null&&!given.length&&!closed.length)return null
+ const {allowed,refusedByLetter}=await allowedUses(db,id,closed)
+ const left=allowed.length>0||writtenUses(records).length>0
+ return {at:Math.max(at??0,...given),no:!!back||!left&&(!!declined||refusedByLetter||closed.length>0||at===null&&records.some(record=>record.outcome==='declined'||record.refusedSince))}
+}
+/** Whether this address last said no to anybody here: it declined the request it was last heard in, took back everything it
+ *  gave for it, or refused the last of its uses in a mail or a call. A story or a yes given since counts for more. */
 export async function lastSaidNo(store:Store,address:string){
- const {results}=await store.db.prepare(`SELECT r.id,json_extract(r.specification,'$.participant.contact') AS contact,
-   a.outcome='declined' OR ${tookAllBack('r.id')} AS no
-  FROM proof_answers a JOIN proof_requests r ON r.id=a.request_id WHERE a.review_id IS NULL ORDER BY a.created_at DESC,a.rowid DESC`).all<{id:string;contact:string;no:number}>()
- const wanted=contactKeys(address),last=results.find(({contact})=>contactKeys(contact).some(key=>wanted.includes(key)))
- return !!last&&(!!last.no||(await allowedUses(store.db,last.id)).refusedByLetter)
+ const {results}=await store.db.prepare(`SELECT r.id,r.owner,json_extract(r.specification,'$.participant.contact') AS contact,a.created_at AS at,
+   coalesce(a.outcome='declined',0) AS declined,${tookAllBack('r.id')} AS back
+  FROM proof_requests r LEFT JOIN proof_answers a ON a.request_id=r.id AND a.review_id IS NULL
+  WHERE a.id IS NOT NULL OR EXISTS(SELECT 1 FROM proof_grants g WHERE g.request_id=r.id) ORDER BY a.created_at DESC,a.rowid DESC`).all<Heard>()
+ const wanted=contactKeys(address),theirs=results.filter(({contact})=>contactKeys(contact).some(key=>wanted.includes(key)))
+ const heard=(await Promise.all(theirs.map(row=>heardIn(store.db,row)))).filter(row=>row!==null)
+ return heard.reduce<typeof heard[number]|null>((last,row)=>!last||row.at>last.at?row:last,null)?.no??false
 }
 
 type Request={requestId:string;name:string;state:string}

@@ -34,7 +34,7 @@ async function studio(t) {
   const open = async page => (await f.request(page.url)).status
   const customer = async (request, path, body) => {
     const link = new URL((await f.native('proof.request.packet', { requestId: request.requestId, linkId: request.linkId })).packet.url)
-    const response = await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: NAME, ...body } })
+    const response = await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, ...path !== 'view' && { body: { name: NAME, ...body } } })
     assert.ok(response.ok, path + ' ' + response.status)
     return response.json()
   }
@@ -198,6 +198,96 @@ test('no yes by mail stands against a no that is later or has no date, wherever 
   assert.match(JSON.stringify(plan), /USING INDEX studio_import_refusals/)
 })
 
+/** A customer said yes to the website on their page, and it is up. */
+async function shown(f, key, channels = ['website']) {
+  const request = await f.prepare(key), { requestId } = request
+  const { receiptId } = await f.customer(request, 'answer', { outcome: 'returned', recordingAccepted: true, choices: channels, text: WORDS })
+  const { sourceId } = await f.tool('proof.source.attach', { requestId, key: 'page', receiptId })
+  const asset = await f.tool('asset.ingest', { requestId, sourceId, receiptId }), page = await f.show(asset.id)
+  assert.equal(await f.open(page), 200)
+  return { request, requestId, receiptId, sourceId, asset, page, view: () => f.customer(request, 'view') }
+}
+
+test('a use taken back in a mail is over on the page, in every check and in the list, and an old mail is told apart', async t => {
+  const f = await studio(t), { requestId, sourceId, asset, page, view } = await shown(f, 'back')
+  const written = async () => (await f.native('studio', {})).requests.find(row => row.id === requestId).writtenYes
+  const checked = () => f.tool('rights.check', { requestId, subjects: [{ kind: 'source', id: sourceId }], use })
+  await f.record(requestId, sourceId, { scope: { ...scope, channel: 'organic' } }, 'native')
+  assert.deepEqual([(await view()).allowed, (await view()).allowedByLetter.map(item => item.scope.channel), (await checked()).eligible], [['website'], ['organic'], true])
+
+  const { items } = await f.tool('grant.find', { assetId: asset.id })
+  for (const { id, channels: [channel] } of items) await f.tool('rights.record_withdrawal', { grantId: id, channel, reason: 'Mail of 20 December' })
+  assert.equal(await f.open(page), 410)
+  assert.deepEqual([(await view()).allowed, (await view()).allowedByLetter, (await checked()).eligible, await written()], [[], [], false, 'ended'])
+  assert.equal((await f.tool('proof.response.read', { requestId })).endedUses, 'all')
+
+  // The mail from before, written down once more. Only a person can tell whether it is the old one, so they are told.
+  const again = await f.record(requestId, sourceId, { scope: { ...scope, channel: 'organic' } })
+  assert.match(again.takenBack, /took this use back on 20\d\d-[\s\S]+Only a yes from after that counts/)
+  assert.equal(await written(), 'waits')
+  const { records } = await f.native('rights.recorded', { requestId })
+  assert.deepEqual(records.map(record => [record.withdrawnAt.length, record.refusedSince]), [[1, true], [1, false]])
+  assert.equal((await checked()).eligible, false)
+  await f.native('rights.confirm_evidence', { requestId, recordId: again.id })
+  assert.deepEqual([await written(), (await view()).allowedByLetter.length], ['confirmed', 1])
+})
+
+test('a no in a letter about nothing else ends the yes from the page, and a later yes opens it again', async t => {
+  const f = await studio(t), { requestId, page, view, sourceId } = await shown(f, 'letter')
+  const { sourceId: letter } = await f.mailed(requestId, 'letter', { text: 'Please take my words off your website.' })
+  await f.record(requestId, letter, { outcome: 'declined', language: 'Please take my words off your website.', scope: { ...scope, channel: 'organic' } })
+  assert.deepEqual([await f.open(page), (await view()).allowed], [200, ['website']])
+  await f.record(requestId, letter, { outcome: 'declined', language: 'Please take my words off your website.' })
+  assert.deepEqual([await f.open(page), (await view()).allowed], [410, []])
+  await f.record(requestId, letter, { language: 'You can show them again.' }, 'native')
+  assert.deepEqual([(await view()).allowed, await f.open(page)], [['website'], 200])
+  assert.ok(sourceId)
+})
+
+test('taking everything back on the page is final for the request, and the studio asks for a new one', async t => {
+  const f = await studio(t), { requestId, request } = await shown(f, 'final')
+  await f.customer(request, 'withdraw', { key: 'all', choice: 'private_intake', type: 'withdraw' })
+  const { sourceId } = await f.mailed(requestId, 'later', { capturedAt: new Date(Date.now() + 1_000).toISOString() })
+  const saved = await f.record(requestId, sourceId, {}, 'native')
+  assert.equal(saved.refusedSince, true)
+  assert.match(saved.next, /final for it[\s\S]+prepare a new request/)
+  const { records: [record] } = await f.native('rights.recorded', { requestId })
+  assert.deepEqual([record.final, record.refusedSince], [true, true])
+  assert.equal((await f.native('studio', {})).requests.find(row => row.id === requestId).writtenYes, 'ended')
+})
+
+test('a customer who declined and then said yes by mail sees that yes on their page and takes everything back there', async t => {
+  const f = await studio(t), request = await f.prepare('declined'), { requestId } = request
+  await f.customer(request, 'answer', { outcome: 'declined' })
+  const { sourceId } = await f.mailed(requestId, 'mail', { capturedAt: new Date().toISOString() })
+  const link = new URL((await f.native('proof.request.packet', { requestId, linkId: request.linkId })).packet.url)
+  const withdraw = () => f.request(link.pathname + '/withdraw', { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: NAME, key: 'all', choice: 'private_intake', type: 'withdraw' } })
+  // Before that they gave nothing, so there is nothing to take back.
+  assert.equal((await withdraw()).status, 404)
+  await f.record(requestId, sourceId, {}, 'native')
+  const page = await f.show((await f.tool('asset.ingest', { requestId, sourceId })).id), view = await f.customer(request, 'view')
+  assert.deepEqual([view.allowedByLetter.map(item => item.language), view.places.map(place => [place.where, place.state])], [['Sure, put it on your website.'], [['Home page', 'shown']]])
+
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const tab = await browser.newPage()
+  await tab.route('**/*', async route => {
+    const asked = route.request(), url = new URL(asked.url())
+    const response = await f.request(url.pathname, { method: asked.method(), raw: asked.postDataBuffer() ?? undefined, headers: { Authorization: asked.headers().authorization ?? '' } })
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
+  })
+  await tab.goto(link.href)
+  await tab.getByRole('button', { name: 'Open private request' }).click()
+  await tab.getByRole('heading', { name: /^You also allow, as .+ wrote down from a mail/ }).waitFor()
+  await tab.getByText('Can be seen there.').waitFor()
+  await tab.getByRole('button', { name: 'Send' }).click()
+  await tab.getByText('Taken back: everything').waitFor()
+  assert.ok(!(await tab.locator('body').innerText()).includes('You also allow'))
+  await browser.close()
+  assert.equal(await f.open(page), 410)
+  assert.deepEqual([(await f.customer(request, 'view')).everythingEnded, (await withdraw()).status], [true, 200])
+})
+
 test('an end date given later keeps the card up until that day and closes it then', async t => {
   const f = await studio(t)
   const request = await f.prepare('dated'), { requestId } = request
@@ -209,6 +299,9 @@ test('an end date given later keeps the card up until that day and closes it the
   await f.record(requestId, sourceId, { language: 'Until the end of March, please.', scope: { ...granted, edits: ['technical', 'verbatim'], endsAt: new Date(Date.now() + 90 * day).toISOString() } })
   assert.equal(await f.open(page), 200)
   const later = await f.show(asset.id)
+  // Their own page names the day as well, and nobody has to read a shorter yes before it counts.
+  assert.ok(Math.abs(Date.parse((await f.customer(request, 'view')).dates.website.endsAt) - Date.now() - 90 * day) < 60_000)
+  assert.equal((await f.native('studio', {})).requests[0].writtenYes, null)
   assert.ok(Math.abs(Date.parse((await f.tool('grant.find', { assetId: asset.id })).items.find(grant => grant.channels[0] === 'website').endsAt) - Date.now() - 90 * day) < 60_000)
   // Taking the date away again is a yes, so an agent's word is not enough.
   await f.record(requestId, sourceId, { language: 'Only until tonight.', scope: { ...granted, endsAt: soon } })

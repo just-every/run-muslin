@@ -22,6 +22,22 @@ export interface Choice {
   scope: Scope
 }
 
+export type Use = Pick<Scope, "publisher" | "purpose" | "channel" | "territory" | "audience">
+
+export const sameUse = (one: Use, other: Use) =>
+  (["publisher", "purpose", "channel", "territory", "audience"] as const).every(field => one[field] === other[field])
+
+/** A use that ended because the customer took it back in a mail or a call. The studio keeps these, this module does not. */
+export interface ClosedUse { sourceId: string; scope: Use; at: number }
+
+/** What the studio knows of a person beyond one request here: when they last can have said no to everything elsewhere,
+ *  and which uses they took back in a mail or a call. */
+export interface Noes {
+  elsewhere: (requestId: string) => Promise<number | null>
+  closed: (requestId: string) => Promise<ClosedUse[]>
+}
+export const noNoes: Noes = { elsewhere: async () => null, closed: async () => [] }
+
 export interface Disclosure {
   connection: string
   evidence: string

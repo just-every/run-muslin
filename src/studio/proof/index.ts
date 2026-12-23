@@ -6,7 +6,7 @@ import { editRevision, getRevision, revisionView } from "./revisions.ts"
 import { requestReview } from "./reviews.ts"
 import { checkRights, inspectRights, recordEvidence } from "./rights.ts"
 import { attachSource, findSource, readSource } from "./sources.ts"
-
+import { noNoes, type Noes } from "./terms.ts"
 import { readTranscript, transcribe } from "./transcripts.ts"
 
 export { participant } from "./participant.ts"
@@ -15,8 +15,8 @@ export { ProofError } from "./data.ts"
 
 /** The authenticated dispatcher supplies the trusted actor after role, policy and Pause checks.
  *  `requester` is the name the participant reads. Records stay with the actor.
- *  `standing` is the owner's lasting yes a send runs on. */
-export async function proof(db: D1Database, actor: string, action: string, input: Record<string, unknown>, origin: string, requester = actor, standing?: StandingGuard): Promise<unknown> {
+ *  `standing` is the owner's lasting yes a send runs on. `known` tells what the customer took back outside their page. */
+export async function proof(db: D1Database, actor: string, action: string, input: Record<string, unknown>, origin: string, requester = actor, standing?: StandingGuard, known: Noes = noNoes): Promise<unknown> {
   if (typeof actor !== "string" || !actor.trim()) throw new ProofError(401, "unauthenticated", "An authenticated operator is required.")
   const owner = text(actor, "Authenticated actor", 500)
   if (/[\r\n\x00-\x1f]/.test(owner)) return invalid("Operator identity must be a single line.")
@@ -34,8 +34,8 @@ export async function proof(db: D1Database, actor: string, action: string, input
     case "proof.request.send": return reserveSend(session, owner, data, standing)
     case "proof.request.receipt": return transportReceipt(session, owner, data, true)
     case "proof.request.recheck": return transportReceipt(session, owner, data, false)
-    case "proof.response.read": return readAnswer(session, owner, data, false, db)
-    case "proof.response.original": return readAnswer(session, owner, data, true, db)
+    case "proof.response.read": return readAnswer(session, owner, data, false, db, known)
+    case "proof.response.original": return readAnswer(session, owner, data, true, db, known)
     case "proof.source.attach": return attachSource(session, db, owner, data)
     case "proof.source.describe": return readSource(session, db, owner, data, false)
     case "proof.source.original": return readSource(session, db, owner, data, true)
@@ -53,8 +53,8 @@ export async function proof(db: D1Database, actor: string, action: string, input
     }
     case "rights.request": return requestReview(session, owner, data, site, name)
     case "rights.record_evidence": return recordEvidence(session, owner, data)
-    case "rights.inspect": return inspectRights(session, owner, data)
-    case "rights.check": return checkRights(session, owner, data)
+    case "rights.inspect": return inspectRights(session, owner, data, known)
+    case "rights.check": return checkRights(session, owner, data, known)
     default: return missing()
   }
 }

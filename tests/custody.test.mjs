@@ -547,6 +547,35 @@ test('a no by letter holds for its source after an older backup, until a newer l
  await assert.rejects(transfer(restored.store,'archive.restore',{stops:{...stops,letters:[{id:'x',scope:'no'}]}},crypto.randomUUID()),/Nothing was changed/)
 })
 
+test('a use taken back in a mail stays closed after an older backup, also on a card that is only made later',async t=>{
+ const f=await fixture(t),person=await contribute(f,'mailed-back',wav(18))
+ // The backup holds their words and no card yet.
+ const file=join(await mkdtemp(join(tmpdir(),'muslin-taken-')),'backup.sqlite')
+ t.after(()=>rm(dirname(file),{recursive:true}))
+ f.sqlite.prepare('VACUUM INTO ?').run(file)
+ const asset=await f.studio('asset.ingest',assetRefs(person))
+ const [grant]=(await f.studio('grant.find',{assetId:asset.id})).items,back={grantId:grant.id,channel:site.channel,reason:'Private mail'}
+ // An approval for this names the original, so erasing the person takes a waiting one with it.
+ assert.ok((await approvalSummary(f.store,'rights.record_withdrawal',back,{kind:'grant',id:grant.id})).items.includes('Original: '+asset.id))
+ assert.equal(await lastSaidNo(f.store,'mailed-back@example.test'),false)
+ await f.studio('rights.record_withdrawal',back)
+ // The last use they allowed is over, so writing to them again is writing after a no.
+ assert.equal(await lastSaidNo(f.store,'mailed-back@example.test'),true)
+ const {stops}=await transfer(f.store,'archive.export',{stops:true})
+ assert.deepEqual([stops.withdrawals.length,stops.letters.length],[1,1])
+ for(const word of [name,'Private mail',site.attribution])assert.ok(!JSON.stringify(stops).includes(word),word)
+
+ const restored=fixtureOn(new DatabaseSync(file,{enableForeignKeyConstraints:true}))
+ t.after(()=>restored.sqlite.close())
+ const put=()=>transfer(restored.store,'archive.restore',{stops},crypto.randomUUID())
+ assert.equal((await put()).added.letters,1)
+ assert.equal((await put()).added.letters,0)
+ const made=await restored.studio('asset.ingest',assetRefs(person))
+ assert.equal((await restored.studio('rights.check',{...site,assetId:made.id})).allowed,false)
+ // Where the card is still known, the list closes that card and adds nothing to the records of the words.
+ assert.deepEqual([(await transfer(f.store,'archive.restore',{stops},crypto.randomUUID())).added.letters,f.sqlite.prepare('SELECT count(*) AS n FROM proof_grants').get().n],[0,0])
+})
+
 test('an end date, a no elsewhere and the notices to the agent hold when an older backup returns',async t=>{
  const f=await fixture(t),dated=await contribute(f,'dated',wav(17)),asset=await f.studio('asset.ingest',assetRefs(dated))
  // This one said yes by mail, and the owner confirmed it.

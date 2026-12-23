@@ -1,6 +1,7 @@
 import { trace, type Cut } from './cuts.ts'
 import { permissions } from './permissions.ts'
 import { Store } from './store.ts'
+import { plainPlace } from './tours.ts'
 
 /** What a customer reads about one place their words were put. `state` is a word for the page and never a guess. */
 export interface Place {
@@ -26,7 +27,7 @@ export async function customerPlaces(db: D1Database, origin: string, requestId: 
   // A use whose permission is gone no longer shows a grant. Its version still says whose words it holds.
   const theirs = new Set(cuts.filter(cut => cut.custody?.requestId === requestId).map(cut => cut.id))
   return uses.filter(use => theirs.has(use.cutId) || use.grantIds.some(id => given.has(id))).map(use => ({
-    where: use.destination, channel: use.channel, since: use.createdAt, url: use.url ? new URL(use.url, origin).href : null,
+    where: plainPlace(use.destination), channel: use.channel, since: use.createdAt, url: use.url ? new URL(use.url, origin).href : null,
     state: states[use.status] ?? 'unknown',
   }))
 }

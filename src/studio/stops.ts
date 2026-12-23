@@ -3,7 +3,7 @@ import {custodyGrants} from './custody-rights.ts'
 import {removeSources} from './erasure.ts'
 import {containWithdrawn} from './handoff.ts'
 import {addresses,addressMarker,giverAddresses,importStates,noByAddress,personMark,spellings} from './import-consent.ts'
-import {eligibleGrants,notRefused,permissions} from './permissions.ts'
+import {eligibleGrants,notRefused,permissions,type Restriction} from './permissions.ts'
 import type {AnswerEvidence} from './proof/answers.ts'
 import {digest,json,unpack} from './proof/data.ts'
 import type {Specification} from './proof/terms.ts'
@@ -58,7 +58,15 @@ export async function readStops(store:Store):Promise<Stops>{
  const found=Object.fromEntries(names.map((name,at)=>[name,results[at].results])) as Record<keyof typeof every,Row[]>
  // A review sent back, or a no from a letter, ends a use without a withdrawal, and an older archive may not even hold the question.
  // Another review of the same choice gives its permission another ID, so the choice is named too.
- const closed:Row[]=(await custodyGrants(store)).flatMap(({id,assetId,evidence,channels:[channel],withdrawals=[]})=>withdrawals.map(({at})=>({id,at,assetId,channel,evidence})))
+ const customers=await custodyGrants(store),named=new Map(customers.map(grant=>[grant.id,grant]))
+ // A use closed here after a mail or a call names one card. An older archive may hold the words and not that card, so
+ // the list says it of the words too, as it does of a no in a letter.
+ const taken=(await store.all<Restriction>('withdrawal')).flatMap(({id,grantId,at}):Row[]=>{
+  const grant=named.get(grantId)
+  return grant?[{id,requestId:grant.custody.requestId,subject:'source:'+grant.custody.sourceId,receiptId:grant.custody.receiptId,at:Date.parse(at),
+   scope:json([grant.publishers[0],grant.purposes[0],grant.channels[0],grant.territories[0],grant.audiences[0],null])}]:[]
+ })
+ const closed:Row[]=customers.flatMap(({id,assetId,evidence,channels:[channel],withdrawals=[]})=>withdrawals.map(({at})=>({id,at,assetId,channel,evidence})))
  // So does a no that an old product exported after the company vouched for the file.
  const {results:granted}=await store.db.prepare(`SELECT g.id,a.id AS assetId,a.source ${eligibleGrants}`).all<{id:string;assetId:string;source:string}>()
  const stand=new Set(await notRefused(store,granted))
@@ -76,7 +84,7 @@ export async function readStops(store:Store):Promise<Stops>{
  for(const address of noByAddress(await importStates(store)).keys())await mark('stopped',address)
  // With its time, because a yes by mail from after it stands.
  for(const {found:whose,at} of await everyNo(store.db))for(const address of whose)await mark('refused',address,at<Infinity?new Date(at).toISOString():madeAt)
- return {schema,madeAt,...found,closed,erased:[...marks.values()]}
+ return {schema,madeAt,...found,letters:[...found.letters,...taken],closed,erased:[...marks.values()]}
 }
 
 function checked(value:unknown):Stops{
@@ -103,6 +111,13 @@ async function openUses(store:Store,list:Stops){
   &&grant.withdrawals.every(({channel})=>channel!=='*'&&channel!==row.channel)).map(({id})=>({...row,id:'closed_'+id,grantId:id})))
 }
 
+/** The noes of the list that go into the records of the words. One that names a card held here closes that card instead,
+ *  and with it every yes to the same use given before. */
+async function dueLetters(store:Store,list:Stops){
+ const here=new Set((await custodyGrants(store)).map(({id})=>id)),names=new Map(list.withdrawals.map(({id,grantId})=>[id,String(grantId)]))
+ return JSON.stringify((list.letters??[]).filter(({id})=>!here.has(names.get(id)??'')))
+}
+
 /** Puts the list into force here. Sending it again changes nothing. */
 export async function applyStops(store:Store,input:Input,secret?:string){
  const {db}=store,list=checked(input.stops),rows=(name:Name|Later)=>JSON.stringify(list[name]??[])
@@ -120,7 +135,7 @@ export async function applyStops(store:Store,input:Input,secret?:string){
   return db.prepare(`INSERT OR IGNORE INTO proof_answers(id,request_id,link_id,review_id,fingerprint,outcome,evidence,original,created_at) VALUES(?,?,?,?,?,'declined',?,NULL,?)`)
    .bind(row.id,row.requestId,row.linkId,row.reviewId,await digest(json({outcome:'declined',evidence,original:null})),json(evidence),row.at)
  }))
- const [refused,shortened]=await Promise.all([letterRecords(db,rows('letters'),store.actor,kept),dateRecords(db,rows('dates'),store.actor,kept)])
+ const [refused,shortened]=await Promise.all([letterRecords(db,await dueLetters(store,list),store.actor,kept),dateRecords(db,rows('dates'),store.actor,kept)])
  const [withdrawn,,removed,stopped,closed,sent,,,takenBack]=await db.batch([
   db.prepare(each(`INSERT OR IGNORE INTO studio_records SELECT ${v('id')},'withdrawal',?,${v('at')},
    json_patch(json_object('grantId',${v('grantId')},'assetId',${v('assetId')},'channel',${v('channel')},'at',${v('since')}),?) FROM s
@@ -185,7 +200,7 @@ const places={
  declined:`SELECT id FROM proof_answers`,
  closedLinks:`SELECT id FROM proof_links`,
  sent:`SELECT id FROM proof_transport`,
- letters:`SELECT id FROM proof_grants`,
+ letters:`SELECT id FROM proof_grants UNION SELECT id FROM studio_records WHERE kind='withdrawal'`,
  dates:`SELECT id FROM proof_grants`,
 } as const satisfies Partial<Record<Name|Later,string>>
 async function missing(store:Store,list:Stops){
@@ -210,7 +225,7 @@ export async function newHere(store:Store,value:Input){
   count('removals',`${fresh('removals')} AND EXISTS(SELECT 1 FROM studio_records WHERE id=${v('placementId')} AND kind='placement')`),
   count('sent',`${fresh('sent')} AND EXISTS(SELECT 1 FROM proof_requests WHERE id=${v('requestId')})`),
   count('takenBack',`EXISTS(SELECT 1 FROM agent_door_standing_approvals WHERE id=${v('id')} AND revoked_at IS NULL)`),
-  store.db.prepare(missingLetters).bind(JSON.stringify(list.letters??[])),
+  store.db.prepare(missingLetters).bind(await dueLetters(store,list)),
  ])).map(({results})=>results[0].n)
  const dates=(await newDates(store.db,JSON.stringify(list.dates??[]))).length
  return {withdrawals,answersWithdrawn,declined,letters,dates,closed,closedLinks,removals,sent,takenBack}

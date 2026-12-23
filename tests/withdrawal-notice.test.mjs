@@ -81,6 +81,8 @@ test('a withdrawal reaches the owner once by mail, and agents read it first unti
   for (const part of ['You may use this on website.', 'Customer page', origin + page.url, 'Closed by Muslin', 'Muslin is the studio where you and your agent keep what customers gave you', 'The launch went out on time, says nadia.',
     'Not withdrawn when this mail was written. They still allowed','https://bsky.app/profile/tidewater/post/abc', origin + '/app?view=all']) assert.ok(first.text.includes(part), part)
   assert.ok(!first.text.includes('Still up'))
+  // Whoever has forgotten what Muslin is reads that before the lists.
+  assert.ok(first.text.indexOf('Muslin is the studio') < first.text.indexOf('Closed by Muslin'))
 
   // The same withdrawal again, the schedule and the wider one afterwards.
   await nadia.withdraw('website')
@@ -113,6 +115,31 @@ test('a withdrawal reaches the owner once by mail, and agents read it first unti
   await f.tool('placement.reconcile', { placementId: post.id, custodianReceipt: 'Social desk: deleted' })
   assert.equal(await f.daily(), undefined)
   await f.settled(2)
+})
+
+test('taking everything back on a page tells the owner of the copies that stood on a yes from an older mail', async t => {
+  const f = await studio(t), name = 'Nadia Example', text = 'Friday planning takes ten minutes now.'
+  // They wrote a mail first. The page they answer on later belongs to another request.
+  const { requestId } = await f.tool('proof.request.prepare', { key: 'mail', participant: { name, contact: 'nadia@customer.example' }, prompts: ['What changed?'], recordingTerms: 'Private until you choose a use.', choices: [] })
+  const { sourceId } = await f.tool('proof.source.attach', { requestId, key: 'mail', kind: 'business_evidence', text, speaker: name, sourceRef: 'Mail 41', custodian: 'Owner',
+    capturedAt: new Date(Date.now() - 86_400_000).toISOString(), identityEvidence: 'Sent from the address on the order' })
+  for (const [at, channel] of ['website', 'organic'].entries()) await f.native('rights.record_evidence', { requestId, subject: { kind: 'source', id: sourceId }, key: channel, expectedVersion: at, outcome: 'granted',
+    authority: { holder: name, capacity: 'Wrote it', evidence: 'Mail 41' }, language: 'Yes, on ' + channel, scope: { ...use, channel, publisher: origin, edits: ['verbatim', 'technical'], attribution: name } })
+  const { id: assetId } = await f.tool('asset.ingest', { requestId, sourceId })
+  const cut = async channel => (await f.tool('variant.make', { assetId, ...use, channel, publisher: origin, format: 'contribution' })).id
+  const page = await site(f)(await cut('website')), post = await posted(f)(await cut('organic'))
+  const latest = await f.customer('nadia-again', { contact: 'Nadia@customer.example' }), omar = await f.customer('omar', { name: 'Omar Sample' })
+  const other = await site(f)(await omar.cut('website'))
+  await latest.withdraw('private_intake')
+  const { text: mail } = await f.settled(1)
+  assert.match(mail, /Still up, until somebody takes it down[\s\S]+bsky\.app[\s\S]+Closed by Muslin/)
+  assert.ok(mail.includes(origin + page.url) && !mail.includes(other.url), mail)
+  assert.deepEqual((await f.daily())[0].left.map(item => item.placementId).sort(), [page.id, post.id].sort())
+  await f.tool('placement.remove', { placementId: page.id })
+  await f.tool('placement.remove', { placementId: post.id, request: 'Social desk, asked by mail' })
+  await f.tool('placement.reconcile', { placementId: post.id, custodianReceipt: 'Social desk: deleted' })
+  assert.equal(await f.daily(), undefined)
+  assert.equal((await f.request(other.url)).status, 200)
 })
 
 test('a customer takes everything back in one step on their page and reads that it counts', async t => {

@@ -1,4 +1,5 @@
 import { trace } from './cuts.ts'
+import { contactKeys } from './import-consent.ts'
 import { permissions } from './permissions.ts'
 import type { AnswerEvidence } from './proof/answers.ts'
 import type { Specification } from './proof/terms.ts'
@@ -23,6 +24,28 @@ type Use = Awaited<ReturnType<typeof trace>>[number]
 /** A copy whose permission is over and that nobody has seen gone yet. */
 export const ended = ['blocked', 'removal required', 'removal requested']
 
+/** Finds the permissions of other requests to the same person that a no to everything on one page ended in that moment. */
+async function endedWith(store: Store, grants: Awaited<ReturnType<typeof permissions>>) {
+  const { results } = await store.db.prepare(`SELECT id, json_extract(specification,'$.participant.contact') AS contact FROM proof_requests`)
+    .all<{ id: string; contact: string | null }>()
+  const people = new Map(results.map(({ id, contact }) => [id, contactKeys(contact ?? '')]))
+  return (requestId: string, at: number) => {
+    const theirs = people.get(requestId) ?? [], moment = new Date(at).toISOString()
+    return grants.filter(grant => 'custody' in grant && grant.custody.requestId !== requestId && grant.withdrawals.some(row => row.at === moment)
+      && people.get(grant.custody.requestId)?.some(key => theirs.includes(key)))
+  }
+}
+
+/** Tells whether a no to everything at a time left a copy up that came from another request to the same person. */
+export async function leftByNo(store: Store) {
+  const grants = await permissions(store), uses = (await trace(store, undefined, grants)).filter(use => ended.includes(use.status))
+  const other = await endedWith(store, grants)
+  return (requestId: string, at: number) => {
+    const over = new Set(other(requestId, at).map(grant => grant.id))
+    return uses.some(use => use.grantIds.some(id => over.has(id)))
+  }
+}
+
 /** What customers withdrew on their own page, newest first, with every recorded use it ended and where each one stands now. */
 export async function withdrawals(store: Store, only: { owner?: string; id?: string }) {
   const { results } = await store.db.prepare(`SELECT w.id, w.choice, json_extract(w.request,'$.type') AS type, w.created_at AS at,
@@ -33,15 +56,16 @@ export async function withdrawals(store: Store, only: { owner?: string; id?: str
     ORDER BY w.created_at DESC, w.rowid DESC`).bind(only.owner ?? null, only.id ?? null).all<Row>()
   if (!results.length) return []
   const grants = await permissions(store), uses = await trace(store, undefined, grants)
+  const other = results.some(row => row.choice === 'private_intake') ? await endedWith(store, grants) : null
   return results.map(row => {
     const { participant }: Specification = JSON.parse(row.specification)
     const choice = (JSON.parse(row.evidence) as AnswerEvidence).choices.find(item => item.id === row.choice)
     const given = grants.flatMap(grant => 'custody' in grant && grant.custody.requestId === row.requestId ? [grant] : [])
     // The same reach as the permission check: everything after private_intake, otherwise each choice for the same use.
-    const over = new Set(given.filter(grant => grant.withdrawals?.length
+    const over = new Set([...given.filter(grant => grant.withdrawals?.length
       && (row.choice === 'private_intake' || choice && dimensions.every(([one, many]) => grant[many].includes(choice.scope[one])))
-      && (!row.revision || grant.custody.revision?.id === row.revision && grant.custody.revision.version === row.version))
-      .map(grant => grant.id))
+      && (!row.revision || grant.custody.revision?.id === row.revision && grant.custody.revision.version === row.version)),
+    ...row.choice === 'private_intake' && other ? other(row.requestId, row.at) : []].map(grant => grant.id))
     const all = new Set(given.map(grant => grant.id))
     const hit = uses.filter(use => use.grantIds.some(id => over.has(id)))
     return {

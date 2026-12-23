@@ -1,7 +1,9 @@
 import type { ApprovalSummary } from '../../modules/agent-door/index.ts'
 import { refusedSince } from '../proof/rights.ts'
 import type { describeSend } from '../proof/sending.ts'
-import type { Scope } from '../proof/terms.ts'
+import { closedUses } from '../closed-uses.ts'
+import { custodyGrants } from '../custody-rights.ts'
+import { sameUse, type Scope } from '../proof/terms.ts'
 import type { Input, Store } from '../store.ts'
 import { contactKeys, giverAddresses, importStates } from '../import-consent.ts'
 import { noElsewhere } from '../no-elsewhere.ts'
@@ -95,7 +97,9 @@ async function describeRecord(store: Store, input: Input) {
   const { results: back } = await store.db.prepare(`SELECT w.choice, w.created_at AS at, a.evidence FROM proof_withdrawals w
     JOIN proof_answers a ON a.id=w.answer_id WHERE a.request_id=? ORDER BY w.created_at`).bind(String(input.requestId))
     .all<{ choice: string; at: number; evidence: string }>()
-  const no = input.outcome !== 'granted'
+  const no = input.outcome !== 'granted', use = scope as unknown as Scope, requestId = String(input.requestId), sourceId = String(about.id)
+  const saysYes = !no && about.kind === 'source'
+  const [refused, closed] = !saysYes ? [null, []] : await Promise.all([refusedSince(store.db, requestId, sourceId, use, noElsewhere(store.db)), closedUses(store.db)(requestId)])
   const text = [
     no ? 'An agent wants to write down that a customer does not allow something.'
       : 'An agent wants to write down that a customer said yes. Your yes here makes it count, and their words can then go out as described. Check it against the mail, letter or call yourself.',
@@ -111,8 +115,10 @@ async function describeRecord(store: Store, input: Input) {
       const terms = (JSON.parse(evidence).choices as { id: string; language: string }[]).find(item => item.id === choice)
       return `This customer took something back on their own page on ${until(new Date(at).toISOString())}: ${terms ? shown(terms.language) : 'everything they gave'}. A yes from before that no longer counts.`
     }),
-    ...!no && about.kind === 'source' && await refusedSince(store.db, String(input.requestId), String(about.id), scope as unknown as Scope, noElsewhere(store.db))
-      ? ['This yes will not count. This person said no after the date of these words, or in an imported record without a clear date.'] : [],
+    ...closed.filter(item => item.sourceId === sourceId && sameUse(item.scope, use))
+      .map(({ at }) => `This customer took this use back in a mail or a call. It was closed here on ${until(new Date(at).toISOString())}. Say yes only if the words above are from after that.`),
+    ...refused === 'final' ? ['This yes will not count. This person took back everything they gave for this request, and that is final for it. A yes from after that belongs to a new request.']
+      : refused ? ['This yes will not count. This person said no after the date of these words, or in an imported record without a clear date.'] : [],
   ].join('\n\n')
   return { name: person.name, text }
 }
@@ -130,6 +136,10 @@ async function customerPiece(store: Store, cutId: string) {
     row.recorded ? `Their yes was not given on their page. It was recorded from: ${shown(JSON.parse(row.recorded).authority.evidence)}` : 'Their yes was given on their own page',
     `Allowed for ${shown(cut.use.channel)}, ${shown(cut.use.audience)}, for ${shown(cut.use.purpose)}, until ${until(grant?.endsAt)}`]
 }
+
+/** The words, picture or file a permission is about. */
+const original = async (store: Store, grantId: string) => (await custodyGrants(store)).find(grant => grant.id === grantId)?.assetId
+  ?? (await store.db.prepare("SELECT json_extract(body,'$.assetId') AS id FROM studio_records WHERE id=? AND kind='grant'").bind(grantId).first<{ id: string }>())?.id
 
 /** Tells the person who decides what the call carries. Every value stands behind the name of its field, so nothing
  * an agent writes reads as a statement by Muslin. */
@@ -155,6 +165,11 @@ export async function approvalSummary(store: Store, action: string, input: Input
   if (action === 'proof.erase' && Array.isArray(input.recordIds)) items.push(...await erasing(store, input.email, input.recordIds))
   if (action === 'proof.erase' && typeof input.requestId === 'string') items.push(...await answered(store, input.requestId.trim()))
   if (action === 'archive.restore' && input.stops) items.push(...await erasedAgain(store, input.stops as Input), ...await stopsAgain(store, input.stops as Input))
+  // A permission's own ID leads to nobody. With the original it is about, this call goes when that is erased.
+  if (action === 'rights.record_withdrawal') {
+    const about = await original(store, String(input.grantId))
+    if (about) items.push(`Original: ${shown(about)}`)
+  }
   if (action === 'import.undo') items.push(`${(await undoSelection(store, input)).length} imported records today`)
   for (const field of extra.slice(0, others)) items.push(`The agent also sent a field this action does not list, ${field}`)
   if (extra.length > others) items.push(`${extra.length - others} more such fields: ${shown(unlisted.slice(others).map(name => JSON.stringify(visible(name).slice(0, 60))))}`)

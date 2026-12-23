@@ -1,8 +1,9 @@
 import { outsideTool, type OutsideEvent, type ToolDefinition } from '../../modules/agent-door/index.ts'
 import type { Store } from '../store.ts'
-import { NEWS, repeated, withdrawals } from '../withdrawals.ts'
+import { leftByNo, NEWS, repeated, withdrawals } from '../withdrawals.ts'
 import { executeAs, type Execute } from './native.ts'
 import { outsideRecords } from './outside-records.ts'
+import { first, once } from './paging.ts'
 
 type Query = { since: string; limit: number }
 type Answer = { id: string; requestId: string; reviewId: string | null; at: number; outcome: keyof typeof kinds }
@@ -20,14 +21,22 @@ const event = (row: Answer | Withdrawal, kind: string, waits: boolean): OutsideE
  *  CROSS JOIN keeps each query on its time index. Who takes everything back asks to stop too: that wakes an agent soonest. */
 export async function outside(store: Store, { since, limit }: Query): Promise<OutsideEvent[]> {
   const from = Date.parse(since)
-  const [taken, given, recorded] = await Promise.all([
-    store.db.prepare(`SELECT w.id, a.request_id AS requestId, a.review_id AS reviewId, w.created_at AS at, json_extract(w.request,'$.type') AS type,
-        EXISTS (SELECT 1 FROM studio_custody_assets c JOIN studio_ingredients i ON i.asset_id=c.asset_id
+  // Where a copy stands now needs the whole ledger, so it is read only when a withdrawal can have ended one.
+  const placed = once(async () => new Map((await withdrawals(store, { owner: store.actor })).map(row => [row.id, row])))
+  const [stopped, given, recorded] = await Promise.all([
+    first(limit, async (count, skip) => (await store.db.prepare(`SELECT w.id, a.request_id AS requestId, a.review_id AS reviewId, w.created_at AS at, json_extract(w.request,'$.type') AS type,
+        w.choice='private_intake' OR EXISTS (SELECT 1 FROM studio_custody_assets c JOIN studio_ingredients i ON i.asset_id=c.asset_id
           JOIN studio_records p ON p.id=i.record_id AND p.kind='placement' WHERE c.request_id=a.request_id) AS used,
         EXISTS (SELECT 1 FROM proof_reviews v WHERE v.request_id=a.request_id AND v.created_at>w.created_at) AS renewed
       FROM proof_withdrawals w CROSS JOIN proof_answers a ON a.id=w.answer_id CROSS JOIN proof_requests r ON r.id=a.request_id
-      WHERE w.created_at>=? AND r.owner=? AND NOT ${repeated} ORDER BY w.created_at, w.rowid LIMIT ?`)
-      .bind(from, store.actor, limit).all<Withdrawal>(),
+      WHERE w.created_at>=? AND r.owner=? AND NOT ${repeated} ORDER BY w.created_at, w.rowid LIMIT ? OFFSET ?`)
+      .bind(from, store.actor, count, skip).all<Withdrawal>()).results, async rows => {
+      const known = rows.some(row => row.used) ? await placed() : null
+      return rows.flatMap(row => {
+        const uses = row.used ? known?.get(row.id) : undefined, waits = !!uses?.left.length || row.type === 'narrow' && !row.renewed
+        return waits || !uses?.down.length && row.at > Date.now() - NEWS ? [event(row, 'asked_to_stop', waits)] : []
+      })
+    }),
     // An answer leaves once it was used, or once everything it allowed was withdrawn.
     store.db.prepare(`SELECT a.id, a.request_id AS requestId, a.review_id AS reviewId, a.created_at AS at, a.outcome
       FROM proof_answers a CROSS JOIN proof_requests r ON r.id=a.request_id LEFT JOIN proof_reviews v ON v.id=a.review_id
@@ -46,16 +55,10 @@ export async function outside(store: Store, { since, limit }: Query): Promise<Ou
       ORDER BY a.created_at, a.rowid LIMIT ?`).bind(from, store.actor, limit).all<Answer>(),
     outsideRecords(store, from, limit),
   ])
-  // Where a copy stands now needs the whole ledger, so it is read only when a withdrawn answer was placed somewhere.
-  const placed = taken.results.some(row => row.used)
-    ? new Map((await withdrawals(store, { owner: store.actor })).map(row => [row.id, row])) : null
-  const stopped = taken.results.flatMap(row => {
-    const known = row.used ? placed?.get(row.id) : undefined
-    const waits = !!known?.left.length || row.type === 'narrow' && !row.renewed
-    return waits || !known?.down.length && row.at > Date.now() - NEWS ? [event(row, 'asked_to_stop', waits)] : []
-  })
+  // Who declines says no to every yes they gave by mail before, also for another request. Its copies wait to be taken down.
+  const left = given.results.some(row => row.outcome === 'declined') ? await leftByNo(store) : null
   // The door sorts by time and keeps this order within one moment: a withdrawal comes before any answer.
-  return [...stopped, ...given.results.map(row => event(row, kinds[row.outcome], row.outcome !== 'declined')),
+  return [...stopped, ...given.results.map(row => event(row, kinds[row.outcome], row.outcome !== 'declined' || !!left?.(row.requestId, row.at))),
     ...recorded.map(row => ({ ...row, at: new Date(row.at).toISOString() }))]
 }
 

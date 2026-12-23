@@ -100,7 +100,12 @@ export const browser = String.raw`(() => {
   }
   // What of this answer the person can still take back here.
   function standing(data) {
-    return { over: data.everythingEnded, allowed: data.response.choices.filter(choice => data.allowed.includes(choice.id)) };
+    return { over: data.everythingEnded, allowed: data.response.choices.filter(choice => data.allowed.includes(choice.id))
+      .map(choice => ({ ...choice, scope: { ...choice.scope, ...data.dates[choice.id] } })) };
+  }
+  // The page of the first answer takes everything back, also from somebody who declined there and said yes in a mail later.
+  function takesAll(data) {
+    return data.response.outcome === "returned" || !data.review && data.response.outcome === "declined" && (data.allowedByLetter.length > 0 || data.everythingEnded);
   }
   // Two uses on one channel differ in something. Name the first condition that the other does not share.
   function called(option, options) {
@@ -185,11 +190,11 @@ ${recorderScript}
       briefing.append(node("p", "You can decline. A positive response is never required.", "detail"));
     }
     const by = new Date(data.expiresAt).toLocaleString();
-    const left = data.response && standing(data);
+    const left = data.response && standing(data), all = data.response && takesAll(data);
     briefing.append(node("p", !data.response ? "Answer by " + by + "." + (data.review && !data.choices.length ? ""
       : " Keep this link. You can send one answer, and later take back what you allowed on the same page.")
-      : data.response.outcome === "returned" || data.response.choices.length ? "Your answer cannot be changed here. To say it differently, write to " + data.requester + ". Keep this link: with it you can "
-        + (!left.over && (data.response.outcome === "returned" || left.allowed.length) ? "take back what you allowed." : "read this receipt again.")
+      : all || data.response.choices.length ? "Your answer cannot be changed here. To say it differently, write to " + data.requester + ". Keep this link: with it you can "
+        + (!left.over && (all || left.allowed.length) ? "take back what you allowed." : "read this receipt again.")
         : "Link expires " + by + ".", "detail"));
     grid.append(briefing, data.response ? readback(data) : compose(data));
     content.replaceChildren(grid);

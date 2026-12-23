@@ -6,7 +6,8 @@ import { allowedUses } from "./allowed-uses.ts"
 import {
   discardOriginal, inspectUpload, originalInfo, readOriginal, storeOriginal, type Original,
 } from "./media.ts"
-import { namedAs, selected, type Choice, type Specification } from "./terms.ts"
+import { recordedPermissions, writtenUses } from "./rights.ts"
+import { namedAs, selected, type Choice, type Noes, type Specification } from "./terms.ts"
 
 export interface AnswerEvidence {
   participant: string
@@ -55,7 +56,7 @@ export async function withdrawalList(db: Db, answerId: string) {
   return records.map(withdrawalView)
 }
 
-export async function readAnswer(db: Db, actor: string, input: Record<string, unknown>, original: boolean, binding: D1Database) {
+export async function readAnswer(db: Db, actor: string, input: Record<string, unknown>, original: boolean, binding: D1Database, known: Noes) {
   const request = await owned(db, actor, input.requestId)
   const reviewId = input.reviewId == null ? null : key(input.reviewId, "Review ID")
   if (reviewId) {
@@ -77,7 +78,7 @@ export async function readAnswer(db: Db, actor: string, input: Record<string, un
   // An answer that an agent reads again under an earlier approval leaves out every withdrawal recorded since.
   // `endedUses` is one word and always the present state, so the agent still learns that uses have ended.
   return {
-    requestId: request.id, endedUses: (await allowedUses(db, request.id)).endedUses, response: answerView(answer),
+    requestId: request.id, endedUses: (await allowedUses(db, request.id, await known.closed(request.id))).endedUses, response: answerView(answer),
     revision: review ? { id: review.revision_id, version: review.version, offered: unpack<Choice[]>(review.terms) } : null,
     // The door leaves a record out of an answer approved before it was made. The count still says that it exists.
     withdrawalCount: withdrawals.length, withdrawals,
@@ -179,7 +180,15 @@ export async function submitAnswer(
 // An answered link stays open for as long as the person can withdraw. The first request of either kind ends the use.
 const sameRequests = 10
 
-export async function requestWithdrawal(db: Db, request: RequestRow, link: LinkRow, value: unknown) {
+/** Whether a customer who declined on their page can take everything back there: they said yes in a mail or a call since,
+ *  or did so before and sent this twice. */
+async function gaveLater(db: Db, request: RequestRow, answer: AnswerRow, known: Noes) {
+  if (answer.review_id) return false
+  return (await withdrawalList(db, answer.id)).some(row => row.choice === "private_intake") ||
+    writtenUses((await recordedPermissions(db, request.owner, { requestId: request.id }, known)).records).length > 0
+}
+
+export async function requestWithdrawal(db: Db, request: RequestRow, link: LinkRow, value: unknown, known: Noes) {
   const spec = unpack<Specification>(request.specification)
   const input = object(value, "Withdrawal request")
   const actor = participantName(input, spec)
@@ -189,7 +198,7 @@ export async function requestWithdrawal(db: Db, request: RequestRow, link: LinkR
   const choice = key(input.choice, "Permission to narrow or withdraw")
   const evidence = unpack<AnswerEvidence>(answer.evidence)
   if (!evidence.choices.some(option => option.id === choice) &&
-      !(choice === "private_intake" && answer.outcome === "returned")) return missing()
+      !(choice === "private_intake" && (answer.outcome === "returned" || await gaveLater(db, request, answer, known)))) return missing()
   const type = oneOf(input.type, ["narrow", "withdraw"], "Withdrawal action")
   const written = text(input.note, "Requested change", 2_000, true)
   if (type === "narrow" && !written.trim()) return invalid("Write what you still allow, so that they can ask you for that.")
