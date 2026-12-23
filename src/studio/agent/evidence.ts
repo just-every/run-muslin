@@ -36,6 +36,13 @@ export async function checkRelatedRead(store: Store, action: string, input: Inpu
       if (asset) await owned(store.db, store.actor, asset.request_id)
     }
   }
+  // A customer's words belong to the operator who asked for them. Another operator's agent cannot read them, so it
+  // cannot make them public in a use of its own either.
+  if ((action === 'variant.make' || action === 'render.start') && input.format === 'contribution' && typeof input.assetId === 'string') {
+    const asset = await store.db.prepare('SELECT request_id FROM studio_custody_assets WHERE asset_id=?')
+      .bind(input.assetId.trim()).first<{ request_id: string }>()
+    if (asset) await owned(store.db, store.actor, asset.request_id)
+  }
   if (action === 'job.status' && !input.captureId && !input.planId && !input.key)
     await checkCut(store, field(input, 'jobId'), scopes)
 }
