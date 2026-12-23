@@ -1,6 +1,7 @@
 import {el,ask,call,button,modal} from './forms.js'
 import {box,menu,count,status,go} from './controls.js'
 import {cutTitle,format,link} from './placements.js'
+import {plain} from './reasons.js'
 import {collect} from './story-request.js'
 
 export function deliveryMenu({asset,cuts,refresh},cut){
@@ -36,7 +37,7 @@ export function candidates({cut,placements,data}){
     / · [a-f0-9-]{36} · /.test(p.destination))continue
   if(['channel','publisher','purpose','audience','territory'].some(k=>p.use[k]!==cut.use[k]))continue
   if(placements.some(q=>q.cutId===cut.id&&q.kind==='managed'&&q.destination===p.destination&&q.controller===p.controller))continue
-  const reason=!cut.allowed?cut.reasons.join(' · ')||'This use is restricted.':cut.managedIssue||
+  const reason=!cut.allowed?plain(cut.reasons).join(' · ')||'This use is restricted.':cut.managedIssue||
    (bound.some(g=>g.placements&&!g.placements.includes(p.destination))?'Placement outside the recorded evidence':'')
   found.set(key,{...p,reason})
  }

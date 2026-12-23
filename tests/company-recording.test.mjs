@@ -67,6 +67,10 @@ test('a company recording with a voice is published as a page that plays, and cl
     'Where what you say here can be checked': 'The recording itself' })
   for (const name of ['Continue', 'Review', 'Make the page']) await dialog.getByRole('button', { name }).click()
   await dialog.waitFor({ state: 'hidden' })
+  // The owner sees the whole player before anything is shared, its controls included.
+  const frame = studio.locator('iframe[title="Swap a shift <in> seconds"]')
+  const [around, player] = [await frame.boundingBox(), await frame.contentFrame().locator('video').boundingBox()]
+  assert.ok(player.y + player.height <= around.y + around.height, JSON.stringify([around, player]))
   await studio.getByRole('button', { name: 'Destination options' }).click()
   await studio.getByRole('button', { name: 'Share link' }).click()
   await fill({ Destination: 'Product page', 'Recipient or custodian': 'Web desk' })
@@ -91,6 +95,11 @@ test('a company recording with a voice is published as a page that plays, and cl
   await f.native('rights.record_withdrawal', { grantId: grant.id, channel: 'website', reason: 'The board changed' })
   assert.equal((await visitor.reload()).status(), 410)
   assert.equal(await visitor.locator('video').count(), 0)
+  // The owner reads why in their own words, not in file and record numbers.
+  await studio.goto(origin + '/app?view=placements')
+  const why = await studio.locator('.placement', { hasText: 'Product page' }).innerText()
+  assert.match(why, /The permission for “Your website” was withdrawn on .+: The board changed/)
+  assert.doesNotMatch(why, /Asset "|grant "/)
 })
 
 test('an agent makes the page of a company video, without the details in the file, and says what to use instead', async t => {

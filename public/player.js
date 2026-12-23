@@ -29,7 +29,8 @@ export function preview(asset,cut,compact=false){
   const kind=mime.split('/')[0]
   if(kind==='text'&&cut&&!compact){
    const frame=el('iframe')
-   frame.title=cut.format==='recording'?cut.hook:'Participant contribution';frame.setAttribute('sandbox','');frame.src=url(asset,cut)
+   const recorded=cut.format==='recording'
+   frame.title=recorded?cut.hook:'Participant contribution';frame.className=recorded?'page':'';frame.setAttribute('sandbox','');frame.src=url(asset,cut)
    stage.append(frame)
   }else if(['video','audio','image'].includes(kind)){
    const media=el(kind==='image'?'img':kind)
