@@ -125,14 +125,12 @@ async function commitTour(store:Store,releaseId:string,release:Release,
 }
 export async function tourResponse(store:Store,request:Request,id:string,who:Viewer,index?:string){
  const tour=await store.get<Release>('tour','tour_'+id)
+ // Checking every step reads every original. Not for a step that does not exist.
+ if(index!==undefined&&!tour.parts[Number(index)])throw new Refusal('Unknown step',404)
  const cuts=await frames(store,tour.cuts)
  for(const cut of cuts)requireViewer(cut.use,who)
  const removed=await store.all<{placementId:string}>('removal')
  if(removed.some(r=>tour.parts.includes(r.placementId)))throw new Refusal('Walkthrough removed',410)
- if(index!==undefined){
-  const part=tour.parts[Number(index)]
-  if(!part)throw new Refusal('Unknown step',404)
-  return share(store,part,who)
- }
+ if(index!==undefined)return share(store,tour.parts[Number(index)],who)
  return walkthrough(request,content(id,tour,cuts))
 }

@@ -257,17 +257,18 @@ export async function share(store:Store,id:string,who:Viewer,request?:Request){
   if(state.removed)throw new Refusal('Unavailable',410)
   const release=state.latest??p
   requireViewer(release.use,who)
-  const bytes=await store.bytes(release.cutId,release.digest)
+  const etag='"'+release.digest+'"'
+  const match=request?.headers.get('If-None-Match')?.split(',').some(tag=>tag.trim()==='*'||tag.trim().replace(/^W\//,'')===etag)
+  // An answer without the file needs the permission, not the file.
+  const bytes=match||request?.method==='HEAD'?null:await store.bytes(release.cutId,release.digest)
   const cut=await current(store,release.cutId)
   requireViewer(cut.use,who)
   const checked=await linkState(store,id)
   if(checked.removed)throw new Refusal('Unavailable',410)
   if(checked.revision!==state.revision){state=checked;continue}
-  const etag='"'+cut.digest+'"'
-  const match=request?.headers.get('If-None-Match')?.split(',').some(tag=>tag.trim()==='*'||tag.trim().replace(/^W\//,'')===etag)
   // A picture anyone may open can stand in the company's own page. One for signed-in editors stays here.
   const anyone=cut.use.audience.toLowerCase()==='public'
-  const response=new Response(match||request?.method==='HEAD'?null:bytes,{status:match?304:200,headers:{
+  const response=new Response(bytes,{status:match?304:200,headers:{
    etag,'content-type':cut.mime??'image/png','cache-control':'private, no-store, max-age=0','cdn-cache-control':'no-store',
    'cross-origin-resource-policy':anyone?'cross-origin':'same-origin','content-security-policy':"frame-ancestors 'self'; default-src 'none'; media-src data:; style-src 'unsafe-inline'; sandbox",
    'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
