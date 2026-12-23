@@ -280,7 +280,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
       prompts: about('List of 1 to 12 open questions, each up to 500 characters.', ['What changed for your team?']),
       recordingTerms: about('Text up to 4000 characters. What they agree to by returning a private recording or text.'),
       choices: choices('Required, and may be empty for a private contribution.'),
-      filmingNotes: about('Optional text up to 2000 characters. Defaults to simple filming advice.'),
+      filmingNotes: about('Optional text up to 2000 characters. Defaults to simple filming advice. Send an empty text when you ask for words only.'),
       disclosure: group('Optional. A payment, gift or other connection to disclose.', {
         condition: about('unconditional. The connection cannot depend on a positive answer.'), connection: about('Text up to 1000 characters.'),
         evidence: about('Text up to 2000 characters.'), wording: about('Text up to 750 characters. Every choice\'s scope.disclosure must equal it.'),
