@@ -1,5 +1,5 @@
 import {pageLetters} from './letters/page.ts'
-import {tellStops} from './letters/relay.ts'
+import {tellStops,throughRelay} from './letters/relay.ts'
 import {letterStops} from './letters/stops.ts'
 import {generationSpend} from './generation/spend.ts'
 import {companyName,publisher,requireManagedScope,viewer} from './viewer.ts'
@@ -39,7 +39,7 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
  const ai=()=>generator(store,env)
  return admit(store,action,input,async()=>{
   if(input.promotion==='prohibited'||input.termsPermitPromotion===false)throw new Refusal('Prohibited promotion',403)
-  if(action==='stops.read'||action==='stops.take')return letterStops(store,action,input)
+  if(action==='stops.read'||action==='stops.take')return letterStops(store,action,input,throughRelay(env))
   if(action.startsWith('import.')||action.startsWith('archive.'))return transfer(store,action,input,env.SESSION_SECRET)
   if(action.startsWith('capture.')||action.startsWith('job.')&&input.captureId)return capture(store,action,input,observedTake(store,env,input))
   if(action==='job.status'&&input.planId)return renderStatus(store,field(input,'planId'))

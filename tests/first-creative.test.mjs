@@ -591,4 +591,9 @@ test('through the company’s mail relay a request is a letter, and stops go bot
   await f.scheduled()
   await f.scheduled()
   assert.deepEqual(told, [{ email: 'here@example.test', at: '2026-05-05T08:00:00.000Z' }])
+  // Said again on a later day, perhaps after a yes to another tool: the relay needs the new day.
+  const later = { email: 'here@example.test', at: '2026-06-01T08:00:00Z', said_to: 'The shop' }
+  assert.deepEqual([(await stops('take', { stops: [later] })).taken, (await stops('take', { stops: [later] })).already], [1, 1])
+  for (let wait = 0; wait < 50 && told.length < 2; wait++) await new Promise(resolve => setTimeout(resolve, 100))
+  assert.deepEqual(told.slice(1), [{ email: 'here@example.test', at: '2026-06-01T08:00:00.000Z' }])
 })
