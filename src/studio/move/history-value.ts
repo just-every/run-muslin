@@ -11,14 +11,13 @@ function safeUrl(match: string): string {
 }
 
 /** Taking one secret out can leave text that looks like another. Go on until nothing changes, because an archive
- *  is refused whole while a single text in it would still change. */
+ *  is refused whole while a single text in it would still change. Every round takes at least one out, so it ends. */
 export function historicalText(text: string, preserveOffsets = false): string {
-  for (let round = 0; round < 8; round++) {
+  for (;;) {
     const cleaned = withoutSecrets(text, preserveOffsets);
-    if (cleaned === text) break;
+    if (cleaned === text) return text;
     text = cleaned;
   }
-  return text;
 }
 
 function withoutSecrets(text: string, preserveOffsets: boolean): string {
