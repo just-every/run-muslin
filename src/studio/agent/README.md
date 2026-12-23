@@ -192,7 +192,7 @@ A customer can give a use until a day, on their page or [by mail](#when-a-custom
 **You read it too.** `muslin.placement.find`, `muslin.asset.search` and `muslin.proof.request.status` carry `endingUses`, after `openWithdrawals`, from 14 days before the end, and after it for as long as a copy outside Muslin is up. Each entry has:
 
 - `state`: `ends_soon` or `ended`. `lastDay` is the last day in UTC and `endsAt` the moment it stops.
-- `ownerMail.state`, as for a withdrawal. With `not_sent` or `unknown`, tell the owner yourself.
+- `ownerMail.state`, as for a withdrawal. With `not_sent` or `unknown`, tell the owner yourself. `otherDay` says that a mail left before the last day moved and named another one.
 - `left`: each copy, who looks after it and the `next` step. Plan the removal of an outside copy for the day after `lastDay`. If you schedule a post, take it down in time, or do not post it.
 - `stillAllowed`: what else the customer allows, each with its `lastDay` or `no end date`. `but` says that it is for other words of theirs, or on other terms. It then does not stand in for the use that ends.
 - `requestId`, with the same scopes as above. A permission the company recorded for its own material has `grantId` and `assetId` instead, and is listed only while something that is up ends with it.
