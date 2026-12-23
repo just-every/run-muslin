@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import test from 'node:test'
+import { screen } from './studio-screen.mjs'
+import { fixture, origin } from './studio-worker.mjs'
+
+// Run after pnpm run build. A copy of a request asks for what the old one asked, and says what it leaves behind.
+const name = 'Dana Okafor', contact = 'dana@brightline.example.test', other = 'Dana Okafor, Brightline HVAC', paid = 'Dana was paid for this.'
+const on = days => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10), noon = on(40) + 'T12:00:00.000Z', starts = on(3) + 'T09:30:00.000Z'
+const scope = { publisher: 'Tidewater', purpose: 'Launch', channel: 'website', territory: 'Worldwide', audience: 'Public', edits: ['verbatim'], attribution: 'Dana O.', disclosure: '' }
+const use = (id, more) => ({ id, language: 'You may show it.', scope: { ...scope, ...more } })
+
+/** The form that a copy of this request opens, on its first step. */
+async function copied(t, more, { viewport, before } = {}) {
+  const f = await fixture(t)
+  await f.upgradeSchema()
+  await f.native('company.name', { name: 'Tidewater' })
+  const { packet } = await f.native('proof.request.prepare', { key: 'dana', participant: { name, contact }, prompts: ['What changed?'], recordingTerms: 'Private.', ...more })
+  const link = new URL(packet.url)
+  await before?.(body => f.request(link.pathname + '/answer', { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name, recordingAccepted: true, outcome: 'returned', ...body } }))
+  const tab = await screen(t, f, viewport), dialog = tab.locator('dialog'), press = label => dialog.getByRole('button', { name: label, exact: true }).click()
+  const asked = tab.waitForRequest(request => request.url().endsWith('/proof.request.prepare'))
+  asked.catch(() => {})
+  await tab.goto(origin + '/app?view=stories')
+  await tab.getByRole('button', { name: 'Inspect request: ' + name }).click()
+  await press('Copy into a new request')
+  await dialog.getByRole('heading', { name: 'Collect a story' }).waitFor()
+  return { tab, dialog, press, group: at => dialog.locator('.uses fieldset').nth(at - 1),
+    uses: async () => { await press('Continue'); await press('Continue') },
+    shot: part => process.env.MENDED_SHOTS && tab.screenshot({ path: join(process.env.MENDED_SHOTS, part + '.png') }),
+    send: async () => {
+      await press('Review')
+      await press('Prepare private packet')
+      const sent = (await asked).postDataJSON()
+      await dialog.getByText('For ' + contact + ' alone').waitFor()
+      return sent
+    } }
+}
+
+test('each use keeps an ID of its own', async t => {
+  const { uses, send } = await copied(t, { choices: [use('a'), use('b', { purpose: 'Fair' }), use('c', { channel: 'website-2' })] })
+  await uses()
+  const ids = (await send()).choices.map(({ id }) => id)
+  assert.equal(new Set(ids).size, 3, ids.join())
+})

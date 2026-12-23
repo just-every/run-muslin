@@ -8,6 +8,17 @@ const most=8,kept=['publisher','purpose']
 /** What the customer reads and says yes to, until the owner writes it in their own way. */
 const words={website:'You may show my words on your website.',organic:'You may show my words in your posts, for example on social media. Ads are not included.',paid:'You may show my words in ads you pay for.'}
 
+/** An ID for each use, after its place. A place an agent named can end in a number too, so the count goes on until the ID is free. */
+function distinct(channels){
+ const taken=new Set(['private_intake'])
+ return channels.map(channel=>{
+  let id=channel
+  for(let n=2;taken.has(id);n++)id=channel+'-'+n
+  taken.add(id)
+  return id
+ })
+}
+
 /** The uses one request asks for. The customer ticks each of them alone. `from` are the uses of a request to start from. */
 export function uses(changed,from=[]){
  const list=el('div','','uses'),cards=[]
@@ -88,13 +99,16 @@ export function uses(changed,from=[]){
  list.append(add)
  if(from.length)for(const use of from)append(undefined,use)
  else append()
- const choices=shared=>cards.map(({inputs,audience,copies,scope},i)=>{
-  const said={channel:inputs.channel.value,...Object.fromEntries(kept.map(name=>[name,inputs[name].value])),audience:audience.value(),territory:inputs.territory.value}
-  const same=cards.slice(0,i).filter(card=>card.inputs.channel.value===said.channel).length,handoffs=copies.value()
-  return {id:said.channel+(same?'-'+(same+1):''),language:inputs.language.value,scope:{...said,...shared,
+ function terms({inputs,audience,copies,scope}){
+  const handoffs=copies.value()
+  return {channel:inputs.channel.value,...Object.fromEntries(kept.map(name=>[name,inputs[name].value])),audience:audience.value(),territory:inputs.territory.value,
    // A copied request keeps the two conditions that only an agent can ask for.
    edits:['verbatim',...['excerpt','technical'].filter(name=>inputs[name].checked),...scope?.edits.includes('exact_confirmation')?['exact_confirmation']:[]],
-   ...scope?.startsAt&&{startsAt:scope.startsAt},...inputs.lastDay.value&&{endsAt:after(inputs.lastDay.value)},...handoffs.length&&{handoffs}}}
- })
+   ...scope?.startsAt&&{startsAt:scope.startsAt},...inputs.lastDay.value&&{endsAt:after(inputs.lastDay.value)},...handoffs.length&&{handoffs}}
+ }
+ const choices=shared=>{
+  const ids=distinct(cards.map(({inputs})=>inputs.channel.value))
+  return cards.map((card,i)=>({id:ids[i],language:card.inputs.language.value,scope:{...shared,...terms(card)}}))
+ }
  return {list,first:cards[0].inputs.channel.name,choices}
 }
