@@ -1,5 +1,6 @@
 import {el,ask,button,call,modal} from './forms.js'
-import {newLink,showPacket} from './request-letter.js'
+import {cancelBox,newLink,showPacket} from './request-letter.js'
+import {copyRequest} from './story-request.js'
 import {when,lastDay,until,where} from './dates.js'
 import {quoteCard} from './quote-card.js'
 import {tooLarge} from './recording.js'
@@ -7,7 +8,7 @@ import {tooLarge} from './recording.js'
 const area=()=>modal.querySelector('.fields')
 
 const stages={prepared:'Not mailed',cancelled:'Cancelled, never mailed',refused:'You said no to the mail',waits:'Not mailed, the mail waits for your yes',unclear:'Unknown whether the mail left',sent:'Mailed, no answer yet',opened:'Opened, no answer yet',returned:'Answered',declined:'Said no'}
-const stage=row=>row.writtenYes==='waits'?'A yes waits for you to read it':row.writtenYes==='confirmed'&&row.state==='prepared'?'You confirmed their yes':stages[row.state]||row.state
+const stage=row=>row.tookAllBack?'Took everything back':row.writtenYes==='waits'?'A yes waits for you to read it':row.writtenYes==='confirmed'&&row.state==='prepared'?'You confirmed their yes':stages[row.state]||row.state
 // `open` names the request a link from the agent points at.
 export function stories(rows,refresh,open){
  const section=document.querySelector('#stories')
@@ -124,23 +125,18 @@ function inspect(row,refresh){
     setTimeout(()=>URL.revokeObjectURL(a.href),30000)
    }))
    const own=status.links.find(l=>!l.review_id&&!l.revoked_at)
-   if(own&&response.outcome==='returned')list.append(button('Find their private link',async()=>showPacket(await call('proof.request.packet',{requestId,linkId:own.id}),refresh,true)))
+   if(own&&response.outcome==='returned')list.append(button('Find their private link',async()=>showPacket(await call('proof.request.packet',{requestId,linkId:own.id}),refresh,{answered:true})))
   }else if(!records.length){
    const link=status.links.find(l=>!l.review_id&&!l.revoked_at)
-   if(link?.expires_at>Date.now())await showPacket(await call('proof.request.packet',{requestId,linkId:link.id}),refresh)
-   else if(link)list.append(newLink(requestId,link.id,refresh))
-   if(['prepared','refused'].includes(status.state)&&!status.transport.some(({state})=>state!=='not_sent')){
-    const box=el('div','','cancel'),note=el('p','Nothing was mailed. If you gave somebody the link yourself, cancelling closes it for them too.','sub')
-    const cancel=button('Cancel this request',async()=>{
-     cancel.disabled=true
-     try{await call('proof.request.cancel',{requestId});modal.close();await refresh()}
-     catch(error){cancel.disabled=false;modal.querySelector('[role=alert]').textContent=error.message}
-    })
-    box.append(note,cancel)
-    list.append(box)
+   const cancel=['prepared','refused'].includes(status.state)&&!status.transport.some(({state})=>state!=='not_sent')
+   if(link?.expires_at>Date.now())await showPacket(await call('proof.request.packet',{requestId,linkId:link.id}),refresh,{cancel})
+   else{
+    if(link)list.append(newLink(requestId,link.id,refresh))
+    if(cancel)list.append(cancelBox(requestId,refresh))
    }
   }
   for(const record of records)list.append(recorded(record,row,response,refresh))
+  if(response?.outcome!=='declined'&&!list.querySelector('.again'))list.append(copyRequest(requestId,refresh))
   modal.querySelector('[type=submit]').hidden=true
   return list
  })

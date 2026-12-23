@@ -1,5 +1,6 @@
 import {el,button,call,modal} from './forms.js'
 import {when} from './dates.js'
+import {copyRequest} from './story-request.js'
 
 const area=()=>modal.querySelector('.fields')
 const fail=error=>{modal.querySelector('[role=alert]').textContent=error.message}
@@ -50,7 +51,8 @@ async function show(place,{requestId,linkId},refresh){
  for(const mail of letter.sent)place.append(el('p',left[mail.state]+' · '+when(mail.at)+(mail.state==='not_sent'&&mail.evidence?'. '+mail.evidence:''),mail.state==='sent'?'done':'sub'))
  // What left cannot be cancelled any more.
  if(letter.sent.some(mail=>mail.state!=='not_sent'))area().querySelector('.cancel')?.remove()
- if(letter.anew)place.append(el('p','This request was written under another name. Writing it anew makes a new link. If you gave somebody the old one yourself, it stops working. Give them the new one.'),replace('Write it as '+letter.anew,letter,refresh))
+ unusable(letter.managedIssues)
+ if(letter.anew)place.append(el('p','This request was written under another name. Writing it anew makes a new link. If you gave somebody the old one yourself, it stops working. Give them the new one.'),replace('Write it as '+letter.anew,letter,refresh,true))
  if(stop){
   place.append(el('p',stop.says+(stop.until?' From '+when(stop.until)+'.':'')))
   if(stop.code==='unclear')place.append(settle(letter,refresh))
@@ -82,29 +84,49 @@ async function show(place,{requestId,linkId},refresh){
  place.append(send)
 }
 
-/** A request as the owner passes it on: the link to copy, and the mail that carries it where a mail service is set up. */
-export async function showPacket(result,refresh,answered=false){
- const {packet,expiresAt,saidStop,erasedHere,saidNo,possibleNo,managedIssues=[]}=result
- const warnings=[
-  ...saidStop?['This person said on '+saidStop.at.slice(0,10)+' that the company should not write to them'+(saidStop.said_to?' ('+saidStop.said_to+')':'')+'. Muslin sends them nothing. Do not send this from another mail tool either.']
-   :erasedHere?['This person was erased here before. Muslin sends them nothing. Hand this link over yourself only if they came back to you.']
-   :saidNo?['This person said no before, in '+saidNo.length+' imported record'+(saidNo.length>1?'s':'')+'. Muslin does not write to them. Pass the link on yourself only if you have a reason to ask again.']
-   :possibleNo?['Somebody of this name said no before. Check that this is another person before you send it.']:[],
-  // The terms cannot change once the customer answered, so this is the moment to hear of it.
-  ...[...new Set(managedIssues.map(({issue})=>issue))].map(issue=>'Even after a yes, no link of Muslin could show '+managedIssues.filter(use=>use.issue===issue).map(({id})=>'“'+id+'”').join(', ')+'. '+issue+' To change that, cancel this request and collect the story again.')
- ]
+/** Which uses no link of Muslin could show even after a yes. The terms cannot change once the customer answered, so the owner hears of it for as long as they can still ask anew. */
+function unusable(issues){
+ const place=area().querySelector('.unusable'),again=area().querySelector('.again')
+ if(!issues.length||!place)return
+ place.replaceChildren(...[...new Set(issues.map(({issue})=>issue))].map(issue=>{
+  const said=el('p')
+  said.append(el('strong','Even after a yes, no link of Muslin could show '+issues.filter(use=>use.issue===issue).map(({id})=>'“'+id+'”').join(', ')+'.'),' '+issue)
+  return said
+ }),el('p','To change that, copy this into a new request and correct it there.'+(area().querySelector('.cancel')?' Then cancel this one.':'')),again)
+}
+
+/** Closes a request that nobody has, so that it cannot be answered or sent any more. */
+export function cancelBox(requestId,refresh){
+ const box=el('div','','cancel'),note=el('p','Nothing was mailed. If you gave somebody the link yourself, cancelling closes it for them too.','sub')
+ const cancel=button('Cancel this request',async()=>{
+  cancel.disabled=true
+  try{await call('proof.request.cancel',{requestId});modal.close();await refresh()}
+  catch(error){cancel.disabled=false;fail(error)}
+ })
+ box.append(note,cancel)
+ return box
+}
+
+/** A request as the owner passes it on: the link to copy, and the mail that carries it where a mail service is set up.
+ *  `cancel` says that nothing left yet, as far as is known here. */
+export async function showPacket(result,refresh,{answered=false,cancel=false}={}){
+ const {requestId,packet,expiresAt,saidStop,erasedHere,saidNo,possibleNo}=result
+ const warnings=saidStop?['This person said on '+saidStop.at.slice(0,10)+' that the company should not write to them'+(saidStop.said_to?' ('+saidStop.said_to+')':'')+'. Muslin sends them nothing. Do not send this from another mail tool either.']
+  :erasedHere?['This person was erased here before. Muslin sends them nothing. Hand this link over yourself only if they came back to you.']
+  :saidNo?['This person said no before, in '+saidNo.length+' imported record'+(saidNo.length>1?'s':'')+'. Muslin does not write to them. Pass the link on yourself only if you have a reason to ask again.']
+  :possibleNo?['Somebody of this name said no before. Check that this is another person before you send it.']:[]
  const link=el('a','Open the page as they see it')
  link.href=packet.url
  link.target='_blank'
  link.rel='noopener noreferrer'
- area().replaceChildren(...warnings.map(text=>el('strong',text)),el('strong',packet.subject),
+ area().replaceChildren(...warnings.map(text=>el('strong',text)),el('div','','unusable'),el('strong',packet.subject),
   el('p','For '+packet.to+' alone: whoever has the link can answer. '+(answered?'It stays open for as long as they can withdraw.':'They can answer until '+when(expiresAt)+'.')),
   copyLink(packet.url),link)
  modal.querySelector('[type=submit]').hidden=true
  modal.scrollTop=0
  if(!answered){
   const mailing=el('section','','mailing')
-  area().append(mailing)
+  area().append(mailing,...cancel?[cancelBox(requestId,refresh)]:[],copyRequest(requestId,refresh))
   await show(mailing,result,refresh)
  }
  return link
@@ -117,10 +139,10 @@ export function newLink(requestId,linkId,refresh){
  return box
 }
 /** Closes the link for good and writes the same request again with a new one. */
-function replace(label,{requestId,linkId},refresh){
+function replace(label,{requestId,linkId},refresh,cancel){
  const make=button(label,async()=>{
   make.disabled=true
-  try{await showPacket(await call('proof.request.reissue',{requestId,linkId}),refresh)}
+  try{await showPacket(await call('proof.request.reissue',{requestId,linkId}),refresh,{cancel})}
   catch(error){fail(error);make.disabled=false}
  })
  return make

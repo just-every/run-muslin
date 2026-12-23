@@ -12,7 +12,7 @@ import {requestsByContact,requestsOfOthers} from './imported.ts'
 import {requestState} from './request-state.ts'
 import {requester} from './company-name.ts'
 import {mayWrite,ownLetter,refuseSpent} from './own-send.ts'
-import type {Use} from './rights/index.ts'
+import type {Shown} from './viewer.ts'
 import {neverLeft,outgoing} from './outgoing.ts'
 import {MailValidationError} from '../modules/mail/index.mjs'
 import type {Bindings} from '../auth.server.ts'
@@ -35,21 +35,28 @@ async function heardBefore(store:Store,input:Input){
   ...(possible.length&&{possibleNo:{recordIds:possible,reason:'Somebody of the same name said no in these imported records. Check that this is another person before you send it'}})}
 }
 
-export async function contribution(store:Store,env:Bindings,action:string,input:Input,managedIssue:()=>Promise<(use:Use)=>string|null>){
+type Asked={id:string;scope:Shown}[]
+
+export async function contribution(store:Store,env:Bindings,action:string,input:Input,managedIssue:()=>Promise<(use:Shown)=>string|null>){
  const standing=agentAdmission(input)?.standing
  const perform=(name:string,data:Input,from?:string)=>proof(env.DB,store.actor,name,data,env.AUTH_ORIGIN,from,standing,noesHere(env.DB))
+ const issues=async(asked:Asked)=>{
+  const issue=await managedIssue()
+  return asked.flatMap(({id,scope})=>{const reason=issue(scope);return reason?[{id,issue:reason}]:[]})
+ }
  if(action==='proof.request.prepare'||action==='rights.request'){
   const heard=action==='proof.request.prepare'?await heardBefore(store,input):{}
   // Say now, while the terms can still change, which uses a managed link could not carry after a yes.
-  const result=await perform(action,input,await requester(store,env)) as {packet?:Packet},issue=await managedIssue()
-  const managedIssues=(input.choices as {id:string;scope:Use}[]).flatMap(({id,scope})=>{const reason=issue(scope);return reason?[{id,issue:reason}]:[]})
+  const result=await perform(action,input,await requester(store,env)) as {packet?:Packet},managedIssues=await issues(input.choices as Asked)
   // Whoever wrote the request reads the finished mail before they ask the owner to let it go.
   return {...result,...(action==='proof.request.prepare'&&result.packet&&{letter:letter(result.packet)}),managedIssues,...heard}
  }
  if(action==='proof.request.reissue')return perform(action,input,await requester(store,env))
  if(action==='proof.request.letter'){
   if(agentAdmission(input))throw new Refusal('proof.request.prepare already gave you the letter',403)
-  return ownLetter(store,env,input)
+  // Whoever is about to send it reads this each time, not only when the request was made.
+  const {uses,...read}=await ownLetter(store,env,input)
+  return {...read,managedIssues:await issues(uses)}
  }
  if(action==='proof.request.status')return requestState(env.DB.withSession('first-primary'),store.actor,input)
  if(action==='proof.rights.inspect')return perform('rights.inspect',input)

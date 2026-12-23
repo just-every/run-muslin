@@ -1,7 +1,9 @@
 .copy{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .copy [role=status]{grid-column:1/-1}
 .copy [role=status]:empty{display:none}
-.mailing,.cancel,.expired,.settle{display:grid;gap:12px;justify-items:start}
+.unusable:empty{display:none}
+.unusable p{margin:0}
+.unusable,.mailing,.cancel,.expired,.settle{display:grid;gap:12px;justify-items:start}
 .mailing,.cancel{border-top:1px solid var(--line);padding-top:16px}
 .mailing pre{margin:0;width:100%;max-height:42vh;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:14px;font:inherit}
 .mailing .done{color:#175231;font-weight:600}
