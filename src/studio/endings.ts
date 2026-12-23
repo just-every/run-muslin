@@ -1,7 +1,7 @@
 import { noesHere } from './closed-uses.ts'
 import { trace } from './cuts.ts'
 import { permissions } from './permissions.ts'
-import { allowedUses } from './proof/allowed-uses.ts'
+import { allowedUsesOf } from './proof/allowed-uses.ts'
 import { recordedFor, writtenUses } from './proof/rights.ts'
 import { sameUse, type Scope, type Specification, type Use } from './proof/terms.ts'
 import { dimensions, instant } from './rights/grant.ts'
@@ -39,45 +39,59 @@ function outlives(other: Yes, use: Yes) {
 }
 const same = (one: Piece, two: Piece) => one?.id === two?.id && one?.version === two?.version
 
-/** The uses customers gave until a day before `until`. A use they took back is not here, and neither is one they allowed for longer since. */
-async function given(store: Store, since: string, until: string, only: { owner?: string; id?: string }): Promise<Ending[]> {
+/** SQL for a placement `p`, or a later revision of one, that nobody has confirmed gone. */
+const up = `coalesce(json_extract(p.body,'$.placementId'),p.id) NOT IN (SELECT json_extract(body,'$.placementId') FROM studio_records WHERE kind='removal')
+  AND coalesce(json_extract(p.body,'$.deliveryId'),'') NOT IN (SELECT id FROM studio_delivery WHERE json_extract(body,'$.removal.status') IN ('provider_confirmed','custodian_confirmed'))`
+/** SQL for a placement `p` that Muslin does not close by itself. */
+const outside = `json_extract(p.body,'$.kind')<>'managed'`
+
+/** The uses customers gave until a day before `until`. Those that were over at `since` are read only while an outside copy of
+ *  the request is on record. A use they took back is not here, and neither is one they allowed for longer since. */
+async function given(store: Store, since: string, until: string, owner?: string): Promise<Ending[]> {
   const { results: requests } = await store.db.prepare(`SELECT r.id, r.owner, r.specification FROM proof_requests r
-    WHERE (?1 IS NULL OR r.owner=?1) AND (?2 IS NULL OR r.id=?2) AND EXISTS (SELECT 1 FROM ${dated} d WHERE d.request_id=r.id AND d.ends<=?4
-      AND (d.ends>?3 OR EXISTS (SELECT 1 FROM studio_custody_assets c WHERE c.request_id=r.id)))`)
-    .bind(only.owner ?? null, only.id ?? null, since, until).all<{ id: string; owner: string; specification: string }>()
-  const known = noesHere(store.db)
-  return (await Promise.all(requests.map(async ({ id, owner, specification }) => {
-    const [{ allowed, past }, records, reviewed] = await Promise.all([
-      allowedUses(store.db, id, known), recordedFor(store.db, owner, [id], known).then(of => of(id)),
-      store.db.prepare(`SELECT a.id, v.revision_id AS revision, v.version FROM proof_answers a JOIN proof_reviews v ON v.id=a.review_id WHERE a.request_id=?`)
-        .bind(id).all<{ id: string; revision: string; version: number }>(),
-    ])
-    const pieces = new Map(reviewed.results.map(row => [row.id, { id: row.revision, version: row.version }]))
+    WHERE (?1 IS NULL OR r.owner=?1) AND EXISTS (SELECT 1 FROM ${dated} d WHERE d.request_id=r.id AND d.ends<=?3
+      AND (d.ends>?2 OR r.id IN (SELECT c.request_id FROM studio_custody_assets c JOIN studio_ingredients i ON i.asset_id=c.asset_id
+        JOIN studio_records p ON p.id=i.record_id WHERE p.kind='placement' AND ${up} AND ${outside})))`)
+    .bind(owner ?? null, since, until).all<{ id: string; owner: string; specification: string }>()
+  if (!requests.length) return []
+  // One read for all of them: a day on which many uses end costs no more statements than another.
+  const ids = requests.map(({ id }) => id), noes = noesHere(store.db), closed = await noes.closed(ids)
+  const known = { ...noes, closed: async () => closed }
+  const [uses, reviewed, ...recorded] = await Promise.all([
+    allowedUsesOf(store.db, ids, known),
+    store.db.prepare(`SELECT a.id, v.revision_id AS revision, v.version FROM proof_answers a JOIN proof_reviews v ON v.id=a.review_id
+      WHERE a.request_id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all<{ id: string; revision: string; version: number }>(),
+    ...[...new Set(requests.map(({ owner }) => owner))].map(async owner => [owner, await recordedFor(store.db, owner, ids, known)] as const),
+  ])
+  const written = new Map(recorded), pieces = new Map(reviewed.results.map(row => [row.id, { id: row.revision, version: row.version }]))
+  return requests.flatMap(({ id, owner, specification }) => {
+    const { allowed, past } = uses(id), records = written.get(owner)!(id)
     const all: Yes[] = [
       ...[...allowed, ...past].map(({ answerId, choice }) => ({ givenBy: answerId, choice: choice.id, language: choice.language, scope: choice.scope, piece: pieces.get(answerId) ?? null })),
       ...writtenUses(records).map(use => ({ givenBy: use.id, choice: '', language: use.language, scope: use.scope, piece: use.revision })),
     ]
     // The same use until the same day, said twice, is one use.
-    const uses = all.filter((use, at) => !all.slice(0, at).some(one => sameUse(one.scope, use.scope) && one.scope.endsAt === use.scope.endsAt && (!one.piece || same(one.piece, use.piece))))
+    const given = all.filter((use, at) => !all.slice(0, at).some(one => sameUse(one.scope, use.scope) && one.scope.endsAt === use.scope.endsAt && (!one.piece || same(one.piece, use.piece))))
     const { participant }: Specification = JSON.parse(specification), now = new Date().toISOString()
-    return uses.filter(({ scope: { endsAt } }) => endsAt && endsAt <= until).filter(use => !uses.some(other => outlives(other, use))).map((use): Ending => ({
+    return given.filter(({ scope: { endsAt } }) => endsAt && endsAt <= until).filter(use => !given.some(other => outlives(other, use))).map((use): Ending => ({
       givenBy: use.givenBy, choice: use.choice, requestId: id, assetId: null, owner, participant, use: use.scope, language: use.language,
       channel: use.scope.channel, territory: use.scope.territory, purpose: use.scope.purpose, endsAt: use.scope.endsAt!,
-      others: uses.filter(other => other !== use && (!other.scope.endsAt || other.scope.endsAt > now)).map(({ scope }) => ({ channel: scope.channel, endsAt: scope.endsAt })),
+      others: given.filter(other => other !== use && (!other.scope.endsAt || other.scope.endsAt > now)).map(({ scope }) => ({ channel: scope.channel, endsAt: scope.endsAt })),
     }))
-  }))).flat()
+  })
 }
 
-type Known = { grants: Awaited<ReturnType<typeof permissions>>; uses: Copy[] }
+/** What a caller has already read of every permission and every copy. */
+export type Known = { grants: Awaited<ReturnType<typeof permissions>>; uses: Copy[] }
 
 /** Permissions the company wrote down for its own material, with an end before `until` and a version that was given out under
  *  them, also as a later revision of a link. A longer one recorded since moves no copy, so it hides none here. */
-async function written(store: Store, since: string | null, until: string, only: { owner?: string; id?: string }): Promise<Ending[]> {
-  const { results } = await store.db.prepare(`SELECT g.id, g.actor, g.body FROM studio_records g WHERE g.kind='grant' AND (?1 IS NULL OR g.actor=?1) AND (?2 IS NULL OR g.id=?2)
-    AND julianday(json_extract(g.body,'$.endsAt'))<=julianday(?3) AND (?4 IS NULL OR julianday(json_extract(g.body,'$.endsAt'))>julianday(?4))
-    AND EXISTS (SELECT 1 FROM studio_records p, json_each(p.body,'$.grantIds') i WHERE p.kind IN ('placement','managed-revision') AND i.value=g.id
-      AND NOT EXISTS (SELECT 1 FROM studio_records d WHERE d.kind='removal' AND json_extract(d.body,'$.placementId')=coalesce(json_extract(p.body,'$.placementId'),p.id)))`)
-    .bind(only.owner ?? null, only.id ?? null, until, since).all<{ id: string; actor: string; body: string }>()
+async function written(store: Store, since: string, until: string, owner?: string): Promise<Ending[]> {
+  const { results } = await store.db.prepare(`SELECT g.id, g.actor, g.body FROM studio_records g WHERE g.kind='grant' AND (?1 IS NULL OR g.actor=?1)
+    AND julianday(json_extract(g.body,'$.endsAt'))<=julianday(?3)
+    AND g.id IN (SELECT i.value FROM studio_records p, json_each(p.body,'$.grantIds') i WHERE p.kind IN ('placement','managed-revision') AND ${up}
+      AND (julianday(json_extract(g.body,'$.endsAt'))>julianday(?2) OR p.kind='placement' AND ${outside}))`)
+    .bind(owner ?? null, since, until).all<{ id: string; actor: string; body: string }>()
   return results.map(({ id, actor, body }) => {
     const grant: Grant = JSON.parse(body)
     return {
@@ -101,12 +115,24 @@ function copiesOf(ending: Ending, { grants, uses }: Known) {
       && !evaluate(use.grantIds.flatMap(id => all.get(id) ?? []), use.use, ending.endsAt).allowed))
 }
 
-/** Uses that end by themselves, soonest first, once read with the copies they hold up. `since` leaves out what ended before it. */
-export async function endings(store: Store, { since, ...only }: { since?: number; owner?: string; id?: string } = {}) {
-  let known: Promise<Known> | undefined
-  const read = () => known ??= permissions(store).then(async grants => ({ grants, uses: await trace(store, undefined, grants) }))
-  const until = new Date(Date.now() + SOON).toISOString(), from = since === undefined ? null : new Date(since).toISOString()
-  const found = (await Promise.all([given(store, from ?? new Date().toISOString(), until, only), written(store, from, until, only)])).flat()
-    .filter(use => !from || use.endsAt > from).sort((a, b) => a.endsAt.localeCompare(b.endsAt))
-  return { found, copies: async (ending: Ending) => copiesOf(ending, await read()) }
+/** Uses that end by themselves, soonest first. `since` leaves out what ended before it. */
+export async function endings(store: Store, { since, owner }: { since?: number; owner?: string } = {}) {
+  const until = new Date(Date.now() + SOON).toISOString(), from = new Date(since ?? Date.now()).toISOString()
+  return (await Promise.all([given(store, from, until, owner), written(store, from, until, owner)])).flat()
+    .filter(use => since === undefined || use.endsAt > from).sort((a, b) => a.endsAt.localeCompare(b.endsAt))
+}
+
+/** The copies each of these uses holds up. Every original costs several statements, so only those with a copy up are read. */
+export async function copiesUnder(store: Store, uses: Ending[], known?: Known) {
+  if (!known) {
+    const { results } = await store.db.prepare(`SELECT DISTINCT o.asset_id AS id FROM studio_ingredients i JOIN studio_records p ON p.id=i.record_id AND p.kind='placement' AND ${up}
+      JOIN studio_ingredients o ON o.record_id=p.id WHERE i.asset_id IN (SELECT value FROM json_each(?1)
+        UNION SELECT asset_id FROM studio_custody_assets WHERE request_id IN (SELECT value FROM json_each(?1)))`)
+      .bind(JSON.stringify(uses.map(use => use.requestId ?? use.assetId))).all<{ id: string }>()
+    if (!results.length) return uses.map(() => [])
+    const grants = await permissions(store, results.map(({ id }) => id))
+    known = { grants, uses: await trace(store, undefined, grants) }
+  }
+  const { grants, uses: placed } = known
+  return uses.map(use => copiesOf(use, { grants, uses: placed }))
 }

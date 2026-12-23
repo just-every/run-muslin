@@ -67,8 +67,9 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
   if(action==='studio'){
    const mail=!!outgoing(env),agent=mail&&agentMailbox(env)
    const says=(mail?mailed:noMail)+(agent?` It tells your agent at ${agent} only that something changed, also after an answer.`:'')
-   return {...await studioView(store,await managedIssue()),customersRead:await readName(store,env),
-    withdrawals:{mail,says,open:await openWithdrawals(store,mail)},endings:{mail,says:saysEndings(mail),open:await endingUses(store,mail)}}
+   const view=await studioView(store,await managedIssue())
+   return {...view,customersRead:await readName(store,env),withdrawals:{mail,says,open:await openWithdrawals(store,mail)},
+    endings:{mail,says:saysEndings(mail),open:await endingUses(store,mail,undefined,{grants:view.grants,uses:view.placements})}}
   }
   if(action==='company.name')return saveCompanyName(store,env,input)
   if(action==='job.status')return renderJob(store,field(input,'jobId'))
