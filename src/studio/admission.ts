@@ -15,6 +15,7 @@ import {requestState} from './request-state.ts'
 import {describeSend} from './proof/sending.ts'
 import {refuseAfterNo} from './import-consent.ts'
 import {lastSaidNo} from './imported.ts'
+import {refuseStopped} from './letters/stops.ts'
 import {permissions} from './permissions.ts'
 import {linkState,LinkConflict} from './managed.ts'
 import {trace,renderJob,type Cut} from './cuts.ts'
@@ -151,6 +152,8 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
  try{
   if(agent.person.id!==store.actor)throw new ToolRefusal('insufficient_scope','This agent acts for a different person than the one this studio call runs as; nothing ran.',{next:'Call again through the agent door paired for this studio\'s person, or report the mismatch to the person you work for.'})
   if(await paused(store))throw new ToolRefusal('agents_paused','A person paused agents in this studio; no Muslin tool runs while the pause holds.',{next:'Lifting the pause is a person\'s step at /agents in this studio. Stop calling tools here, tell the person you work for that agents are paused here, and carry on with work in other apps.'})
+  // They name nothing in the studio, so nothing here has to stand still for them.
+  if(action==='stops.read'||action==='stops.take')return await effect()
   if(action==='agent.resource.read')return await agentResult(store,agent.scopes,String(input.kind),await resource(store,input,agent.scopes))
   if(action==='agent.outside')return await outside(store,{since:field(input,'since'),limit:Number(input.limit)})
   if(action==='agent.erasure.fenced'){
@@ -173,7 +176,10 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    if(input.replay)await checkSavedReceipt(store,name,agent.agent.id,agent.idempotencyKey)
    await checkRelatedRead(store,name,input.payload as Input,agent.scopes)
    // Nobody is asked for a yes to a mail that would be refused.
-   if(name==='proof.request.send'&&!input.replay)await refuseAfterNo(store,input.payload as Input)
+   if(name==='proof.request.send'&&!input.replay){
+    await refuseAfterNo(store,input.payload as Input)
+    await refuseStopped(store,input.payload as Input)
+   }
    return await inspect(store,name,input.payload as Input,estimate)
   }
   const facts=await inspect(store,action,input,estimate)
