@@ -9,6 +9,7 @@ import { eventPairing, eventRef, type StudioEvent } from './events.ts'
 import { withPicture, type Shown } from './look.ts'
 import { callsByIds, executeAs, isRecord, payloadOf, type Execute } from './native.ts'
 import { outsideList } from './outside.ts'
+import { withCustomerWords } from './own-key-words.ts'
 import { prompts } from './prompts.ts'
 import { resourceUri, studioResources } from './resources.ts'
 import { studioToolFilter, studioTools } from './tools.ts'
@@ -54,7 +55,7 @@ function studioDoor(env: Bindings, execute: Execute, show?: (picture: Shown) => 
       + 'To see what customers did since you last looked, call outside.list with since and open what waits. '
       + 'To move a company here from other tools, read https://run-muslin.com/docs/moving-in first. Ask once for a grant with studio:transfer (the import tools, not listed without it), studio:evidence:source (reading back what customers gave), studio:proof and studio:evidence:status (preparing requests), and studio:contact (sending them). Then import.preview, import.apply, then read it back with asset.search (imported, permission, inUse, query). Send an original too large for one call in parts, up to 8 MiB. An imported permission is history and never allows a use here. Only a person can say which files the company made: write them a .json file with product, sourceSet, rightsRef and sourceIds to confirm under Import sources. Ask once, with proof.request.prepare, and skip anyone asset.search already shows a request for, unless it was cancelled, or who said no. '
       + 'To ask a customer for a story: proof.request.prepare, settle its managedIssues, proof.request.send, then read proof.request.status until they answer. If its state is refused, the owner said no to the mail. proof.request.cancel takes back one that was not sent. Read it for one request a day: latestAnswers names the ten newest answers to all of them. '
-      + 'When a customer says yes by mail or in a call instead: proof.source.attach with their words and no receiptId, rights.record_evidence with that sourceId for exactly what they allowed, then asset.ingest without receiptId. It counts once a person approved the record or confirmed it in the studio. An end date they give later goes into one more record of the same use, and the card closes on that day. '
+      + 'When a customer says yes by mail or in a call instead (this needs studio:rights, which no key from /agents/keys opens): proof.source.attach with their words and no receiptId, rights.record_evidence with that sourceId for exactly what they allowed, then asset.ingest without receiptId. It counts once a person approved the record or confirmed it in the studio. An end date they give later goes into one more record of the same use, and the card closes on that day. '
       + 'To post a permitted version with another tool: rights.check with cutId, send that tool the exact file, placement.record when it is scheduled or posted, add its url and results later with placementId. '
       + 'While a customer\'s piece is up anywhere, call placement.find each day: openWithdrawals comes first in it, with what is left to take down, the next step for each copy and whether the owner was mailed. If they were not, tell them yourself. '
       + 'When permission is withdrawn, managed links close by themselves, but the code around them on a page stays until somebody takes it out; then placement.remove. For every other copy work through placement.find with the customer\'s requestId, or copies:external and horizon, take each one down with the tool that posted it, then placement.reconcile with what it confirmed. If they took back only one use, have them asked once about the others in stillAllowed. Their own page lists where their words stand, so write destinations they understand. '
@@ -104,7 +105,8 @@ export async function agentResponse(request: Request, env: Bindings, execute: Ex
   if (isAgentDoorPath(path)) {
     let picture: Shown | undefined
     const response = await studioDoor(env, execute, shown => { picture = shown }).handle(request)
-    return response && path === '/mcp' ? withPicture(response, picture) : response
+    if (response && path === '/mcp') return withPicture(response, picture)
+    return response && path === '/agents/keys' ? withCustomerWords(response) : response
   }
   return null
 }

@@ -8,7 +8,7 @@ Turn a product capture or a customer contribution into channel-specific creative
 
 You need no Business account, no mail set-up and no settings file for this.
 
-1. **Start Muslin.** Install Node 22.20.0, get this repository, and in its folder run `npx -y --cache .rer-home/npm @runeditrun/rer@0.2.281 dev`. The first start downloads what it needs. Open the `RER_OPEN` link it prints: you are signed in as the owner. Keep that link private. Already have a hosted Muslin? Sign in there and go on with step 2.
+1. **Start Muslin.** Install Node 22.20.0, get this repository, and in its folder run `npx -y --cache .rer-home/npm @runeditrun/rer@0.2.282 dev`. The first start downloads what it needs. Open the `RER_OPEN` link it prints: you are signed in as the owner. Keep that link private. Already have a hosted Muslin? Sign in there and go on with step 2.
 2. **Make a key.** Choose the plug, **Connect an agent**, on the left. That is `/agents/keys`, by default `http://127.0.0.1:8787/agents/keys`. Name the agent, choose **Look only** or **Look and work**, and choose **Make key**. The key is shown once.
 3. **Connect.** For Claude Code copy the command from that page and run it in a terminal. For Codex copy the lines into its settings file, as the page says. For another agent copy the address and the key. Start a new session of your agent and ask it what is in Muslin.
 

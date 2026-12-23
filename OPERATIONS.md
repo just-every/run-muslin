@@ -49,7 +49,7 @@ A hosted database can go back in place, to a moment in the last 30 days: `npx wr
 
 If a deploy stops, run the same command from the same commit again. It continues.
 
-**The way back** keeps the database, with everything saved since. Never put an older database under it. Local: `rer dev --stop`, `git switch -c back before-update`, `rer install`, `rer dev`. Hosted: `rer deploy --put-back VERSION_ID` with the ID you noted. Requests that wait for a yes have to be asked again. Version 0.1.27 and earlier refuse every key from `/agents/keys`; the keys work again after the next update. An older version does not know the newer safeguards: until you update again hold back imports, erasures and requests to customers, and do what the release notes you passed say about going back. Work on from the branch `back`, and merge the next release into it.
+**The way back** keeps the database, with everything saved since. Never put an older database under it. Local: `rer dev --stop`, `git switch -c back before-update`, `rer install`, `rer dev`. Hosted: `rer deploy --put-back VERSION_ID` with the ID you noted. Requests that wait for a yes have to be asked again. Version 0.1.28 and earlier refuse every key from `/agents/keys`; the keys work again after the next update. An older version does not know the newer safeguards: until you update again hold back imports, erasures and requests to customers, and do what the release notes you passed say about going back. Work on from the branch `back`, and merge the next release into it.
 
 ### Mend
 

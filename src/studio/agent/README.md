@@ -129,6 +129,8 @@ Asking, sending and reading an answer need more scopes than the grant above. Add
 
 A yes in a mail, a letter or a call counts as much as one on the customer's page, for exactly the uses, the name and the time it states. You write it down. It opens a use only when a person has read it: the owner approves your call, or, where your policy let the call run by itself, opens `<origin>/app?view=stories&request=<requestId>` and presses **This is their yes**. Give the owner that address. Both show the words, the yes, your evidence, the name, the uses, the end date and anything the customer took back before. Never write down a yes you only expect, and never fill in a use, a name or an end date they did not state: ask them. The record also needs a purpose, an audience and a territory. Take the narrowest that their words need ("on your website" is `Public` and `Worldwide`; a card with their words unchanged is the edit `technical`), and tell the owner which of them you filled in. What they ruled out ("not on social media") belongs in `language`, as they wrote it, and no channel is open that you do not record.
 
+Recording the yes needs `studio:rights`. No key from `/agents/keys` opens it, and the studio has no form for a mailed yes. If you work with such a key, keep the words with steps 1 and 2 and ask the owner for [a grant with `studio:rights`](#connect-an-agent-to-a-local-studio) for step 3.
+
 1. You need a request to keep it under. Use the one they answered by mail. For somebody you never asked here, prepare one with `muslin.proof.request.prepare` and do not send it. It is only the folder for their words: nobody reads its question, and it does not matter that its link expires. Do not cancel it.
 2. `muslin.proof.source.attach` holds the words you will show. Leave out `receiptId`. Send `kind: "business_evidence"` with `text` (their words, unedited), `speaker` (their name exactly as in the request), `sourceRef` (where the mail is kept), `custodian` (who keeps it), `capturedAt` and `identityEvidence` (how you know that it was them). If they answered on their page and only the yes came by mail, attach that answer with its `receiptId` alone.
 3. `muslin.rights.record_evidence` holds the yes, one call for each use:
@@ -224,14 +226,26 @@ without it, visits read `unavailable`. And `0037`: without it a withdrawal is
 kept and shown, but the owner gets no mail about it. `0038`: without it a
 second customer who gives the same words or file as another cannot be published.
 `0039`: without it no yes given by mail can carry a card. `0040`: without it
-nothing is mailed to the agent's mailbox. And `0041`: without it an owner cannot
-sign in by opening Muslin from their Business. `0042` only makes
-`muslin.outside.list` fast.
+nothing is mailed to the agent's mailbox. `0041`: without it an owner cannot
+sign in by opening Muslin from their Business. And `0042`: without it
+`muslin.outside.list` fails, and an import that holds a new no is refused.
 
-`muslin.outside.list` with `since` says what customers did, by id and time only,
-withdrawals first: `wrote`, `confirmed`, `asked_for_changes`, `declined` or
-`asked_to_stop`. `waits` is true while something is left to do. Call `open` as
-it stands to read the words: that takes `studio:evidence:response`.
+### What `muslin.outside.list` says
+
+Call it with `since`, a UTC time. It answers by id and time only, never with a word or a name.
+
+| `kind` | What happened | `open` needs |
+| --- | --- | --- |
+| `wrote`, `confirmed`, `asked_for_changes`, `declined` | A customer answered on their page | `studio:evidence:response` |
+| `asked_to_stop` | They took back a use or everything, or asked for a narrower use | `studio:evidence:response` |
+| `no_by_letter` | Somebody recorded a no that came by mail, letter or call | `studio:evidence:rights` |
+| `no_in_import` | An imported record says no for the first time. Imports from before `0042` are not listed | `studio:read` |
+| `yes_by_mail` | Somebody recorded a yes that did not come from the page | `studio:evidence:rights` |
+| `use_ended` | A permission ended here, by a recorded withdrawal or on its end date | `studio:evidence:rights` or `studio:evidence:grant` |
+
+`waits` is true while something is left to do: words to read, a copy still up, or a mailed yes that no person has confirmed. A mailed yes waits for the owner, not for you. What nobody has to act on is listed for seven days. Call `open` as it stands to read more. A **Look only** key opens all of them.
+
+A key from `/agents/keys` cannot record [a yes or a no that came by mail](#when-a-customer-says-yes-by-mail). That takes `studio:rights`, which no key opens.
 
 ### The first message to customers
 
@@ -949,7 +963,7 @@ Return `NativeReceipt` with `result` as the native JSON object, and optional `re
 
 Use the recorded `agent-door` with [batched erasure](#erase-a-busy-source) and the Muslin event projection, `agent-access-revocation`, `operator-auth`, `specialist-events`, `owner-claim` and their transitive imports in `src/modules`. Use Foundation's `Bindings`, `authConfig(env)` and `operatorAuth(env).getSession(request)`. The same operator allow list and native session rules apply here. Business subjects resolve through the durable owner and team mappings.
 
-- Use the numbered Muslin migrations, including 0019, 0024 and 0033 to 0040. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
+- Use the numbered Muslin migrations, including 0019, 0024 and 0033 to 0042. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
 - Apply operator-auth's native schemas, Business settings migrations `0001` through `0003`, and the import door's revoked key ledger. Adopt signed Business settings through the existing settings handler before admitting Business tokens.
 - Supply the canonical `AUTH_ORIGIN`, `DB`, `OWNER_EMAIL` and the existing `SESSION_SECRET` used by Foundation. Paired installs use `RER_OWNER_CLAIM_ISSUER`, `RER_OWNER_CLAIM_INSTALLATION_ID`, `RER_OWNER_CLAIM_PUBLIC_KEYS` and optional matching `RER_OWNER_CLAIM_APP_ORIGIN`.
 - Supply `RER_AGENT_INSTALLER_KEYS` only where the deployer issues installer grants. For a Business-managed installer, use `muslin-studio` as the studio job in deployment configuration. Archive and erasure have separate jobs and scopes. Request the subset needed for the job. In this Base release, retained event polling uses a Business token with `events:read` and the relevant resource scopes because installer job validation covers native tool and resource scopes.
