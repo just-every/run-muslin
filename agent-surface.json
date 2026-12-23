@@ -51,6 +51,8 @@
     {"name": "muslin.rights.record_evidence", "scope": "studio:rights", "readOnly": false, "classes": ["sensitive", "access"], "clauses": ["MEDIA-010", "PROOF-003", "PROOF-005", "PROOF-007"], "description": "Record authentic supplied terms and the authority that provided them.", "sponsorEscalation": false},
     {"name": "muslin.rights.record_withdrawal", "scope": "studio:rights", "readOnly": false, "classes": ["sensitive", "access"], "clauses": ["MEDIA-010", "PROOF-003", "PROOF-005", "PROOF-007"], "description": "Record an authenticated withdrawal and identify affected uses.", "sponsorEscalation": false},
     {"name": "muslin.rights.request", "scope": "studio:contact", "readOnly": false, "classes": ["sensitive", "access", "external"], "clauses": ["MEDIA-010", "PROOF-003", "PROOF-005", "PROOF-007"], "description": "Request terms or exact-revision confirmation from the rights holder.", "sponsorEscalation": false},
+    {"name": "muslin.stops.read", "scope": "stops:read", "readOnly": true, "classes": ["standard"], "clauses": ["MEDIA-010", "PROOF-001"]},
+    {"name": "muslin.stops.take", "scope": "stops:write", "readOnly": false, "classes": ["standard"], "clauses": ["MEDIA-010", "PROOF-001"]},
     {"name": "muslin.variant.make", "scope": "studio:edit", "readOnly": false, "classes": ["sensitive"], "clauses": ["MEDIA-010", "MEDIA-005", "PROOF-005"], "description": "Make an editable variant for a declared destination."},
     {"name": "muslin.walkthrough.edit", "scope": "studio:edit", "readOnly": false, "classes": ["sensitive"], "clauses": ["MEDIA-010", "MEDIA-008", "PROOF-005"], "description": "Save a walkthrough with ordered still cut IDs in cuts, title, cta, href and optional frameOrigins. Keep id as sequenceId for placement.publish and placement.find."}
   ],
@@ -123,7 +125,9 @@
     {"id": "generation.spend", "tool": "muslin.generation.spend", "args": {"payload": {"from": "2026-12-01", "until": "2027-01-01"}}, "expect": [{"class": "sensitive"}]},
     {"id": "generation.reconcile", "tool": "muslin.generation.reconcile", "args": {"payload": {"key": {"$fixture": "renderKey", "pointer": ""}}}, "expect": [{"class": "sensitive"}, {"class": "external"}]},
     {"id": "proof.erase", "tool": "muslin.proof.erase", "args": {"payload": {"assetId": {"$from": "capture.attach", "pointer": "/asset/id"}}}, "expect": [{"class": "sensitive"}, {"class": "destructive"}]},
-    {"id": "events.list", "tool": "muslin.events.list", "args": {}, "expect": [{"class": "standard"}]}
+    {"id": "stops.take", "tool": "muslin.stops.take", "args": {"stops": [{"email": "neighbour@example.test", "at": "2026-11-30", "said_to": "The front desk"}]}, "expect": [{"class": "standard"}]},
+    {"id": "stops.read", "tool": "muslin.stops.read", "args": {}, "expect": [{"class": "standard"}]},
+    {"id": "events.list", "tool": "muslin.events.list", "args": {},"expect": [{"class": "standard"}]}
   ],
   "verification": {"fixtures": {"module": "tests/studio-samples.mjs"}, "owner": {"bindings": {"AI_ENABLED": {"module": "tests/bindings/enabled.mjs"}, "AI_BASE_URL": {"module": "tests/bindings/origin.mjs"}, "AI_API_KEY": "token", "MUSLIN_GENERATION": {"module": "tests/bindings/generation.mjs"}, "MUSLIN_DELIVERY": {"module": "tests/bindings/delivery.mjs"}, "MAIL_PROVIDER": {"module": "tests/bindings/provider.mjs"}, "MAIL_API_KEY": "token", "MAIL_FROM": "email"}}, "network": {"module": "tests/studio-network.mjs", "origins": ["https://generativelanguage.googleapis.com", "https://publisher.example.com"]}}
 }
