@@ -6,6 +6,7 @@ import {undoImport} from './imported.ts'
 import {addressMarker,giverAddresses} from './import-consent.ts'
 import {markCompany,requirePerson,vouchImport} from './vouch.ts'
 import type {ImportFile} from './move/files.ts'
+import {against} from './move/apply.ts'
 import {buildPreview} from './move/preview.ts'
 import {settlePart,splitParts,takePart} from './import-parts.ts'
 import {storedOriginal} from './stored.ts'
@@ -69,30 +70,50 @@ function withoutErased(report:Report,erased:Set<string>){
  return {...report,sources,counts}
 }
 async function previewHere(store:Store,input:Input){
- const {report,accepted,rowAssetIds}=await buildPreview(input)
+ const {report,accepted,files,rowAssetIds}=await buildPreview(input)
  const names=await Promise.all(accepted.map(async({source,permissions})=>({id:source.id,under:[source.id,rowAssetIds.get(source.id)??source.id,
   ...await Promise.all(giverAddresses(source,permissions.map(entry=>entry.evidence)).map(addressMarker))]})))
  const {results}=await store.db.prepare('SELECT asset_id AS name FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(names.flatMap(entry=>entry.under))).all<{name:string}>()
  const gone=new Set(results.map(row=>row.name))
  const here=withoutErased(report,new Set(names.flatMap(entry=>entry.under.some(name=>gone.has(name))?[entry.id]:[])))
- return {...here,...await sameAnswer(store,here)}
+ const states=await stored(store,here),byId=new Map(states.map(state=>[state.source.id,state]))
+ const unchanged:RecordName[]=[],changed:RecordName[]=[],conflicts:(RecordName&{field:string})[]=[]
+ for(const {source,permissions} of accepted){
+  const current=byId.get(source.id)
+  if(!current)continue
+  const outcome=against(current,source,permissions.map(entry=>entry.evidence),files)
+  if(outcome==='unchanged')unchanged.push(named(source))
+  else if(outcome==='changed')changed.push(named(source))
+  else conflicts.push({...named(source),...outcome})
+ }
+ return {...here,...(unchanged.length+changed.length+conflicts.length&&{alreadyHere:{unchanged:unchanged.length,changed,conflicts}}),...compared(states,here,!!input.csv)}
 }
-/** Records of one person and one moment under different names: the words were edited in the old product, or typed twice.
- Both are kept, because only the company can say which one counts. The words themselves stay out of the receipt. */
-async function sameAnswer(store:Store,{product,sourceSet,sources}:Report){
+type Source=ImportState['source']
+type RecordName={recordId:string;sourceId:string}
+const named=(source:Source):RecordName=>({recordId:source.id,sourceId:source.source.sourceId})
+async function stored(store:Store,{product,sourceSet}:Report){
+ const {results}=await store.db.prepare(`SELECT body FROM studio_import
+  WHERE json_extract(body,'$.source.source.product')=? AND json_extract(body,'$.source.source.sourceSet')=?`).bind(product,sourceSet).all<{body:string}>()
+ return results.map(row=>JSON.parse(row.body) as ImportState)
+}
+/** What a person has to decide about a later export. Words and names stay out, because a receipt is kept.
+ sameAnswer: one person and one moment under different names. The words were edited in the old product, or typed twice.
+ absent: here, and in no row of this file. It was deleted there, or came in another batch. */
+function compared(states:ImportState[],{sources}:Report,csv:boolean){
  const batch=sources.flatMap(entry=>'source' in entry&&entry.status!=='duplicate'?[entry.source]:[]).filter(source=>source.kind==='proof')
  if(!batch.length)return {}
- const {results}=await store.db.prepare(`SELECT json_extract(body,'$.source') AS source FROM studio_import
-  WHERE json_extract(body,'$.source.source.product')=? AND json_extract(body,'$.source.source.sourceSet')=?`).bind(product,sourceSet).all<{source:string}>()
- const sent=new Set(batch.map(source=>source.id)),groups=new Map<string,Map<string,typeof batch[number]>>()
- for(const source of [...results.map(row=>JSON.parse(row.source) as typeof batch[number]),...batch]){
+ const sent=new Set(batch.map(source=>source.id)),groups=new Map<string,Map<string,Source>>()
+ for(const source of [...states.map(state=>state.source),...batch]){
   const person=(source.contributor?.email??source.contributor?.name)?.trim().toLowerCase(),date=source.sourceDate?.trim()
   if(!person||!date)continue
   const key=JSON.stringify([person,date])
   groups.set(key,(groups.get(key)??new Map()).set(source.id,source))
  }
  const found=[...groups.values()].map(group=>[...group.values()]).filter(group=>group.length>1&&group.some(source=>sent.has(source.id)))
- return found.length?{sameAnswer:found.map(group=>group.map(source=>({recordId:source.id,sourceId:source.source.sourceId,inThisBatch:sent.has(source.id)})))}:{}
+ const edited=new Set(found.flat().map(source=>source.id)),rejected=new Set(sources.flatMap(entry=>'sourceId' in entry?[entry.sourceId]:[]))
+ const absent=csv?states.map(state=>state.source).filter(source=>!sent.has(source.id)&&!edited.has(source.id)&&!rejected.has(source.source.sourceId)):[]
+ return {...(found.length&&{sameAnswer:found.map(group=>group.map(source=>({...named(source),inThisBatch:sent.has(source.id)})))}),
+  ...(absent.length&&{absent:{total:absent.length,records:absent.slice(0,100).map(named)}})}
 }
 export async function transfer(store:Store,action:string,input:Input,secret?:string){
  if(['archive.export','archive.restore'].includes(action)&&input.stops!==undefined)return stops(store,action,input,secret)
@@ -139,5 +160,5 @@ export async function transfer(store:Store,action:string,input:Input,secret?:str
  const waiting=split?taken?.waiting.length?taken.waiting:await settlePart(store,split,result):[]
  const erased=new Set(result.receipts.filter(r=>'field' in r&&r.field==='source.erased').map(r=>r.assetId))
  const preview=withoutErased(result.preview,erased)
- return {...result,preview,attached,...await sameAnswer(store,preview),...(waiting.length&&{waiting})}
+ return {...result,preview,attached,...compared(await stored(store,preview),preview,!!input.csv),...(waiting.length&&{waiting})}
 }

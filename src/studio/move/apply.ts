@@ -66,16 +66,35 @@ function latestColumns(before: SourceAsset["otherColumns"], next: SourceAsset["o
   return canonical(before.values) === canonical(next.values) || next.asOf < before.asOf ? before : next;
 }
 
+// A title, a company and a job describe the record, and people correct them. The later look wins.
+// Who it is, what they said and what they agreed to never change this way.
+function describing(before: SourceAsset, next: SourceAsset) {
+  const known = before.describedAt;
+  const later = !!next.describedAt && (!known || next.describedAt > known);
+  const older = !!next.describedAt && !!known && next.describedAt < known;
+  let changed = false;
+  const pick = <T>(left: T | undefined, right: T | undefined, field: string) => {
+    if (right === undefined || left === right || (older && left !== undefined)) return left;
+    if (left !== undefined && !later) invalid(field);
+    changed = true;
+    return right;
+  };
+  const title = pick(before.title, next.title, "source.title");
+  const company = pick(before.contributor?.company, next.contributor?.company, "source.contributor.company");
+  const role = pick(before.contributor?.role, next.contributor?.role, "source.contributor.role");
+  return { title, company, role, describedAt: changed && !older ? next.describedAt : known };
+}
+
 function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
   same(before.source, next.source, "source.identity");
   if (before.id !== next.id || before.kind !== next.kind || before.visibility !== "private") invalid("source.identity");
   const left = before.contributor;
   const right = next.contributor;
+  const { title, company, role, describedAt } = describing(before, next);
   const contributor = left || right ? {
     name: same(left?.name, right?.name, "source.contributor.name"),
     email: same(left?.email, right?.email, "source.contributor.email"),
-    company: same(left?.company, right?.company, "source.contributor.company"),
-    role: same(left?.role, right?.role, "source.contributor.role"),
+    company, role,
   } : undefined;
   const oldConsent = before.legacyConsent;
   const newConsent = next.legacyConsent;
@@ -97,7 +116,7 @@ function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
   if (original && media?.expectedSha256 && original.sha256 !== media.expectedSha256) invalid("media.sha256");
   return asset({
     ...before, media, original, contributor, legacyConsent,
-    title: same(before.title, next.title, "source.title"),
+    title, describedAt,
     text: same(before.text, next.text, "source.text"),
     sourceDate: same(before.sourceDate, next.sourceDate, "source.date"),
     stepPosition: same(before.stepPosition, next.stepPosition, "source.step-position"),
@@ -132,6 +151,16 @@ function plan(
     expectedRevision: current?.revision ?? null, source: merged, appendEvidence,
     files: required.map((key) => files.get(key) ?? invalid("source.file")),
   };
+}
+
+/** What an apply would do to a record that is already here. */
+export function against(current: ImportState, source: SourceAsset, evidence: readonly PermissionEvidence[], files: Map<string, ImportFile>) {
+  try {
+    return plan(current, source, evidence, files) ? "changed" as const : "unchanged" as const;
+  } catch (error) {
+    if (!(error instanceof MoveError)) throw error;
+    return { field: error.field };
+  }
 }
 
 function success(status: "applied" | "unchanged" | "reconciled", source: SourceAsset, evidenceAdded?: number): Receipt {

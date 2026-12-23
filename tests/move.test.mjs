@@ -243,6 +243,14 @@ test("a page that came down replaces the older sighting, and the first export do
   assert.equal(await apply1("unknown"), "unchanged");
   assert.equal([...store.records.values()][0].source.uses[0].observedState, "removed");
   assert.equal(await apply1("live", "2026-03-01T00:00:00Z"), "conflict");
+  // A title follows the later look in the same way. What the person said never does.
+  const called = async (title, asOf, text = "Kept") => (await apply({ ...request("company", { items: [{ sourceId: "quote", text, title }] }), asOf }, store.callbacks)).receipts[0];
+  assert.equal((await called("Dog", "2026-04-01T00:00:00Z")).status, "applied");
+  assert.equal((await called("Dog on sand", "2026-05-01T00:00:00Z")).status, "applied");
+  assert.equal((await called("Dog", "2026-04-01T00:00:00Z")).status, "unchanged");
+  assert.equal((await called("Dog", "2026-05-01T00:00:00Z")).field, "source.title");
+  assert.equal((await called("Dog", "2026-06-01T00:00:00Z", "Changed")).field, "source.text");
+  assert.equal([...store.records.values()][0].source.title, "Dog on sand");
 });
 
 test("the company vouches for its own files and never for a customer", async () => {
