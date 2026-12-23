@@ -95,7 +95,7 @@ export const browser = String.raw`(() => {
   const conditions = s => [
     ["Shown by", s.publisher], ["Where", channelWord(s.channel) + ", " + s.territory], ["To whom", s.audience], ["What for", s.purpose],
     ["How", s.edits.map(edit => editWords[edit]).join(", ")],
-    ...(s.handoffs ? [["Copies for", s.handoffs.join(", ")]] : []),
+    ...(s.handoffs ? [["Who else gets the file", s.handoffs.join(", ")]] : []),
     ["Named as", s.attribution], ...(s.disclosure ? [["Said beside it", s.disclosure]] : []),
     ["From", !s.startsAt ? "Your yes" : midnight(s.startsAt) ? wholeDay(s.startsAt) : moment(s.startsAt)],
     s.endsAt ? ["Last day", lastDay(s.endsAt) + ", or until you take it back"] : ["Until", "You take it back. It has no end date"],
