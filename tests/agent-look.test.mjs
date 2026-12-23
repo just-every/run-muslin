@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { PNG } from 'pngjs'
 import { heldPolicy } from './agent-crypto.mjs'
@@ -351,8 +352,22 @@ test('an agent brings a large original in by itself, in parts, and a refused one
 
   // Parts nobody finishes stay for a day. The scheduled job drops them after that.
   await send(parts(wav(7000), 3000)[0])
+  const health = async () => { const r = await f.request('/health'); return { code: r.status, ...await r.json() } }
+  assert.deepEqual((await health()).scheduledJob, { lastRun: null, late: false })
   await f.scheduled()
   assert.ok(await staged())
+  const ran = await health()
+  assert.deepEqual([ran.code, ran.status, ran.ok, ran.needs, ran.scheduledJob.late], [200, 'ok', true, [], false])
+  assert.ok(Date.parse(ran.scheduledJob.lastRun) > 0)
+  // An installation that stopped half way through an update says so, by the name of what is missing.
+  const files = (await readdir('migrations/core')).filter(file => file.endsWith('.sql')).sort(), last = files.pop()
+  await f.storage().prepare('CREATE TABLE d1_migrations(name TEXT)').run()
+  await f.storage().prepare('INSERT INTO d1_migrations SELECT value FROM json_each(?)').bind(JSON.stringify(files)).run()
+  const halfway = await health()
+  assert.deepEqual([halfway.code, halfway.ok, halfway.needs.length], [503, false, 1])
+  assert.ok(halfway.needs[0].includes(last))
+  await f.storage().prepare('INSERT INTO d1_migrations VALUES(?)').bind(last).run()
+  assert.equal((await health()).code, 200)
   await f.storage().prepare("UPDATE studio_files SET part=part+? WHERE digest LIKE 'part:%' AND part<0").bind(25 * 3600 * 1000).run()
   await f.scheduled()
   assert.equal(await staged(), 0)
