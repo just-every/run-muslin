@@ -399,6 +399,16 @@ test('an older backup put back stays closed to everyone erased, stopped or alrea
  const [gone,stopped,letter]=[await contribute(f,'gone',wav(11)),await contribute(f,'stopped',wav(12)),await contribute(f,'letter',wav(13))]
  const links=[]
  for(const person of [gone,stopped,letter])links.push(await release(f,await render(f,await f.studio('asset.ingest',assetRefs(person)))))
+ // This one approves each excerpt, says yes once more after the backup, and then no.
+ const exact=await contribute(f,'exact',wav(14),{...site,edits:['exact_confirmation']})
+ const excerpt=await f.operate('proof.excerpt.edit',{requestId:exact.requestId,sourceId:exact.sourceId,kind:'clip',startMs:100,endMs:300})
+ const review=async(key,outcome)=>{
+  const {packet}=await f.operate('rights.request',{requestId:exact.requestId,key,clipMedia:preparedClip(excerpt,14),revisionId:excerpt.id,version:excerpt.version,choices:[]})
+  assert.equal((await submit(f,packet.url,'answer',{name,outcome,choices:[]})).status,200)
+ }
+ const clip=await f.studio('asset.ingest',{...assetRefs(exact),proofRevision:{id:excerpt.id,version:excerpt.version}})
+ await review('once','confirmed')
+ links.push(await release(f,await render(f,clip)))
  const declines=await prepare(f,'declines'),mailed=await prepare(f,'mailed')
  const send={requestId:mailed.requestId,linkId:mailed.packet.linkId??mailed.linkId,key:'first',intent:'initial',transport:'synthetic'}
  // Two lasting yeses to agents. One is taken back after the backup.
@@ -412,6 +422,8 @@ test('an older backup put back stays closed to everyone erased, stopped or alrea
  const later=await prepare(f,'asked-later')
  assert.equal((await f.studio('proof.erase',{requestId:gone.requestId})).erased,true)
  assert.equal((await submit(f,stopped.url,'withdraw',{key:'stop',name,choice:'site',type:'withdraw',note:'Private reason'})).status,200)
+ await review('again','confirmed')
+ await review('no','declined')
  // This one wrote a letter, and an operator recorded what it says.
  await f.operate('rights.record_evidence',{requestId:letter.requestId,subject:{kind:'source',id:letter.sourceId},key:'letter',expectedVersion:0,
   authority:{holder:name,capacity:'Speaker',evidence:'Synthetic letter'},outcome:'declined',language:'Please do not use it any more.',scope:site})
@@ -452,8 +464,8 @@ test('an older backup put back stays closed to everyone erased, stopped or alrea
  assert.equal((await transfer(restored.store,'archive.restore',{stops:earlier},secret)).inForce,true)
  const again=await transfer(restored.store,'archive.restore',{stops},secret)
  assert.deepEqual([again.inForce,again.erased,Object.values(again.added).some(Boolean)],[true,{requests:0,records:0},false])
- // The one who declined after the backup is not in it. A list from another installation must not read as if it held here.
- assert.deepEqual([again.notHere.declined,again.notHere.sent,again.stillHere],[1,0,[]])
+ // The two who declined what was asked after the backup are not in it. A list from another installation must not read as if it held here.
+ assert.deepEqual([again.notHere.declined,again.notHere.sent,again.stillHere],[2,0,[]])
  const other=await transfer((await fixture(t)).store,'archive.restore',{stops},secret)
  assert.match(other.next,/Nothing this list names by ID is in this backup/)
  const erased=[...stops.erased,{id:await addressMarker('mailed@example.test'),at:'2026-12-01T00:00:00Z'}]

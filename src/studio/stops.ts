@@ -51,7 +51,8 @@ export async function readStops(store:Store):Promise<Stops>{
  const madeAt=new Date().toISOString()
  const found=Object.fromEntries(names.map((name,at)=>[name,results[at].results])) as Record<keyof typeof every,Row[]>
  // A review sent back, or a no from a letter, ends a use without a withdrawal, and an older archive may not even hold the question.
- const closed=(await custodyGrants(store)).flatMap(({id,assetId,channels:[channel],withdrawals=[]})=>withdrawals.map(({at})=>({id,at,assetId,channel})))
+ // Another review of the same choice gives its permission another ID, so the choice is named too.
+ const closed:Row[]=(await custodyGrants(store)).flatMap(({id,assetId,evidence,channels:[channel],withdrawals=[]})=>withdrawals.map(({at})=>({id,at,assetId,channel,evidence})))
  // So does a no that an old product exported after the company vouched for the file.
  const {results:granted}=await store.db.prepare(`SELECT g.id,a.id AS assetId,a.source ${eligibleGrants}`).all<{id:string;assetId:string;source:string}>()
  const stand=new Set(await notRefused(store,granted))
@@ -130,8 +131,11 @@ export async function applyStops(store:Store,input:Input,secret?:string){
   ...answers,
  ])
  // What the lists above did not close is still open here, so it ends with a withdrawal of its own.
- const standing=new Map((await permissions(store)).map(grant=>[grant.id,grant.withdrawals]))
- const uses=(list.closed??[]).filter(row=>standing.get(row.id)?.every(({channel})=>channel!=='*'&&channel!==row.channel)).map(row=>({...row,id:'closed_'+row.id,grantId:row.id}))
+ // A yes the same person gave later than that stands.
+ const standing=await permissions(store)
+ const uses=(list.closed??[]).flatMap(row=>standing.filter(grant=>(grant.id===row.id
+   ||'custody' in grant&&grant.assetId===row.assetId&&grant.evidence===row.evidence&&grant.recordedAt<=String(row.at))
+  &&grant.withdrawals.every(({channel})=>channel!=='*'&&channel!==row.channel)).map(({id})=>({...row,id:'closed_'+id,grantId:id})))
  const [ended]=await db.batch([
   db.prepare(each(`INSERT OR IGNORE INTO studio_records SELECT ${v('id')},'withdrawal',?,${v('at')},
    json_patch(json_object('grantId',${v('grantId')},'assetId',${v('assetId')},'channel',${v('channel')},'at',${v('at')}),?) FROM s`)).bind(JSON.stringify(uses),store.actor,reasons),
