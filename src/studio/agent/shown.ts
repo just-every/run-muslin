@@ -55,9 +55,16 @@ export async function approvalSummary(store: Store, action: string, input: Input
   }
   if (action === 'delivery.send') {
     const saved = await store.db.prepare(`SELECT json_extract(body,'$.manifest.destination.id') AS destination,
-      json_extract(body,'$.recipientId') AS recipient FROM studio_delivery WHERE id=?`)
-      .bind(subject.id).first<{ destination: string; recipient: string }>()
-    if (saved) items.push(`Goes to ${shown(saved.destination)}`, `Recipient ${shown(saved.recipient)}`)
+      json_extract(body,'$.recipientId') AS recipient, json_extract(body,'$.manifest.cta.url') AS link FROM studio_delivery WHERE id=?`)
+      .bind(subject.id).first<{ destination: string; recipient: string; link: string | null }>()
+    if (saved) items.push(`Goes to ${shown(saved.destination)}`, `Recipient ${shown(saved.recipient)}`, ...saved.link ? [`Its link leads to ${shown(saved.link)}`] : [])
+  }
+  // A walkthrough is written in an earlier call that asks nobody, so its words and addresses are read here.
+  if (action === 'placement.publish' && subject.kind === 'sequence') {
+    const saved = await store.db.prepare("SELECT body FROM studio_records WHERE kind='sequence' AND id=?").bind(subject.id).first<{ body: string }>()
+    const { title, cta, href, cuts, frameOrigins } = JSON.parse(saved?.body ?? '{}') as Input
+    if (saved) items.push(`Walkthrough title: ${shown(title)}`, `Walkthrough button: ${shown(cta)}`, `Walkthrough button leads to: ${shown(href)}`,
+      `Walkthrough versions: ${shown(cuts)}`, ...Array.isArray(frameOrigins) && frameOrigins.length ? [`Other sites that may show it: ${shown(frameOrigins)}`] : [])
   }
   return { target: { id: subject.id }, items }
 }
