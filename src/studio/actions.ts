@@ -25,8 +25,8 @@ import {ownFile} from './vouch.ts'
 import {noteVersion,shownVersions,withVersion} from './product-version.ts'
 import {checkPiece,clearPiece,inParts,takePiece,type Waiting} from './parts.ts'
 
-async function placementsWithCustody(store:Store,assetId?:string){
- const placements=await trace(store,assetId)
+async function placementsWithCustody(store:Store,assetId?:string,known?:Awaited<ReturnType<typeof permissions>>){
+ const placements=await trace(store,assetId,known)
  const cuts=await store.all<{custody?:CustodyReference}>('cut',assetId)
  const evidence=new Map(cuts.filter(cut=>cut.custody).map(cut=>[cut.id,cut.custody!])),shows=await shownVersions(store)
  return placements.map(placement=>{
@@ -100,8 +100,9 @@ async function makeVersion(store:Store,input:Input){
 }
 
 export async function studioView(store:Store,managed?:(use:Cut['use'])=>string|null){
- const [assets,briefs,cuts,grants,placements]=await Promise.all([
-  search(store.db),store.all<Brief>('brief'),store.all<Cut>('cut'),permissions(store),placementsWithCustody(store)
+ const grants=await permissions(store)
+ const [assets,briefs,cuts,placements]=await Promise.all([
+  search(store.db),store.all<Brief>('brief'),store.all<Cut>('cut'),placementsWithCustody(store,undefined,grants)
  ])
  const [requests,written,mail]=await Promise.all([store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,
   (SELECT outcome FROM proof_answers a WHERE a.request_id=r.id AND review_id IS NULL) AS outcome,
