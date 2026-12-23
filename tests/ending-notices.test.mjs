@@ -60,6 +60,11 @@ test('a use allowed for longer since is told of while a copy still ends on the e
   const [use] = await f.daily()
   assert.deepEqual([use.allowedForLonger, use.left.map(copy => copy.placementId)], [true, [link.id]])
   assert.match(use.toGoOn, /do not ask again/)
+  // The new version stands under the newer yes at once, and nothing ends any more.
+  await f.tool('placement.publish', { placementId: link.id, expectedRevision: 1, cutId: (await dana.make('website')).id })
+  assert.equal(await f.daily(), undefined)
+  await f.on(30)
+  assert.equal(await f.status(link.url), 200)
 })
 
 test('a last day that moves after the mail left is told of once more', async t => {

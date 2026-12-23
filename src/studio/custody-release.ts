@@ -31,7 +31,9 @@ export async function renderParticipant(store:Store,input:Input){
  const edits=[binding.revision_id?'excerpt':'verbatim',...cardFormat?['technical']:[]]
  const use=useFor(input,[assetId],revision,edits)
  const grants=await permissions(store,assetId)
- const {grantIds:[grantId]}=requireUse(grants,use)
+ const {grantIds}=requireUse(grants,use),end=(id:string)=>Date.parse(grants.find(grant=>grant.id===id)!.endsAt??'')||Infinity
+ // Of several yeses to this use the one that runs longest, so that the version does not close with an earlier one.
+ const grantId=grantIds.reduce((best,id)=>end(id)>end(best)?id:best)
  // Pin one complete participant decision, including its accompanying disclosure.
  const {disclosures,bindings:[custody]}=requireUse(grants.filter(grant=>grant.id===grantId),use)
  const {asset,bytes}=await read(store.db,assetId)
