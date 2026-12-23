@@ -51,9 +51,15 @@ export const responseScript = String.raw`
       }, true));
     };
     if (!data.review) {
-      file.addEventListener("change", () => selectOriginal(file.files[0] || null));
+      file.addEventListener("change", () => {
+        const chosen = file.files[0] || null;
+        const photo = chosen?.type.startsWith("image/");
+        if (photo) file.value = "";
+        selectOriginal(photo ? null : chosen);
+        say(photo ? "This page takes sound and film, not photos. " + chosen.name + " was not added." : "");
+      });
       block.append(label("Write in your own words (optional with a recording)", entered));
-      block.append(label("Upload WAV, WebM or MP4 (up to 16 MiB)", file));
+      block.append(label("Add sound or film if you like, no photos (WAV, WebM or MP4, up to 16 MiB)", file));
       stopRecording = recorder(block, (take, duration) => { file.value = ""; selectOriginal(take, duration); },
         active => { recording = active; });
       block.append(previewArea, cameraLabel);
