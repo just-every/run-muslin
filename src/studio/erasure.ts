@@ -4,7 +4,7 @@ import {agentAdmission} from './agent/native.ts'
 import {custodyAsset} from './custody-source.ts'
 import {eraseParticipant} from './custody-erasure.ts'
 import {trace} from './cuts.ts'
-import {addressMarker,addresses,giverAddresses,importStates,plain,saysNo} from './import-consent.ts'
+import {addressMarker,addresses,giverAddresses,importStates,plain,saysNo,spellings} from './import-consent.ts'
 import {forgetImports,importedNames,requestsByContact,requestsOfOthers} from './imported.ts'
 import {erase,read} from './library/index.ts'
 import type {ImportState} from './move/index.ts'
@@ -14,7 +14,7 @@ import {field,Refusal,type Input,type Store} from './store.ts'
 // Each record takes about 29 statements, and one request to D1 can run 1,000.
 const MOST=25
 type Target={id:string;imported:string|null}
-type Person={address:string;unchanged:D1PreparedStatement}
+type Person={address:string;typed:string;unchanged:D1PreparedStatement}
 
 async function check(store:Store,id:string){
  if(await custodyAsset(store,id))throw new Refusal('Use the participant request ID to erase a proof-bound source',409)
@@ -37,7 +37,7 @@ export async function removeSources(store:Store,input:Input,secret:string|undefi
  const forget=forgetImports(db,imported),digests=imported.length?await forget.digests():[],forgotten=imported.length?[forget.records,forget.files(digests)]:[]
  const copies=ids.length?await eraseCopies(store,input,secret,at,ids):[]
  // A call still waiting for a yes can name the person by address alone.
- if(person)copies.push(person.unchanged,...heldCallErasure(db,[person.address]))
+ if(person)copies.push(person.unchanged,...heldCallErasure(db,person.typed===person.address?[person.address]:[person.address,person.typed]))
  // Parts of the same file can still wait from a send that was cut another way.
  copies.push(db.prepare(piecesOf('SELECT digest FROM studio_library_assets WHERE id IN (SELECT value FROM json_each(?)) UNION SELECT value FROM json_each(?)')).bind(JSON.stringify(ids),JSON.stringify(digests)))
  // An export can name only the imported record, if it was made before the file arrived.
@@ -61,8 +61,8 @@ const holding=async(db:D1Database,email:string)=>JSON.stringify((await db.prepar
 async function erasePerson(store:Store,input:Input,secret?:string){
  const {email:_email,recordIds,...extra}=input
  if(Object.keys(extra).length)throw new Refusal('Send only email and recordIds')
- const email=field(input,'email',320).toLowerCase()
- if(addresses(email).join()!==email)throw new Refusal('Check email: one whole address')
+ const typed=field(input,'email',320).toLowerCase(),[email,...further]=addresses(typed)
+ if(!email||further.length||!spellings(typed).includes(typed))throw new Refusal('Check email: one whole address')
  const seen=await holding(store.db,email)
  const states=await importStates(store),theirs=states.filter(({source,permissions})=>giverAddresses(source,permissions).includes(email))
  const sure=new Set(theirs.map(({source})=>source.id)),called=new Set(theirs.map(({source})=>plain(source.contributor?.name)).filter(Boolean))
@@ -97,7 +97,7 @@ async function erasePerson(store:Store,input:Input,secret?:string){
  for(const {id} of targets)await check(store,id)
  const unchanged=store.db.prepare(`SELECT CASE WHEN EXISTS(SELECT 1 ${holds} AND id||':'||revision NOT IN (SELECT value FROM json_each(?)))
   THEN json_extract('[]','list changed') ELSE 1 END`).bind(email,seen)
- try{await removeSources(store,input,secret,targets,{address:email,unchanged})}
+ try{await removeSources(store,input,secret,targets,{address:email,typed,unchanged})}
  catch(error){
   if(await holding(store.db,email)===seen)throw error
   throw new Refusal('Nothing was erased. The list changed meanwhile. Send email alone to read it again',409)

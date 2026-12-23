@@ -276,6 +276,14 @@ test('an imported no is not asked again, stays after undo, and an erased row sta
   for (const [choice, status] of [['approved', 'applied'], ['No', 'applied'], ['approved', 'conflict']])
     assert.equal((await f.tool('import.apply', ida(choice))).receipts[0].status, status)
   await f.tool('proof.request.prepare', ask('Ida'), f.token, 'studio_refused')
+  // An old export can spell the address its own way. The no is still found, and so is the record when they are erased.
+  const odd = { ...wall, sourceSet: 'odd', items: [{ ...person('Joé', say('publication', 'declined')), contributor: { name: 'Joé', email: '\u201cjoe\u0301\u200b@customer.example.\u201d' } }] }
+  await f.tool('import.apply', odd)
+  await f.tool('proof.request.prepare', ask('Joé', 'jo\u00e9@customer.example'), f.token, 'studio_refused')
+  const { records } = await f.native('proof.erase', { email: 'jo\u00e9@customer.example' })
+  assert.equal(records.length, 1)
+  await f.native('proof.erase', { email: 'jo\u00e9@customer.example', recordIds: records.map(row => row.recordId) })
+  assert.equal((await f.tool('import.preview', { ...odd, sourceSet: 'other' })).sources[0].field, 'source.erased')
   // The no can arrive between the request and the send.
   const eva = await f.tool('proof.request.prepare', ask('Eva'))
   await f.tool('import.apply', { ...wall, items: [person('Eva', say('publication', 'declined'))] })

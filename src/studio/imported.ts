@@ -5,7 +5,7 @@ import {product} from './move/model.ts'
 import {id,list} from './move/value.ts'
 import {search,type Asset} from './library/index.ts'
 import {agentAdmission} from './agent/native.ts'
-import {everNo,fromCustomer,importStates,noByAddress,saysNo,standing} from './import-consent.ts'
+import {contactKey,everNo,fromCustomer,importStates,noByAddress,saysNo,standing} from './import-consent.ts'
 import {ownFile} from './vouch.ts'
 import {field,Refusal,type Input,type Store} from './store.ts'
 
@@ -34,20 +34,24 @@ function permissionOf(state:ImportState,company:boolean,now:string):Permission{
 
 /** Requests of colleagues to one address. An operator reads only their own, so these carry no name or words. */
 export async function requestsOfOthers(store:Store,address:string){
- const {results}=await store.db.prepare(`SELECT id,EXISTS(SELECT 1 FROM proof_answers a WHERE a.request_id=r.id AND a.review_id IS NULL AND a.outcome='declined') AS declined
-  FROM proof_requests r WHERE owner<>? AND lower(trim(json_extract(specification,'$.participant.contact')))=? ORDER BY created_at`).bind(store.actor,address).all<{id:string;declined:number}>()
- return results
+ const {results}=await store.db.prepare(`SELECT id,json_extract(specification,'$.participant.contact') AS contact,
+   EXISTS(SELECT 1 FROM proof_answers a WHERE a.request_id=r.id AND a.review_id IS NULL AND a.outcome='declined') AS declined
+  FROM proof_requests r WHERE owner<>? ORDER BY created_at`).bind(store.actor).all<{id:string;contact:string;declined:number}>()
+ return results.filter(({contact})=>contactKey(contact)===contactKey(address)).map(({id,declined})=>({id,declined}))
 }
 
 type Request={requestId:string;name:string;state:string}
 export async function requestsByContact(store:Store){
- const {results}=await store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,lower(trim(json_extract(specification,'$.participant.contact'))) AS contact,
+ const {results}=await store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,json_extract(specification,'$.participant.contact') AS contact,
   COALESCE((SELECT outcome FROM proof_answers a WHERE a.request_id=r.id AND a.review_id IS NULL ORDER BY created_at LIMIT 1),
    CASE WHEN EXISTS(SELECT 1 FROM proof_links l WHERE l.request_id=r.id AND l.review_id IS NULL AND l.opened_at IS NOT NULL) THEN 'opened'
     WHEN EXISTS(SELECT 1 FROM proof_transport t WHERE t.request_id=r.id AND t.state='sent') THEN 'sent' ELSE 'prepared' END) AS state
   FROM proof_requests r WHERE owner=? ORDER BY created_at`).bind(store.actor).all<{id:string;name:string;contact:string;state:string}>()
  const found=new Map<string,Request[]>()
- for(const {id,name,contact,state} of results)found.set(contact,[...found.get(contact)??[],{requestId:id,name,state}])
+ for(const {id,name,contact,state} of results){
+  const key=contactKey(contact)
+  found.set(key,[...found.get(key)??[],{requestId:id,name,state}])
+ }
  return found
 }
 
@@ -90,7 +94,7 @@ export async function searchSources(store:Store,input:Input){
  const records=states.map(state=>{
   const {source:record}=state,asset=copies.get(record.id)
   if(asset)used.add(asset.id)
-  const {product,...ref}=record.source,contact=record.contributor?.email?.trim().toLowerCase()
+  const {product,...ref}=record.source,contact=record.contributor?.email&&contactKey(record.contributor.email)
   return {private:fromCustomer(record),asset,digest:record.original?.sha256,imported:{
    recordId:record.id,from:product,...ref,kind:record.kind==='proof'?'customer':'creative',title:record.title,text:record.text,
    contributor:record.contributor,sourceDate:record.sourceDate,otherColumns:record.otherColumns?.values,permission:permissionOf(state,asset?.origin==='company',now),

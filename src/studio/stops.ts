@@ -1,7 +1,7 @@
 import {eraseParticipant} from './custody-erasure.ts'
 import {removeSources} from './erasure.ts'
 import {containWithdrawn} from './handoff.ts'
-import {addresses,addressMarker,giverAddresses,importStates,noByAddress,personMark} from './import-consent.ts'
+import {addresses,addressMarker,giverAddresses,importStates,noByAddress,personMark,spellings} from './import-consent.ts'
 import type {AnswerEvidence} from './proof/answers.ts'
 import {digest,json,unpack} from './proof/data.ts'
 import type {Specification} from './proof/terms.ts'
@@ -157,7 +157,7 @@ async function erasedButHere(store:Store,list:Stops){
  const marks=new Set(list.erased.map(row=>row.id)),again=new Set(list.erasedRequests.map(row=>row.id))
  const people=(await store.db.prepare(`SELECT id,json_extract(specification,'$.participant.contact') AS contact FROM proof_requests`).all<{id:string;contact:string|null}>()).results
  const here=await Promise.all(people.map(async({id,contact})=>
-  !again.has(id)&&(await Promise.all(addresses(String(contact??'')).map(addressMarker))).some(mark=>marks.has(mark))?[id]:[]))
+  !again.has(id)&&(await Promise.all(spellings(String(contact??'')).map(addressMarker))).some(mark=>marks.has(mark))?[id]:[]))
  return here.flat()
 }
 

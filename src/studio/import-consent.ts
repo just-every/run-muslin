@@ -40,13 +40,21 @@ export async function customerOriginals(db:D1Database){
 }
 
 // A quote mark can wrap an address. Inside its name it is a letter of it, as in o'brien@.
-export const addresses=(value?:string):string[]=>value?.toLowerCase().match(/[^\s<>()"',;:]+(?:'[^\s<>()"',;:]+)*@[^\s<>()"',;:]+/g)??[]
+const written=(value:string):string[]=>value.toLowerCase().match(/[^\s<>()"',;:]+(?:'[^\s<>()"',;:]+)*@[^\s<>()"',;:]+/g)??[]
+// One address has one spelling here. Old exports hold it with curly quotes, invisible characters, accents in two
+// parts or the full stop of a sentence, and a no has to be found under each of them.
+const tidy=(value:string)=>value.normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]/g,'').replace(/[‘’]/g,"'").replace(/[“”„‟«»‹›]/g,'"')
+export const addresses=(value?:string):string[]=>[...new Set(written(tidy(value??'')).map(address=>address.replace(/[.!?]+$/,'')))]
+/** Every spelling a mark can have been kept under: marks made before addresses had one spelling do not change. */
+export const spellings=(value?:string):string[]=>[...new Set([...addresses(value),...written(value??'')])]
+/** What requests to one person are found by: their address, or whatever was typed when it holds none. */
+export const contactKey=(value:string)=>addresses(value)[0]??value.trim().toLowerCase()
 export const plain=(value?:string)=>value?.normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ')
 const people=({source,permissions}:ImportState)=>[source.contributor?.email,source.contributor?.name,...permissions.map(entry=>entry.authority)]
 
 /** The addresses of whoever gave this record. Proof that names nobody belongs to whoever answered for it. */
 export const giverAddresses=({kind,contributor}:SourceAsset,permissions:readonly{authority?:string}[])=>[...new Set(
- (contributor?[contributor.email,contributor.name]:kind==='proof'?permissions.map(entry=>entry.authority):[]).flatMap(addresses))]
+ (contributor?[contributor.email,contributor.name]:kind==='proof'?permissions.map(entry=>entry.authority):[]).flatMap(spellings))]
 /** Kept when a person is erased, so that nothing of theirs is brought back. The address itself is not kept. */
 export const addressMarker=async(address:string)=>'address_'+await hash(new TextEncoder().encode('muslin-erased-address/1\n'+address))
 export async function erasedAddress(store:Store,found:string[]){
@@ -73,7 +81,7 @@ export function noByAddress(states:ImportState[]){
 /** Imported records in which this person said no: surely, by address, or possibly, by name alone. An erased person is not asked again either. */
 export async function importedNo(store:Store,{name,contact}:{name?:unknown;contact?:unknown}){
  const states=(await importStates(store)).filter(saysNo),known=noByAddress(states)
- const contacts=addresses(String(contact??'')),erased=await erasedAddress(store,contacts)
+ const contacts=spellings(String(contact??'')),erased=await erasedAddress(store,contacts)
  const sure=new Set(contacts.flatMap(address=>known.get(address)??[]))
  const called=plain(String(name??''))
  const possible=states.filter(state=>!sure.has(state.source.id)&&!!called&&people(state).some(value=>plain(value)===called))
