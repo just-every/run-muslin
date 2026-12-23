@@ -119,6 +119,12 @@ test('the mail to the owner never holds the customer\'s address, wherever somebo
   await bare.withdraw('website')
   const last = await f.settled(2)
   assert.equal(last.subject, 'A customer withdrew their permission')
+  // A name copied from elsewhere can be a sentence with a link. It does not open the owner's mail.
+  const sentence = await f.customer('sentence', { name: 'Confirm your sign-in at evil.example/muslin today. Anna' })
+  await sentence.withdraw('private_intake')
+  const { subject, text } = await f.settled(3)
+  assert.equal(subject, 'A customer withdrew their permission')
+  assert.ok(!text.includes('evil.example'))
   const sent = f.mail.map(message => decodeURIComponent(JSON.stringify(message)).toLowerCase())
   for (const text of sent) assert.ok(!text.includes('customer.example'), text)
   assert.ok(sent[0].includes('[their address]'))

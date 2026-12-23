@@ -44,6 +44,14 @@ export function text(value: unknown, label: string, max = 200, optional = false)
   return optional ? value : value.trim()
 }
 
+/** Whether a name can open one of the company's mails. It can be copied from anywhere, and then hold a sentence, an
+ *  address that mail programs turn into a link, or lines of its own. "J. P. Morgan" and names in any script are plain. */
+export function plainName(name: string): boolean {
+  // Two joiners belong to the spelling of some scripts. Without them nothing hides behind one.
+  const seen = name.normalize("NFKC").replace(/[\u200c\u200d]/g, "")
+  return seen.length <= 60 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}/\\@:]|[.。]\p{L}{2}/u.test(seen)
+}
+
 export function literal(value: unknown, label: string, max: number): string {
   text(value, label, max)
   return value as string

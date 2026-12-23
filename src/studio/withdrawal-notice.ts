@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server.ts'
 import { MailValidationError } from '../modules/mail/index.mjs'
 import type { Cut } from './cuts.ts'
 import { neverLeft, outgoing } from './outgoing.ts'
+import { plainName } from './proof/data.ts'
 import { Store } from './store.ts'
 import { NEWS, nextStep, open, repeated, withdrawals, type Withdrawal } from './withdrawals.ts'
 
@@ -24,7 +25,7 @@ async function compose(env: Bindings, w: Withdrawal) {
   const store = new Store(env.DB, 'withdrawal-notice')
   const cuts = new Map((await store.all<Cut & { custody?: unknown }>('cut')).map(cut => [cut.id, cut]))
   const contact = line(w.participant.contact), named = line(w.participant.name)
-  const name = named.toLowerCase() === contact.toLowerCase() ? 'A customer' : named
+  const name = named.toLowerCase() === contact.toLowerCase() || !plainName(w.participant.name.trim()) ? 'A customer' : named
   const uses = (list: Withdrawal['left'], tell: (use: Withdrawal['left'][number]) => string) =>
     list.map(use => `- ${piece(cuts.get(use.cutId))}\n  ${line(use.destination)}. ${tell(use)}`)
   const address = (use: Withdrawal['left'][number]) => use.url ? new URL(use.url, env.AUTH_ORIGIN).href : 'No address is recorded.'

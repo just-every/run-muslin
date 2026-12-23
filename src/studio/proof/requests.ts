@@ -2,7 +2,7 @@ import type { StandingGuard } from "../../modules/agent-door/index.ts"
 import { withdrawalView, type WithdrawalRow } from "./answers.ts"
 import { readReviewClip } from "./clip-media.ts"
 import {
-  conflict, digest, id, integer, invalid, json, key, linkOpen, missing, now, owned, rows, sqlNow, text, unpack,
+  conflict, digest, id, integer, invalid, json, key, linkOpen, missing, now, owned, plainName, rows, sqlNow, text, unpack,
   type Db, type LinkRow, type RequestRow, type ReviewRow,
 } from "./data.ts"
 import { printedChoice, specification, type Choice, type Specification } from "./terms.ts"
@@ -19,10 +19,7 @@ function lifetime(value: unknown): number {
   return value === undefined ? 7 * 86_400 : integer(value, "Link lifetime in seconds", 60, 30 * 86_400)
 }
 
-// The company's mail opens with this line. A name copied from elsewhere can hold a link or lines of its own.
-function greeting(name: string): string {
-  return /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]|:\/\/|www\./iu.test(name) ? "Hi," : "Hi " + name + ","
-}
+const greeting = (name: string) => plainName(name) ? "Hi " + name + "," : "Hi,"
 
 export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: number, review: ReviewRow | null, requester: string) {
   const spec = unpack<Specification>(row.specification)
