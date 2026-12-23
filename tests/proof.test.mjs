@@ -231,6 +231,9 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   for (const name of ["Synthetic", ""]) assert.match(await refusal({ name }), /full name.*Synthetic participant/)
   assert.match(await refusal({ recordingAccepted: false }), /Tick “I agree to this”/)
   assert.match(await refusal({ text: " " }), /Write your answer or add a recording/)
+  // All of it at once, so nobody is sent back a second time.
+  assert.match(await refusal({ name: "Synthetic", text: "", recordingAccepted: false }),
+    /full name.*Synthetic participant\. Write your answer or add a recording\. Tick “I agree to this”/)
   assert.equal((await capability(link, "answer", recording(payload, Buffer.from("not a wave")))).status, 400)
   assert.equal((await operate("proof.response.read", base)).response, null)
 
