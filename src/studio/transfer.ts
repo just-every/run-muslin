@@ -51,8 +51,23 @@ function callbacks(store:Store):ImportCallbacks{
 }
 type Report=Awaited<ReturnType<typeof buildPreview>>['report']
 // An answer is kept for a while, so it must not hold what an erased person said.
-const withoutErased=(report:Report,erased:Set<string>)=>({...report,sources:report.sources.map(entry=>'source' in entry&&erased.has(entry.source.id)
- ?{location:entry.location,status:'rejected' as const,field:'source.erased'}:entry)})
+function withoutErased(report:Report,erased:Set<string>){
+ const counts={...report.counts}
+ const sources=report.sources.map(entry=>{
+  if(!('source' in entry&&erased.has(entry.source.id)))return entry
+  if(entry.status==='duplicate')counts.duplicateSources--
+  else{
+   counts.acceptedSources--
+   if(entry.reusable)counts.reusable--
+   if(entry.status==='missing-media')counts.missingMedia--
+   if(entry.issues.includes('expired-media-link'))counts.expiredLinks--
+   if(entry.issues.includes('publication-terms-unresolved'))counts.rightsGaps--
+  }
+  counts.rejectedSources++
+  return {location:entry.location,status:'rejected' as const,field:'source.erased'}
+ })
+ return {...report,sources,counts}
+}
 async function previewHere(store:Store,input:Input){
  const {report,accepted,rowAssetIds}=await buildPreview(input)
  const names=await Promise.all(accepted.map(async({source,permissions})=>({id:source.id,under:[source.id,rowAssetIds.get(source.id)??source.id,
