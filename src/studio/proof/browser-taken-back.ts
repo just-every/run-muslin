@@ -12,7 +12,7 @@ export const takenBackScript = String.raw`
     box.classList.add("taken-back");
     box.dataset.takenBack = "";
     box.tabIndex = -1;
-    box.append(paragraph((entry ? "In effect since " + new Date(entry.created_at).toLocaleString() + ". From then on " : "In effect. ")
+    box.append(paragraph((entry ? "In effect since " + moment(entry.created_at) + ". From then on " : "In effect. ")
       + data.requester + (all ? " may not use your words, your recording or your name any more." : " may not use your answer for this any more.")
       + " Nobody has to agree."));
     if (data.places === null) box.append(paragraph("Which places are closed cannot be shown right now. That changes nothing about what you took back. Open this page again later."));
