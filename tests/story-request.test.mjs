@@ -12,6 +12,7 @@ const shot = async (tab, name) => process.env.USES_SHOTS && tab.screenshot({ pat
 async function studio(t, viewport = { width: 1280, height: 900 }) {
   const f = await fixture(t, ['studio:proof', 'studio:evidence:status'])
   await f.upgradeSchema()
+  await f.native('company.name', { name: 'Tidewater' })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   t.after(() => browser.close())
   const tab = await browser.newPage({ viewport }), prepared = []
@@ -44,7 +45,8 @@ test('one request asks for several uses, each with its own terms and last day', 
   const { tab, field, press, begin, prepared } = await studio(t)
   await begin()
   await field('What they read').fill('You may show my words on your website.')
-  await field('Shown by').fill('Tidewater')
+  // The company shows them itself, unless the owner writes somebody else.
+  assert.equal(await field('Shown by').inputValue(), 'Tidewater')
   await field('What for').fill('Launch')
   await field('To whom').fill('Public')
   await field('In which countries').fill('Worldwide')
@@ -69,7 +71,7 @@ test('one request asks for several uses, each with its own terms and last day', 
   for (const line of [/Use 1: Last day \(optional\)[\s\S]*?No end date/, /Use 2: Where[\s\S]*?Paid ads/, new RegExp('Use 2: Last day[\\s\\S]*?' + last), /Use 1: You may fit[\s\S]*?Yes/, /Use 2: You may fit[\s\S]*?No/]) assert.match(review, line)
   await shot(tab, 'form-review')
   await press('Prepare private packet')
-  await tab.getByText('Prepared for dana@customer.example').waitFor()
+  await tab.getByText('For dana@customer.example alone').waitFor()
   const scope = { publisher: 'Tidewater', purpose: 'Launch', audience: 'Public', territory: 'Worldwide', attribution: 'Dana Okafor, Brightline HVAC', disclosure: '' }
   assert.deepEqual(prepared[0].choices, [
     { id: 'website', language: 'You may show my words on your website.', scope: { ...scope, channel: 'website', edits: ['verbatim', 'technical'] } },
@@ -100,6 +102,6 @@ test('the first of two uses can go, a day that has passed is refused, and eight 
   assert.equal(await tab.getByRole('button', { name: 'Add another use' }).isVisible(), false)
   await press('Review')
   await press('Prepare private packet')
-  await tab.getByText('Prepared for dana@customer.example').waitFor()
+  await tab.getByText('For dana@customer.example alone').waitFor()
   assert.deepEqual(prepared[0].choices.map(choice => choice.id), ['website', ...[2, 3, 4, 5, 6, 7, 8].map(n => 'website-' + n)])
 })

@@ -1,5 +1,10 @@
 import {el,ask,button,call} from './forms.js'
 
+// The studio reads this anew with every refresh.
+let read={name:'',company:false,change:false}
+export const learn=customersRead=>{read=customersRead}
+export const companyName=()=>read.company?read.name:''
+
 const question='Your company’s name, as customers know it'
 function name(value,then){
  ask('What customers read',[['name',question,value]],'Save',async({name})=>{
@@ -9,15 +14,15 @@ function name(value,then){
 }
 
 /** Who asks, above the requests. */
-export function askedBy({name:now,company,change},refresh){
- const line=el('p',company?'Customers read your requests as coming from '+now+'. ':'Your requests come from “'+now+'”. Customers may not know who that is. ')
- if(change)line.append(button(company?'Change the name':'Give your company’s name',()=>name(company?now:'',refresh)))
+export function askedBy(refresh){
+ const line=el('p',read.company?'Customers read your requests as coming from '+read.name+'. ':'Your requests come from “'+read.name+'”. Customers may not know who that is. ')
+ if(read.change)line.append(button(read.company?'Change the name':'Give your company’s name',()=>name(companyName(),refresh)))
  return line
 }
 
 /** The first request waits until its reader can know who asks. */
-export function named({company,change},refresh,next){
- if(company||!change)next()
+export function named(refresh,next){
+ if(read.company||!read.change)next()
  // The first dialog closes by itself when its work is done, so the next one opens after that.
  else name('',async()=>{await refresh();setTimeout(next)})
 }
