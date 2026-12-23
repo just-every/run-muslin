@@ -25,7 +25,8 @@ const noes = {
   imported: 'This person said no in a record you moved in. Muslin does not write to them. If they said yes since, record that first.',
 }
 
-/** What stands in the way of this mail, most lasting first. The same stops hold for an agent's mail. */
+/** What stands in the way of this mail, most lasting first. The noes, an unclear send and the pause also hold an agent's mail.
+ *  How often and how late a person may write is set here. An agent keeps to the policy the owner gave it. */
 async function inTheWay(store: Store, env: Bindings, link: LinkRow, uses: Choice[], attempts: Attempt[], input: Input): Promise<Stop | null> {
   const held = await heldLetter(store, input)
   if (held) return held
