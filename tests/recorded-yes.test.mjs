@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { chromium } from '@playwright/test'
 import { heldPolicy } from './agent-crypto.mjs'
 import { fixture, origin } from './studio-worker.mjs'
 
@@ -131,6 +132,49 @@ test('an end date given later keeps the card up until that day and closes it the
   assert.equal(await f.open(page), 200)
   await f.record(requestId, sourceId, { outcome: 'declined', language: 'Please stop.', scope: granted })
   assert.equal(await f.open(page), 410)
+})
+
+test('a customer says on their page how to name them, and only that name stands on the card', async t => {
+  const f = await studio(t)
+  const request = await f.prepare('named'), { requestId, linkId } = request
+  const link = new URL((await f.native('proof.request.packet', { requestId, linkId })).packet.url)
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const tab = await browser.newPage()
+  await tab.route('**/*', async route => {
+    const asked = route.request(), url = new URL(asked.url())
+    const response = await f.request(url.pathname, { method: asked.method(), raw: asked.postDataBuffer() ?? undefined, headers: { Authorization: asked.headers().authorization ?? '' } })
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
+  })
+  await tab.goto(link.href)
+  await tab.getByRole('button', { name: 'Open private request' }).click()
+  await tab.getByLabel(/^Type your full name/).fill(NAME)
+  await tab.getByLabel(/^Write in your own words/).fill(WORDS)
+  await tab.getByLabel('I agree to this').check()
+  await tab.getByLabel('website', { exact: true }).check()
+  await tab.getByLabel(/^Name me as \(optional\).+Leave it empty to be named as Nadia Example/).fill(' Nadia, a baker in Leeds ')
+  await tab.getByRole('button', { name: 'Send my contribution' }).click()
+  await tab.getByText('Contribution received').waitFor({ timeout: 10_000 })
+  assert.match(await tab.locator('#content').innerText(), /Named as\s+Nadia, a baker in Leeds/)
+
+  const { response } = await f.tool('proof.response.read', { requestId })
+  assert.deepEqual([response.nameAs, response.choices.map(choice => choice.scope.attribution)], ['Nadia, a baker in Leeds', ['Nadia, a baker in Leeds']])
+  const { sourceId } = await f.tool('proof.source.attach', { requestId, key: 'page', receiptId: response.receiptId })
+  const asset = await f.tool('asset.ingest', { requestId, sourceId, receiptId: response.receiptId })
+  const card = await f.card(asset.id)
+  assert.equal(card.disclosure, 'Nadia, a baker in Leeds')
+  assert.ok(!JSON.stringify([card.alt, card.hook, card.disclosure]).includes(NAME))
+  const page = await f.show(asset.id)
+  assert.equal(await f.open(page), 200)
+  // The name is part of the yes, so an end date goes with it.
+  await f.record(requestId, sourceId, { language: 'Until the summer.', scope: { ...scope, attribution: response.nameAs, endsAt: new Date(Date.now() + 90 * day).toISOString() } })
+  assert.equal(await f.open(page), 200)
+
+  // Without a wish the answer holds nothing new, and a name without an answer is refused.
+  const plain = await f.prepare('plain')
+  const saved = await f.customer(plain, 'answer', { outcome: 'returned', recordingAccepted: true, choices: ['website'], text: WORDS, nameAs: '  ' })
+  assert.deepEqual([Object.hasOwn(saved, 'nameAs'), saved.choices[0].scope.attribution], [false, NAME])
+  await assert.rejects(f.customer(await f.prepare('no'), 'answer', { outcome: 'declined', nameAs: 'N.' }), /answer 400/)
 })
 
 test('an owner who approves the call reads the words and the yes first, and then it counts', async t => {

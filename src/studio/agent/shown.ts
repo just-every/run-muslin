@@ -121,7 +121,7 @@ async function customerPiece(store: Store, cutId: string) {
   if (!row) return []
   const cut = JSON.parse(row.body) as { alt: string; format: string; disclosure: string; use: Record<string, string>; grantIds: string[] }
   const grant = (await permissions(store, (JSON.parse(row.body).use.assetIds as string[])[0])).find(item => cut.grantIds.includes(item.id))
-  return [`Words of the customer ${shown(row.name)}`, ...cut.format === 'contribution' ? [] : [`On the picture: ${shown(cut.alt)}`],
+  return [`Words of the customer ${shown(row.name)}`, ...grant?.attribution ? [`Named as: ${shown(grant.attribution)}`] : [], ...cut.format === 'contribution' ? [] : [`On the picture: ${shown(cut.alt)}`],
     row.recorded ? `Their yes was not given on their page. It was recorded from: ${shown(JSON.parse(row.recorded).authority.evidence)}` : 'Their yes was given on their own page',
     `Allowed for ${shown(cut.use.channel)}, ${shown(cut.use.audience)}, for ${shown(cut.use.purpose)}, until ${until(grant?.endsAt)}`]
 }

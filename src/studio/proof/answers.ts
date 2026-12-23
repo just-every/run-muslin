@@ -6,7 +6,7 @@ import { allowedUses } from "./allowed-uses.ts"
 import {
   discardOriginal, inspectUpload, originalInfo, readOriginal, storeOriginal, type Original,
 } from "./media.ts"
-import { selected, type Choice, type Specification } from "./terms.ts"
+import { namedAs, selected, type Choice, type Specification } from "./terms.ts"
 
 export interface AnswerEvidence {
   participant: string
@@ -16,6 +16,8 @@ export interface AnswerEvidence {
   originalText: string
   cameraOperator: string
   comment: string
+  /** How the customer asked to be named, when they said so. Every use they gave carries it as its attribution. */
+  nameAs?: string
 }
 
 export function answerView(answer: AnswerRow) {
@@ -126,14 +128,18 @@ export async function submitAnswer(
   if (cameraOperator && !upload?.info.type.startsWith("video/")) {
     return invalid("A camera operator applies to a video contribution.")
   }
+  const nameAs = text(input.nameAs, "Name me as", 200, true).trim()
+  if (/[\x00-\x1f\x7f]/.test(nameAs)) return invalid("Name me as must be a single line.")
+  if (nameAs && outcome !== "returned") return invalid("Name me as belongs to a returned contribution.")
   const evidence: AnswerEvidence = {
     participant: spec.participant.name,
     actor: { method: "scoped_link_self_attestation", name },
-    choices: grants,
+    choices: grants.map(choice => namedAs(choice, nameAs)),
     recordingTerms: outcome === "returned" ? spec.recordingTerms : null,
     originalText,
     cameraOperator,
     comment,
+    ...nameAs && { nameAs },
   }
   const fingerprint = await digest(json({ outcome, evidence, original: upload?.info ?? null }))
   const replay = (answer: AnswerRow) => {

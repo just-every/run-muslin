@@ -79,6 +79,13 @@ export const responseScript = String.raw`
     });
     terms.append(...uses(data.choices, checks.map(([, checkbox]) => checkbox)));
     section.append(terms);
+    const nameAs = node("input");
+    nameAs.maxLength = 200;
+    if (!data.review && data.choices.length) {
+      const offered = new Set(data.choices.map(choice => choice.scope.attribution));
+      terms.append(label("Name me as (optional). This is what people read beside your words. Leave it empty to be named "
+        + (offered.size === 1 ? "as " + [...offered][0] : "as it says with each use"), nameAs));
+    }
     if (data.review) section.append(label("Note for the requester (required when requesting changes)", note));
     const actions = node("div", "", "actions");
     let saving = false;
@@ -96,7 +103,7 @@ export const responseScript = String.raw`
         }
         let body = payload;
         if (outcome === "returned") {
-          Object.assign(payload, { text: entered.value, recordingAccepted: consent.checked, cameraOperator: camera.value });
+          Object.assign(payload, { text: entered.value, recordingAccepted: consent.checked, cameraOperator: camera.value, nameAs: nameAs.value });
           if (original) {
             payload.durationMs = durationMs;
             body = new FormData();

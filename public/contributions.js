@@ -101,6 +101,7 @@ function inspect(row,refresh){
   }
   if(response){
    list.append(el('p',response.originalText||response.comment),el('p',response.receiptId,'sub'))
+   if(response.nameAs)list.append(el('p','They want to be named as '+response.nameAs))
    for(const term of response.choices){
     const ended=everything??status.withdrawals.find(w=>!w.reviewId&&w.choice===term.id)
     list.append(el('p',(ended?'No longer allowed: ':'')+term.language))

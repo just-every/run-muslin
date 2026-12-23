@@ -108,6 +108,13 @@ export function selected(value: unknown, offered: Choice[]): Choice[] {
   return accepted
 }
 
+/** A use as the customer gave it: with the name they asked for in place of the one offered. */
+export const namedAs = (choice: Choice, name?: string): Choice => name ? { ...choice, scope: { ...choice.scope, attribution: name } } : choice
+
+/** The offer a given use answers, exact but for the name the customer asked for. */
+export const offerOf = (given: Choice, offered: Choice[], name?: string) =>
+  offered.find(choice => JSON.stringify(namedAs(choice, name)) === JSON.stringify(given))
+
 export const editWords: Record<Scope["edits"][number], string> = {
   verbatim: "word for word", excerpt: "in parts", technical: "fitted in size, sound or format, for example as a picture",
   exact_confirmation: "only after you confirm the finished piece",
