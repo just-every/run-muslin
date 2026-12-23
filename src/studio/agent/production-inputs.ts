@@ -27,7 +27,7 @@ const bytes = about(`Text. Standard base64 of the file. ${callHolds}`)
 const operationKey = (what: string) => about(`Text. Your own stable key for ${what}: ${id}. The same key with the same content returns the first record. This is separate from idempotency_key.`)
 
 const participantScope = group('The use in full. Every field is required unless marked optional.', {
-  publisher: about('Text up to 200 characters. A managed link needs this installation\'s name or its https origin here.'), purpose: about('Text up to 200 characters.'),
+  publisher: about('Text up to 200 characters. A managed link needs the https origin of this Muslin here, not the company\'s name. The customer reads it, so say in your own words what that address is.'), purpose: about('Text up to 200 characters.'),
   channel: about(`Text. A key: ${id}.`, 'website'), territory: about('Text up to 200 characters. A managed link needs Worldwide or a two-letter country code.', 'Worldwide'),
   audience: about('Text up to 200 characters. A managed link needs Public or Studio editors.', 'Public'),
   edits: about('List of 1 to 4 of verbatim, excerpt, technical, exact_confirmation. A quote card needs technical. exact_confirmation means the exact revision must be confirmed.', ['verbatim', 'technical']),

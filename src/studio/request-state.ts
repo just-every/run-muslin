@@ -9,14 +9,24 @@ async function lastAsked(db: Db, actor: string, requestId: string) {
     .bind(requestId, actor).first<{ id: string; state: string; until: string | null; at: string | null; reason: string | null }>()
 }
 
+/** What the owner last said to each request's mail, for the list in the studio. */
+export async function mailAnswers(db: Db, actor: string) {
+  const { results } = await db.prepare(`SELECT json_extract(saved,'$.summary.target.id') AS id, state, json_extract(saved,'$.expires_at') AS until, MAX(rowid)
+    FROM agent_door_approvals WHERE json_extract(saved,'$.tool')='muslin.proof.request.send' AND json_extract(saved,'$.principal.person.id')=? GROUP BY 1`)
+    .bind(actor).all<{ id: string; state: string; until: string | null }>()
+  return new Map(results.flatMap(({ id, state, until }): [string, 'refused' | 'waits'][] =>
+    state === 'rejected' ? [[id, 'refused']] : state === 'pending' && until && Date.parse(until) > Date.now() ? [[id, 'waits']] : []))
+}
+
 /** A request the owner would not let go says so, and one that still waits for them names where they answer.
  *  Without this both would read `prepared`, as if nobody had tried to send them. */
 export async function requestState(db: Db, actor: string, input: Record<string, unknown>) {
   const status = await requestStatus(db, actor, input)
-  const asked = status.state === 'prepared' ? await lastAsked(db, actor, status.requestId) : null
+  const asked = ['prepared', 'cancelled'].includes(status.state) ? await lastAsked(db, actor, status.requestId) : null
+  // Cancelling does not end the owner's no. The next agent has to find it, and the reason, before it asks this person again.
   if (asked?.state === 'rejected')
-    return { ...status, state: 'refused', refused: { ...asked.at && { at: asked.at }, ...asked.reason && { reason: asked.reason } } }
-  if (asked?.state === 'pending' && asked.until && Date.parse(asked.until) > Date.now())
+    return { ...status, state: status.state === 'cancelled' ? 'cancelled' : 'refused', refused: { ...asked.at && { at: asked.at }, ...asked.reason && { reason: asked.reason } } }
+  if (status.state === 'prepared' && asked?.state === 'pending' && asked.until && Date.parse(asked.until) > Date.now())
     return { ...status, waitsForOwner: { approvalId: asked.id, open: '/agents/approvals/' + asked.id, until: asked.until } }
   return status
 }

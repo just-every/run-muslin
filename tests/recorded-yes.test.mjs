@@ -73,12 +73,16 @@ test('a yes given by mail carries a card for exactly what it states once a perso
   await tab.goto(`${origin}/app?view=stories&request=${requestId}`)
   await tab.getByRole('button', { name: 'This is their yes' }).waitFor()
   assert.match(await tab.locator('#stories').innerText(), /A yes waits for you to read it/)
-  await browser.close()
+  // Read first, then press. The list behind it follows at once, and nothing is asked twice.
   const { records } = await f.native('rights.recorded', { requestId })
   const waiting = records.find(row => row.recordId === saved.id)
   assert.deepEqual([waiting.words, waiting.language, waiting.authority.evidence, waiting.scope.attribution, waiting.confirmed],
     [WORDS, 'Sure, put it on your website.', 'Mail of 9 December', scope.attribution, false])
-  await f.native('rights.confirm_evidence', { requestId, recordId: saved.id })
+  await tab.getByText(`Nothing goes online by itself, and ${NAME} gets no mail`).waitFor()
+  await tab.getByRole('button', { name: 'This is their yes' }).click()
+  await tab.getByText('You confirmed this yes. Nothing is online yet.').waitFor()
+  await tab.locator('#stories').getByText('You confirmed their yes').waitFor()
+  await browser.close()
 
   const asset = await f.tool('asset.ingest', { requestId, sourceId })
   for (const more of [{ channel: 'organic' }, { purpose: 'Another' }, { audience: 'Investors' }])

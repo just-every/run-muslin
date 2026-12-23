@@ -274,13 +274,18 @@ test('the first mail of a kind waits on the owner\'s Today, and a lasting yes le
   // It is not as if nobody had tried: the status names the page where the owner answers.
   const waits = (await f.native('proof.request.status', { requestId: f.prepared.no.requestId })).waitsForOwner
   assert.deepEqual([waits.open, Date.parse(waits.until) > Date.now()], ['/agents/approvals/' + no.id, true])
+  const inStudio = async () => (await f.native('studio', {})).requests.find(row => row.id === f.prepared.no.requestId).state
+  assert.equal(await inStudio(), 'waits')
   assert.equal((await no.reject()).state, 'rejected')
+  assert.equal(await inStudio(), 'refused')
   assert.deepEqual([await state('no'), await state('one')], ['refused', 'prepared'])
   const told = await f.native('proof.request.status', { requestId: f.prepared.no.requestId })
   assert.ok(Date.parse(told.refused.at) > 0)
   // The agent takes back the one the owner did not want. An old yes to it would send nothing.
   assert.equal((await f.tool('proof.request.cancel', { requestId: f.prepared.no.requestId })).state, 'cancelled')
   assert.equal(await state('no'), 'cancelled')
+  // The owner's no and its reason outlive the request, for the next agent that thinks of this person.
+  assert.deepEqual((await f.native('proof.request.status', { requestId: f.prepared.no.requestId })).refused, told.refused)
   assert.deepEqual([f.sent, (await today(no)).state, await yeses()], [0, 'rejected', []])
   assert.equal((await one.approve({ yes: 'standing' })).state, 'executed')
   assert.deepEqual([(await today(one)).state, f.mailed('one')], ['executed', 1])

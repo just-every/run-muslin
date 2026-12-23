@@ -33,8 +33,8 @@ export function collect(refresh,participant=''){
   return showPacket(result)
  },{subject:'Private packet',steps:[['Participant','name'],['Private review','recordingTerms'],['Proposed use','publisher']]})
 }
-const stages={prepared:'Not mailed',cancelled:'Cancelled, never mailed',refused:'You said no to the mail',unclear:'Unknown whether the mail left',sent:'Mailed, no answer yet',opened:'Opened, no answer yet',returned:'Answered',declined:'Said no'}
-const stage=row=>row.writtenYes==='waits'?'A yes waits for you to read it':row.writtenYes==='confirmed'&&row.state==='prepared'?'Their yes is written down':stages[row.state]||row.state
+const stages={prepared:'Not mailed',cancelled:'Cancelled, never mailed',refused:'You said no to the mail',waits:'Not mailed, the mail waits for your yes',unclear:'Unknown whether the mail left',sent:'Mailed, no answer yet',opened:'Opened, no answer yet',returned:'Answered',declined:'Said no'}
+const stage=row=>row.writtenYes==='waits'?'A yes waits for you to read it':row.writtenYes==='confirmed'&&row.state==='prepared'?'You confirmed their yes':stages[row.state]||row.state
 // `open` names the request a link from the agent points at.
 export function stories(rows,refresh,open){
  const section=document.querySelector('#stories')
@@ -51,6 +51,9 @@ export function stories(rows,refresh,open){
  if(asked)inspect(asked,refresh)
 }
 const when=at=>new Date(at).toLocaleString([],{dateStyle:'long',timeStyle:'short'})
+// A use that stops at midnight is easier to check against a letter by its last day.
+const last=at=>at.endsWith('T00:00:00.000Z')?'The end of '+new Date(Date.parse(at)-1).toLocaleDateString([],{dateStyle:'long',timeZone:'UTC'})+' (UTC)':when(at)
+const uses={verbatim:'word for word',excerpt:'in parts',technical:'fitted in size, sound or format, for example as a picture'}
 // A yes that came by mail, on paper or in a call. It carries a card once a person signed in here says that it is real.
 function recorded(record,row,response,refresh){
  const box=el('section'),{scope,authority}=record,granted=record.outcome==='granted'
@@ -62,12 +65,14 @@ function recorded(record,row,response,refresh){
  fact('Who gave it',authority.holder+', '+authority.capacity)
  fact('How the person was recognised',record.onPage?'They answered on their private page':record.identityEvidence)
  fact('Where the words are kept',record.onPage?'':record.sourceRef)
- fact('Where',scope.channel+', '+scope.territory+', shown by '+scope.publisher)
+ fact('Where',(granted?'Only ':'')+scope.channel+', '+scope.territory)
+ fact('Shown by',scope.publisher===location.origin?scope.publisher+' (this Muslin, which serves the card to your pages)':scope.publisher)
+ fact('How',scope.edits.map(edit=>uses[edit]||'only the exact version they confirmed').join(', '))
  fact('To whom and what for',scope.audience+', '+scope.purpose)
  fact('Named as',scope.attribution)
  fact('Said beside it',scope.disclosure)
- fact('Until',granted?scope.endsAt?when(scope.endsAt):'They take it back':'')
- box.append(el('h3',granted?'A yes somebody wrote down':'A no somebody wrote down'),el('p','Written down on '+when(record.recordedAt),'sub'),facts)
+ fact('Until',granted?scope.endsAt?last(scope.endsAt):'They take it back':'')
+ box.append(el('h3',granted?'A yes your agent or a colleague wrote down':'A no your agent or a colleague wrote down'),el('p','Written down on '+when(record.recordedAt),'sub'),facts)
  const later=record.withdrawnAt.filter(at=>at>record.recordedAt)
  for(const at of record.withdrawnAt)box.append(el('strong','They took this back on their page on '+when(at)+'.'+(later.length?'':' Only a yes from after that counts.')))
  if(!granted)return box
@@ -82,10 +87,10 @@ function recorded(record,row,response,refresh){
   }catch(error){modal.querySelector('[role=alert]').textContent=error.message}
  })
  if(record.confirmed){box.append(el('p','A person confirmed this yes.','sub'),prepare());return box}
- const note=el('p','No card can use this yet. Look at the mail, letter or notes yourself first.')
+ const note=el('p','No card can use this yet. Look at the mail, letter or notes yourself first. If you press the button, cards may show these words as written above. Nothing goes online by itself, and '+row.name+' gets no mail. If they take it back later, tell your agent.')
  const yes=button('This is their yes',async()=>{
   yes.disabled=true
-  try{await call('rights.confirm_evidence',{requestId:row.id,recordId:record.recordId});note.textContent='You confirmed this yes.';yes.replaceWith(prepare())}
+  try{await call('rights.confirm_evidence',{requestId:row.id,recordId:record.recordId});note.textContent='You confirmed this yes. Nothing is online yet.';yes.replaceWith(prepare());modal.querySelector('.fields h3').textContent=row.name;await refresh()}
   catch(error){yes.disabled=false;modal.querySelector('[role=alert]').textContent=error.message}
  })
  box.append(note,yes)
