@@ -9,6 +9,8 @@ CREATE TABLE studio_ending_notices (
   attempts INTEGER NOT NULL DEFAULT 0,
   at INTEGER NOT NULL,
   reason TEXT,
+  -- The end the mail named. A use whose last day moved since is told of again.
+  ends_at TEXT,
   PRIMARY KEY (given_by, choice)
 ) STRICT;
 CREATE TRIGGER studio_ending_notices_forget_answer AFTER DELETE ON proof_answers

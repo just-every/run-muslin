@@ -62,6 +62,23 @@ test('a use allowed for longer since is told of while a copy still ends on the e
   assert.match(use.toGoOn, /do not ask again/)
 })
 
+test('a last day that moves after the mail left is told of once more', async t => {
+  const f = await studio(t), end = stops(20), earlier = stops(14)
+  const dana = await f.customer('dana', { website: end })
+  await f.on(10)
+  await f.scheduled()
+  assert.match((await f.settled(1)).subject, new RegExp('ends on ' + said(end)))
+  await dana.letter('website', earlier)
+  const [{ endsAt, ownerMail }] = await f.daily()
+  assert.deepEqual([endsAt, ownerMail.state], [earlier, 'not_sent'])
+  assert.match(ownerMail.why, /named another one/)
+  await f.scheduled()
+  assert.match((await f.settled(2)).subject, new RegExp('ends on ' + said(earlier)))
+  assert.equal((await f.daily())[0].ownerMail.state, 'sent')
+  await f.scheduled()
+  await f.settled(2)
+})
+
 test('a longer permission recorded since hides no copy that still ends, and a link renewed under it is told of on its own day', async t => {
   const f = await studio(t), first = stops(5), second = stops(40)
   const { original, assetId, grant } = await swatch(f.tool, { endsAt: first })
