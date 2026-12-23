@@ -184,6 +184,8 @@ function* sampleRanges(view: DataView, track: Part) {
   const [sizes, groups, offsets] = [find(table, "stsz", "stz2"), find(table, "stsc"), find(table, "stco", "co64")]
   if (!sizes || !groups || !offsets) return
   const fixed = sizes.type === "stsz" ? view.getUint32(sizes.start + 4) : 0, bits = sizes.type === "stsz" ? 32 : view.getUint8(sizes.start + 7)
+  // No player can find samples of another width, and a width of none would count without end.
+  if (![4, 8, 16, 32].includes(bits)) return
   const width = offsets.type === "co64" ? 8 : 4
   const sizeOf = (sample: number) => {
     const at = sizes.start + 12 + Math.floor(sample * bits / 8)
@@ -319,9 +321,13 @@ function clearWebm(bytes: Uint8Array, view: DataView) {
         }
       } else if (entry.tag === 0x1654ae6b) {
         for (const track of ebml(view, entry.start, entry.end)) {
+          // A checksum or padding between the tracks has no fields of its own.
+          if (track.tag !== 0xae) {
+            remove(track)
+            continue
+          }
           const fields = [...ebml(view, track.start, track.end)], kind = number(fields.find(field => field.tag === 0x83))
-          if (track.tag !== 0xae) remove(track)
-          else if (kind !== 1 && kind !== 2) {
+          if (kind !== 1 && kind !== 2) {
             other.add(number(fields.find(field => field.tag === 0xd7)))
             remove(track)
           } else for (const field of fields) {
