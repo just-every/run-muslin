@@ -1,3 +1,4 @@
+import { collectorSaysNo } from "../import-consent.ts";
 import { blobKey, type HeldFile, type ImportFile } from "./files.ts";
 import { asset, type PermissionEvidence, type SourceAsset } from "./model.ts";
 import { buildPreview } from "./preview.ts";
@@ -98,7 +99,14 @@ function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
   } : undefined;
   const oldConsent = before.legacyConsent;
   const newConsent = next.legacyConsent;
-  const legacyConsent = oldConsent || newConsent ? {
+  // Somebody who said yes can say no later, and the old product then exports only the no. It is taken over with its
+  // own date. The other way is a conflict, as is a no from an export known to be older.
+  const older = !!before.describedAt && !!next.describedAt && next.describedAt < before.describedAt;
+  const nowNo = !older && !!oldConsent?.choice && collectorSaysNo(next) && !collectorSaysNo(before);
+  const legacyConsent = nowNo ? {
+    choice: newConsent!.choice, terms: newConsent!.terms ?? oldConsent.terms, date: newConsent!.date,
+    evidence: newConsent!.evidence ?? oldConsent.evidence,
+  } : oldConsent || newConsent ? {
     choice: same(oldConsent?.choice, newConsent?.choice, "source.consent.choice"),
     terms: same(oldConsent?.terms, newConsent?.terms, "source.consent.terms"),
     date: same(oldConsent?.date, newConsent?.date, "source.consent.date"),

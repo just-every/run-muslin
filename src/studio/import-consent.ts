@@ -5,7 +5,7 @@ import {hash,Refusal,type Input,type Store} from './store.ts'
 const isNo=({decision}:PermissionEvidence)=>decision==='declined'||decision==='withdrawn'
 // What a collector's consent column holds when the person did not agree. Any other word settles nothing.
 const collectorNo=/^\W*(no|false|declined?|denied|refused?|rejected|withdrawn|revoked|opt(ed)?[ -]?out)\W*$/i
-const collectorSaysNo=({legacyConsent}:SourceAsset)=>collectorNo.test(legacyConsent?.choice??'')
+export const collectorSaysNo=({legacyConsent}:SourceAsset)=>collectorNo.test(legacyConsent?.choice??'')
 
 export async function importStates(store:Store){
  const {results}=await store.db.prepare('SELECT body FROM studio_import').all<{body:string}>()

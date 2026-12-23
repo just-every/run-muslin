@@ -270,6 +270,12 @@ test('an imported no is not asked again, stays after undo, and an erased row sta
   await f.tool('import.apply', { ...wall, items: [person('Willa', say('publication', 'allowed', 2)), person('Cy', say('recording', 'unknown', 2))] })
   assert.ok((await f.tool('proof.request.prepare', { ...ask('Willa'), key: 'again' })).requestId)
   await f.tool('proof.request.prepare', ask('Cy'), f.token, 'studio_refused')
+  // Whoever said yes in the old product and no in its next export has said no. An export of before does not undo it.
+  const ida = choice => ({ ...wall, sourceSet: 'turn', asOf: choice === 'No' ? '2026-12-02T00:00:00Z' : wall.asOf,
+    items: [{ ...person('Ida'), title: 'Release', legacyConsent: { choice, date: choice === 'No' ? '2026-12-02' : '2026-11-01' } }] })
+  for (const [choice, status] of [['approved', 'applied'], ['No', 'applied'], ['approved', 'conflict']])
+    assert.equal((await f.tool('import.apply', ida(choice))).receipts[0].status, status)
+  await f.tool('proof.request.prepare', ask('Ida'), f.token, 'studio_refused')
   // The no can arrive between the request and the send.
   const eva = await f.tool('proof.request.prepare', ask('Eva'))
   await f.tool('import.apply', { ...wall, items: [person('Eva', say('publication', 'declined'))] })
