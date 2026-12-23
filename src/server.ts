@@ -36,6 +36,9 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     // Forgetting what is over goes on while agents are paused.
     await expireReplayCalls({options:{db:env.DB},now:Date.now})
     await expirePieces(env.DB,Date.now())
+    // Every address that ever tried to sign in keeps a row until this. A setting that stops it must not stop the rest.
+    try{await operatorAuth(env).expireLimits()}
+    catch(error){console.error('Finished sign-in limits were kept.',error)}
     if(await paused(store))return
     await containWithdrawn(store)
     if(!env.RER_OWNER_CLAIM_ISSUER)return
