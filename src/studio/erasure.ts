@@ -83,7 +83,7 @@ async function erasePerson(store:Store,input:Input,secret?:string){
   const agent=agentAdmission(input),may=(scope:string)=>!agent||agent.scopes.includes(scope)
   const named=may('studio:evidence:source'),requests=(await requestsByContact(store))(email)
   return {erased:false,records:theirs.map(state=>listed(state,named)),possible:possible.map(({state,because})=>({...listed(state,named),because})),
-   requests:may('studio:evidence:status')?requests:requests.map(({requestId})=>({requestId})),...elsewhere,...(!named&&{namesNeed:'studio:evidence:source'}),
+   requests:may('studio:evidence:status')?requests:requests.map(({requestId})=>({requestId})),...elsewhere,...(!named&&{namesNeed:'studio:evidence:source, which a grant for the job muslin-erasure cannot hold. To see whose these records are, call asset.search with the address or the name, using a grant for muslin-studio that has it'}),
    next:'Nothing is erased yet. Check the list with the person you work for. Then send email and recordIds with every recordId under records. Add one from possible only when you know it is the same person. Each request needs its own call with requestId.'}
  }
  if(!Array.isArray(recordIds)||recordIds.some(id=>typeof id!=='string'))throw new Refusal('Check recordIds: a list of recordId values')
