@@ -148,7 +148,9 @@ export async function openBrowser(plan, planDirectory, controller) {
       proxy: { server: proxy.address, bypass: '<-loopback>' },
       args: ['--disable-quic', '--disable-http2', '--dns-prefetch-disable',
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
-        '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
+        // The small headless Chromium knows the first name of this rule, a full Chrome the second.
+        '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+        '--webrtc-ip-handling-policy=disable_non_proxied_udp'],
       timeout: 15000
     })
     signal.addEventListener('abort', abort, { once: true })
