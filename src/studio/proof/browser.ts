@@ -1,6 +1,7 @@
 import { recorderScript } from "./browser-recorder.ts"
 import { responseScript } from "./browser-response.ts"
 import { takenBackScript } from "./browser-taken-back.ts"
+import { withdrawScript } from "./browser-withdraw.ts"
 import { channelWords, editWords } from "./terms.ts"
 
 export const browser = String.raw`(() => {
@@ -213,6 +214,7 @@ ${recorderScript}
     content.replaceChildren(...(data.response ? takenBack(data) : []), grid);
   }
 ${responseScript}
+${withdrawScript}
 ${takenBackScript}
 
   open.addEventListener("click", () => busy(open, async () => {
