@@ -136,6 +136,15 @@ function inspect(row,refresh){
   }else if(!records.length){
    const link=status.links.find(l=>!l.review_id&&!l.revoked_at&&l.expires_at>Date.now())
    if(link)showPacket(await call('proof.request.packet',{requestId,linkId:link.id}))
+   if(['prepared','refused'].includes(status.state)){
+    const note=el('p','Nothing was mailed. If you gave somebody the link yourself, cancelling closes it for them too.','sub')
+    const cancel=button('Cancel this request',async()=>{
+     cancel.disabled=true
+     try{await call('proof.request.cancel',{requestId});modal.close();await refresh()}
+     catch(error){cancel.disabled=false;modal.querySelector('[role=alert]').textContent=error.message}
+    })
+    list.append(note,cancel)
+   }
   }
   for(const record of records)list.append(recorded(record,row,response,refresh))
   modal.querySelector('[type=submit]').hidden=true

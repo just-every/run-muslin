@@ -269,7 +269,15 @@ test('the first mail of a kind waits on the owner\'s Today, and a lasting yes le
   for (const text of [JSON.stringify(shown), page, held]) assert.ok(!text.includes(secret))
 
   // A no sends nothing. A lasting yes sends this one, and the next customer's goes without asking.
+  const state = async name => (await f.tool('proof.request.status', { requestId: f.prepared[name].requestId })).state
+  assert.equal(await state('no'), 'prepared')
   assert.equal((await no.reject()).state, 'rejected')
+  assert.deepEqual([await state('no'), await state('one')], ['refused', 'prepared'])
+  const told = await f.native('proof.request.status', { requestId: f.prepared.no.requestId })
+  assert.ok(Date.parse(told.refused.at) > 0)
+  // The agent takes back the one the owner did not want. An old yes to it would send nothing.
+  assert.equal((await f.tool('proof.request.cancel', { requestId: f.prepared.no.requestId })).state, 'cancelled')
+  assert.equal(await state('no'), 'cancelled')
   assert.deepEqual([f.sent, (await today(no)).state, await yeses()], [0, 'rejected', []])
   assert.equal((await one.approve({ yes: 'standing' })).state, 'executed')
   assert.deepEqual([(await today(one)).state, f.mailed('one')], ['executed', 1])

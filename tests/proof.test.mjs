@@ -144,6 +144,35 @@ test("dispatch checks the exact reserved packet after revocation and expiry", as
   }
 })
 
+test("a request that never left can be cancelled, and nothing else can", async () => {
+  const state = async requestId => (await operate("proof.request.status", { requestId })).state
+  const cancel = requestId => operate("proof.request.cancel", { requestId })
+  const send = ({ requestId, linkId }, key) => operate("proof.request.send", { requestId, linkId, key, intent: "initial", transport: "synthetic-transport" })
+  const receipt = (requestId, attemptId, observation) => operate("proof.request.receipt", { requestId, attemptId, key: observation, observation, reference: "log", evidence: "Provider log", ...observation === "sent" && { actualSender: "stories@example.test" } })
+
+  const wrong = await operate("proof.request.prepare", specification("cancel-wrong"))
+  await assert.rejects(operate("proof.request.cancel", { requestId: wrong.requestId }, "Unrelated operator"), { status: 404 })
+  // One that failed for sure never arrived either.
+  await receipt(wrong.requestId, (await send(wrong, "failed")).attemptId, "not_sent")
+  assert.deepEqual(await cancel(wrong.requestId), { requestId: wrong.requestId, state: "cancelled" })
+  assert.deepEqual([await state(wrong.requestId), (await cancel(wrong.requestId)).state], ["cancelled", "cancelled"])
+  await assert.rejects(send(wrong, "after"), { status: 409 })
+
+  // It may have arrived until somebody knows better.
+  const unsure = await operate("proof.request.prepare", specification("cancel-unsure")), { attemptId } = await send(unsure, "first")
+  await assert.rejects(cancel(unsure.requestId), { status: 409, message: /may have been sent/ })
+  await receipt(unsure.requestId, attemptId, "uncertain")
+  await assert.rejects(cancel(unsure.requestId), { status: 409 })
+  await receipt(unsure.requestId, attemptId, "sent")
+  await assert.rejects(cancel(unsure.requestId), { status: 409 })
+  assert.equal(await state(unsure.requestId), "sent")
+
+  const opened = await operate("proof.request.prepare", specification("cancel-opened"))
+  await db.prepare("UPDATE proof_links SET opened_at=1 WHERE id=?").bind(opened.linkId).run()
+  await assert.rejects(cancel(opened.requestId), { status: 409, message: /opened/ })
+  assert.equal(await state(opened.requestId), "opened")
+})
+
 test("a lasting yes taken back first stops the reservation and the dispatch", async () => {
   await db.prepare("CREATE TABLE test_yes (id TEXT PRIMARY KEY)").run()
   const standing = { sql: "EXISTS(SELECT 1 FROM test_yes WHERE id=?)", values: ["yes"], standing: "yes" }

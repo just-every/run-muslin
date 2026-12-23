@@ -1,7 +1,7 @@
 import type { StandingGuard } from "../../modules/agent-door/index.ts"
 import { readAnswer } from "./answers.ts"
 import { invalid, missing, object, oneOf, owned, ProofError, secureOrigin, text } from "./data.ts"
-import { prepareRequest, manageLink, requestStatus, reserveSend, transportReceipt } from "./requests.ts"
+import { cancelRequest, prepareRequest, manageLink, requestStatus, reserveSend, transportReceipt } from "./requests.ts"
 import { editRevision, getRevision, revisionView } from "./revisions.ts"
 import { requestReview } from "./reviews.ts"
 import { checkRights, inspectRights, recordEvidence } from "./rights.ts"
@@ -28,6 +28,7 @@ export async function proof(db: D1Database, actor: string, action: string, input
     case "proof.request.prepare": return prepareRequest(session, owner, data, site, name)
     case "proof.request.status": return requestStatus(session, owner, data)
     case "proof.request.packet": return manageLink(session, owner, "packet", data, site, name)
+    case "proof.request.cancel": return cancelRequest(session, owner, data)
     case "proof.request.expire": return manageLink(session, owner, "expire", data, site, name)
     case "proof.request.reissue": return manageLink(session, owner, "reissue", data, site, name)
     case "proof.request.send": return reserveSend(session, owner, data, standing)

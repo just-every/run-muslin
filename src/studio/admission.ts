@@ -9,7 +9,8 @@ import {MoveError} from './move/index.ts'
 import {resourceRef} from './agent/resources.ts'
 import {Store,Refusal,field,hash,type Input,type Row} from './store.ts'
 import {ProofError} from './proof/data.ts'
-import {latestAnswers,requestStatus} from './proof/requests.ts'
+import {latestAnswers} from './proof/requests.ts'
+import {requestState} from './request-state.ts'
 import {describeSend} from './proof/sending.ts'
 import {refuseAfterNo} from './import-consent.ts'
 import {lastSaidNo} from './imported.ts'
@@ -86,7 +87,7 @@ async function resource(store:Store,input:Input,scopes:readonly string[]){
  }
  if(kind==='proof-request'){
   try{
-   return await requestStatus(store.db.withSession('first-primary'),store.actor,{requestId:id})
+   return await requestState(store.db.withSession('first-primary'),store.actor,{requestId:id})
   }catch(error){if(error instanceof ProofError&&error.status===404)return null;throw error}
  }
  if(kind==='source')return (await search(store.db)).find(a=>a.id===id)??null

@@ -303,7 +303,8 @@ export const productionFields: Record<string, { description: string; fields: Fie
       evidence: about('Text up to 2000 characters. What you saw.'), actualSender: about('Text up to 200 characters. Required for sent.'),
     },
   },
-  'proof.request.status': { description: 'Required: requestId. sends lists each attempt to contact the participant and its state, which is separate from the request\'s state. latestAnswers names the ten newest answers to any of your requests, so one call a day finds a new one.', fields: { requestId } },
+  'proof.request.cancel': { description: 'Required: requestId. Takes back a request that never left: its link closes and a waiting send can no longer go out. Refused once it was sent, may have been sent or was opened. To ask after all, prepare a new one with a fresh key.', fields: { requestId } },
+  'proof.request.status': { description: 'Required: requestId. state is prepared, refused (the owner said no to sending it; refused holds when and why), cancelled, sent, opened, returned or declined. sends lists each attempt to contact the participant and its state, which is separate from the request\'s state. latestAnswers names the ten newest answers to any of your requests, so one call a day finds a new one.', fields: { requestId } },
   'proof.response.read': {
     description: 'Required: requestId. Reads the contribution, or a review with reviewId.',
     fields: { requestId, reviewId: about('Optional. reviewId from rights.request.'), receiptId: about('Optional. Checks that this is the answer you expect.') },

@@ -5,6 +5,7 @@ import {active,paused} from './admission.ts'
 import {agentAdmission} from './agent/native.ts'
 import {importedNo,leaveOut,refuseAfterNo,saidStop,wasErased} from './import-consent.ts'
 import {requestsByContact,requestsOfOthers} from './imported.ts'
+import {requestState} from './request-state.ts'
 import {companyName} from './viewer.ts'
 import type {Use} from './rights/index.ts'
 import {neverLeft,outgoing} from './outgoing.ts'
@@ -50,6 +51,7 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
   return {...result,...(action==='proof.request.prepare'&&result.packet&&{letter:letter(result.packet)}),managedIssues,...heard}
  }
  if(action==='proof.request.reissue')return perform(action,input,await requester(store,env))
+ if(action==='proof.request.status')return requestState(env.DB.withSession('first-primary'),store.actor,input)
  if(action==='proof.rights.inspect')return perform('rights.inspect',input)
  if(action==='rights.recorded'||action==='rights.confirm_evidence'){
   if(agentAdmission(input))throw new Refusal('Only a person signed in to the studio can say that a recorded yes is the customer\'s',403)

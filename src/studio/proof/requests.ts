@@ -147,6 +147,24 @@ export async function manageLink(db: Db, actor: string, action: string, input: R
   return { requestId: row.id, ...activePacket(active) }
 }
 
+/** Holds for a request that never left and whose links were all closed, so nothing can leave any more. */
+export const cancelled = `(EXISTS(SELECT 1 FROM proof_links l WHERE l.request_id=r.id AND l.review_id IS NULL)
+  AND NOT EXISTS(SELECT 1 FROM proof_links l WHERE l.request_id=r.id AND l.review_id IS NULL AND (l.revoked_at IS NULL OR l.opened_at IS NOT NULL))
+  AND NOT EXISTS(SELECT 1 FROM proof_transport t WHERE t.request_id=r.id AND t.state<>'not_sent')
+  AND NOT EXISTS(SELECT 1 FROM proof_answers a WHERE a.request_id=r.id))`
+
+/** Takes back a request nobody has received. One statement, so a send that starts at the same moment either wins or finds no link. */
+export async function cancelRequest(db: Db, actor: string, input: Record<string, unknown>) {
+  const row = await owned(db, actor, input.requestId)
+  await db.prepare(`UPDATE proof_links SET revoked_at=COALESCE(revoked_at,?1) WHERE request_id=?2
+    AND NOT EXISTS(SELECT 1 FROM proof_links l WHERE l.request_id=?2 AND l.opened_at IS NOT NULL)
+    AND NOT EXISTS(SELECT 1 FROM proof_transport t WHERE t.request_id=?2 AND t.state<>'not_sent')
+    AND NOT EXISTS(SELECT 1 FROM proof_answers a WHERE a.request_id=?2)`).bind(now(), row.id).run()
+  if (!await db.prepare(`SELECT 1 FROM proof_requests r WHERE r.id=? AND ${cancelled}`).bind(row.id).first())
+    return conflict("This request was sent, may have been sent, or was already opened, so it cannot be cancelled. The customer can still answer it or say no. Read the request status.")
+  return { requestId: row.id, state: "cancelled" }
+}
+
 interface TransportRow {
   id: string
   request_id: string
@@ -224,9 +242,11 @@ export async function requestStatus(db: Db, actor: string, input: Record<string,
   const sent = transport.some(attempt => attempt.state === "sent" &&
     links.some(link => link.id === attempt.link_id && link.review_id === null))
   const opened = links.some(link => link.opened_at !== null && link.review_id === null)
+  const closed = !response && !opened && !sent
+    && !!await db.prepare(`SELECT 1 FROM proof_requests r WHERE r.id=? AND ${cancelled}`).bind(row.id).first()
   return {
     requestId: row.id, requester: row.owner, specification: unpack<Specification>(row.specification),
-    state: response?.outcome ?? (opened ? "opened" : sent ? "sent" : "prepared"),
+    state: response?.outcome ?? (opened ? "opened" : sent ? "sent" : closed ? "cancelled" : "prepared"),
     links, answers, withdrawals: withdrawals.map(withdrawalView), staleOriginals: unattached?.count ?? 0,
     transport: transport.map(attempt => transportView(attempt, attempt.packet_digest, unpack<ReceiptRow[]>(attempt.observed))),
   }
