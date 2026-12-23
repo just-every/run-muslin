@@ -86,6 +86,9 @@ export async function containWithdrawn(store:Store){
    const removal={reason:'authority_changed',status,receipt:null} as const
    await ledger.save({...record,removal,issue:'rights'},{action:'remove',actorId:store.actor,at:Date.now(),issue:'rights',handoff:record.handoff,removal})
    if(status!=='pending')queued.push({deliveryId:id,cutId:record.manifest.revisionId,destination:record.manifest.destination.id,status})
+  }).catch(error=>{
+   // Whoever holds this delivery checks the permission again before and after it sends. The scheduled job closes the rest.
+   if(!(error instanceof DeliveryError)||error.code!=='in_flight')throw error
   })
  }
  return queued
