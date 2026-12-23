@@ -53,6 +53,16 @@ async function erasedAgain(store: Store, list: Input) {
   return present.length || records ? [`Erases for good, over one or more calls: ${present.length} participant requests and ${records} imported records or originals that are here today`] : []
 }
 
+/** What versions say, in the order given. A customer's own words stay out, because the decided record outlives the person. */
+async function versions(store: Store, ids: unknown) {
+  const { results } = await store.db.prepare(`SELECT json_extract(r.body,'$.custody') IS NOT NULL AS customer, json_extract(r.body,'$.hook') AS headline,
+      json_extract(r.body,'$.alt') AS description, json_extract(r.body,'$.cta') AS button
+    FROM json_each(?) j JOIN studio_records r ON r.id=j.value AND r.kind='cut' ORDER BY j.key`)
+    .bind(JSON.stringify((Array.isArray(ids) ? ids : [ids]).map(id => String(id).trim()))).all<{ customer: number; headline: string; description: string; button: string }>()
+  return results.map(({ customer, headline, description, button }) => customer
+    ? { headline: 'a contribution exactly as the customer gave it' } : { headline, description, button })
+}
+
 /** Tells the person who decides what the call carries. Every value stands behind the name of its field, so nothing
  * an agent writes reads as a statement by Muslin. */
 export async function approvalSummary(store: Store, action: string, input: Input, subject: { kind: string; id: string },
@@ -89,18 +99,28 @@ export async function approvalSummary(store: Store, action: string, input: Input
       .bind(subject.id, store.actor).first<{ name: string; contact: string }>()
     if (person) return { target: { id: subject.id, name: shown(person.name) }, recipients: [shown(person.contact)], items }
   }
+  let version = ['placement.publish', 'placement.record'].includes(action) && subject.kind !== 'sequence' ? input.cutId : undefined
   if (action === 'delivery.send') {
-    const saved = await store.db.prepare(`SELECT json_extract(body,'$.manifest.destination.id') AS destination,
+    const saved = await store.db.prepare(`SELECT json_extract(body,'$.manifest.destination.id') AS destination, json_extract(body,'$.manifest.revisionId') AS version,
       json_extract(body,'$.recipientId') AS recipient, json_extract(body,'$.manifest.cta.url') AS link FROM studio_delivery WHERE id=?`)
-      .bind(subject.id).first<{ destination: string; recipient: string; link: string | null }>()
-    if (saved) items.push(`Goes to ${shown(saved.destination)}`, `Recipient ${shown(saved.recipient)}`, ...saved.link ? [`Its link leads to ${shown(saved.link)}`] : [])
+      .bind(subject.id).first<{ destination: string; version: string; recipient: string; link: string | null }>()
+    if (saved) items.push(`Goes to ${shown(saved.destination)}`, `Recipient ${shown(saved.recipient)}`, ...saved.link ? [`Its link leads to ${shown(saved.link)}`] : [], `Version: ${shown(saved.version)}`)
+    version = saved?.version
   }
-  // A walkthrough is written in an earlier call that asks nobody, so its words and addresses are read here.
+  // A version is made, and a walkthrough written, in an earlier call that asks nobody, so the words and addresses are read here.
+  for (const { headline, description, button } of version == null ? [] : await versions(store, version))
+    items.push(`Version headline: ${shown(headline)}`, ...button ? [`Version button: ${shown(button)}`] : [], ...description ? [`Version description: ${shown(description)}`] : [])
+  if (action === 'placement.publish' && subject.kind === 'placement') {
+    const link = await store.db.prepare(`SELECT json_extract(body,'$.destination') AS destination, json_extract(body,'$.controller') AS controller
+      FROM studio_records WHERE kind='placement' AND id=?`).bind(subject.id).first<{ destination: string; controller: string }>()
+    if (link) items.push(`Changes the link at: ${shown(link.destination)}`, `Looked after by: ${shown(link.controller)}`)
+  }
   if (action === 'placement.publish' && subject.kind === 'sequence') {
     const saved = await store.db.prepare("SELECT body FROM studio_records WHERE kind='sequence' AND id=?").bind(subject.id).first<{ body: string }>()
     const { title, cta, href, cuts, frameOrigins } = JSON.parse(saved?.body ?? '{}') as Input
     if (saved) items.push(`Walkthrough title: ${shown(title)}`, `Walkthrough button: ${shown(cta)}`, `Walkthrough button leads to: ${shown(href)}`,
-      `Walkthrough versions: ${shown(cuts)}`, ...Array.isArray(frameOrigins) && frameOrigins.length ? [`Other sites that may show it: ${shown(frameOrigins)}`] : [])
+      `Walkthrough versions: ${shown(cuts)}`, ...(await versions(store, cuts)).map(({ headline }, at) => `Step ${at + 1} headline: ${shown(headline)}`),
+      ...Array.isArray(frameOrigins) && frameOrigins.length ? [`Other sites that may show it: ${shown(frameOrigins)}`] : [])
   }
   return { target: { id: subject.id }, items }
 }
