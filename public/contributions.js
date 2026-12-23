@@ -78,8 +78,9 @@ function inspect(row,refresh){
    if(response.original)list.append(button('Download original',async()=>{
     const r=await fetch('/api/studio/proof.response.original',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,receiptId:response.receiptId})})
     if(!r.ok){modal.querySelector('[role=alert]').textContent='Original unavailable';return}
-    const a=el('a')
-    a.href=URL.createObjectURL(await r.blob());a.download=response.original.name;a.click()
+    // The contributor chose the file's name, so its ending can say anything. Name it after what was checked.
+    const a=el('a'),file=await r.blob()
+    a.href=URL.createObjectURL(file);a.download='contribution.'+(file.type==='audio/wav'?'wav':file.type.split('/')[1]);a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),30000)
    }))
    const own=status.links.find(l=>!l.review_id&&!l.revoked_at)
