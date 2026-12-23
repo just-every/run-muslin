@@ -28,23 +28,23 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
   const url = origin + "/contribute/" + linkId + "#" + secret
   const issued = now()
   const expires = issued + ttl * 1_000
-  const subject = review ? requester + " asks you to check your contribution" : "A private contribution request from " + requester
+  const subject = review ? requester + " asks you to check your contribution" : "A question from " + requester
   const terms = review ? unpack<Choice[]>(review.terms) : spec.choices
   const intro = review
     ? requester + " has asked you to review the exact material and proposed terms on the private page."
     : requester + " has invited you to contribute in your own words."
-  const invitation = review ? [] : [
-    "Questions\n" + spec.prompts.join("\n"),
-    ...(spec.filmingNotes ? ["Filming notes\n" + spec.filmingNotes] : []),
-    "Private intake terms\n" + spec.recordingTerms,
-  ]
+  const by = new Date(expires).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" })
+  // What is asked and where to answer come first. The exact terms follow, word for word as the page shows them.
   const body = [
-    greeting(spec.participant.name), intro, ...invitation,
+    greeting(spec.participant.name), intro, ...(review ? [] : [spec.prompts.join("\n")]),
+    "Your private page, to read everything and answer by " + by + " UTC\n" + url,
+    "You can decline. A positive response is never required.",
+    ...(terms.length || !review ? ["Keep this link. After you answer, it stays open for as long as you can withdraw."] : []),
+    "The page shows the same terms as this mail does below.",
+    ...(!review && spec.filmingNotes ? ["Filming notes\n" + spec.filmingNotes] : []),
+    ...(review ? [] : ["Private intake terms\n" + spec.recordingTerms]),
     terms.length ? "Optional uses\n" + terms.map(printedChoice).join("\n\n") : "The contribution stays private.",
     ...(spec.disclosure ? ["Material connection\n" + spec.disclosure.wording] : []),
-    "You can decline. A positive response is never required.",
-    "Private link (answer by " + new Date(expires).toISOString() + ")\n" + url,
-    ...(terms.length || !review ? ["Keep this link. After you answer, it stays open for as long as you can withdraw."] : []),
   ].join("\n\n")
   const packet: Packet = { to: spec.participant.contact, requester, subject, body, url }
   const serialized = json(packet)

@@ -167,6 +167,9 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   assert.equal(packet.to, "participant@example.test")
   assert.match(packet.body, /Face the light/)
   assert.match(packet.body, /Sample Company has invited you/)
+  // A person reads the question and where to answer before any terms.
+  const order = ["What", packet.url, "Private intake terms"].map(part => packet.body.indexOf(part))
+  assert.deepEqual(order, order.toSorted((a, b) => a - b))
   assert.equal(packet.requester, "Sample Company")
   assert.equal(createHash("sha256").update(JSON.stringify(packet)).digest("hex"), packetSha256)
   assert.equal((await operate("proof.request.status", base)).state, "prepared")
