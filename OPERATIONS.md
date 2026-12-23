@@ -203,8 +203,6 @@ and sends nothing to somebody who told any tool of the company to stop. Sign-in
 mail and the notice to the owner need no switch. The job that runs every 15
 minutes tells the relay who said stop in Muslin.
 
-— Codex, 2026-11-15T03:31:15Z
-
 ## Studio integrations
 
 The studio stores originals, chunks, cuts, placement observations and restrictions in its own D1 database. Protect database exports as private originals. Run the studio under an owner or administrator. Credentials, session cookies and upload links must stay out of logs.
