@@ -1,6 +1,6 @@
 import type { Placement } from './cuts.ts'
 import type { DeliveryRecord, ExternalPlacement, Predecessor } from './delivery/types.ts'
-import { eligibleGrants, type Restriction } from './permissions.ts'
+import { eligibleGrants, notRefused, type Restriction } from './permissions.ts'
 import { instant, scopeFailures, type GrantScope } from './rights/grant.ts'
 import type { Store } from './store.ts'
 
@@ -68,7 +68,7 @@ const selected = `SELECT DISTINCT version.value FROM studio_records p, json_each
 async function snapshot(store: Store) {
   const [rows, grants, events] = await store.db.batch([
     store.db.prepare(copies).bind(store.actor),
-    store.db.prepare(`SELECT g.id, json_remove(g.body,'$.holder','$.actor','$.evidence','$.terms',
+    store.db.prepare(`SELECT g.id, a.source, json_remove(g.body,'$.holder','$.actor','$.evidence','$.terms',
         '$.attribution','$.disclosure','$.withdrawals') AS scope
       ${eligibleGrants} AND g.id IN (${selected})
       AND coalesce(json_array_length(g.body,'$.withdrawals'),0)=0
@@ -80,7 +80,7 @@ async function snapshot(store: Store) {
       AND json_extract(body,'$.grantId') IN (${selected})`).bind(store.actor),
   ])
   const byId = new Map<string, GrantScope>()
-  for (const { id, scope } of grants.results as { id: string; scope: string }[])
+  for (const { id, scope } of await notRefused(store, grants.results as { id: string; scope: string; source: string }[]))
     byId.set(id, { ...JSON.parse(scope), id })
   const withdrawals = new Map<string, Withdrawal[]>()
   for (const event of events.results as Withdrawal[]) {

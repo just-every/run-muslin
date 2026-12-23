@@ -3,7 +3,7 @@ import {custodyGrants} from './custody-rights.ts'
 import {removeSources} from './erasure.ts'
 import {containWithdrawn} from './handoff.ts'
 import {addresses,addressMarker,giverAddresses,importStates,noByAddress,personMark,spellings} from './import-consent.ts'
-import {permissions} from './permissions.ts'
+import {eligibleGrants,notRefused,permissions} from './permissions.ts'
 import type {AnswerEvidence} from './proof/answers.ts'
 import {digest,json,unpack} from './proof/data.ts'
 import type {Specification} from './proof/terms.ts'
@@ -52,6 +52,10 @@ export async function readStops(store:Store):Promise<Stops>{
  const found=Object.fromEntries(names.map((name,at)=>[name,results[at].results])) as Record<keyof typeof every,Row[]>
  // A review sent back, or a no from a letter, ends a use without a withdrawal, and an older archive may not even hold the question.
  const closed=(await custodyGrants(store)).flatMap(({id,assetId,channels:[channel],withdrawals=[]})=>withdrawals.map(({at})=>({id,at,assetId,channel})))
+ // So does a no that an old product exported after the company vouched for the file.
+ const {results:granted}=await store.db.prepare(`SELECT g.id,a.id AS assetId,a.source ${eligibleGrants}`).all<{id:string;assetId:string;source:string}>()
+ const stand=new Set(await notRefused(store,granted))
+ for(const row of granted)if(!stand.has(row))closed.push({id:row.id,at:madeAt,assetId:row.assetId,channel:'*'})
  // Somebody asked after the archive was made has no record in it. A mark still says that they were asked, or said stop.
  const marks=new Map(found.erased.map(row=>[row.id,row]))
  const mark=async(kind:'stopped'|'asked',address:string)=>{
@@ -126,8 +130,8 @@ export async function applyStops(store:Store,input:Input,secret?:string){
   ...answers,
  ])
  // What the lists above did not close is still open here, so it ends with a withdrawal of its own.
- const open=new Set((await permissions(store)).filter(grant=>!grant.withdrawals.length).map(grant=>grant.id))
- const uses=(list.closed??[]).filter(row=>open.has(row.id)).map(row=>({...row,id:'closed_'+row.id,grantId:row.id}))
+ const standing=new Map((await permissions(store)).map(grant=>[grant.id,grant.withdrawals]))
+ const uses=(list.closed??[]).filter(row=>standing.get(row.id)?.every(({channel})=>channel!=='*'&&channel!==row.channel)).map(row=>({...row,id:'closed_'+row.id,grantId:row.id}))
  const [ended]=await db.batch([
   db.prepare(each(`INSERT OR IGNORE INTO studio_records SELECT ${v('id')},'withdrawal',?,${v('at')},
    json_patch(json_object('grantId',${v('grantId')},'assetId',${v('assetId')},'channel',${v('channel')},'at',${v('at')}),?) FROM s`)).bind(JSON.stringify(uses),store.actor,reasons),

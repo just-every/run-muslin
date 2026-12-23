@@ -233,6 +233,11 @@ test('a moved-in company finds, corrects, takes back and erases what the old pro
   assert.deepEqual((await search({ imported: true, kind: 'creative' })).counts.permissions, { company: 1, unknown: 1 })
   const wall = await f.tool('import.undo', { product: 'senja', sourceSet: 'wall' })
   assert.deepEqual([wall.removed.map(row => row.sourceId), wall.kept.map(row => row.sourceId)], [['ada'], ['bo']])
+  // Somebody in the company's picture says stop, and the old product exports it. The permission recorded before ends too.
+  const allowed = async () => (await f.tool('rights.check', { assetId: found.id, channel: 'website', publisher: origin, purpose: 'Launch', audience: 'Public', territory: 'Worldwide' })).allowed
+  assert.equal(await allowed(), true)
+  await f.tool('import.apply', { ...own, items: [{ ...own.items[0], permissions: say('withdrawn', 'Please stop.') }] })
+  assert.equal(await allowed(), false)
 
   // Bo asks for everything to go. The same export does not bring Bo back.
   const eraser = await f.authorize('eraser', 'studio:erasure', 'muslin-erasure')

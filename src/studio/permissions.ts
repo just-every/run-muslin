@@ -1,6 +1,8 @@
 import { evaluate, type Use, type Grant } from './rights/index.ts'
 import { custodyGrants, type CustodyGrant } from './custody-rights.ts'
 import { privateStudioSource } from './custody-source.ts'
+import { saysNo } from './import-consent.ts'
+import type { ImportState } from './move/apply.ts'
 import { field,list,Store,Refusal,type Input } from './store.ts'
 
 export {privateStudioSource}
@@ -14,16 +16,25 @@ export const eligibleGrants=`FROM studio_records g
     AND NOT EXISTS(SELECT 1 FROM studio_custody_assets c WHERE c.asset_id=a.id)
     AND NOT EXISTS(SELECT 1 FROM proof_protected_digests p WHERE p.digest=a.digest)`
 
+/** Grants on a moved-in file, without those whose imported record says no by now. Nobody could record one for it today either. */
+export async function notRefused<T extends {source:string}>(store:Store,rows:T[]){
+ const imported=rows.flatMap(({source})=>source.startsWith('import:')?[source.slice(7)]:[])
+ if(!imported.length)return rows
+ const {results}=await store.db.prepare('SELECT body FROM studio_import WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(imported)).all<{body:string}>()
+ const refused=new Set(results.map(row=>JSON.parse(row.body) as ImportState).filter(saysNo).map(({source})=>'import:'+source.id))
+ return rows.filter(({source})=>!refused.has(source))
+}
+
 export async function permissions(store:Store,only?:string|string[]){
  const db=store.db,assets=only===undefined?null:JSON.stringify([only].flat())
  // D1 calls outside a session run on the primary, even when replicas are enabled.
  const [events,rows,participant]=await Promise.all([
   store.all<Restriction>('withdrawal',Array.isArray(only)?undefined:only),
-  db.prepare(`SELECT g.id,g.actor,g.body ${eligibleGrants} AND (?1 IS NULL OR a.id IN (SELECT value FROM json_each(?1)))
-   ORDER BY g.created_at DESC,g.rowid DESC`).bind(assets).all<{id:string;actor:string;body:string}>(),
+  db.prepare(`SELECT g.id,g.actor,g.body,a.source ${eligibleGrants} AND (?1 IS NULL OR a.id IN (SELECT value FROM json_each(?1)))
+   ORDER BY g.created_at DESC,g.rowid DESC`).bind(assets).all<{id:string;actor:string;body:string;source:string}>(),
   custodyGrants(store,only),
  ])
- const grants:(Grant|CustodyGrant)[]=[...rows.results.map(row=>({...JSON.parse(row.body) as Grant,id:row.id,actor:row.actor})),...participant]
+ const grants:(Grant|CustodyGrant)[]=[...(await notRefused(store,rows.results)).map(row=>({...JSON.parse(row.body) as Grant,id:row.id,actor:row.actor})),...participant]
  return grants.map(g=>({...g,withdrawals:[...g.withdrawals??[],
   ...events.filter(e=>e.grantId===g.id).map(({at,channel,reason})=>({at,channel,reason}))]}))
 }
