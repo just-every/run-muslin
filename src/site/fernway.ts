@@ -1,24 +1,41 @@
-// The same moment in Take 3. Each view clips the week to the destination
-// aperture. The caption remains typeset in the safe area of that version.
-export function frame(view:'laptop'|'strip'|'wide'|'square'|'portrait'){
-  const laptop=view==='laptop'
+import { getCardLayout, type Box } from '../studio/creative/layout'
+import type { CardFormat } from '../studio/creative/types'
+
+// Fernway is an invented company. Every picture here shows what the studio
+// shows: its fields, its status words and the layout of its own cards.
+export function frame(view:'laptop'|'strip'|'shot'){
   const days=['Mon','Tue','Wed','Thu','Fri'].map((day,i)=>`<div><b>${day}</b><span>${14+i}</span></div>`).join('')
   return `<div class="frame ${view}">
-    ${laptop?'<div class="takeBar">Take 3 · staging.fernway.app · 4.2 <strong>REC</strong></div>':''}
+    ${view==='laptop'?'<div class="takeBar">staging.fernway.app · build 4.2 <strong>REC</strong></div>':''}
     <strong>Bulk reschedule</strong>
     <div class="week">${days}
       <div class="booking"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v16H3zM8 2v6m8-6v6M3 11h18" fill="none" stroke="currentColor" stroke-width="2"/></svg>
       <i></i><svg viewBox="0 0 24 28" aria-hidden="true"><path d="M2 2v21l6-5 5 9 5-3-5-9 8-1z" fill="#230a26" stroke="white" stroke-width="1.5"/></svg></div>
-    </div><span class="subtitle">Drag a visit to Thursday.</span>
+    </div>
   </div>`
 }
 
-export function take(){
+// Positions come from the layout the studio renders with, so the picture follows the card.
+export function card(format:CardFormat,hook:string){
+  const {width,height,brand,hook:headline,image,cta}=getCardLayout(format)
+  const part=(value:number)=>(100*value/width).toFixed(3)+'cqw'
+  const at=(box:Box)=>`left:${part(box.x)};top:${part(box.y)};width:${part(box.width)};height:${part(box.height)}`
+  // The studio fits the whole screenshot into the picture area with a 12 pixel margin.
+  const shot=Math.min(image.width-24,(image.height-24)*16/9)
+  return `<div class="cutCard" style="aspect-ratio:${width}/${height}">
+    <span class="cutBrand" style="${at(brand)};font-size:${part(brand.size)}">Fernway</span>
+    <strong style="${at(headline)};font-size:${part(headline.size)}">${hook}</strong>
+    <div class="cutImage" style="${at(image)}"><div style="width:${part(shot)}">${frame('shot')}</div></div>
+    <span class="cutCta" style="left:${part(cta.x)};top:${part(cta.y)};height:${part(cta.height)};padding:0 ${part(28)};font-size:${part(cta.size)}">See it move</span>
+  </div>`
+}
+
+export function recording(){
   return `<figure class="take">
     <div class="still">${frame('strip')}</div>
-    <div class="marks"><span>0:00</span><span>0:14</span><span>0:28</span><span>0:42</span></div>
-    <ol><li>Open schedule</li><li>Select visits</li><li>Drag to Thursday</li><li>Confirm</li></ol>
-    <figcaption>Take 3 · Bulk reschedule · staging.fernway.app · build 4.2 · 1440×900 · 0:42</figcaption>
+    <div class="player"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg><span>0:24 / 0:42</span></div>
+    <div class="lane"><span>Screen capture.webm</span><i></i></div>
+    <figcaption>Private original · unverified · build 4.2</figcaption>
     <svg class="finger" aria-hidden="true" viewBox="0 0 310 142">
      <path d="M314 60Q245 56 160 36L151 55 317 100M158 47L318 138" stroke="#351325" stroke-width="5" fill="#351325"/>
      <path d="M162 39C114 16 96 1 65 8L8 26Q-4 31 5 38Q12 41 61 32L45 46Q38 61 55 57L73 45 56 60Q51 73 66 71L85 56 70 73Q68 86 81 84L102 66Q119 66 148 54Z" fill="#351325"/>
@@ -28,23 +45,27 @@ export function take(){
 }
 
 export function placements(){
- const rows=['LinkedIn ad','Sales deck, slide 7','Launch email','Docs','G2 profile']
- const tag='<span class="retake" aria-label="Retaken"></span>'
+ const rows=[
+  ['LinkedIn post','Marketing · organic','Move a whole day at once · <span>Cut 7dc02ffd</span>','Available'],
+  ['Reels ad','Ad agency · paid','Move a whole day at once · <span>Cut d775162a</span>','Recorded'],
+  ['Partner page','Partner team · website','Customer contribution','Removal required'],
+ ]
  return `<section class="record"><div>
-    <h2>14 of 14 <br>on 4.2.</h2>
-    <p>Find every known use when the product or a permission changes. Remove managed links and follow up with the people who hold copies.</p>
+    <h2>Know where <br>each one went.</h2>
+    <p>Every link Muslin makes goes on the list. Add the other places you used a picture or a quote, and who looks after each. When a permission ends, Muslin closes its own links. For the rest it shows whom to ask, until they confirm.</p>
+    <p>Muslin knows only the places you record.</p>
   </div>
   <div class="ledger">
-   <div class="stamp">Updated</div>
-   <p>Fictional example</p>
-   <details open><summary><span>fernway.com</span>${tag}<b>4.2</b></summary>
-    <div class="trace"><strong>Bulk reschedule · Cut BR-07</strong>
-     <span>website · landscape · 1 recorded placement</span>
-     <span>fernway.com homepage · Fernway Web Desk</span>
+   <div class="stamp">On<br>record</div>
+   <p>Invented example</p>
+   <details open><summary><span>fernway.com homepage</span><b>Available</b></summary>
+    <div class="trace"><span>Fernway Web Desk · website</span>
+     <strong>Bulk reschedule</strong>
+     <span>Cut 77031c4e · website · landscape</span>
+     <span>Placements for this version · 1</span>
      <a href="/docs/placements">Trace placement →</a></div>
    </details>
-   ${rows.map((row,i)=>`<div class="place">${row}${i<2?tag:''}<b>4.2</b></div>`).join('')}
-   <strong>+ 8 more · 14 placements</strong>
-   <p>${tag} old UI → retaken → replaced</p>
+   ${rows.map(([place,desk,version,status])=>`<div class="place"><span>${place}<small>${desk}</small><small>${version}</small></span><b>${status}</b></div>`).join('')}
+   <strong>All placements · 4</strong>
   </div></section>`
 }
