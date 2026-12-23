@@ -3,10 +3,8 @@ import {type Brief,type Cut} from './cuts.ts'
 import {permissions,requireUse,useFor} from './permissions.ts'
 import type {CustodyReference} from './custody-rights.ts'
 import {custodyAsset} from './custody-source.ts'
-import {CardError,getCardLayout,type CardFormat} from './creative/index.ts'
-import {encodePng} from './creative/png.ts'
-import {Raster} from './creative/raster.ts'
-import {drawText,planText} from './creative/typography.ts'
+import type {CardFormat} from './creative/index.ts'
+import {renderQuote} from './creative/quote.ts'
 import {holdsPrivateLink} from './proof/data.ts'
 import {withoutDetails} from './proof/media-formats.ts'
 import {field,hash,Refusal,Store,type Input} from './store.ts'
@@ -32,29 +30,6 @@ function document(bytes:Uint8Array,mime:string,notice:string){
   '<title>Customer contribution</title><style>body{font:1.1rem/1.55 system-ui;color:#391b2c;margin:0;padding:clamp(1rem,6vw,4rem);overflow-wrap:anywhere}blockquote{font-size:1.2em;margin:0}p{color:#702046;font-size:.9em}video,audio{max-width:100%}</style><main>'+material+'<p>'+escape(notice)+'</p></main></html>')
 }
 
-// The company's name only introduces the words. One the card cannot set is left out and never costs the customer's quote.
-function brandLine(brand:string,width:number){
- try{return planText('brand',brand,{width,height:48,size:34,minSize:26,lines:1})}
- catch(error){if(error instanceof CardError)return null;throw error}
-}
-async function quoteCard(format:CardFormat,wording:string,notice:string,brief:Brief){
- const layout=getCardLayout(format)
- const frame=layout.safeArea,area=Math.floor(frame.height*0.65),above=Math.floor(frame.height*0.1)
- const quote=planText('hook',wording,{...frame,height:area,lines:14,size:120,minSize:32})
- const credit=planText('disclosure',notice,{...frame,height:Math.floor(frame.height*0.25),lines:5,size:36,minSize:24})
- const brand=brandLine(brief.brand,frame.width-32)
- const [red,green,blue]=[1,3,5].map(at=>parseInt(brief.colour.slice(at,at+2),16)),colour=[red,green,blue] as const
- const raster=new Raster(layout.width,layout.height,[249,248,244])
- raster.fill({x:0,y:0,width:24,height:layout.height},colour)
- if(brand){
-  raster.rounded({x:frame.x,y:frame.y+Math.floor((brand.height-16)/2),width:16,height:16},4,colour)
-  drawText(raster,brand,frame.x+32,frame.y,[62,70,81])
- }
- drawText(raster,quote,frame.x,frame.y+above+Math.floor((area-quote.height)/2),[20,26,36])
- drawText(raster,credit,frame.x,frame.y+frame.height-credit.height,[62,70,81])
- return encodePng(layout.width,layout.height,raster.rgb)
-}
-
 export async function renderParticipant(store:Store,input:Input){
  const assetId=field(input,'assetId')
  const binding=await custodyAsset(store,assetId)
@@ -76,7 +51,8 @@ export async function renderParticipant(store:Store,input:Input){
  const disclosure=disclosures.join(' · ')
  const wording=binding.medium==='text'?new TextDecoder().decode(bytes):''
  if(holdsPrivateLink(wording))throw new Refusal('These words hold a private link with its key. Publish a quote that leaves the link out')
- const output=cardFormat&&brief?await quoteCard(cardFormat,wording,disclosure,brief):document(bytes,asset.mime,disclosure)
+ const {attribution='',disclosure:beside=''}=grants.find(grant=>grant.id===grantId)!
+ const output=cardFormat&&brief?await renderQuote(cardFormat,wording,attribution,beside,brief):document(bytes,asset.mime,disclosure)
  const cut:Cut & {custody:CustodyReference}={
   use,briefId:brief?.id??'',format:cardFormat??'contribution',hook:'Customer contribution',
   alt:cardFormat?[wording,disclosure].filter(Boolean).join(' · '):'Customer contribution',

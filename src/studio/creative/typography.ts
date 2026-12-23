@@ -1,5 +1,6 @@
-import { parse, type Font, type Path } from 'opentype.js';
+import { parse, Path, type Font } from 'opentype.js';
 import { barlowCardWoff } from './barlow-data.ts';
+import { barlowExtendedWoff } from './barlow-extended-data.ts';
 import { drawGlyphs } from './glyph-raster.ts';
 import type { Raster, RGB } from './raster.ts';
 import { CardError, type Card } from './types.ts';
@@ -28,16 +29,37 @@ interface TextPlan {
   width: number;
   height: number;
   top: number;
+  size: number;
 }
 
-let face: Font | undefined;
+/** The Latin file, and the one that holds the letters it leaves out. */
+let faces: readonly Font[] | undefined;
 
-function loadFont(): Font {
-  face ??= parse(Uint8Array.from(atob(barlowCardWoff), (char) => char.charCodeAt(0)).buffer);
-  return face;
+function loadFonts(): readonly Font[] {
+  faces ??= [barlowCardWoff, barlowExtendedWoff].map((woff) => parse(Uint8Array.from(atob(woff), (char) => char.charCodeAt(0)).buffer));
+  return faces;
 }
 
-function checkedText(field: TextField, value: Card[TextField], font: Font): string {
+const faceOf = (fonts: readonly Font[], char: string) => fonts.find((font) => font.charToGlyphIndex(char) !== 0);
+
+/** One line of text as an outline and its advance. Letters of one face stay together, so their spacing does too. */
+function outline(fonts: readonly Font[], text: string, size: number) {
+  const runs: { font: Font; text: string }[] = [];
+  for (const char of text) {
+    const font = faceOf(fonts, char) ?? fonts[0], last = runs.at(-1);
+    if (last?.font === font) last.text += char;
+    else runs.push({ font, text: char });
+  }
+  const path = new Path();
+  let advance = 0;
+  for (const run of runs) {
+    path.extend(run.font.getPath(run.text, advance, 0, size));
+    advance += run.font.getAdvanceWidth(run.text, size);
+  }
+  return { path, advance };
+}
+
+function checkedText(field: TextField, value: Card[TextField], fonts: readonly Font[]): string {
   if (typeof value !== 'string' || value.length > 512 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(value)) {
     throw new CardError('invalid_text', field, 'Use up to 512 characters of printable card text.');
   }
@@ -47,30 +69,30 @@ function checkedText(field: TextField, value: Card[TextField], font: Font): stri
     throw new CardError('invalid_text', field, 'Provide text for this card field.');
   }
   for (const char of text) {
-    if (char !== '\n' && font.charToGlyphIndex(char) === 0) {
+    if (char !== '\n' && !faceOf(fonts, char)) {
       const codePoint = char.codePointAt(0)!.toString(16).toUpperCase();
-      throw new CardError('invalid_text', field, `The card typeface does not cover U+${codePoint}.`);
+      throw new CardError('invalid_text', field, `The card typeface has no ${char} (U+${codePoint}).`);
     }
   }
   return text;
 }
 
-function lineAt(font: Font, text: string, size: number): Line {
-  const path = font.getPath(text, 0, 0, size);
+function lineAt(fonts: readonly Font[], text: string, size: number): Line {
+  const { path, advance } = outline(fonts, text, size);
   const bounds = path.getBoundingBox();
   const left = Math.min(0, bounds.x1);
-  const width = Math.ceil(Math.max(bounds.x2, font.getAdvanceWidth(text, size)) - left);
+  const width = Math.ceil(Math.max(bounds.x2, advance) - left);
   return { path, left, width, top: bounds.y1, bottom: bounds.y2, baseline: 0 };
 }
 
-function fitText(font: Font, words: string[][], style: TextStyle, size: number): TextPlan | undefined {
+function fitText(fonts: readonly Font[], words:string[][], style: TextStyle, size: number): TextPlan | undefined {
   const lines: Line[] = [];
   for (const paragraph of words) {
     let joined = paragraph[0];
-    let line = lineAt(font, joined, size);
+    let line = lineAt(fonts, joined, size);
     for (const word of paragraph.slice(1)) {
       const candidate = `${joined} ${word}`;
-      const next = lineAt(font, candidate, size);
+      const next = lineAt(fonts, candidate, size);
       if (next.width <= style.width) {
         line = next;
         joined = candidate;
@@ -78,7 +100,7 @@ function fitText(font: Font, words: string[][], style: TextStyle, size: number):
         lines.push(line);
         if (lines.length >= style.lines || line.width > style.width) return undefined;
         joined = word;
-        line = lineAt(font, joined, size);
+        line = lineAt(fonts, joined, size);
       }
     }
     lines.push(line);
@@ -90,17 +112,17 @@ function fitText(font: Font, words: string[][], style: TextStyle, size: number):
   const top = Math.floor(Math.min(...lines.map((line) => line.baseline + line.top)));
   const bottom = Math.ceil(Math.max(...lines.map((line) => line.baseline + line.bottom)));
   if (bottom - top > style.height) return undefined;
-  return { lines, top, height: bottom - top, width: Math.max(...lines.map((line) => line.width)) };
+  return { lines, top, size, height: bottom - top, width: Math.max(...lines.map((line) => line.width)) };
 }
 
 export function planText(field: TextField, value: string, style: TextStyle): TextPlan {
-  const font = loadFont();
-  const text = checkedText(field, value, font);
-  if (!text) return { lines: [], width: 0, height: 0, top: 0 };
+  const fonts = loadFonts();
+  const text = checkedText(field, value, fonts);
+  if (!text) return { lines: [], width: 0, height: 0, top: 0, size: style.size };
 
   const words = text.split('\n').map((line) => line.split(' '));
   for (let size = style.size;; size = Math.max(style.minSize, size - 2)) {
-    const plan = fitText(font, words, style, size);
+    const plan = fitText(fonts, words, style, size);
     if (plan) {
       if (plan.height === 0) throw new CardError('invalid_text', field, 'Provide visible card text.');
       return plan;
