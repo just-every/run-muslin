@@ -86,6 +86,12 @@ function describing(before: SourceAsset, next: SourceAsset) {
   return { title, company, role, describedAt: changed && !older ? next.describedAt : known };
 }
 
+// Nobody knows which month 3/4/2026 is in, and a date still to come is a mistake. Neither says what came first.
+function moment(value = ""): number {
+  const at = /^\s*\d{1,2}\D\d{1,2}\D\d/.test(value) ? NaN : Date.parse(value);
+  return at <= Date.now() ? at : NaN;
+}
+
 function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
   same(before.source, next.source, "source.identity");
   if (before.id !== next.id || before.kind !== next.kind || before.visibility !== "private") invalid("source.identity");
@@ -101,8 +107,7 @@ function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
   const newConsent = next.legacyConsent;
   // Somebody who said yes can say no later, and the old product then exports only the no. It is taken over with its
   // own date. The other way is a conflict, as is a no that is known to be older, by its own date or its export's.
-  const older = !!before.describedAt && !!next.describedAt && next.describedAt < before.describedAt ||
-    Date.parse(newConsent?.date ?? "") < Date.parse(oldConsent?.date ?? "");
+  const older = moment(next.describedAt) < moment(before.describedAt) || moment(newConsent?.date) < moment(oldConsent?.date);
   const nowNo = !older && !!oldConsent?.choice && collectorSaysNo(next) && !collectorSaysNo(before);
   const legacyConsent = nowNo ? {
     choice: newConsent!.choice, terms: newConsent!.terms ?? oldConsent.terms, date: newConsent!.date,
