@@ -1,24 +1,9 @@
 import {el,ask,button,call,modal} from './forms.js'
 import {newLink,showPacket} from './request-letter.js'
+import {when,lastDay,until,where} from './dates.js'
 
 const area=()=>modal.querySelector('.fields')
 
-export function collect(refresh,participant=''){
- const key=crypto.randomUUID()
- ask('Collect a story',[
-  ['name','Participant name',participant],['contact','Participant email','','email'],
-  ['question','Open question','What did you try, and what changed?','textarea'],
-  ['recordingTerms','Terms for recording and private review','','textarea'],
-  ['language','Proposed use in the participant’s own terms','','textarea'],
-  ['publisher','Publisher'],['purpose','Purpose'],['channel','Channel','website',['website','organic','paid']],
-  ['audience','Audience'],['territory','Territory'],['attribution','Attribution'],['disclosure','Disclosure','','text',true]
- ],'Prepare private packet',async({name,contact,question,language,recordingTerms,...scope})=>{
-  const result=await call('proof.request.prepare',{key,participant:{name,contact},prompts:[question],recordingTerms,
-   choices:[{id:'requested-use',language,scope:{...scope,edits:['verbatim']}}]})
-  await refresh()
-  return showPacket(result,refresh)
- },{subject:'Private packet',steps:[['Participant','name'],['Private review','recordingTerms'],['Proposed use','publisher']]})
-}
 const stages={prepared:'Not mailed',cancelled:'Cancelled, never mailed',refused:'You said no to the mail',waits:'Not mailed, the mail waits for your yes',unclear:'Unknown whether the mail left',sent:'Mailed, no answer yet',opened:'Opened, no answer yet',returned:'Answered',declined:'Said no'}
 const stage=row=>row.writtenYes==='waits'?'A yes waits for you to read it':row.writtenYes==='confirmed'&&row.state==='prepared'?'You confirmed their yes':stages[row.state]||row.state
 // `open` names the request a link from the agent points at.
@@ -36,9 +21,6 @@ export function stories(rows,refresh,open){
  const asked=rows.find(row=>row.id===open)
  if(asked)inspect(asked,refresh)
 }
-const when=at=>new Date(at).toLocaleString([],{dateStyle:'long',timeStyle:'short'})
-// A use that stops at midnight is easier to check against a letter by its last day.
-const last=at=>at.endsWith('T00:00:00.000Z')?'The end of '+new Date(Date.parse(at)-1).toLocaleDateString([],{dateStyle:'long',timeZone:'UTC'})+' (UTC)':when(at)
 const uses={verbatim:'word for word',excerpt:'in parts',technical:'fitted in size, sound or format, for example as a picture'}
 // A yes that came by mail, on paper or in a call. It carries a card once a person signed in here says that it is real.
 function recorded(record,row,response,refresh){
@@ -57,7 +39,7 @@ function recorded(record,row,response,refresh){
  fact('To whom and what for',scope.audience+', '+scope.purpose)
  fact('Named as',scope.attribution)
  fact('Said beside it',scope.disclosure)
- fact('Until',granted?scope.endsAt?last(scope.endsAt):'They take it back':'')
+ fact('Until',granted?scope.endsAt?until(scope.endsAt):'They take it back':'')
  box.append(el('h3',granted?'A yes your agent or a colleague wrote down':'A no your agent or a colleague wrote down'),el('p','Written down on '+when(record.recordedAt),'sub'),facts)
  for(const at of record.withdrawnAt)box.append(el('strong','They took this back on '+when(at)+'.'+(record.refusedSince?'':' Only a yes from after that counts.')))
  if(!granted)return box
@@ -102,8 +84,10 @@ function inspect(row,refresh){
    list.append(el('p',response.originalText||response.comment),el('p',response.receiptId,'sub'))
    if(response.nameAs)list.append(el('p','They want to be named as '+response.nameAs))
    for(const term of response.choices){
-    const ended=everything??status.withdrawals.find(w=>!w.reviewId&&w.choice===term.id)
-    list.append(el('p',(ended?'No longer allowed: ':'')+term.language))
+    const {endsAt}=term.scope,over=endsAt&&Date.parse(endsAt)<=Date.now()
+    const ended=over||(everything??status.withdrawals.find(w=>!w.reviewId&&w.choice===term.id))
+    list.append(el('p',(ended?'No longer allowed: ':'')+term.language),
+     el('p',where(term.scope.channel)+' · '+(!endsAt?'No end date':over?'Ended by itself. Last day: '+lastDay(endsAt):'Last day: '+lastDay(endsAt)),'sub'))
     if(response.outcome!=='returned'||!term.scope.edits.includes('verbatim')||ended)continue
     for(const medium of ['text','recording']){
      if(medium==='text'?!response.originalText:!response.original)continue

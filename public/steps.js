@@ -3,9 +3,16 @@ export function guide(form,subject,steps,make,button){
  const fields=form.querySelector('.fields'),submit=form.querySelector('[type=submit]')
  const path=make('ol','','path'),review=make('section','','review'),buttons=make('div','','navigation')
  const caption=make('p',subject,'subject'),error=form.querySelector('[role=alert]')
- const controls=[...fields.querySelectorAll('input,select,textarea')]
- const labels=controls.map(input=>input.labels[0].firstChild.textContent)
- const starts=steps.map(([,name])=>controls.findIndex(input=>input.name===name))
+ let controls,labels,starts
+ // A part that repeats has a legend, and its fields are named after it.
+ function read(){
+  controls=[...fields.querySelectorAll('input,select,textarea')]
+  labels=controls.map(input=>[input.closest('fieldset')?.querySelector('legend').textContent,input.labels[0].firstChild.textContent].filter(Boolean).join(': '))
+  // The first of the repeated parts can be the one that went. The next one takes its place.
+  starts=steps.map(([,name],i)=>{const at=controls.findIndex(input=>input.name===name);return at<0&&starts?starts[i]:at})
+ }
+ read()
+ const said=input=>input.type==='checkbox'?input.checked?'Yes':'No':input.tagName==='SELECT'?input.selectedOptions[0].text:input.value
  const group=i=>starts.findLastIndex(start=>start<=i)
  const last=steps.length
  let current=0
@@ -67,7 +74,7 @@ export function guide(form,subject,steps,make,button){
     edit.setAttribute('aria-describedby',note.id)
     row.append(note)
    }
-   if(input.value||!issue)row.append(make('div',input.value||'No entry'))
+   if(input.value||!issue)row.append(make('div',said(input)||input.dataset.empty||'No entry'))
    review.append(row)
   }
   submit.disabled=!!firstError
@@ -86,6 +93,7 @@ export function guide(form,subject,steps,make,button){
    else item.removeAttribute('aria-current')
   }
   controls.forEach((input,i)=>{input.labels[0].hidden=group(i)!==step})
+  for(const part of fields.querySelectorAll(':scope>div:has(label)'))part.hidden=!part.querySelector('label:not([hidden])')
   fields.hidden=final
   review.hidden=!final
   back.hidden=step===0
@@ -104,18 +112,20 @@ export function guide(form,subject,steps,make,button){
  form.onkeydown=e=>{
   if(e.key==='Enter'&&e.target.tagName==='INPUT')e.preventDefault()
  }
- controls.forEach((input,i)=>input.addEventListener('input',()=>{
-  if(review.childElementCount)feedback(input,i)
- }))
+ form.oninput=({target})=>{
+  if(review.childElementCount&&controls.includes(target))feedback(target,controls.indexOf(target))
+ }
  const show=()=>display(0)
+ /** Fields came or went. `input` is where the person goes on. */
+ const changed=input=>{read();display(current,controls.indexOf(input))}
  const ready=event=>current===last&&event.submitter===submit&&!controls.some(problem)
  function done(){
   form.classList.remove('guided')
   fields.hidden=false
   form.noValidate=false
-  form.onkeydown=null
+  form.onkeydown=form.oninput=null
   form.append(submit)
   caption.remove();path.remove();review.remove();buttons.remove()
  }
- return {show,ready,done}
+ return {show,ready,done,changed}
 }
