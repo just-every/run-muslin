@@ -46,9 +46,13 @@ export async function exportHistory(store: Store, input: Input) {
   const ingredients = archiveIngredients(archive.snapshot);
   await checkErasure(store, ingredients);
   if (!agentAdmission(input)) return archive;
-  const bytes = encode(archive);
+  const bytes = encode(archive), digest = await hash(bytes);
+  // Nothing changed since an earlier export. That one is the answer, so asking often stores nothing more.
+  const same = await store.db.prepare(`SELECT id FROM studio_records WHERE kind='export' AND actor=? AND json_extract(body,'$.sha256')=? AND json_extract(body,'$.digest')=?
+    AND EXISTS(SELECT 1 FROM studio_outputs WHERE cut_id=studio_records.id) LIMIT 1`).bind(store.actor, archive.sha256, digest).first<{ id: string }>();
+  if (same) return { archiveId: same.id, sha256: archive.sha256, bytes: bytes.length };
   try {
-    const record = await store.save("export", { sha256: archive.sha256, digest: await hash(bytes) }, ingredients, bytes);
+    const record = await store.save("export", { sha256: archive.sha256, digest }, ingredients, bytes);
     return { archiveId: record.id, sha256: archive.sha256, bytes: bytes.length };
   } catch (error) {
     await checkErasure(store, ingredients);
