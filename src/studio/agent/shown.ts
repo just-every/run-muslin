@@ -35,6 +35,7 @@ export async function approvalSummary(store: Store, action: string, input: Input
     // The decided record outlives the person, so their address stays out of it.
     else if (action === 'proof.erase' && name === 'email') items.push('email: given, not shown here')
     else if (name === 'archive') items.push('archive: given, not shown here')
+    else if (action === 'archive.restore' && name === 'stops') items.push(`stops: a list not shown here, made at ${shown((value as Input).madeAt)}`)
     else if (name === 'bytesBase64') items.push(`${name}: a file, ${String(value).length} characters`)
     else items.push(`${name}: ${shown(value)}`)
   }

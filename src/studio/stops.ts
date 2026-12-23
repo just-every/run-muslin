@@ -1,4 +1,3 @@
-import {agentAdmission} from './agent/native.ts'
 import {eraseParticipant} from './custody-erasure.ts'
 import {removeSources} from './erasure.ts'
 import {containWithdrawn} from './handoff.ts'
@@ -28,6 +27,8 @@ const lists={
 type Name=keyof typeof lists
 type Row=Record<string,string|number|null>&{id:string}
 type Stops=Record<Name,Row[]>&{schema:string;madeAt:string}
+
+const isOwner=(store:Store)=>store.db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(store.actor).first()
 
 /** Everything that must still hold when an older archive is put back. */
 export async function readStops(store:Store):Promise<Stops>{
@@ -65,8 +66,7 @@ function checked(value:unknown):Stops{
 /** Puts the list into force here. Sending it again changes nothing. */
 export async function applyStops(store:Store,input:Input,secret?:string){
  const {db}=store,list=checked(input.stops),rows=(name:Name)=>JSON.stringify(list[name])
- if(!await db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(store.actor).first())
-  throw new Refusal('Only the installation owner can put stops into force',403)
+ if(!await isOwner(store))throw new Refusal('Only the installation owner can put stops into force',403)
  const each=(sql:string)=>`WITH s AS MATERIALIZED (SELECT value AS v FROM json_each(?)) ${sql}`
  const v=(name:string)=>`json_extract(s.v,'$.${name}')`
  // A link issued since is not here. The newest one of the same request stands in for it.
@@ -179,14 +179,11 @@ async function forgetAgain(store:Store,input:Input,list:Stops,secret?:string){
  return {erased:{requests:Math.min(2,present.length),records:now.length},pendingRemoval,left}
 }
 
-/** Whether this call is about the stop list and not about a history. */
-export const aboutStops=(input:Input)=>input.stops!==undefined
 export async function stops(store:Store,action:string,input:Input,secret?:string){
  const {stops:_stops,...extra}=input
  if(Object.keys(extra).length)throw new Refusal('Send stops alone')
  if(action==='archive.restore')return applyStops(store,input,secret)
  if(input.stops!==true)throw new Refusal('Send stops:true to read the list')
- if(agentAdmission(input)&&!await store.db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND role='owner'").bind(store.actor).first())
-  throw new Refusal('Only the installation owner\'s agent can read the stop list',403)
+ if(!await isOwner(store))throw new Refusal('Only the installation owner, or their agent, can read the stop list',403)
  return {stops:await readStops(store)}
 }

@@ -6,6 +6,7 @@ import {dirname,join} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 import test from 'node:test'
 import {placeForUse,run} from '../src/studio/actions.ts'
+import {approvalSummary} from '../src/studio/agent/shown.ts'
 import {addressMarker,importedNo} from '../src/studio/import-consent.ts'
 import {transfer} from '../src/studio/transfer.ts'
 import {current,share} from '../src/studio/cuts.ts'
@@ -373,6 +374,10 @@ test('an older backup put back stays closed to everyone erased, stopped or alrea
  await f.operate('proof.request.receipt',{requestId:mailed.requestId,attemptId,key:'sent',reference:'message-1',observation:'sent',actualSender:'studio@example.test',evidence:'accepted'})
  const {stops}=await transfer(f.store,'archive.export',{stops:true})
  for(const word of [name,'Private reason','gone@','stopped@','mailed@'])assert.ok(!JSON.stringify(stops).includes(word),word)
+ // It covers every admin's requests, so another admin cannot read it, and an approval page only says which list it is.
+ await assert.rejects(transfer(new Store(f.db,admin),'archive.export',{stops:true}),{status:403})
+ assert.deepEqual((await approvalSummary(f.store,'archive.restore',{stops},{kind:'archive',id:'stops'})).items,
+  ['archive.restore','archive','stops: a list not shown here, made at '+stops.madeAt])
 
  const restored=fixtureOn(new DatabaseSync(file,{enableForeignKeyConstraints:true}))
  t.after(()=>restored.sqlite.close())
