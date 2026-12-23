@@ -1,5 +1,5 @@
 import { sqlNow, unpack } from "./data.ts"
-import type { Packet } from "./requests.ts"
+import { letter, type Packet } from "./requests.ts"
 import type { Specification } from "./terms.ts"
 
 /** The ways Muslin writes to a customer. The owner's lasting yes stands for one of these names, so a way that grows needs a new one. */
@@ -38,6 +38,6 @@ export async function describeSend(db: D1Database, actor: string, input: Record<
     label: labels[kind],
     name: unpack<Specification>(row.specification).participant.name,
     to: packet.to,
-    text: `Subject: ${packet.subject}\n\n${packet.body.replaceAll(packet.url, "[their private link]")}`,
+    text: letter(packet),
   }
 }

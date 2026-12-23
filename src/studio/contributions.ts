@@ -1,4 +1,4 @@
-import {dispatchable} from './proof/requests.ts'
+import {dispatchable,letter,type Packet} from './proof/requests.ts'
 import {proof} from './proof/index.ts'
 import {active,paused} from './admission.ts'
 import {agentAdmission} from './agent/native.ts'
@@ -43,9 +43,10 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  if(action==='proof.request.prepare'||action==='rights.request'){
   const heard=action==='proof.request.prepare'?await heardBefore(store,input):{}
   // Say now, while the terms can still change, which uses a managed link could not carry after a yes.
-  const result=await perform(action,input,await requester(store,env)),issue=await managedIssue()
+  const result=await perform(action,input,await requester(store,env)) as {packet?:Packet},issue=await managedIssue()
   const managedIssues=(input.choices as {id:string;scope:Use}[]).flatMap(({id,scope})=>{const reason=issue(scope);return reason?[{id,issue:reason}]:[]})
-  return {...result as object,managedIssues,...heard}
+  // Whoever wrote the request reads the finished mail before they ask the owner to let it go.
+  return {...result,...(action==='proof.request.prepare'&&result.packet&&{letter:letter(result.packet)}),managedIssues,...heard}
  }
  if(action==='proof.request.reissue')return perform(action,input,await requester(store,env))
  if(action==='proof.rights.inspect')return perform('rights.inspect',input)

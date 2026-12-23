@@ -131,6 +131,9 @@ test('an agent asks a customer for a story, places it and sees when the customer
   assert.deepEqual([sent.state, sent.receipts[0].reference, mail.length], ['sent', 'message-1', 1])
   const owner = await storage().prepare("SELECT id,display_name AS name FROM oa_operators WHERE role='owner'").first()
   assert.ok(mail[0].subject.endsWith(' from ' + owner.name))
+  // The agent read the same mail when it prepared the request, without the link that answers for the customer.
+  const [privateLink] = /https:\S+\/contribute\/\S+/.exec(mail[0].text)
+  assert.equal(asked.letter, `Subject: ${mail[0].subject}\n\n${mail[0].text.replaceAll(privateLink, '[their private link]')}`)
   assert.ok(!JSON.stringify(mail).includes(owner.id))
 
   // A lost answer reads uncertain, leaves once and closes only on what the provider shows.

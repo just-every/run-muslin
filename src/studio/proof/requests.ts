@@ -58,6 +58,9 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
     .bind(linkId, review?.id ?? null, tokenHash, serialized, hash, issued, expires, row.id, review?.id ?? null, review?.id ?? null)
 }
 
+/** Every word of the mail as the owner and the agent read it. The private link opens the customer's page, so it is left out. */
+export const letter = (packet: Packet) => `Subject: ${packet.subject}\n\n${packet.body.replaceAll(packet.url, "[their private link]")}`
+
 export function packetView(link: LinkRow) {
   return {
     linkId: link.id,
