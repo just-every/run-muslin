@@ -23,7 +23,8 @@ function piece(cut?: Cut & { custody?: unknown }) {
 async function compose(env: Bindings, w: Withdrawal) {
   const store = new Store(env.DB, 'withdrawal-notice')
   const cuts = new Map((await store.all<Cut & { custody?: unknown }>('cut')).map(cut => [cut.id, cut]))
-  const name = line(w.participant.name)
+  const contact = line(w.participant.contact), named = line(w.participant.name)
+  const name = named.toLowerCase() === contact.toLowerCase() ? 'A customer' : named
   const uses = (list: Withdrawal['left'], tell: (use: Withdrawal['left'][number]) => string) =>
     list.map(use => `- ${piece(cuts.get(use.cutId))}\n  ${line(use.destination)}. ${tell(use)}`)
   const address = (use: Withdrawal['left'][number]) => use.url ? new URL(use.url, env.AUTH_ORIGIN).href : 'No address is recorded.'
@@ -43,9 +44,8 @@ async function compose(env: Bindings, w: Withdrawal) {
     `See it in Muslin: ${env.AUTH_ORIGIN}/app?view=all`,
   ].join('\n\n')
   // An agent or the customer may have written the address into a place, a name or the words themselves.
-  const contact = w.participant.contact.trim()
-  const hide = (value: string) => contact && contact.toLowerCase() !== name.toLowerCase()
-    ? value.replace(new RegExp(contact.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '[their address]') : value
+  const forms = [contact, encodeURIComponent(contact)].map(form => form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+  const hide = (value: string) => contact ? value.replace(new RegExp(forms, 'gi'), '[their address]') : value
   return { subject: short(hide(`${name} ${w.type === 'narrow' ? 'asked for a narrower use' : 'withdrew their permission'}`), 200), text: hide(text) }
 }
 
@@ -95,7 +95,7 @@ async function send(env: Bindings, { sender, from }: NonNullable<ReturnType<type
 }
 
 export const noMail = 'No mail is set up in this Muslin, so it cannot write to the owner when a customer withdraws.'
-export const mailed = 'Muslin writes to the owner at once when a customer withdraws.'
+export const mailed = 'Muslin writes to the owner at once when a customer withdraws on their private page.'
 
 function told(notice: Notice | undefined, mail: boolean) {
   if (notice?.state === 'sent') return { state: 'sent', at: new Date(notice.at).toISOString() }

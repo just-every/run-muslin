@@ -8,6 +8,7 @@ import {rights,privateBriefs} from './terms.js'
 import {candidates,releaseButton} from './release.js'
 import {edit,ledger,variants,versions} from './editor.js'
 import {format,cutLabel} from './placements.js'
+import {withdrawn} from './withdrawals.js'
 
 const desk=document.querySelector('#desk')
 const query=new URLSearchParams(location.search)
@@ -105,6 +106,7 @@ function render(ctx){
  }else if(view==='all')desk.append(ledger(ctx))
  else if(view==='stories'){
   stories(data.requests,refresh)
+  desk.append(el('p',data.withdrawals.says))
   if(!data.requests.length)desk.append(el('p','No customer stories yet. Choose Collect a story from + to prepare a private packet.'))
  }else if(view==='briefs'){
   const briefs=privateBriefs(data.briefs)
@@ -132,6 +134,7 @@ async function refresh(assetId,cutId,page){
   ctx.targets=candidates(ctx)
   resetPlayer()
   notice.textContent=''
+  withdrawn(document.querySelector('#withdrawn'),ctx)
   if(editor&&(id&&!asset||selected&&!cut)){
    navigation(ctx);desk.replaceChildren(el('h1','Version unavailable'),go('Choose a version','cuts'));return
   }

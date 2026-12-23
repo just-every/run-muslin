@@ -1,0 +1,42 @@
+import {el,ask,call,button} from './forms.js'
+import {box,go,status} from './controls.js'
+import {link} from './placements.js'
+
+const when=iso=>new Date(iso).toLocaleString([],{dateStyle:'long',timeStyle:'short'})
+const mail={
+ sent:({at})=>'Muslin wrote to the owner on '+when(at)+'.',
+ sending:()=>'Muslin is writing to the owner.',
+ unknown:()=>'The mail to the owner may not have arrived. Tell them yourself.',
+}
+function copy(use,{data,refresh}){
+ const row=box('placement'),info=el('div')
+ const managed=use.kind==='managed',cut=data.cuts.find(c=>c.id===data.placements.find(p=>p.id===use.placementId)?.cutId)
+ info.append(el('strong',use.destination),el('p',managed
+  ?'The picture no longer loads. The code around it, with any description or caption, stays until '+use.controller+' takes it out.'
+  :use.status==='removal requested'?use.controller+' was asked and has not confirmed. Treat it as still up.'
+  :'Still up until '+use.controller+' takes it down.','sub'))
+ row.append(info,status(use.status))
+ const tools=box('tools')
+ if(managed)tools.append(button('The code is out',()=>ask('Confirm that the code is out',[],'It is out',async()=>{
+  await call('placement.remove',{placementId:use.placementId});await refresh()
+ },{title:use.destination,detail:'Look at the page first. This closes the link for good and ends this reminder.'})))
+ else{
+  if(use.url)tools.append(link('Look at it',use.url))
+  if(cut)tools.append(go('Ask for it or record its removal','placements',{id:cut.use.assetIds[0]},cut,'link'))
+ }
+ row.append(tools)
+ return row
+}
+/** What customers took back and somebody still has to act on, above every view. */
+export function withdrawn(place,{data,refresh}){
+ const {says,open}=data.withdrawals
+ const unsent=data.withdrawals.mail?'The owner has not been written to about this.':says
+ place.replaceChildren(...open.map(w=>{
+  const card=box('card'),name=data.requests.find(r=>r.id===w.requestId)?.name||'A customer'
+  card.append(el('h2',name+(w.type==='narrow'?' asked for a narrower use':' withdrew their permission')),
+   el('p',when(w.withdrawnAt)+' · '+(w.channel==='*'?'Everything they gave you':w.channel)),
+   el('p',mail[w.ownerMail.state]?.(w.ownerMail)??unsent),...w.left.map(use=>copy(use,{data,refresh})))
+  if(!w.left.length)card.append(el('p','Nothing recorded here shows it. If you know of another copy, have it taken down.'))
+  return card
+ }))
+}

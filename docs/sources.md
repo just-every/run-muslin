@@ -12,7 +12,7 @@ A manual upload or browser recording alone can’t verify product provenance. Fo
 
 Choose **Collect a story**. Enter the participant, an open question, the private review terms and the exact proposed use. Review the request before **Prepare private packet**. Preparation sends nothing. Keep the private link confidential.
 
-In **Stories**, select **Inspect request** to check the response and any withdrawals. The participant supplies their own words and permission. Prepare only a returned contribution for the channel they allowed. A website permission alone doesn’t cover an ad.
+In **Stories**, select **Inspect request** to check the response and any withdrawals. [A new withdrawal](/docs/placements) is also mailed to the owner and shown at the top of the studio. The participant supplies their own words and permission. Prepare only a returned contribution for the channel they allowed. A website permission alone doesn’t cover an ad.
 
 ## Import sources
 
