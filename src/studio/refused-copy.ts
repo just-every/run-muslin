@@ -49,14 +49,17 @@ export async function refusedCopy(store:Store,input:Input,error:Refusal):Promise
  const slash=destination.includes('/')?['destination','Destination']:controller.includes('/')?['controller','Recipient or custodian']:null
  if(status===403&&slash)return new Refusal(`Leave the / out of "${slash[1]}". A permission names both as destination/recipient.`,status,slash[0])
  const cut=await store.get<Cut>('cut',cutId)
- for(const grant of (await permissions(store,cut.use.assetIds)).filter(grant=>cut.grantIds.includes(grant.id))){
+ const all=await permissions(store,cut.use.assetIds)
+ for(const grant of all.filter(grant=>cut.grantIds.includes(grant.id))){
   const missing=gap(grant,cut,input,destination+'/'+controller)
   if(!missing)continue
   const {field,says,needs,label}=missing,customer='custody' in grant
+  const other=customer?all.find(one=>!cut.grantIds.includes(one.id)&&'custody' in one&&!gap(one,cut,input,destination+'/'+controller)):undefined
   // An agreement can end in a full stop of its own.
   const which=`The permission from ${grant.holder} (${(customer?grant.terms:grant.evidence).replace(/\.$/,'')}) ${says}.`
   const wants=` This copy needs ${needs}${field==='endsAt'?customer?'':` under "${label}"`:' there'}.`
   const next=!needs?field?'':customer?` Do not use this again unless ${grant.holder} says yes in a new request.`:' Ask for a new permission before you use this again.'
+   :other?`${wants} Another yes from ${grant.holder} (${other.terms.replace(/\.$/,'')}) covers it. In Stories, open their request and make the version again under that use.`
    :customer?`${wants} Only ${grant.holder} can allow that. In Stories, open their request, choose Copy into a new request, add this and ask them. Then make the version again from their new yes.`
    :`${wants} If ${grant.holder} agreed to that, open Rights, record a new permission with it, restrict the old one and make the version again. Links made under the old permission close when you restrict it.`
   return new Refusal(which+next,status,field)

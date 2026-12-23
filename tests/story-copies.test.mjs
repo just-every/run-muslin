@@ -8,6 +8,33 @@ import { fixture, origin } from './studio-worker.mjs'
 // Run after pnpm run build. The customer says who else may get the file, and a card of their words is downloaded for exactly that.
 const name = 'Dana Okafor', contact = 'dana@brightline.example.test', words = 'We filled eleven empty slots.'
 
+test('of two yeses to one use a card keeps the name, the notice and the file rights of the one it was made for', async t => {
+  const f = await fixture(t)
+  await f.upgradeSchema()
+  const paid = { purpose: 'Launch', territory: 'Worldwide', audience: 'Public', channel: 'paid', publisher: origin, edits: ['verbatim', 'technical'], attribution: name, disclosure: '' }
+  const [narrow, wide] = [{ ...paid, disclosure: 'Dana received a gift.', handoffs: ['Google Ads/Kim Partner'], endsAt: new Date(Math.ceil(Date.now() / 86_400_000 + 40) * 86_400_000).toISOString() }, paid]
+  const { requestId, linkId } = await f.native('proof.request.prepare', { key: 'two', participant: { name, contact: 'dana@brightline.example.test' }, prompts: ['What changed?'], recordingTerms: 'Private until you choose a use.',
+    choices: [{ id: 'paid', language: 'In ads, as a file too.', scope: narrow }, { id: 'paid-2', language: 'In ads.', scope: wide }] })
+  const link = new URL((await f.native('proof.request.packet', { requestId, linkId })).packet.url)
+  const answer = await f.request(link.pathname + '/answer', { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name, outcome: 'returned', recordingAccepted: true, choices: ['paid', 'paid-2'], text: words } })
+  const { response: { receiptId } } = await f.native('proof.response.read', { requestId })
+  assert.equal(answer.status, 200)
+  const { sourceId } = await f.native('proof.source.attach', { requestId, receiptId, key: 'original' })
+  const { id: assetId } = await f.native('asset.ingest', { requestId, sourceId, receiptId, medium: 'text' })
+  const download = async cutId => {
+    const answer = await f.request('/api/studio/download', { headers: { Cookie: f.cookie }, body: { cutId, destination: 'Google Ads', controller: 'Kim Partner' } })
+    return [answer.status, answer.ok ? '' : (await answer.json()).error]
+  }
+  // The studio names the yes it shows. A call that names none gets the first, as before.
+  for (const [scope, said, status] of [[narrow, narrow.disclosure, 200], [wide, '', 403], [use(paid), narrow.disclosure, 200]]) {
+    const cut = await f.native('variant.make', { ...scope, assetId, format: 'contribution' })
+    const [got, why] = await download(cut.id)
+    assert.deepEqual([cut.disclosure.includes('gift'), got], [!!said, status])
+    if (got === 403) assert.match(why, /Another yes from Dana Okafor \(In ads, as a file too\) covers it\. In Stories, open their request/)
+  }
+})
+const use = ({ purpose, territory, audience, channel, publisher }) => ({ purpose, territory, audience, channel, publisher })
+
 test('a card for paid ads is downloaded for the place and the person the customer allowed, and for no other', async t => {
   const f = await fixture(t)
   await f.upgradeSchema()
