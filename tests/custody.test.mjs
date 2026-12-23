@@ -186,7 +186,11 @@ test('participant evidence gates the exact bytes, declared use and warmed manage
  // Neither does erasing them, though they gave the same words and the same file.
  const words=await f.studio('asset.ingest',{...assetRefs(other),medium:'text'})
  const quoted=await release(f,await render(f,words))
- assert.deepEqual(await f.studio('proof.erase',{requestId:copier.requestId}),{erased:true,unconfirmedCopies:0,pendingRemoval:[]})
+ // The copy the company had before either of them answered stays as well, and the owner reads which one it is.
+ const {companyFiles,companyFilesNote,...erased}=await f.studio('proof.erase',{requestId:copier.requestId})
+ assert.deepEqual(erased,{erased:true,unconfirmedCopies:0,pendingRemoval:[]})
+ assert.deepEqual(companyFiles.map(file=>({...file})),[{assetId:oldCopy.id,name:'Copy.wav'}])
+ assert.match(companyFilesNote,/They stay/)
  for(const {id} of [placement,quoted])assert.equal((await publicRead(f,id)).status,200)
  const [trace]=await f.studio('placement.find',{requestId:person.requestId})
  assert.equal(trace.status,'available')
@@ -333,6 +337,18 @@ test('owner erasure fences replay, removes proof and archives and preserves pend
  assert.deepEqual(await f.studio('proof.erase',{requestId:person.requestId}),done)
  assert.deepEqual(await f.studio('proof.erase',{requestId:person.requestId}),done)
  assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM studio_records').get().n,0)
+})
+
+test('erasing somebody who sent the company\'s own file leaves the company its file and its page',async t=>{
+ const f=await fixture(t),bytes=wav(8)
+ const own=await f.studio('asset.ingest',upload(bytes))
+ await f.studio('rights.record_evidence',studioGrant(own.id))
+ await new Promise(done=>setTimeout(done,5))
+ const person=await contribute(f,'same-file',bytes)
+ const late=await f.studio('proof.erase',{requestId:person.requestId})
+ assert.deepEqual([late.erased,late.companyFiles.map(file=>file.assetId)],[true,[own.id]])
+ assert.equal((await f.studio('rights.check',{...site,assetId:own.id})).allowed,true)
+ assert.equal((await f.studio('asset.ingest',upload(bytes))).id,own.id)
 })
 
 test('an owner can still take the whole studio out after a contributor withdrew the private contribution',async t=>{

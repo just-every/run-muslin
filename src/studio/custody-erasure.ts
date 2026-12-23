@@ -32,16 +32,25 @@ function removeProof(db:D1Database,id:string){
  ].map(sql=>db.prepare(sql).bind(id))
 }
 
+// What the company stored and had permission for before this person answered did not come from them, even when
+// they sent the same file. Anything stored or permitted later can be a copy of theirs and goes with it.
+const companyOwn=(request:string)=>`SELECT a.id,a.digest,a.name FROM studio_library_assets a
+  WHERE a.origin IN ('company','product','third-party','generated') AND a.source NOT GLOB 'proof:*' AND a.source NOT GLOB 'import:*'
+   AND EXISTS(SELECT 1 FROM studio_records g JOIN studio_ingredients i ON i.record_id=g.id AND i.asset_id=a.id
+    WHERE g.kind='grant' AND unixepoch(g.created_at,'subsec')*1000<(SELECT min(created_at) FROM proof_answers WHERE request_id=${request}))`
+
 // Two people can give the same sentence or file. Erasing one leaves the other's contribution in place.
 function fence(db:D1Database,id:string,at:string,texts:{text:string;digest:string}[]){
  const words=JSON.stringify(texts),request='(SELECT id FROM erasing)'
  const erasing="WITH RECURSIVE erasing(id,words) AS (SELECT ?1,?2),said AS (SELECT value->>'$.digest' AS digest,value->>'$.text' AS text FROM erasing,json_each(words))"
- const others=`SELECT digest FROM proof_protected_digests WHERE request_id<>${request} AND digest IS NOT NULL
+ const others=`SELECT digest FROM (${companyOwn(request)})
+   UNION SELECT digest FROM proof_protected_digests WHERE request_id<>${request} AND digest IS NOT NULL
    UNION SELECT s.digest FROM said s JOIN proof_answers a ON a.request_id<>${request} AND json_extract(a.evidence,'$.originalText')=s.text
    UNION SELECT s.digest FROM said s JOIN proof_sources o ON o.request_id<>${request} AND json_extract(o.evidence,'$.originalText')=s.text`
  const forbid=(digests:string)=>db.prepare(`${erasing} INSERT OR IGNORE INTO proof_erased_digests
   SELECT digest FROM (${digests}) WHERE length(digest)=64 AND digest NOT IN (${others})`).bind(id,words)
- const own=`NOT EXISTS(SELECT 1 FROM studio_custody_assets o WHERE o.asset_id=a.id AND o.request_id<>${request})`
+ const own=`NOT EXISTS(SELECT 1 FROM studio_custody_assets o WHERE o.asset_id=a.id AND o.request_id<>${request})
+   AND a.id NOT IN (SELECT id FROM (${companyOwn(request)}))`
  return [
   db.prepare('INSERT OR IGNORE INTO proof_erased_requests(request_id,erased_at) VALUES(?,?)').bind(id,at),
   forbid(`SELECT digest FROM proof_protected_digests WHERE request_id=${request} UNION SELECT digest FROM said`),
@@ -164,6 +173,8 @@ export async function eraseParticipant(store:Store,input:Input,secret?:string){
   if(store.writeBatch)await store.writeBatch(claim,[...guards,...deletes])
   else await db.batch([...guards,claim,...deletes])
  }
+ const {results:kept}=await db.prepare(`SELECT id AS assetId,name FROM (${companyOwn('?1')})
+  WHERE digest IN (SELECT digest FROM proof_protected_digests WHERE request_id=?1)`).bind(id).all<{assetId:string;name:string}>()
  const text=await readText()
  try{await commit(text)}
  catch(error){
@@ -177,5 +188,6 @@ export async function eraseParticipant(store:Store,input:Input,secret?:string){
  ])
  const receipt=result.results[0] as ErasureReceipt|undefined
  if(!receipt)throw new Refusal('The erasure receipt is unavailable',503)
- return {erased:!!receipt.completed_at,unconfirmedCopies:receipt.unconfirmed_copies,pendingRemoval:pending.results as Removal[]}
+ return {erased:!!receipt.completed_at,unconfirmedCopies:receipt.unconfirmed_copies,pendingRemoval:pending.results as Removal[],
+  ...(kept.length&&{companyFiles:kept,companyFilesNote:'This person sent the same file as these. They stay, because they were stored here with a permission before the answer. Erase one with its assetId if it did come from this person.'})}
 }

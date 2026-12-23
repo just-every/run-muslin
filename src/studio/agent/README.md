@@ -454,7 +454,7 @@ For anything else choose **one** of these `tools/call` examples. Replace the syn
 {"name":"muslin.proof.erase","arguments":{"payload":{"requestId":"request-42"},"idempotency_key":"erase-request-42"}}
 ```
 
-Check `erased`. For a participant, follow every `pendingRemoval` and report `unconfirmedCopies` separately. Local erasure cannot recall downloads. A changed selection or storage error requires a fresh check of the subject and receipts. Never split the operation, discard history or change keys to retry. An erased write returns `subject_erased` during its remaining replay window. Keep polling `muslin.events.list` with `after` set to the last cursor, including on empty pages, until an empty page repeats the cursor.
+Check `erased`. For a participant, follow every `pendingRemoval` and report `unconfirmedCopies` separately. `companyFiles` lists files the company had stored with its own permission before the participant sent the same one. They stay. Local erasure cannot recall downloads. A changed selection or storage error requires a fresh check of the subject and receipts. Never split the operation, discard history or change keys to retry. An erased write returns `subject_erased` during its remaining replay window. Keep polling `muslin.events.list` with `after` set to the last cursor, including on empty pages, until an empty page repeats the cursor.
 
 ### Local check, 2026-12-20 22:43 UTC
 
