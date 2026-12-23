@@ -69,9 +69,11 @@ test('a customer’s permission names what only they can add', async t => {
 
   const pair = await download({ cutId, ...newsletter })
   assert.deepEqual([pair.status, pair.field], [403, 'handoffs'])
-  assert.equal(pair.error, 'The permission from Dana Okafor (You may use this on your website) lists nothing under "Allow copies for destination/recipient pairs". '
-    + 'This copy needs "Partner newsletter/Kim Partner" there. Only Dana Okafor can allow that: ask them in a new request, then make the version again from their new yes.')
-  for (const [key, field, label] of [['channel', 'channels', 'Channels'], ['publisher', 'publishers', 'Publisher'], ['audience', 'audiences', 'Audience'], ['purpose', 'purposes', 'Purpose'], ['territory', 'territories', 'Territory']]) {
+  assert.equal(pair.error, 'The permission from Dana Okafor (You may use this on your website) lists nothing under "Who else may get the file". '
+    + 'This copy needs "Partner newsletter/Kim Partner" there. Only Dana Okafor can allow that. In Stories, open their request, choose Copy into a new request, add this and ask them. '
+    + 'Then make the version again from their new yes.')
+  // The fields as the new request names them, because that is where they are asked.
+  for (const [key, field, label] of [['channel', 'channels', 'Where'], ['publisher', 'publishers', 'Shown by'], ['audience', 'audiences', 'To whom'], ['purpose', 'purposes', 'What for'], ['territory', 'territories', 'In which countries']]) {
     const refused = await download({ cutId, ...newsletter, [key]: 'other' })
     assert.deepEqual([refused.status, refused.field], [403, field])
     assert.ok(refused.error.includes(`lists "${scope[key]}" under "${label}". This copy needs "other" there.`), refused.error)
