@@ -387,14 +387,15 @@ export async function confirmRecord(db: Db, actor: string, input: Record<string,
 }
 
 /** The permissions a person can read and stand behind in the studio, with the words they are about. */
-export async function recordedPermissions(db: Db, actor: string, input: Record<string, unknown>) {
+export async function recordedPermissions(db: Db, actor: string, input: Record<string, unknown>, noElsewhere: NoElsewhere) {
   const request = await owned(db, actor, input.requestId)
   const sources = await rows<SourceRow>(db, "SELECT * FROM proof_sources WHERE request_id = ? ORDER BY created_at, rowid", request.id)
-  const page = await pageAnswer(db, request.id)
   return {
     requestId: request.id,
     records: (await Promise.all(sources.map(async source => {
       const evidence = unpack<SourceEvidence>(source.evidence), records = await yesRecords(db, request.id, source.id)
+      if (!records.length) return []
+      const noes = await laterNoes(db, request.id, source.id, noElsewhere)
       return records.map(record => ({
         recordId: record.id, sourceId: source.id, words: evidence.originalText, recording: !!source.original,
         own: isHolder(record, unpack<Specification>(request.specification).participant.name),
@@ -403,19 +404,21 @@ export async function recordedPermissions(db: Db, actor: string, input: Record<s
         language: record.language, scope: record.scope, revision: record.revision,
         recordedAt: new Date(record.at).toISOString(), confirmed: record.confirmedAt !== null,
         replaced: records.some(other => other.version > record.version && change(record, other) === "ends"),
-        withdrawnAt: takenBack(page, record.scope).map(at => new Date(at).toISOString()),
+        withdrawnAt: takenBack(noes.page, record.scope).map(at => new Date(at).toISOString()),
+        // Somebody said no since this yes was given, or without a date that shows it was before.
+        refusedSince: noes.after(record).length > 0,
       }))
     }))).flat(),
   }
 }
 
 /** The requests that hold a yes somebody wrote down, and whether one of them still waits for a person to read it. */
-export async function writtenYes(db: Db, actor: string) {
+export async function writtenYes(db: Db, actor: string, noElsewhere: NoElsewhere) {
   const held = await rows<{ request_id: string }>(db, `SELECT DISTINCT g.request_id FROM proof_grants g JOIN proof_requests r ON r.id=g.request_id
     WHERE r.owner=? AND g.subject LIKE 'source:%' AND json_extract(g.evidence,'$.outcome')='granted'`, actor)
   return new Map(await Promise.all(held.map(async ({ request_id }): Promise<[string, "waits" | "confirmed" | "ended"]> => {
-    const standing = (await recordedPermissions(db, actor, { requestId: request_id })).records.filter(record =>
-      record.own && record.outcome === "granted" && !record.replaced && !record.withdrawnAt.some(at => at > record.recordedAt))
+    const standing = (await recordedPermissions(db, actor, { requestId: request_id }, noElsewhere)).records.filter(record =>
+      record.own && record.outcome === "granted" && !record.replaced && !record.refusedSince)
     return [request_id, standing.some(record => !record.confirmed) ? "waits" : standing.length ? "confirmed" : "ended"]
   })))
 }
@@ -464,38 +467,82 @@ async function pageAnswer(db: Db, requestId: string): Promise<PageAnswer | null>
 const takenBack = (page: PageAnswer | null, use: Use) => (page?.withdrawn ?? []).filter(({ choice }) => choice === "private_intake" ||
   page!.choices.some(offered => offered.id === choice && !useMismatch(offered.scope, use))).map(({ at }) => at)
 
+/** When the customer refused this use on their page. */
+const refusedOnPage = (page: PageAnswer | null, use: Use) =>
+  page && (page.outcome === "declined" || page.refused.some(term => !useMismatch(term.scope, use))) ? [page.at] : []
+
+/** A no in a letter or a call about other words of the same person. */
+interface OtherNo { sourceId: string; scope: Scope; at: number }
+
+const otherNoes = async (db: Db, requestId: string): Promise<OtherNo[]> => (await rows<{ subject: string; scope: string; at: number }>(db, `
+  SELECT subject, json_extract(evidence, '$.scope') AS scope, created_at AS at FROM proof_grants WHERE request_id = ? AND subject LIKE 'source:%'
+    AND json_extract(evidence, '$.outcome') = 'declined' AND json_extract(evidence, '$.revision') IS NULL`, requestId))
+  .map(row => ({ sourceId: row.subject.slice("source:".length), scope: unpack<Scope>(row.scope), at: row.at }))
+
+/** The latest a yes can have been given. Words that were sent carry their own date, and an agent can write them down
+ *  long after. A no from the time between them came after the yes. */
+const givenBy = (record: { at: number }, source: { answer_id: string | null; evidence: string }) => source.answer_id ? record.at
+  : Math.min(record.at, Date.parse(unpack<SourceEvidence>(source.evidence).capturedAt ?? "") || record.at)
+
+/** The latest this person can have said no to everything on another request or in a record from another product, or null.
+ *  The studio knows, this module does not. */
+export type NoElsewhere = (requestId: string) => Promise<number | null>
+
+/** Every no from the time after a recorded yes, wherever it was given, but for the reviews of one piece and later records of the same words. */
+async function laterNoes(db: Db, requestId: string, sourceId: string, noElsewhere: NoElsewhere) {
+  const [source, page, others, elsewhere] = await Promise.all([
+    db.prepare("SELECT answer_id, evidence FROM proof_sources WHERE id = ? AND request_id = ?").bind(sourceId, requestId)
+      .first<{ answer_id: string | null; evidence: string }>(),
+    pageAnswer(db, requestId), otherNoes(db, requestId), noElsewhere(requestId),
+  ])
+  const given = (record: { at: number }) => source ? givenBy(record, source) : record.at
+  const after = (record: { at: number; scope: Scope }) => [
+    ...takenBack(page, record.scope), ...refusedOnPage(page, record.scope), ...elsewhere === null ? [] : [elsewhere],
+    ...others.filter(other => other.sourceId !== sourceId && !useMismatch(other.scope, record.scope)).map(other => other.at),
+  ].filter(at => at >= given(record))
+  return { page, given, after }
+}
+
 /** Uses that rest on a recorded yes. Each one is a yes of its own: what came after it ends or shortens it, and nothing before. */
 export async function recordedTerms(
-  db: Db, binding: { request_id: string; source_id: string }, participant: string, review: StudioReview | null,
+  db: Db, binding: { request_id: string; source_id: string }, participant: string, review: StudioReview | null, noElsewhere: NoElsewhere,
 ) {
-  const [all, page, reviews] = await Promise.all([
-    yesRecords(db, binding.request_id, binding.source_id), pageAnswer(db, binding.request_id),
-    studioReviews(db, binding.request_id, participant, review),
+  const all = await yesRecords(db, binding.request_id, binding.source_id)
+  if (!all.some(record => record.outcome === "granted" && record.confirmedAt !== null)) return []
+  const [noes, reviews] = await Promise.all([
+    laterNoes(db, binding.request_id, binding.source_id, noElsewhere), studioReviews(db, binding.request_id, participant, review),
   ])
   const records = all.filter(record => !record.revision ||
     (record.revision.id === review?.revision.id && record.revision.version === review.revision.version))
   return records.flatMap(record => {
     if (record.outcome !== "granted" || record.confirmedAt === null || !isHolder(record, participant)) return []
-    const newer = records.filter(other => other.version > record.version)
-    const intake = (page?.withdrawn ?? []).filter(item => item.choice === "private_intake").map(item => item.at)
+    const newer = records.filter(other => other.version > record.version), given = noes.given(record)
+    const intake = (noes.page?.withdrawn ?? []).filter(item => item.choice === "private_intake").map(item => item.at)
     const held = [
-      ...takenBack(page, record.scope),
-      ...page && (page.outcome === "declined" || page.refused.some(term => !useMismatch(term.scope, record.scope))) ? [page.at] : [],
+      ...noes.after(record),
       ...reviews.flatMap(decision => [
         ...decision.withdrawn.filter(([id]) => decision.choices.some(term => term.id === id && !useMismatch(term.scope, record.scope))).map(([, at]) => at),
         ...decision.row.outcome !== "confirmed" && (!decision.offered.length ||
           decision.offered.some(term => !useMismatch(term.scope, record.scope))) ? [decision.row.created_at] : [],
-      ]),
-    ].filter(at => at >= record.at)
+      ]).filter(at => at >= given),
+    ]
     const changed = newer.filter(other => change(record, other) === "ends").map(other => other.at)
     const reason = intake.length ? "Participant withdrew or narrowed private intake"
       : held.length ? "Participant withdrew or declined this use after the recorded yes"
         : changed.length ? "A later authority record changed this use" : null
+    const first = Math.min(...intake, ...held, ...changed)
     return [{
       record, period: period(record, newer),
-      restriction: reason && { reason, at: Math.min(...intake, ...held, ...changed) },
+      // A no without a date ends it from the start.
+      restriction: reason && { reason, at: first === Infinity ? record.at : first },
     }]
   })
+}
+
+/** Whether a yes written down now for these words would come before a no that is already here, so that it opens nothing. */
+export async function refusedSince(db: Db, requestId: string, sourceId: string, scope: Scope, noElsewhere: NoElsewhere) {
+  const { after } = await laterNoes(db, requestId, sourceId, noElsewhere)
+  return after({ scope, at: now() }).length > 0
 }
 
 /** These grants come from the exact original answer or an authentic review of the exact excerpt. */

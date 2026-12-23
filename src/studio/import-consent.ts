@@ -3,7 +3,7 @@ import type {PermissionEvidence,SourceAsset} from './move/model.ts'
 import {tookAllBack} from './proof/data.ts'
 import {hash,Refusal,type Input,type Store} from './store.ts'
 
-const isNo=({decision}:PermissionEvidence)=>decision==='declined'||decision==='withdrawn'
+export const isNo=({decision}:PermissionEvidence)=>decision==='declined'||decision==='withdrawn'
 // What a collector's consent column holds when the person did not agree. Any other word settles nothing.
 const collectorNo=/^\W*(no|false|declined?|denied|refused?|rejected|withdrawn|revoked|opt(ed)?[ -]?out)\W*$/i
 export const collectorSaysNo=({legacyConsent}:SourceAsset)=>collectorNo.test(legacyConsent?.choice??'')
@@ -67,7 +67,7 @@ export const contactKeys=(value:string)=>{
  return found.length?found:[value.trim().toLowerCase()]
 }
 export const plain=(value?:string)=>value?.normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ')
-const people=({source,permissions}:ImportState)=>[source.contributor?.email,source.contributor?.name,...permissions.map(entry=>entry.authority)]
+export const people=({source,permissions}:ImportState)=>[source.contributor?.email,source.contributor?.name,...permissions.map(entry=>entry.authority)]
 
 /** The addresses of whoever gave this record. Proof that names nobody belongs to whoever answered for it. */
 export const giverAddresses=({kind,contributor}:SourceAsset,permissions:readonly{authority?:string}[])=>[...new Set(
@@ -80,8 +80,8 @@ export async function erasedAddress(store:Store,found:string[]){
  return !!await store.db.prepare('SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(markers)).first()
 }
 
-/** Kept when an older archive is put back that knows nothing of this person's stop, or that they were asked. */
-export const personMark=async(kind:'stopped'|'asked',address:string)=>kind+'_'+await hash(new TextEncoder().encode(`muslin-${kind}-address/1\n${address}`))
+/** Kept when an older archive is put back that knows nothing of this person's stop, their no to everything, or that they were asked. */
+export const personMark=async(kind:'stopped'|'refused'|'asked',address:string)=>kind+'_'+await hash(new TextEncoder().encode(`muslin-${kind}-address/1\n${address}`))
 async function marked(store:Store,kind:'stopped'|'asked',found:string[]){
  const marks=await Promise.all(found.map(address=>personMark(kind,address)))
  return !!marks.length&&!!await store.db.prepare('SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(marks)).first()

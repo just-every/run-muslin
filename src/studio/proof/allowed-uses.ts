@@ -11,15 +11,25 @@ interface Yes {
 const sameUse = (one: Scope, other: Scope) =>
   (["publisher", "purpose", "channel", "territory", "audience"] as const).every(field => one[field] === other[field])
 
-/** The uses somebody declined in a letter or a call, as the newest record of each says. Only what holds for everything
- *  they gave: a no for one of several sources or for one exact piece leaves the use standing for the rest. */
+/** The uses somebody declined in a letter or a call. A yes written down since ends the no once a person stands behind it.
+ *  Only what holds for everything they gave: a no for one of several sources or for one exact piece leaves the use
+ *  standing for the rest. */
 async function noByLetter(db: Db, requestId: string) {
-  const found = await rows<{ scope: string }>(db, `WITH given AS (SELECT 'source:' || id AS subject FROM proof_sources WHERE request_id = ?1 AND answer_id IS NOT NULL)
-    SELECT json_extract(g.evidence, '$.scope') AS scope FROM proof_grants g
-    WHERE g.request_id = ?1 AND g.subject IN given AND json_extract(g.evidence, '$.outcome') = 'declined' AND json_extract(g.evidence, '$.revision') IS NULL
-      AND g.version = (SELECT MAX(version) FROM proof_grants WHERE request_id = g.request_id AND subject = g.subject AND scope_key = g.scope_key)
-    GROUP BY g.scope_key HAVING count(*) = (SELECT count(*) FROM given)`, requestId)
-  return found.map(row => unpack<Scope>(row.scope))
+  const [given, records] = await Promise.all([
+    rows<{ subject: string }>(db, "SELECT 'source:' || id AS subject FROM proof_sources WHERE request_id = ? AND answer_id IS NOT NULL", requestId),
+    rows<{ id: string; subject: string; use: string; outcome: string; scope: string }>(db, `SELECT id, subject, scope_key AS use,
+      json_extract(evidence, '$.outcome') AS outcome, json_extract(evidence, '$.scope') AS scope FROM proof_grants
+      WHERE request_id = ? AND json_extract(evidence, '$.revision') IS NULL ORDER BY version DESC`, requestId),
+  ])
+  const refused = new Map<string, Scope[]>()
+  for (const { subject } of given) for (const no of records.filter(record => record.subject === subject && record.outcome === "declined")) {
+    const since = records.slice(0, records.indexOf(no)).filter(record => record.subject === subject && record.use === no.use)
+    if (since.some(record => record.outcome === "declined")) continue
+    if (since.length && (await rows(db, "SELECT 1 FROM proof_grant_confirmations WHERE grant_id IN (SELECT value FROM json_each(?)) LIMIT 1",
+      JSON.stringify(since.map(record => record.id)))).length) continue
+    refused.set(no.use, [...refused.get(no.use) ?? [], unpack<Scope>(no.scope)])
+  }
+  return [...refused.values()].filter(noes => noes.length === given.length).map(([scope]) => scope)
 }
 
 /** Whether a use that ended keeps another yes to the same use closed too, as the permission check does. Where that

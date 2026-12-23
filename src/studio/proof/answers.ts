@@ -148,7 +148,7 @@ export async function submitAnswer(
   }
   const existing = await getAnswer(db, request.id, link.review_id)
   if (existing) return replay(existing)
-  if (holdsPrivateLink(originalText)) {
+  if (holdsPrivateLink(originalText) || holdsPrivateLink(nameAs)) {
     return invalid("Your words hold a private link. Whoever reads it could answer for you. Take the link out and send them again.")
   }
   const original = upload ? await storeOriginal(binding, request.id, upload) : null

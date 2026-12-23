@@ -3994,7 +3994,7 @@
       "executable": false
     },
     "tests/custody.test.mjs": {
-      "sha256": "0694b9bd10db7003b939a0b12c7cffd97441b2a31dd6c4c4b6cf752280469756",
+      "sha256": "dd009b456ed774e5ec115978f201b13f435ef19bbdbb81678da6ccf0f844ba9a",
       "executable": false
     },
     "tests/customer-answers.test.mjs": {

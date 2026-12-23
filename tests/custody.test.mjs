@@ -547,6 +547,50 @@ test('a no by letter holds for its source after an older backup, until a newer l
  await assert.rejects(transfer(restored.store,'archive.restore',{stops:{...stops,letters:[{id:'x',scope:'no'}]}},crypto.randomUUID()),/Nothing was changed/)
 })
 
+test('an end date, a no elsewhere and the notices to the agent hold when an older backup returns',async t=>{
+ const f=await fixture(t),dated=await contribute(f,'dated',wav(17)),asset=await f.studio('asset.ingest',assetRefs(dated))
+ // This one said yes by mail, and the owner confirmed it.
+ const by=(on,requestId,key,capturedAt)=>on.operate('proof.source.attach',{requestId,key,kind:'business_evidence',text:'Mailed words '+key,speaker:name,sourceRef:'Mail 1',custodian:'Owner',capturedAt,identityEvidence:'Known address'})
+ const yes=(on,requestId,sourceId,scope=site,language='Fine for the website.',expectedVersion=0)=>on.operate('rights.record_evidence',{requestId,subject:{kind:'source',id:sourceId},key:'yes-'+sourceId,expectedVersion,
+  authority:{holder:name,capacity:'Writer',evidence:'Private mail'},outcome:'granted',language,scope})
+ const confirm=(on,id)=>on.sqlite.prepare("INSERT INTO proof_grant_confirmations VALUES(?,'owner',1)").run(id)
+ const {requestId}=await prepare(f,'mailed'),{sourceId}=await by(f,requestId,'one','2026-12-01T09:00:00.000Z')
+ confirm(f,(await yes(f,requestId,sourceId)).id)
+ const mailed=await f.studio('asset.ingest',{requestId,sourceId})
+ const file=join(await mkdtemp(join(tmpdir(),'muslin-dates-')),'backup.sqlite')
+ t.after(()=>rm(dirname(file),{recursive:true}))
+ f.sqlite.prepare('VACUUM INTO ?').run(file)
+ const endsAt=new Date(Date.now()+86_400_000).toISOString()
+ await yes(f,dated.requestId,dated.sourceId,{...site,endsAt},'Until tomorrow.')
+ const other=await f.operate('proof.request.prepare',{key:'other',participant:{name,contact:'Mailed@example.test'},prompts:['And now?'],recordingTerms:'Private.',choices:[]})
+ assert.equal((await submit(f,other.packet.url,'answer',{name,outcome:'declined',choices:[],recordingAccepted:false})).status,200)
+ f.sqlite.prepare("INSERT INTO studio_agent_notices(answer_id,since,state,at) SELECT id,created_at,'sent',created_at FROM proof_answers").run()
+ const {stops}=await transfer(f.store,'archive.export',{stops:true})
+ for(const word of [name,'Private mail','Until tomorrow','Mailed words','@example.test',site.attribution])assert.ok(!JSON.stringify(stops).includes(word),word)
+
+ const restored=fixtureOn(new DatabaseSync(file,{enableForeignKeyConstraints:true}))
+ t.after(()=>restored.sqlite.close())
+ const allowed=async(on,{id},more)=>(await on.studio('rights.check',{...site,...more,assetId:id})).allowed
+ const ends=async()=>(await restored.studio('grant.find',{assetId:asset.id})).items.map(grant=>grant.endsAt??null)
+ assert.deepEqual([await allowed(restored,mailed),await ends()],[true,[null]])
+ assert.match((await approvalSummary(restored.store,'archive.restore',{stops},{kind:'archive',id:'stops'})).items.join(),/uses that end earlier 1/)
+ const put=()=>transfer(restored.store,'archive.restore',{stops},crypto.randomUUID())
+ assert.equal((await put()).added.dates,1)
+ assert.deepEqual([await allowed(f,asset),await allowed(restored,asset),await ends(),await allowed(f,mailed),await allowed(restored,mailed)],[true,true,[endsAt],false,false])
+ assert.equal(restored.sqlite.prepare("SELECT count(*) AS n FROM studio_agent_notices WHERE state='sent'").get().n,1)
+ assert.equal((await put()).added.dates,0)
+ // The other request is not in this backup. An older mail that is written down here now is still from before their no, and a newer one is not.
+ for(const [key,capturedAt,open] of [['two','2026-12-02T09:00:00.000Z',false],['three',new Date().toISOString(),true]]){
+  const source=await by(restored,requestId,key,capturedAt)
+  confirm(restored,(await yes(restored,requestId,source.sourceId)).id)
+  assert.equal(await allowed(restored,await restored.studio('asset.ingest',{requestId,sourceId:source.sourceId})),open,key)
+ }
+ // Lists saved before this version name neither.
+ const {dates:_dates,agentMail:_agentMail,...earlier}=stops
+ assert.equal((await transfer(restored.store,'archive.restore',{stops:earlier},crypto.randomUUID())).inForce,true)
+ await assert.rejects(transfer(restored.store,'archive.restore',{stops:{...stops,dates:stops.dates.map(row=>({...row,endsAt:'soon'}))}},crypto.randomUUID()),/Nothing was changed/)
+})
+
 test('an imported no without a clear date stands until a yes that is known to be later',()=>{
  const says=(date,recordedAt)=>saysNo({source:{legacyConsent:{choice:'No',date}},permissions:[{id:'mail',version:1,action:'publication',decision:'allowed',recordedAt}]})
  for(const date of ['2026-04-03','3/4/2026',undefined])assert.equal(says(date,'2024-01-05T00:00:00.000Z'),true,String(date))

@@ -7,6 +7,8 @@ import {eligibleGrants,notRefused,permissions} from './permissions.ts'
 import type {AnswerEvidence} from './proof/answers.ts'
 import {digest,json,unpack} from './proof/data.ts'
 import type {Specification} from './proof/terms.ts'
+import {everyNo} from './no-elsewhere.ts'
+import {dateRecords,dates,newDates} from './stop-dates.ts'
 import {letterRecords,letters,missingLetters,readable} from './stop-letters.ts'
 import {Refusal,Store,type Input} from './store.ts'
 
@@ -32,6 +34,8 @@ const newer={
  letters,
  takenBack:`SELECT id,revoked_at AS at FROM agent_door_standing_approvals WHERE revoked_at IS NOT NULL`,
  ownerMail:`SELECT withdrawal_id AS id,CASE state WHEN 'sent' THEN 'sent' ELSE 'uncertain' END AS state,at FROM studio_withdrawal_notices WHERE state<>'due'`,
+ agentMail:`SELECT coalesce(answer_id,withdrawal_id) AS id,CASE state WHEN 'sent' THEN 'sent' ELSE 'uncertain' END AS state,since,at FROM studio_agent_notices WHERE state<>'due'`,
+ dates,
 } as const
 type Name=keyof typeof lists
 type Later=keyof typeof newer|'closed'
@@ -61,15 +65,17 @@ export async function readStops(store:Store):Promise<Stops>{
  for(const row of granted)if(!stand.has(row))closed.push({id:row.id,at:madeAt,assetId:row.assetId,channel:'*'})
  // Somebody asked after the archive was made has no record in it. A mark still says that they were asked, or said stop.
  const marks=new Map(found.erased.map(row=>[row.id,row]))
- const mark=async(kind:'stopped'|'asked',address:string)=>{
-  const id=await personMark(kind,address)
-  if(!marks.has(id))marks.set(id,{id,at:madeAt})
+ const mark=async(kind:'stopped'|'refused'|'asked',address:string,at=madeAt)=>{
+  const id=await personMark(kind,address),known=marks.get(id)
+  if(!known||kind==='refused'&&String(known.at)<at)marks.set(id,{id,at})
  }
  for(const {contact,stopped,asked} of people.results)for(const address of addresses(String(contact??''))){
   if(stopped)await mark('stopped',address)
   if(asked)await mark('asked',address)
  }
  for(const address of noByAddress(await importStates(store)).keys())await mark('stopped',address)
+ // With its time, because a yes by mail from after it stands.
+ for(const {found:whose,at} of await everyNo(store.db))for(const address of whose)await mark('refused',address,at<Infinity?new Date(at).toISOString():madeAt)
  return {schema,madeAt,...found,closed,erased:[...marks.values()]}
 }
 
@@ -77,7 +83,8 @@ function checked(value:unknown):Stops{
  const list=value as Stops
  const whole=(rows?:Row[])=>Array.isArray(rows)&&rows.every(row=>row&&typeof row==='object'&&typeof row.id==='string')
  if(!list||typeof list!=='object'||list.schema!==schema||Number.isNaN(Date.parse(list.madeAt))
-  ||!(Object.keys(lists) as Name[]).every(name=>whole(list[name]))||!later.every(name=>list[name]===undefined||whole(list[name]))||!(list.letters??[]).every(({scope})=>readable(scope)))
+  ||!(Object.keys(lists) as Name[]).every(name=>whole(list[name]))||!later.every(name=>list[name]===undefined||whole(list[name]))||![...list.letters??[],...list.dates??[]].every(({scope})=>readable(scope))
+  ||!(list.dates??[]).every(({startsAt,endsAt})=>typeof endsAt==='string'&&!Number.isNaN(Date.parse(endsAt))&&(startsAt===null||typeof startsAt==='string'&&!Number.isNaN(Date.parse(startsAt)))))
   throw new Refusal('Check stops: send the whole list that archive.export with stops:true returned. Nothing was changed')
  return list
 }
@@ -113,7 +120,7 @@ export async function applyStops(store:Store,input:Input,secret?:string){
   return db.prepare(`INSERT OR IGNORE INTO proof_answers(id,request_id,link_id,review_id,fingerprint,outcome,evidence,original,created_at) VALUES(?,?,?,?,?,'declined',?,NULL,?)`)
    .bind(row.id,row.requestId,row.linkId,row.reviewId,await digest(json({outcome:'declined',evidence,original:null})),json(evidence),row.at)
  }))
- const refused=await letterRecords(db,rows('letters'),store.actor,kept)
+ const [refused,shortened]=await Promise.all([letterRecords(db,rows('letters'),store.actor,kept),dateRecords(db,rows('dates'),store.actor,kept)])
  const [withdrawn,,removed,stopped,closed,sent,,,takenBack]=await db.batch([
   db.prepare(each(`INSERT OR IGNORE INTO studio_records SELECT ${v('id')},'withdrawal',?,${v('at')},
    json_patch(json_object('grantId',${v('grantId')},'assetId',${v('assetId')},'channel',${v('channel')},'at',${v('since')}),?) FROM s
@@ -139,7 +146,10 @@ export async function applyStops(store:Store,input:Input,secret?:string){
   // The owner was already written to about these withdrawals.
   db.prepare(each(`INSERT INTO studio_withdrawal_notices(withdrawal_id,state,attempts,at,reason) SELECT w.id,${v('state')},1,${v('at')},NULL
    FROM s JOIN proof_withdrawals w ON w.id=${v('id')} WHERE true ON CONFLICT(withdrawal_id) DO UPDATE SET state=excluded.state,at=excluded.at WHERE state='due'`)).bind(rows('ownerMail')),
-  ...answers,...refused,
+  // So was the agent, about these and about answers.
+  db.prepare(each(`INSERT OR IGNORE INTO studio_agent_notices(answer_id,withdrawal_id,since,state,attempts,at) SELECT a.id,w.id,${v('since')},${v('state')},1,${v('at')}
+   FROM s LEFT JOIN proof_answers a ON a.id=${v('id')} LEFT JOIN proof_withdrawals w ON w.id=${v('id')} WHERE (a.id IS NULL)<>(w.id IS NULL)`)).bind(rows('agentMail')),
+  ...answers,...refused,...shortened,
  ])
  // What the lists above did not close is still open here, so it ends with a withdrawal of its own.
  const uses=await openUses(store,list)
@@ -157,7 +167,7 @@ export async function applyStops(store:Store,input:Input,secret?:string){
   :' notHere counts what this backup does not hold. That is right for things made after it. Keep this list too: a later backup may hold them.'
  return {
   inForce:left.requests+left.records===0,madeAt:list.madeAt,notHere,stillHere,
-  added:{withdrawals:withdrawn.meta.changes,removals:removed.meta.changes,participantStops:stopped.meta.changes,declined:answers.length,letters:refused.length,closedLinks:closed.meta.changes,sentMail:sent.meta.changes,takenBack:takenBack.meta.changes,closedUses:ended.meta.changes},
+  added:{withdrawals:withdrawn.meta.changes,removals:removed.meta.changes,participantStops:stopped.meta.changes,declined:answers.length,letters:refused.length,dates:shortened.length,closedLinks:closed.meta.changes,sentMail:sent.meta.changes,takenBack:takenBack.meta.changes,closedUses:ended.meta.changes},
   erased:forgotten.erased,pendingRemoval:forgotten.pendingRemoval,left,queued,
   next:left.requests+left.records?'People erased since are still here. Send the same list again until inForce is true, and open nothing before.'
    :'What was stopped and erased by madeAt and is in this backup holds here again.'+unknown
@@ -176,6 +186,7 @@ const places={
  closedLinks:`SELECT id FROM proof_links`,
  sent:`SELECT id FROM proof_transport`,
  letters:`SELECT id FROM proof_grants`,
+ dates:`SELECT id FROM proof_grants`,
 } as const satisfies Partial<Record<Name|Later,string>>
 async function missing(store:Store,list:Stops){
  const names=Object.keys(places) as (keyof typeof places)[]
@@ -201,7 +212,8 @@ export async function newHere(store:Store,value:Input){
   count('takenBack',`EXISTS(SELECT 1 FROM agent_door_standing_approvals WHERE id=${v('id')} AND revoked_at IS NULL)`),
   store.db.prepare(missingLetters).bind(JSON.stringify(list.letters??[])),
  ])).map(({results})=>results[0].n)
- return {withdrawals,answersWithdrawn,declined,letters,closed,closedLinks,removals,sent,takenBack}
+ const dates=(await newDates(store.db,JSON.stringify(list.dates??[]))).length
+ return {withdrawals,answersWithdrawn,declined,letters,dates,closed,closedLinks,removals,sent,takenBack}
 }
 async function erasedButHere(store:Store,list:Stops){
  const marks=new Set(list.erased.map(row=>row.id)),again=new Set(list.erasedRequests.map(row=>row.id))
@@ -245,7 +257,8 @@ async function forgetAgain(store:Store,input:Input,list:Stops,secret?:string){
  const left={requests:Math.max(0,present.length-2),records:targets.length-now.length}
  // Only then the marks: they must not make a person look erased who is still here.
  if(!left.requests&&!left.records)await db.batch([
-  db.prepare(`INSERT OR IGNORE INTO studio_erased SELECT json_extract(value,'$.id'),json_extract(value,'$.at') FROM json_each(?)`).bind(JSON.stringify(list.erased)),
+  db.prepare(`INSERT INTO studio_erased SELECT json_extract(value,'$.id'),json_extract(value,'$.at') FROM json_each(?) WHERE true
+   ON CONFLICT(asset_id) DO UPDATE SET erased_at=excluded.erased_at WHERE asset_id GLOB 'refused_*' AND excluded.erased_at>erased_at`).bind(JSON.stringify(list.erased)),
   db.prepare(`INSERT OR IGNORE INTO proof_erased_digests SELECT json_extract(value,'$.id') FROM json_each(?)`).bind(JSON.stringify(list.erasedDigests)),
   db.prepare(`INSERT OR IGNORE INTO proof_erased_requests SELECT json_extract(value,'$.id'),json_extract(value,'$.at'),json_extract(value,'$.completedAt'),json_extract(value,'$.unconfirmedCopies') FROM json_each(?)`).bind(JSON.stringify(list.erasedRequests)),
  ])

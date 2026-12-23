@@ -1,9 +1,11 @@
 import {dispatchable,letter,type Packet} from './proof/requests.ts'
 import {proof} from './proof/index.ts'
-import {confirmRecord,recordedPermissions} from './proof/rights.ts'
+import {confirmRecord,recordedPermissions,refusedSince} from './proof/rights.ts'
+import type {Scope} from './proof/terms.ts'
 import {active,paused} from './admission.ts'
 import {agentAdmission} from './agent/native.ts'
 import {importedNo,leaveOut,refuseAfterNo,saidStop,wasErased} from './import-consent.ts'
+import {noElsewhere} from './no-elsewhere.ts'
 import {requestsByContact,requestsOfOthers} from './imported.ts'
 import {requestState} from './request-state.ts'
 import {companyName} from './viewer.ts'
@@ -56,14 +58,18 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  if(action==='rights.recorded'||action==='rights.confirm_evidence'){
   if(agentAdmission(input))throw new Refusal('Only a person signed in to the studio can say that a recorded yes is the customer\'s',403)
   const db=env.DB.withSession('first-primary')
-  return action==='rights.recorded'?recordedPermissions(db,store.actor,input):confirmRecord(db,store.actor,input,store.actor)
+  return action==='rights.recorded'?recordedPermissions(db,store.actor,input,noElsewhere(db)):confirmRecord(db,store.actor,input,store.actor)
  }
  if(action==='rights.record_evidence'){
   // An agent can write down what it says a customer said. It becomes a yes when a person said so, by hand or by approving that call.
   const agent=agentAdmission(input),person=agent?agent.approvers[0]?.id:store.actor
-  const saved=await perform(action,input) as {id:string;evidence:{outcome:string}}
+  const saved=await perform(action,input) as {id:string;subject:string;evidence:{outcome:string;scope:Scope}}
   if(saved.evidence.outcome!=='granted')return saved
-  if(person)await confirmRecord(env.DB.withSession('first-primary'),store.actor,{requestId:input.requestId,recordId:saved.id},person)
+  const db=env.DB.withSession('first-primary'),requestId=String(input.requestId)
+  if(person)await confirmRecord(db,store.actor,{requestId,recordId:saved.id},person)
+  const [kind,sourceId]=saved.subject.split(/:(.*)/s)
+  if(kind==='source'&&await refusedSince(db,requestId,sourceId,saved.evidence.scope,noElsewhere(db)))return {...saved,confirmed:!!person,refusedSince:true,
+   next:'This opens nothing. This person said no after the date of these words, on this or another request, or in an imported record without a clear date. If they said yes again since, attach that newer mail or letter with proof.source.attach and its own capturedAt, and record the yes for it. If the no stands in an imported record without a clear date, import their yes as a later version of the same evidence first'}
   return {...saved,confirmed:!!person,next:person?'With proof.source.attach\'s sourceId and no receiptId, asset.ingest takes these words for a card. Words from the customer\'s own page keep their receiptId'
    :'This is on record and opens no use yet. Ask the owner to read it: they open '+env.AUTH_ORIGIN+'/app?view=stories&request='+input.requestId+' and press This is their yes'}
  }

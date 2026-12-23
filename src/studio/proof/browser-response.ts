@@ -164,7 +164,7 @@ export const responseScript = String.raw`
         paragraph("To take one of these back, open the link in the mail that asked for it."
           + (r.outcome === "returned" ? " Taking back everything here ends them too." : "")));
     }
-    if (data.places !== undefined && (r.outcome === "returned" || r.outcome === "confirmed")) section.append(...standing(data));
+    if (data.places !== undefined && (r.outcome === "returned" || r.outcome === "confirmed")) section.append(...whereWordsStand(data));
     for (const entry of data.withdrawals) {
       const use = r.choices.find(choice => choice.id === entry.choice);
       const about = entry.choice === "private_intake" ? "everything" : use ? called(use, r.choices) : entry.choice;
@@ -177,7 +177,7 @@ export const responseScript = String.raw`
     return section;
   }
   // What is on record, said as such. A copy nobody wrote down is not known here.
-  function standing(data) {
+  function whereWordsStand(data) {
     const title = node("h3", "Where your words stand");
     if (!data.places) return [title, paragraph("This list cannot be shown right now. Open this page again later, or ask " + data.requester + ".")];
     if (!data.places.length) return [title, paragraph(data.requester + " has written down no place so far. That is not proof that there is none: a copy nobody wrote down is not known here.")];

@@ -1,7 +1,10 @@
 import type { ApprovalSummary } from '../../modules/agent-door/index.ts'
+import { refusedSince } from '../proof/rights.ts'
 import type { describeSend } from '../proof/sending.ts'
+import type { Scope } from '../proof/terms.ts'
 import type { Input, Store } from '../store.ts'
 import { contactKeys, giverAddresses, importStates } from '../import-consent.ts'
+import { noElsewhere } from '../no-elsewhere.ts'
 import { requestsOfOthers, undoSelection } from '../imported.ts'
 import { permissions } from '../permissions.ts'
 import { hereAgain, newHere } from '../stops.ts'
@@ -45,7 +48,7 @@ async function answered(store: Store, requestId: string) {
   return row?.outcomes ? [`The participant answered: ${row.outcomes}`, `Pages, posts and downloads made from it: ${row.places}`] : []
 }
 
-const stopped = { withdrawals: 'withdrawn permissions', answersWithdrawn: 'withdrawals by customers', declined: 'requests declined', letters: 'uses refused by letter',
+const stopped = { withdrawals: 'withdrawn permissions', answersWithdrawn: 'withdrawals by customers', declined: 'requests declined', letters: 'uses refused by letter', dates: 'uses that end earlier',
   closed: 'uses of customers\' pieces to close', closedLinks: 'private links to close', removals: 'placements taken down', sent: 'earlier mails to put on record', takenBack: 'lasting yeses to agents to end' }
 /** A stop list also ends permissions and links for good, so the page says how much it would change here. */
 async function stopsAgain(store: Store, list: Input) {
@@ -108,6 +111,8 @@ async function describeRecord(store: Store, input: Input) {
       const terms = (JSON.parse(evidence).choices as { id: string; language: string }[]).find(item => item.id === choice)
       return `This customer took something back on their own page on ${until(new Date(at).toISOString())}: ${terms ? shown(terms.language) : 'everything they gave'}. A yes from before that no longer counts.`
     }),
+    ...!no && about.kind === 'source' && await refusedSince(store.db, String(input.requestId), String(about.id), scope as unknown as Scope, noElsewhere(store.db))
+      ? ['This yes will not count. This person said no after the date of these words, or in an imported record without a clear date.'] : [],
   ].join('\n\n')
   return { name: person.name, text }
 }

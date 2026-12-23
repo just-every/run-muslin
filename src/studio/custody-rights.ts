@@ -1,6 +1,7 @@
 import {read, LibraryError} from './library/index.ts'
 import {custodyEvidence,participantBytes,type Binding} from './custody-source.ts'
 import {custodyMaterial} from './custody-material.ts'
+import {noElsewhere} from './no-elsewhere.ts'
 import {participantTerms,recordedTerms} from './proof/rights.ts'
 import type {Scope} from './proof/terms.ts'
 import type {Grant} from './rights/index.ts'
@@ -24,6 +25,7 @@ export async function custodyGrants(store:Store,only?:string|string[]):Promise<C
    AND NOT EXISTS(SELECT 1 FROM proof_erased_digests e WHERE e.digest=c.digest)
    AND NOT EXISTS(SELECT 1 FROM proof_erased_requests WHERE request_id=c.request_id)`)
  const bindings=(await query.bind(only===undefined?null:JSON.stringify([only].flat())).all<Binding>()).results
+ const elsewhere=noElsewhere(db)
  return (await Promise.all(bindings.map(async binding=>{
   const {request_id,source_id,answer_id,digest,asset_id,medium,seal}=binding
   const evidence=await custodyEvidence(store.db,request_id,source_id,answer_id)
@@ -40,7 +42,7 @@ export async function custodyGrants(store:Store,only?:string|string[]):Promise<C
   const review=material.revision&&material.review?{revision:material.revision,material:material.review}:null
   const [choices,records]=await Promise.all([
    evidence.answer?participantTerms(db,binding,evidence.answer,review):[],
-   recordedTerms(db,binding,evidence.participant,review),
+   recordedTerms(db,binding,evidence.participant,review,elsewhere),
   ])
   // The ID stands on the terms as they were given. Dates that a later record shortens do not change it, so a card stays up until then.
   const issue=async(terms:{id:string;language:string;scope:Scope;signed:unknown[];exact:boolean;by:string;at:number;reviewed:string|null},
@@ -64,7 +66,8 @@ export async function custodyGrants(store:Store,only?:string|string[]):Promise<C
    ...choices.map(term=>issue({...term.choice,signed:[term.choice,term.confirmed?.id,term.confirmed?.fingerprint],exact:!!term.confirmed,
     by:evidence.answer!.answer.actor.name,at:Math.max(term.recordedAt,term.confirmed?.created_at??0),reviewed:term.confirmed?.id??null},term)),
    ...records.map(({record,...term})=>issue({...record,signed:['recorded',record.id],exact:!!record.revision,
-    by:record.actor,at:Math.max(record.at,record.confirmedAt??0),reviewed:null},term)),
+    // What the customer took back between the record and its confirmation came after their yes.
+    by:record.actor,at:record.at,reviewed:null},term)),
   ])
  }))).flat()
 }

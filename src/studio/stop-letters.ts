@@ -4,11 +4,12 @@ import type {Specification} from './proof/terms.ts'
 // A no from a letter or a call stands in the permission records of one source, not on the customer's page. The stop
 // list carries which use it is about, in the company's own terms, and leaves out who wrote and what they said.
 
-/** The newest record of a use, where that is a no. */
+/** The newest no to a use, where no yes that a person stands behind came after it. */
 export const letters=`SELECT g.id,g.request_id AS requestId,g.subject,s.answer_id AS receiptId,g.scope_key AS scope,g.created_at AS at
  FROM proof_grants g LEFT JOIN proof_sources s ON g.subject='source:'||s.id
  WHERE json_extract(g.evidence,'$.outcome')='declined'
-  AND g.version=(SELECT MAX(version) FROM proof_grants WHERE request_id=g.request_id AND subject=g.subject AND scope_key=g.scope_key)`
+  AND NOT EXISTS(SELECT 1 FROM proof_grants n WHERE n.request_id=g.request_id AND n.subject=g.subject AND n.scope_key=g.scope_key AND n.version>g.version
+   AND (json_extract(n.evidence,'$.outcome')='declined' OR EXISTS(SELECT 1 FROM proof_grant_confirmations WHERE grant_id=n.id)))`
 
 const v=(name:string)=>`json_extract(l.value,'$.${name}')`
 /** The ones not in force here yet. An answer attached again after the backup is another source of the same answer. */
@@ -17,7 +18,8 @@ const missing=`SELECT * FROM (SELECT ${v('id')} AS id,r.id AS requestId,r.specif
    ELSE ${v('subject')} END AS subject
   FROM json_each(?) l JOIN proof_requests r ON r.id=${v('requestId')}) q
  WHERE q.subject IS NOT NULL AND NOT EXISTS(SELECT 1 FROM proof_grants g WHERE g.id=q.id
-  OR g.request_id=q.requestId AND g.subject=q.subject AND g.scope_key=q.scope AND g.created_at>=q.at) ORDER BY q.at`
+  OR g.request_id=q.requestId AND g.subject=q.subject AND g.scope_key=q.scope AND g.created_at>=q.at
+   AND (json_extract(g.evidence,'$.outcome')='declined' OR EXISTS(SELECT 1 FROM proof_grant_confirmations WHERE grant_id=g.id))) ORDER BY q.at`
 export const missingLetters=`SELECT count(*) AS n FROM (${missing})`
 
 export const readable=(scope:unknown)=>{

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import test from 'node:test'
 import { chromium } from '@playwright/test'
+import { refusals } from '../src/studio/no-elsewhere.ts'
 import { heldPolicy } from './agent-crypto.mjs'
 import { fixture, origin } from './studio-worker.mjs'
 
@@ -13,7 +14,7 @@ const scope = { ...use, edits: ['verbatim', 'technical'], attribution: 'Nadia E.
 const day = 86_400_000
 
 async function studio(t) {
-  const f = await fixture(t, ['studio:proof', 'studio:evidence:status', 'studio:evidence:response', 'studio:evidence:rights', 'studio:evidence:source', 'studio:evidence:grant'])
+  const f = await fixture(t, ['studio:proof', 'studio:evidence:status', 'studio:evidence:response', 'studio:evidence:rights', 'studio:evidence:source', 'studio:evidence:grant', 'studio:transfer'])
   await f.upgradeSchema()
   const versions = new Map()
   const prepare = (key, channels = ['website', 'organic']) => f.tool('proof.request.prepare', { key, participant: { name: NAME, contact: key + '@customer.example' }, prompts: ['What changed?'],
@@ -133,6 +134,70 @@ test('what the customer does on their page ends a mailed yes from before, and on
   await f.tool('variant.make', { assetId: asset.id, ...use, channel: 'organic', format: 'contribution' }, f.token, 'studio_refused')
 })
 
+test('no yes by mail stands against a no that is later or has no date, wherever the no was given', async t => {
+  const f = await studio(t)
+  // Said yes by mail on 9 December and the owner confirmed it. Each no below ends that yes, and only for this person.
+  const yes = async (key, more) => {
+    const request = await f.prepare(key), { requestId } = request, { sourceId } = await f.mailed(requestId, key, more)
+    await f.record(requestId, sourceId, {}, 'native')
+    const asset = await f.tool('asset.ingest', { requestId, sourceId }), page = await f.show(asset.id)
+    assert.equal(await f.open(page), 200)
+    return { ...request, sourceId, asset, page }
+  }
+  const others = await yes('others')
+
+  // In an export of another product, under the address this person was asked at. A no from before their yes changes nothing.
+  const imported = async (key, item) => {
+    const { receipts } = await f.tool('import.apply', { product: 'senja', sourceSet: 'wall', asOf: '2026-12-01T00:00:00Z',
+      items: [{ sourceId: key, text: 'Older words of ' + key, contributor: { name: NAME, email: key.toUpperCase() + '@customer.example' }, ...item }] })
+    assert.equal(receipts[0].status, 'applied', JSON.stringify(receipts))
+  }
+  const said = (decision, version, recordedAt) => ({ permissions: [{ sourceId: 'mail', version, action: 'publication', decision, ...recordedAt && { recordedAt } }] })
+  const export_ = await yes('export')
+  await imported('export', said('declined', 1, '2026-12-08T09:00:00Z'))
+  assert.equal(await f.open(export_.page), 200)
+  await imported('export', said('withdrawn', 2, '2026-12-10T09:00:00Z'))
+  assert.equal(await f.open(export_.page), 410)
+  await imported('export', said('allowed', 3, '2026-12-11T09:00:00Z'))
+  assert.equal(await f.open(export_.page), 200)
+  for (const [key, date, status] of [['before', '2026-12-08', 200], ['same-day', '2026-12-09', 410], ['month', '2026-12', 410], ['order', '3/4/2026', 410], ['undated', undefined, 410]]) {
+    const { page } = await yes(key)
+    await imported(key, { legacyConsent: { choice: 'No', ...date && { date } } })
+    assert.equal(await f.open(page), status, key)
+  }
+
+  // On the page of another request to the same address.
+  const twice = await yes('twice'), again_ = await f.tool('proof.request.prepare', { key: 'second', participant: { name: NAME, contact: 'Twice@customer.example' }, prompts: ['And now?'], recordingTerms: 'Private until you choose.', choices: [] })
+  await f.customer(again_, 'answer', { outcome: 'declined' })
+  assert.equal(await f.open(twice.page), 410)
+
+  // On another record of the same request: a letter about other words of theirs.
+  const letter = await yes('letter'), { sourceId: more } = await f.mailed(letter.requestId, 'more')
+  await f.record(letter.requestId, more, { outcome: 'declined', language: 'Please stop using my words on your website.' })
+  assert.equal(await f.open(letter.page), 410)
+  // Writing the same mail down once more is no newer yes.
+  await f.record(letter.requestId, letter.sourceId, {}, 'native')
+  assert.equal(await f.open(letter.page), 410)
+
+  // On their page, between the day of the mail and the day somebody wrote it down.
+  const page = await f.prepare('between')
+  await f.customer(page, 'answer', { outcome: 'returned', recordingAccepted: true, choices: ['website'], text: 'Another answer.' })
+  await f.customer(page, 'withdraw', { key: 'stop', choice: 'website', type: 'withdraw' })
+  const { sourceId } = await f.mailed(page.requestId, 'between')
+  assert.equal((await f.record(page.requestId, sourceId, {}, 'native')).refusedSince, true)
+  const asset = await f.tool('asset.ingest', { requestId: page.requestId, sourceId })
+  await f.tool('variant.make', { assetId: asset.id, ...use, format: 'contribution' }, f.token, 'studio_refused')
+  assert.equal((await f.native('studio', {})).requests.find(row => row.id === page.requestId).writtenYes, 'ended')
+  // Their mail from after that is a yes of its own.
+  const { sourceId: again } = await f.mailed(page.requestId, 'again', { capturedAt: new Date().toISOString(), text: 'You can use this again.' })
+  assert.equal((await f.record(page.requestId, again, {}, 'native')).refusedSince, undefined)
+  assert.equal(await f.open(await f.show((await f.tool('asset.ingest', { requestId: page.requestId, sourceId: again })).id)), 200)
+  assert.equal(await f.open(others.page), 200)
+  // The records that hold a no are found without reading the others.
+  const plan = (await f.storage().prepare(`EXPLAIN QUERY PLAN SELECT body FROM studio_import WHERE ${refusals}`).all()).results
+  assert.match(JSON.stringify(plan), /USING INDEX studio_import_refusals/)
+})
+
 test('an end date given later keeps the card up until that day and closes it then', async t => {
   const f = await studio(t)
   const request = await f.prepare('dated'), { requestId } = request
@@ -205,16 +270,20 @@ test('an owner who approves the call reads the words and the yes first, and then
   const request = await f.prepare('asked'), { requestId } = request
   await f.customer(request, 'answer', { outcome: 'returned', recordingAccepted: true, choices: ['website'], text: 'Another answer.' })
   await f.customer(request, 'withdraw', { key: 'stop', choice: 'website', type: 'withdraw' })
-  const { sourceId } = await f.mailed(requestId, 'mail')
+  const { sourceId: before } = await f.mailed(requestId, 'before'), { sourceId } = await f.mailed(requestId, 'mail', { capturedAt: new Date().toISOString() })
   const issue = await f.pair(heldPolicy()), auth = await issue('studio:rights studio:proof studio:edit studio:delivery')
   const headers = { Cookie: await f.sessionFor('owner-native') }
-  const call = (action, payload) => f.rpc(auth, 'tools/call', { name: 'muslin.' + action, arguments: { payload, idempotency_key: action } })
+  const call = (action, payload, key = action) => f.rpc(auth, 'tools/call', { name: 'muslin.' + action, arguments: { payload, idempotency_key: key } })
+  // The mail of 9 December is older than what they took back since, and the owner reads that before they decide.
+  const older = (await call('rights.record_evidence', f.terms(requestId, before), 'before')).result._meta['com.runeditrun/error']
+  const { approval: { summary: { text } } } = await (await f.request('/agents/api/approvals/' + older.approval.id, { headers })).json()
+  assert.match(text, /This yes will not count/)
   const { approval: { id } } = (await call('rights.record_evidence', f.terms(requestId, sourceId))).result._meta['com.runeditrun/error']
   const { approval } = await (await f.request('/agents/api/approvals/' + id, { headers })).json()
   assert.equal(approval.summary.target.name, NAME)
   for (const part of [WORDS, 'Sure, put it on your website.', 'Mail of 9 December', 'Named as: ' + scope.attribution, 'Until: they take it back', 'took something back on their own page', 'You may use this on website.'])
     assert.ok(approval.summary.text.includes(part), part)
-  assert.ok(!approval.summary.text.includes('@customer.example'))
+  assert.ok(!approval.summary.text.includes('@customer.example') && !approval.summary.text.includes('will not count'))
   const { revision, summary_sha256 } = approval
   const done = await (await f.request(`/agents/api/approvals/${id}/approve`, { headers, body: { revision, summary_sha256 } })).json()
   assert.equal(done.approval.state, 'executed')

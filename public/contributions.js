@@ -73,10 +73,10 @@ function recorded(record,row,response,refresh){
  fact('Said beside it',scope.disclosure)
  fact('Until',granted?scope.endsAt?last(scope.endsAt):'They take it back':'')
  box.append(el('h3',granted?'A yes your agent or a colleague wrote down':'A no your agent or a colleague wrote down'),el('p','Written down on '+when(record.recordedAt),'sub'),facts)
- const later=record.withdrawnAt.filter(at=>at>record.recordedAt)
- for(const at of record.withdrawnAt)box.append(el('strong','They took this back on their page on '+when(at)+'.'+(later.length?'':' Only a yes from after that counts.')))
+ for(const at of record.withdrawnAt)box.append(el('strong','They took this back on their page on '+when(at)+'.'+(record.refusedSince?'':' Only a yes from after that counts.')))
  if(!granted)return box
- if(record.replaced||later.length){box.append(el('p','This yes no longer counts. Something later ended it.'));return box}
+ if(record.replaced){box.append(el('p','This yes no longer counts. Something later ended it.'));return box}
+ if(record.refusedSince){box.append(el('p','This yes does not count. '+row.name+' said no after the date of these words, or in an imported record without a clear date.'));return box}
  if(!record.own){box.append(el('p','This yes is not from '+row.name+', so no card can use it.'));return box}
  const prepare=()=>button('Prepare a card for '+scope.channel,async()=>{
   try{

@@ -6,6 +6,19 @@ CREATE TABLE proof_grant_confirmations (
   confirmed_at INTEGER NOT NULL
 ) STRICT;
 
+-- A no in an imported record counts against a yes that came by mail. Only the records that hold one are read for it.
+CREATE INDEX studio_import_refusals ON studio_import(id) WHERE
+  instr(body,'"decision":"declined"')>0 OR instr(body,'"decision":"withdrawn"')>0
+  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*no*'
+  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*false*'
+  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*decline*'
+  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*denied*'
+  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*refuse*'
+  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*reject*'
+  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*withdrawn*'
+  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*revoked*'
+  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*opt*';
+
 -- Words that did not come through the customer's page have no answer. Their own source ID stands in its place,
 -- so a version of Muslin that does not know this finds no answer and keeps the use closed.
 DROP TRIGGER studio_custody_binding;
