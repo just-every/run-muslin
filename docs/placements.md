@@ -14,6 +14,16 @@ Find the destination. The line below it names the recipient or custodian and the
 - **Blocked** means a managed use is restricted. **Removal required** means an outside copy needs follow-up. **Removal requested** means you asked its custodian and are waiting for their confirmation.
 - **Removed** records that access ended or removal was confirmed. Expand the trace for evidence.
 
+## Find places that show an old product version
+
+Every place with a screenshot or recording says which product version it shows, such as **Shows 4.1, current is 4.2**. A customer’s written words show no product, so their quotes have no version and are not counted.
+
+1. Note the version when you **Add source** or **Record a demo**. For a source you already have, choose **Note version** beside one of its places. The note counts for everything made from that source. A verified capture brings its own build.
+2. In **Where it went**, choose **Set current version** and enter the version that is out now.
+3. Read the line at the top, such as “3 of 5 places show 4.2 · 1 out of date · 1 without a noted version”. **Out of date** shows only the places to renew.
+
+Write the version the same way each time. Muslin compares the words and does not guess which version is newer. A place without a note stays **Version not noted** and never counts as current. Removed places are not counted. There is one current version for the whole studio.
+
 ## Count what a picture or post brings
 
 Your agent can give a placement the page people should land on. The placement then has its own link, which counts each visit and sends the visitor on to that page. Use it behind the picture on your website or as the link in a post. Your agent reads the count for each one. It counts visits, not people. When permission ends or you remove the placement, the link closes and the count stays.

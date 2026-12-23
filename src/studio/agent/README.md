@@ -104,6 +104,17 @@ Then read `muslin.placement.find` with `serves: true`:
 - A `HEAD` request (`curl -I`) and a signed-in editor are not counted, so check a link that way. If you open one otherwise, take that visit off.
 - A closed link answers 410 and stops counting. Earlier counts stay.
 
+### Find places that show an old product version
+
+Send `productVersion` with `muslin.asset.ingest`, such as `"4.2"`: the version or build the screenshot shows. For an original that is already here, send the same file and `source` again with it. When a new version is out, send `currentVersion` with the next `muslin.brief.save`. The owner can note both in the studio.
+
+`muslin.placement.find` then gives each place `shows`, for example `{"versions":["4.1"],"current":"4.2","state":"out of date","says":"shows 4.1, current is 4.2"}`.
+
+- `state` is `current`, `out of date`, `not noted`, `no current version`, `no product` or `removed`. `not noted` is unknown: do not report it as current. `no product` is a piece made only from written words, such as a quote card, so there is nothing to note. A customer's recording can show the product and stays `not noted` until the owner notes it. A list by `horizon` has no `shows`.
+- Versions are compared as they are written, so `4.2` and `v4.2` differ. A place is out of date if any part of it shows another version.
+- There is one current version for the studio, whichever product a brief names.
+- To renew a managed link, make the new version and send `muslin.placement.publish` with its `cutId`, the `placementId` and `expectedRevision`.
+
 ### Start every session with what customers said
 
 Customers answer and withdraw while you are away. Before anything else in a session, look for new answers and withdrawals:

@@ -22,7 +22,8 @@ export function record(refresh){
  let recording,screen,microphone,clock,take,address,capturedAt
  ask('Record a tab or window',[
   ['whose','Whose recording is this?','',['',...Object.keys(whose)]],
-  ['source','What it shows, for example the app and its version'],
+  ['source','What it shows, for example the app and what happens in it'],
+  ['productVersion','Product version or build it shows','','text',true],
   ['rightsRef','Who agreed to this recording, or what you still have to ask']
  ],'Keep this recording',async({whose:answer,...values})=>{
   if(!take)throw Error('Record something first.')
