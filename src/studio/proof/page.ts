@@ -36,7 +36,7 @@ button:disabled{opacity:.65;cursor:wait}
 .term label{margin-bottom:.3rem}
 .detail{color:var(--muted);font-size:.93rem}
 .block{white-space:pre-wrap;overflow-wrap:anywhere}
-#status{display:block;margin-top:1rem;color:var(--mulberry);font-weight:650}
+#status{display:block;position:sticky;top:0;z-index:1;margin-top:1rem;padding:.7rem;background:var(--blush);border-radius:.55rem;color:var(--mulberry);font-weight:650}
 #status:empty{display:none}
 video,audio{width:100%;display:block;margin:.6rem 0;background:#201e20;border-radius:.5rem}
 video{max-height:23rem}
