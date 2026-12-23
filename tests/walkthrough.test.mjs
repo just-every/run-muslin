@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { plainPlace } from "../src/studio/tours.ts";
+import { plainPlace } from "../src/studio/place-name.ts";
 import { walkthrough } from "../src/studio/walkthrough/index.ts";
 
 test("a customer reads the place of a walkthrough and not how its steps are numbered", () => {

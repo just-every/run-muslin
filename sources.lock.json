@@ -3785,8 +3785,12 @@
       "sha256": "1450c60deee3101c0e07a5bce846d51f771a69228c82d65d30e1cf1f0561940d",
       "executable": false
     },
+    "src/studio/place-name.ts": {
+      "sha256": "83cedd085150318382f8af58c8e168ec0ef70f30ddfd45be5b62f721814d87a1",
+      "executable": false
+    },
     "src/studio/places.ts": {
-      "sha256": "c0df2499225c0b29370ce95cfafabfa851085ef1d8ccf6cbed6a5fb5c3c66345",
+      "sha256": "c8011e4f95b869eb3b54d973165184c3ef4b9482413ef49e6f28822259759d0e",
       "executable": false
     },
     "src/studio/portability.json": {
@@ -3958,7 +3962,7 @@
       "executable": false
     },
     "src/studio/tours.ts": {
-      "sha256": "53461878e1e834c267b3dd7402ed1b9319d867598b271d0f5f78ef7a4594bdec",
+      "sha256": "3798773d84c1b3b253d3365501349c09f80d7bb83fff3beb1fae793fd639c11e",
       "executable": false
     },
     "src/studio/transfer.ts": {
@@ -4234,7 +4238,7 @@
       "executable": false
     },
     "tests/walkthrough.test.mjs": {
-      "sha256": "db4b185c09e5f5579f6ce971d624c61a1f300134e9ed6b23ee3eca91fe6eae9d",
+      "sha256": "873658fc35daaba9d156d5dd251ca7494d9a347c56b8d769c15f0e7e1183c974",
       "executable": false
     },
     "tests/withdrawal-notice.test.mjs": {

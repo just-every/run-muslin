@@ -1,7 +1,7 @@
 import { trace, type Cut } from './cuts.ts'
 import { permissions } from './permissions.ts'
 import { Store } from './store.ts'
-import { plainPlace } from './tours.ts'
+import { plainPlace } from './place-name.ts'
 
 /** What a customer reads about one place their words were put. `state` is a word for the page and never a guess. */
 export interface Place {
