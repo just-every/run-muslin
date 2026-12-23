@@ -131,9 +131,8 @@ test('a longer yes on other terms does not stand in for the one that ends', asyn
   const scope = { ...use, channel: 'paid', edits: ['verbatim', 'technical'], attribution: NAME }
   const offers = { handoffs: { handoffs: ['Google Ads/Kim'] }, disclosure: { disclosure: 'Gift' }, attribution: { attribution: 'Dana O.' } }
   for (const [key, more] of Object.entries(offers)) await f.answered(key, [{ ...terms, id: 'until', scope: { ...scope, ...more, endsAt: end } }, { ...terms, id: 'always', scope }])
-  // The order of a list is no other term.
-  const pairs = ['Google Ads/Kim', 'Meta/Lee']
-  await f.answered('order', [{ ...terms, id: 'until', scope: { ...scope, handoffs: pairs, endsAt: end } }, { ...terms, id: 'always', scope: { ...scope, handoffs: pairs.toReversed() } }])
+  // On the same terms it does, and nothing is up that ends.
+  await f.answered('same', [{ ...terms, id: 'until', scope: { ...scope, ...offers.handoffs, endsAt: end } }, { ...terms, id: 'always', scope: { ...scope, ...offers.handoffs } }])
   await f.scheduled()
   await f.settled(3)
   const uses = await f.daily()

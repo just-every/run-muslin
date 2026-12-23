@@ -35,7 +35,7 @@ const dated = `(SELECT a.request_id, json_extract(c.value,'$.scope.endsAt') AS e
   UNION SELECT request_id, json_extract(evidence,'$.scope.endsAt') FROM proof_grants WHERE json_extract(evidence,'$.outcome')='granted')`
 
 /** Who else may get the file, and what has to stand beside it. A new version moves on to a longer yes only where these are the same. */
-const beside = ({ handoffs = [], attribution = '', disclosure = '' }: Pick<Grant, 'handoffs' | 'attribution' | 'disclosure'>) => JSON.stringify([[...handoffs].sort(), attribution, disclosure])
+const beside = ({ handoffs = [], attribution = '', disclosure = '' }: Pick<Grant, 'handoffs' | 'attribution' | 'disclosure'>) => JSON.stringify([handoffs, attribution, disclosure])
 /** Whether two yeses are to the same use of the same words, on the same terms but for their dates. */
 const alike = (one: Yes, two: Yes) => one.source === two.source && sameUse(one.scope, two.scope) && beside(one.scope) === beside(two.scope)
 
