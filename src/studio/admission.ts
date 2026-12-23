@@ -26,6 +26,7 @@ import {deliveryLinks} from './delivery/replacement.ts'
 import surface from '../../agent-surface.json' with {type:'json'}
 
 import {mailed,noMail,openWithdrawals} from './withdrawal-notice.ts'
+import {endingUses} from './ending-notice.ts'
 import {active,paused} from './access.ts'
 export {active,paused}
 const named=['grantId','placementId','deliveryId','cutId','assetId','briefId','sequenceId','requestId','captureId','planId','jobId','recordId','key']
@@ -199,7 +200,10 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    // Without a scope that reads withdrawals, only copies to take down are told. The list by horizon names no request.
    const named=may('status')||may('rights')
    const open=(await openWithdrawals(store,mail,store.actor)).filter(({left})=>named||left.length)
+   const ending=(await endingUses(store,mail,store.actor)).filter(({left})=>named||left.length)
    done.result={...(open.length&&{openWithdrawals:open.map(({requestId,...item})=>({...(named&&input.horizon==null&&{requestId}),...item}))}),
+    // Then come the uses that end by themselves soon, or did while an outside copy is still up.
+    ...(ending.length&&{endingUses:ending.map(({requestId,...item})=>({...(named&&input.horizon==null&&requestId&&{requestId}),...item}))}),
     ...done.result,...(action==='proof.request.status'&&{latestAnswers:await latestAnswers(store.db.withSession('first-primary'),store.actor,may('response')||may('source')),whenWithdrawn:mail?mailed:noMail,...hears&&{agentMail:hears}})}
   }
   if(original){

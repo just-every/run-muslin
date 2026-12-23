@@ -18,6 +18,14 @@ A customer can also say yes in a mail, a letter or a call. Your agent writes dow
 
 If the customer names an end date later, the card stays up until that day and closes then. What they take back closes every card with those words for that use, whether they gave the yes by mail or on their page.
 
+## A use with a last day
+
+A customer can allow a use until a day, and other uses in the same answer for longer or without an end date. When the last day is over in UTC, that use closes by itself. Managed links, pictures and walkthroughs stop loading, counted links stop leading on, and nothing new can be made, downloaded or sent for it. The other uses go on.
+
+Copies outside Muslin cannot close by themselves. They then say **Removal required**. The customer’s own page says that the use ended on that day and which copies still have to go. They need not take it back.
+
+Muslin [tells you about 14 days before](/docs/placements). To go on, ask the customer in a new request before the day comes, and make a new version under the new yes. What is up under the old yes closes on its day all the same, even if they already allowed it for longer.
+
 ## Restrict use
 
 Open **⋯ → Restrict use** on the specific grant. Match its ID and evidence again, select the channel and enter **Reason and evidence**. **Apply restriction** changes access. Check [known placements](/docs/placements) and follow up on every outside copy that needs removal.

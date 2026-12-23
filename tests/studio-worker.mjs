@@ -109,7 +109,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
   const policy = await request('/agents/api/policy', { method: 'PUT', headers: { Cookie: cookie }, body: { document: autonomousPolicy() } })
   assert.equal(policy.status, 200)
   async function authorize(id, scope, job = 'muslin-studio', status = 201) {
-    const iat = Math.floor(Date.now() / 1000)
+    const iat = Math.floor(now() / 1000)
     const issued = await request('/api/rer/agent-grants', { body: { request: await signJws(keys.privateKey, 'fixture', INSTALLER_GRANT_TYPE, {
       v: 1, aud: origin + '/api/rer/agent-grants', job,
       scope, agent: { id, name: 'Media agent' },
@@ -135,7 +135,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
   }
   function invoke(action, payload, auth, key) {
     return rpc(auth, 'tools/call', { name: 'muslin.' + action, arguments: action === 'events.list' ? payload :
-      { payload, idempotency_key: auth === token ? key ?? (reads.has('muslin.' + action) ? undefined : action + '-' + next) : undefined } })
+      { payload, idempotency_key: auth === token ? key ?? (reads.has('muslin.' + action) ? undefined : action + '-' + next) : key } })
   }
   async function tool(action, payload, auth = token, refusal, key) {
     const reply = await invoke(action, payload, auth, key)
@@ -263,7 +263,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
     return supervise({ origin, installationKey: bindings.INSTALLATION_KEY,
       readStatus: payload => tool('job.status', payload) }, task, folder, new AbortController())
   }
-  const scheduled = async () => (await worker.getWorker()).scheduled({ scheduledTime: new Date(), cron: '*/15 * * * *' })
+  const scheduled = async () => (await worker.getWorker()).scheduled({ scheduledTime: new Date(now()),cron: '*/15 * * * *' })
   return { scheduled, superviseRender, storage: () => db, cookie, sessionFor, start, checkRetainedResults, request, navigate, allowCustomerMail, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
 }
 

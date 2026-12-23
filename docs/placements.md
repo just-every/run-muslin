@@ -35,6 +35,14 @@ The withdrawal also stands at the top of the studio until every copy on record i
 
 Muslin knows only the copies that were recorded. If you remember another one, have it taken down too.
 
+## Before a use ends
+
+A use can have [a last day](/docs/rights). About 14 days before it, Muslin writes to the owner once: whose permission it is, which use, the last day, where it is still up and who looks after each copy. If a customer gives a use with less time left, the mail goes out at once. It never holds the customer's address. If the mail service gives no clear answer, Muslin does not send it again.
+
+The same stands at the top of the studio, also when no mail is set up. After the last day it stays there until every copy outside Muslin on record is down. Your agent reads it each day too.
+
+You are not told about a use the customer already took back, or allowed for longer in the same request. A use without an end date says so and is never listed. A permission you recorded for your own material is listed if it has an end date and something is up under it.
+
 ## Account for outside copies
 
 Under **Destinations**, choose **⋯ → Download** for a permitted handoff. Enter the exact destination and recipient covered by the grant. The permission must name them under **Allow copies for destination/recipient pairs**, such as `Partner newsletter/Kim Partner`. Use **Log external copy** to record an existing copy without sending it.
