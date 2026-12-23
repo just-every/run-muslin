@@ -1,5 +1,5 @@
 import {pageLetters} from './letters/page.ts'
-import {tellStops,throughRelay} from './letters/relay.ts'
+import {tellStops,throughRelay,toldBeforeErasure} from './letters/relay.ts'
 import {letterStops} from './letters/stops.ts'
 import {generationSpend} from './generation/spend.ts'
 import {publisher,requireManagedScope,viewer} from './viewer.ts'
@@ -79,6 +79,10 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
    requireManagedScope((await current(store,field(input,'cutId'))).use,name,env.AUTH_ORIGIN)
   }
   if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId&&!input.grantId)return contribution(store,env,action,input,managedIssue)
+  if(action==='proof.erase'&&(input.requestId!==undefined||input.recordIds!==undefined)){
+   const request=await store.db.prepare("SELECT json_extract(specification,'$.participant.contact') AS contact FROM proof_requests WHERE id=?").bind(String(input.requestId)).first<{contact:string}>()
+   await toldBeforeErasure(env,request?.contact??String(input.email))
+  }
   return run(store,action,input,env.SESSION_SECRET,action==='rights.check'?await managedIssue():undefined)
  },async request=>(await ai().quote(request)).reserveMicros,!!outgoing(env))
 }

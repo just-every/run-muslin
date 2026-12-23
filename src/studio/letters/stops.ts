@@ -14,13 +14,13 @@ export type Said={at:string;said_to:string|null}
 const mark=async(email:string)=>'letters_'+await hash(new TextEncoder().encode('muslin-letters-stopped/1\n'+email))
 /** A contact can hold a name, or several addresses. A stop of one of them counts for all. */
 export const letterAddresses=(contact:string)=>[...new Set([contact,...addresses(contact)].flatMap(value=>stopAddress(value)??[]))]
-const marks=async(contact:string)=>JSON.stringify(await Promise.all(letterAddresses(contact).map(mark)))
+export const stopIds=async(contact:string)=>JSON.stringify(await Promise.all(letterAddresses(contact).map(mark)))
 const at="json_extract(body,'$.at')",seq="json_extract(body,'$.seq')"
 
 /** The stop that holds for this contact. */
 export async function stopOf(db:Pick<Db,'prepare'>,contact:string){
  return db.prepare(`SELECT ${at} AS at,json_extract(body,'$.said_to') AS said_to FROM studio_records WHERE id IN (SELECT value FROM json_each(?1))
-  UNION ALL SELECT erased_at,NULL FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?1)) LIMIT 1`).bind(await marks(contact)).first<Said>()
+  UNION ALL SELECT erased_at,NULL FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?1)) LIMIT 1`).bind(await stopIds(contact)).first<Said>()
 }
 
 /** The stop that holds for the person of a request, unless this very send was already attempted. */
@@ -93,7 +93,7 @@ export async function letterStops(store:Store,action:string,input:Input,relay:bo
 /** What an erasure takes and leaves: the address goes, and a mark that names nobody keeps the stop. */
 export async function forgetStops(db:Pick<Db,'prepare'>,contact:string){
  const {results}=await db.prepare("SELECT id,json_extract(body,'$.email') AS email FROM studio_records WHERE kind='letters' AND id IN (SELECT value FROM json_each(?))")
-  .bind(await marks(contact)).all<{id:string;email:string}>()
+  .bind(await stopIds(contact)).all<{id:string;email:string}>()
  const ids=JSON.stringify(results.map(row=>row.id))
  return {ids:results.map(row=>row.id),
   // The door keeps the answers in which a stop was handed on.

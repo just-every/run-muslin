@@ -194,7 +194,7 @@ A person who tells any tool of the company not to write to them gets no request 
 - **What it takes.** A stop is only ever added. The first record of a person keeps its day and words, except with a mail relay (below). Muslin takes no yes to letters, so `newer_yes` is always empty. A permission or an answer never ends a stop.
 - **With the company's mail relay** (`MAIL_PROVIDER=rer`), Muslin tells it each stop, asks it before each send and keeps what it answers. While the relay does not answer, asks to wait or refuses the key, nothing is sent and the refusal says so. A stop said on a later day than the one kept replaces it, so that the relay hears of it. The relay hears of a stop from the private page at once and of the others within 15 minutes.
 - **Without it**, stops travel with the agent. Do the round before requests go out and once a day.
-- **After an erasure** only a one-way mark is left. It still stops every request, and `address_unknown` counts it. The [stop list](#keep-stops-after-an-older-backup) carries the same marks over an older backup.
+- **After an erasure** only a one-way mark is left. The relay needs the address, so the erasure is refused for as long as the relay cannot be reached and does not know this person's stop. Erase again a few minutes later. It still stops every request, and `address_unknown` counts it. The [stop list](#keep-stops-after-an-older-backup) carries the same marks over an older backup.
 
 A signed-in person can still prepare a link and hand it over themselves. The studio tells them that the person said stop.
 
