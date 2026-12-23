@@ -17,7 +17,18 @@ rer agent-grant issue --origin http://127.0.0.1:8787 --key ../muslin-key.json --
   --scope "studio:read studio:edit studio:rights studio:delivery studio:removal studio:evidence:cut studio:evidence:grant studio:resource:placement"
 ```
 
-Use the address `rer dev` printed as `RER_READY`. Keep the key and grant files outside the checkout. Send the grant's `token` as `Authorization: Bearer` to `/mcp`. The owner sees the grant in `/agents` and can revoke it, change policy or Pause there. A hosted studio gets its key from the deployment (see [Released Base setup](#released-base-setup)).
+Use the address `rer dev` printed as `RER_READY`. Keep the key and grant files outside the checkout. Send the grant's `token` as `Authorization: Bearer` to `/mcp`. The owner sees the grant in `/agents` and can revoke it, change policy or Pause there.
+
+For a hosted studio, put these lines in the private file you pass to `rer deploy --env-file FILE`. Then issue the grant as above with the studio's https address as `--origin`. Leave the mail lines out only if you will never write to a customer.
+
+```sh
+RER_AGENT_INSTALLER_KEYS='<the contents of muslin-ring.json>'
+MAIL_PROVIDER=resend
+MAIL_FROM=hello@your-verified-domain
+MAIL_API_KEY=<the provider's key>
+```
+
+[OPERATIONS.md](../../../OPERATIONS.md#deployment) has the other providers and the rest of the deployment.
 
 ### Make two versions and compare them
 
@@ -32,8 +43,8 @@ Use the address `rer dev` printed as `RER_READY`. Keep the key and grant files o
 {"name":"muslin.variant.make","arguments":{"payload":{"assetId":"<asset>","briefId":"<brief>","channel":"website","publisher":"<origin>","purpose":"Launch","territory":"Worldwide","format":"landscape","alt":"Planner crew board","hook":"Swap a shift in seconds"},"idempotency_key":"planner-b"}}
 {"name":"muslin.job.status","arguments":{"payload":{"jobId":"<cut a>","look":true}}}
 {"name":"muslin.job.status","arguments":{"payload":{"jobId":"<cut b>","look":true}}}
-{"name":"muslin.placement.publish","arguments":{"payload":{"cutId":"<cut a>","destination":"Homepage hero","controller":"Web desk"},"idempotency_key":"planner-place-a"}}
-{"name":"muslin.placement.publish","arguments":{"payload":{"cutId":"<cut b>","destination":"Homepage hero","controller":"Web desk"},"idempotency_key":"planner-place-b"}}
+{"name":"muslin.placement.publish","arguments":{"payload":{"cutId":"<cut a>","destination":"Homepage hero","controller":"Web desk","href":"https://tidewater.com/planner"},"idempotency_key":"planner-place-a"}}
+{"name":"muslin.placement.publish","arguments":{"payload":{"cutId":"<cut b>","destination":"Homepage hero","controller":"Web desk","href":"https://tidewater.com/planner"},"idempotency_key":"planner-place-b"}}
 {"name":"muslin.placement.find","arguments":{"payload":{"assetId":"<asset>","serves":true}}}
 ```
 
@@ -42,8 +53,29 @@ Use the address `rer dev` printed as `RER_READY`. Keep the key and grant files o
 - An original can hold 8,388,608 bytes. One call holds about 6 MB of files, or about 1.3 MB if a person has to approve it. [Send a larger one in parts](#send-a-large-file).
 - [Look at each version](#look-at-a-version) before you publish it, and publish only those that pass. To fix one, call `muslin.project.edit` with its `cutId` and the new `hook` or `crop`, then look again.
 - Publishing makes `<origin>` plus the returned `url` (`/share/<placement id>`) open to anyone. It answers 410 when permission ended or it was taken down, and 503 when the installation has a fault. It is listed nowhere.
-- `originDelivery` counts loads of each link by revision and day. Your own checks count. It cannot tell people apart or record clicks, so give both versions the same exposure and judge the click-through where the image is shown.
+- `originDelivery` counts loads of each picture by revision and day. With `href`, `visits` counts how often its link was followed. Your own checks count in both. Neither tells people apart, so give both versions the same exposure.
 - To drop a version call `muslin.placement.remove` with its `placementId`. The link closes for good.
+
+### See what each picture or post brought
+
+Give each place its own placement with `href`, the page people should land on. The answer has `visitUrl`. Put `<origin>` in front: that link counts the visit and sends the visitor on to `href`. No script or tracking service is needed.
+
+**On your own website**, use `muslin.placement.publish` and show the picture from its managed link. If permission ends, the picture and the link close by themselves:
+
+```html
+<a href="<origin>/share/<id>/go"><img src="<origin>/share/<id>" alt="<the version's alt>"></a>
+```
+
+If you host a copy of the file instead, it stays up until a person takes it down. Record that copy as an outside one.
+
+**In a post elsewhere**, call `muslin.placement.record` with `href` before you post, and use `<origin>` plus `visitUrl` as the link in the text. Add the post's address afterwards. If a post also shows a customer's piece, use the `visitUrl` of your own picture, so that a withdrawal does not close the link you still need.
+
+Then read `muslin.placement.find` with `serves: true`:
+
+- `visits.total` is how often the link was followed. `null` is unknown, never zero. `coverage: "fromPublication"` means it was counted from the start, so 0 means nobody came.
+- It counts visits, not people. The same person twice is 2, and link previews and robots count too. It does not say who signed up.
+- A `HEAD` request (`curl -I`) and a signed-in editor are not counted, so check a link that way. If you open one otherwise, take that visit off.
+- A closed link answers 410 and stops counting. Earlier counts stay.
 
 ### Ask a customer for a story
 
@@ -51,7 +83,7 @@ Asking, sending and reading an answer need more scopes than the grant above. Add
 
 1. `muslin.proof.request.prepare` saves the request privately. Offer each use as its own choice, because the customer accepts or declines them one by one. Read `managedIssues` before you send: it names each choice that a managed link could not carry, usually because of the publisher. Prepare it again with a fresh `key` to correct it. An answer to the wrong terms cannot be edited, so you would have to ask the customer twice. Keep the `requestId`, because no tool lists requests. An address that said no in an imported record is refused, here and at the send, and the refusal names the records. If they said yes since, import that as a later version of the same evidence. `possibleNo` means somebody of the same name said no: check that this is another person.
 2. `muslin.proof.request.send` with `intent: "initial"`. The first one [waits for the owner](#the-first-message-to-customers) unless their policy names `external`. Only `state: "sent"` means the provider accepted it. `not_sent` means nothing left, and its evidence says why. Mend that, then send with a new `key`: the old one returns the failed attempt. `uncertain` means the answer was lost: ask the mail provider, then record what you find with `muslin.proof.request.reconcile`. It is never sent again by itself. If you lost the reply to the send itself, read `sends` in `muslin.proof.request.status`: the request's own `state` stays `prepared` until a send is confirmed. Reconcile an attempt that is still `pending` after 10 minutes the same way. The customer reads the company's name, or the operator's before the studio has one. Their link takes an answer for seven days unless you set `ttlSeconds`, up to 30 days. Once they have answered, the same link stays open for as long as they can withdraw, even past the `expires_at` in its status. From then on it shows their answer and takes a withdrawal, but no longer plays their recording. If they lose it, a person in the studio can find it under **Inspect request**. If they tell you instead, record it with `muslin.rights.record_withdrawal`.
-3. Read `muslin.proof.request.status` until `state` is `returned` or `declined`. Muslin does not message an agent with a local grant when a customer answers or withdraws. Silence is no permission. `intent: "follow_up"` sends one more message on the same link.
+3. Read `muslin.proof.request.status` until `state` is `returned` or `declined`. Muslin does not message the owner or an agent with a local grant when a customer answers or withdraws. While a customer's piece is up anywhere, read the status each day, and tell the owner that you do. Silence is no permission. `intent: "follow_up"` sends one more message on the same link.
 4. `muslin.proof.response.read`, `muslin.proof.source.attach`, then `muslin.asset.ingest` with `requestId`, `sourceId` and `receiptId`. Make a quote card with `muslin.variant.make`, `format: "contribution"` and a `cardFormat`. Look at it and publish it as above. For a copy someone else runs, see [Post a permitted piece with another tool](#post-a-permitted-piece-with-another-tool).
 5. After a withdrawal the managed link closes by itself. Call `muslin.placement.find` with the `requestId`. Its reason gives the time the customer withdrew, and `history[].authorization` the time the piece was shown with permission. An outside copy reads `removal required`. [Get it taken down](#when-permission-ends).
 
@@ -599,7 +631,7 @@ Any tool that can post a file will do. Your agent carries the file, the address 
 
 1. Call `muslin.rights.check` with the `cutId`. Post only when `allowed` is true, and only on the channel, for the publisher and with the edits the permission names. Keep its attribution and disclosure.
 2. Get the exact file with `muslin.job.status` and `look: true`. When `look.exact` is true, its SHA-256 equals the cut's `digest`. Give the other tool that file.
-3. Record **each piece** as soon as the post is scheduled. Leave out `url` until there is one. The status is `recorded`, which means nobody has given an address yet. Put the piece's name in `utm_content` when a link carries it.
+3. Record **each piece** as soon as you hand the file over, also when a person will place it. A withdrawal can only name the copies on record. Leave out `url` until there is one. The status is `recorded`, which means nobody has given an address yet. Put the piece's name in `utm_content` when a link carries it.
 4. When the post is live, add its address with the returned `id`. An address cannot be changed once set. A second post needs its own record. Until it has an address, give it its own `destination` or `campaignId`, because the same piece, place and campaign return the first record.
 5. Add what the other tool counted, with who counted and when. Send `null` for a number it does not know. A count for a whole post covers every piece in it, so say that in `source` and do not add the pieces together.
 
@@ -617,7 +649,7 @@ A search by `url` or `campaignId` returns every matching piece. Each `results` l
 Managed links stop serving by themselves. Work through the outside copies:
 
 1. For one customer call `muslin.placement.find` with their `requestId` and take every `removal required`. For everything at once use `copies: "external"` with a `horizon`. Start with `withdrawn` and `expired`, and look up `unverified` ones by `requestId`, because that list cannot read a customer's private terms.
-2. Cancel or delete each post with the tool that posted it. If someone else runs it, ask them and log that with `muslin.placement.remove` and `request`.
+2. Cancel or delete each post with the tool that posted it. A post that also shows other pieces has to go as a whole, though those pieces still read as allowed. If someone else runs it, ask them and log that with `muslin.placement.remove` and `request`.
 3. Call `muslin.placement.reconcile` only with what that tool or person confirmed, for each piece in the post. Until then report the copy as still up.
 
 If you find a post nobody recorded, record it now with its `url`. That is accepted after withdrawal, shows `removal required` and permits no new use. Each source has its own permission, so a photo with a separate release is not withdrawn when a quote is. After a person's record is erased, only `muslin.placement.reconcile` still works on its copies.

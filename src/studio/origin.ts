@@ -39,7 +39,8 @@ export async function originDelivery(store: Store, links: { id: string; revision
   try {
     const rows = await store.db.prepare(`SELECT placement_id AS id, revision, published, utc_day AS utcDay,
       get_200 AS get200, get_304 AS get304 FROM studio_managed_origin
-      WHERE placement_id IN (SELECT value FROM json_each(?)) ORDER BY placement_id, revision, utc_day`)
+      WHERE placement_id IN (SELECT value FROM json_each(?)) AND (published OR get_200 OR get_304)
+      ORDER BY placement_id, revision, utc_day`)
       .bind(JSON.stringify([...buckets.keys()])).all<Bucket & { id: string }>()
     for (const { id, ...bucket } of rows.results) buckets.get(id)!.push(bucket)
   } catch {

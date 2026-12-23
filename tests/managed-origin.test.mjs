@@ -25,7 +25,18 @@ test('managed origin counts follow the served revision through refresh, restart 
   const legacy = await publish('Legacy')
   await read(legacy, original)
   assert.deepEqual(await inspect(legacy), { status: 'unavailable' })
+  // A visitor still arrives. What nobody counted reads unknown, never zero.
+  const early = await tool('placement.publish', { cutId: original.id, destination: 'Early', controller: 'Desk', href: 'https://tidewater.com/early' })
+  const visit = () => request(early.visitUrl, { redirect: 'manual' })
+  const visits = async () => (await resource(early.id)).visits
+  assert.equal((await visit()).status, 302)
+  assert.deepEqual(await visits(), { status: 'unavailable', total: null })
   await upgradeSchema()
+  assert.deepEqual(await visits(), { status: 'recordedOnly', coverage: 'unknown', total: null, days: [] })
+  await visit()
+  const late = await visits()
+  assert.deepEqual([late.coverage, late.total], ['partial', 1])
+  assert.deepEqual((await inspect(early)).revisions, [{ revision: 1, coverage: 'unknown', days: null }])
   assert.equal((await publish('Legacy')).id, legacy.id)
   assert.deepEqual((await inspect(legacy)).revisions, [{ revision: 1, coverage: 'unknown', days: null }])
   await read(legacy, original)

@@ -33,7 +33,7 @@ const participantScope = group('The use in full. Every field is required unless 
   edits: about('List of 1 to 4 of verbatim, excerpt, technical, exact_confirmation. A quote card needs technical. exact_confirmation means the exact revision must be confirmed.', ['verbatim', 'technical']),
   attribution: about('Text up to 500 characters. The credit to show.'),
   disclosure: about('Optional text up to 750 characters. Must equal the request\'s disclosure.wording when it has one.'),
-  handoffs: about('Optional list of 1 to 20 destination/recipient pairs, each up to 300 characters.', ['press-desk/editor']),
+  handoffs: about('Optional list of 1 to 20 texts, each destination/recipient, up to 300 characters. Only for files sent with delivery.prepare or downloaded in the studio. A picture on a website or in a post does not need it.', ['press-desk/editor']),
   startsAt: about(`Optional, or null. ${zoned}.`), endsAt: about(`Optional, or null. ${zoned}. After startsAt.`),
 })
 const choices = (required: string) => each(`${required} List of 0 to 8 optional uses the participant can accept or decline one by one.`, group('One use.', {
@@ -256,6 +256,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
     fields: {
       cutId: about('Text. The version that was placed. A copy found after permission ended is still recorded, with status removal required.'), destination: about('Text up to 512 characters. Where it is.'),
       controller: about('Text up to 512 characters. Who can take it down.'), url: about(`Optional. Where the copy is live. Leave it out while the post is only scheduled, then add it with placementId. ${publicUrl}`), ...campaign,
+      href: about(`Optional, for a new record. Where people should land. The answer then has visitUrl: put this studio's address in front and use it as the link in the post. It counts each visit and sends the visitor on to href. ${publicUrl}`),
       placementId: about('Text. An outside copy from placement.record or placement.find, instead of cutId, destination and controller.'),
       result: group('Optional. How the copy did, as the tool that runs it reported. Each reading is kept with its date. Sending the same reading again changes nothing.', {
         source: about('Text up to 512 characters. Who counted, and what. Say so when the count covers a whole post with several pieces.', 'Bluesky public counts, whole post'),
@@ -287,7 +288,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
     },
   },
   'proof.request.send': {
-    description: 'Required: requestId, linkId, key, intent. Contacts the participant. Needs a configured mail sender. Refused when a no from the same address was imported since.',
+    description: 'Required: requestId, linkId, key, intent. Contacts the participant. Needs a configured mail sender. While it waits for the owner, they read the whole mail on the approval page. Refused when a no from the same address was imported since.',
     fields: {
       requestId, linkId: about('Text. linkId from proof.request.prepare or rights.request.'), key: operationKey('this attempt'),
       intent: about('initial, or follow_up once an earlier send of the same link is recorded as sent.'),
@@ -391,7 +392,7 @@ export const extraFields: Record<string, Fields> = {
   },
   'variant.make': {
     audience: about('With format contribution only. Must be one of the participant\'s accepted uses.'),
-    cardFormat: about('With format contribution, for participant text. landscape, square or portrait makes a quote card and needs briefId and the technical edit. Leave out for a page. Do not send hook or crop.'),
+    cardFormat: about('With format contribution, for participant text. landscape, square or portrait makes a quote card and needs briefId and the technical edit. It shows the words, their credit and disclosure, and the brief\'s brand and colour. The brief\'s hook and cta are not on it. Leave out for a page. Do not send hook or crop.'),
   },
   'project.edit': {
     briefId: about('For a film.'), timeline: about('For a film. Object: the timeline, up to 128 sources, 24 scenes and 120 seconds.'),
