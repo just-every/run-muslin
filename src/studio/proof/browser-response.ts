@@ -97,7 +97,8 @@ export const responseScript = String.raw`
       }
       saving = true;
       try {
-        const payload = { name: name.value, outcome, choices: [], comment: note.value };
+        // A no needs no more than the press, as taking something back does.
+        const payload = { name: outcome === "declined" ? data.participant : name.value, outcome, choices: [], comment: note.value };
         if (outcome === "confirmed" || outcome === "returned") {
           payload.choices = checks.filter(([, check]) => check.checked).map(([id]) => id);
         }

@@ -451,7 +451,15 @@ test('a customer says on their page how to name them, and only that name stands 
   const plain = await f.prepare('plain')
   const saved = await f.customer(plain, 'answer', { outcome: 'returned', recordingAccepted: true, choices: ['website'], text: WORDS, nameAs: '  ' })
   assert.deepEqual([Object.hasOwn(saved, 'nameAs'), saved.choices[0].scope.attribution], [false, NAME])
-  await assert.rejects(f.customer(await f.prepare('no'), 'answer', { outcome: 'declined', nameAs: 'N.' }), /answer 400/)
+  const no = await f.prepare('no')
+  await assert.rejects(f.customer(no, 'answer', { outcome: 'declined', nameAs: 'N.' }), /answer 400/)
+
+  // A no asks for nothing but the press.
+  await tab.goto(new URL((await f.native('proof.request.packet', { requestId: no.requestId, linkId: no.linkId })).packet.url).href)
+  await tab.getByRole('button', { name: 'Open private request' }).click()
+  await tab.getByRole('button', { name: 'Decline' }).click()
+  await tab.getByRole('heading', { name: 'Declined' }).waitFor({ timeout: 10_000 })
+  assert.equal((await f.tool('proof.request.status', { requestId: no.requestId })).state, 'declined')
 })
 
 test('an owner who approves the call reads the words and the yes first, and then it counts', async t => {
