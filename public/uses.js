@@ -61,8 +61,17 @@ export function uses(changed,from=[]){
    territory=linkField('territory-'+id,'In which countries','territory',{value:scope?.territory??before?.inputs.territory.value??'Worldwide'})
   inputs.territory=territory.input
   box.append(audience.box,territory.box)
+  // The form always asks to show their words whole. An agent can have asked for less, and a copy does not ask for more by itself.
+  if(scope&&!scope.edits.includes('verbatim'))tick('verbatim','You may show their words whole, word for word (the request you copied did not ask for this)',false)
   tick('technical','You may fit their words, for example into a picture or a card',scope?.edits.includes('technical')??true)
   tick('excerpt','You may show short parts of what they say',scope?.edits.includes('excerpt')??false)
+  const edits=()=>[...['verbatim','excerpt','technical'].filter(name=>inputs[name]?inputs[name].checked:name==='verbatim'),
+   // Only an agent can ask for this one. A copy keeps it.
+   ...scope?.edits.includes('exact_confirmation')?['exact_confirmation']:[]]
+  if(inputs.verbatim){
+   const some=()=>inputs.verbatim.setCustomValidity(edits().length?'':'Choose at least one way to show their words.')
+   for(const name of ['verbatim','excerpt','technical'])inputs[name].addEventListener('change',some)
+  }
   const day=el('input')
   day.type='date';day.min=new Date().toISOString().slice(0,10);day.dataset.empty='No end date'
   field('lastDay','Last day (optional)',day,true)
@@ -95,7 +104,7 @@ export function uses(changed,from=[]){
    changed(cards[Math.min(at,cards.length-1)].inputs.channel)
   })
   box.append(note,copies.box,remove)
-  const card={box,title,inputs,remove,audience,copies,end,scope}
+  const card={box,title,inputs,remove,audience,copies,edits,end,scope}
   cards.push(card)
   add.before(box)
   count()
@@ -104,11 +113,9 @@ export function uses(changed,from=[]){
  list.append(add)
  if(from.length)for(const use of from)append(undefined,use)
  else append()
- function terms({inputs,audience,copies,end,scope}){
+ function terms({inputs,audience,copies,edits,end,scope}){
   const handoffs=copies.value()
-  return {channel:inputs.channel.value,...Object.fromEntries(kept.map(name=>[name,inputs[name].value])),audience:audience.value(),territory:inputs.territory.value,
-   // A copied request keeps the two conditions that only an agent can ask for.
-   edits:['verbatim',...['excerpt','technical'].filter(name=>inputs[name].checked),...scope?.edits.includes('exact_confirmation')?['exact_confirmation']:[]],
+  return {channel:inputs.channel.value,...Object.fromEntries(kept.map(name=>[name,inputs[name].value])),audience:audience.value(),territory:inputs.territory.value,edits:edits(),
    ...scope?.startsAt&&{startsAt:scope.startsAt},...end()&&{endsAt:end()},...handoffs.length&&{handoffs}}
  }
  const choices=shared=>{

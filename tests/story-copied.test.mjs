@@ -52,3 +52,20 @@ test('a use ends at the same moment until another day is chosen', async t => {
   assert.doesNotMatch(await group(2).innerText(), /the same moment as in the request you copied/)
   assert.deepEqual((await send()).choices.map(({ scope }) => scope.endsAt), [noon, on(51) + 'T00:00:00.000Z'])
 })
+
+test('a use asked in parts is not asked word for word', async t => {
+  const { uses, send, group, press, shot } = await copied(t, { choices: [use('website', { edits: ['excerpt'] }), use('paid', { channel: 'paid' })] })
+  await uses()
+  const whole = group(1).getByLabel('You may show their words whole, word for word')
+  assert.equal(await whole.isChecked(), false)
+  assert.equal(await group(2).getByLabel('You may show their words whole').count(), 0)
+  await shot('copied-parts')
+  // A use that shows nothing of their words is no use.
+  await group(1).getByLabel('You may show short parts').uncheck()
+  await press('Review')
+  assert.match(await group(1).page().locator('.review').innerText(), /Choose at least one way/)
+  await group(1).page().getByRole('button', { name: /^Edit Use 1: You may show short parts/ }).click()
+  await group(1).getByLabel('You may show short parts').check()
+  await press('Add another use')
+  assert.deepEqual((await send()).choices.map(({ scope }) => scope.edits), [['excerpt'], ['verbatim'], ['verbatim', 'technical']])
+})
