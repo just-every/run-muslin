@@ -70,8 +70,13 @@ export function uses(changed,from=[]){
   const note=el('p','','sub')
   note.id=day.dataset.note='last-day-'+id
   day.setAttribute('aria-describedby',note.id)
+  // A day has no hour. The moment a copied use ends stands until the owner picks another day.
+  const end=()=>day.value?scope?.endsAt&&day.value===dayOf(scope.endsAt)?scope.endsAt:after(day.value):''
   const say=()=>{
-   note.textContent=day.value?'This use closes by itself when that day ends in UTC, the same moment for everybody. Where you are, that is '+when(after(day.value))+'.':'Without a last day it runs until they take it back.'
+   const early=end()&&end()!==after(day.value)
+   day.setCustomValidity(end()&&Date.parse(end())<=Date.now()?'This use would have ended already. Choose a later day.':'')
+   day.dataset.warning=early?'It ends on that day already at '+when(end())+' where you are.':''
+   note.textContent=early?'This use closes by itself on '+when(end())+' where you are, the same moment as in the request you copied. If you choose another day, it runs until that day ends in UTC.':day.value?'This use closes by itself when that day ends in UTC, the same moment for everybody. Where you are, that is '+when(after(day.value))+'.':'Without a last day it runs until they take it back.'
   }
   day.addEventListener('input',say)
   say()
@@ -90,7 +95,7 @@ export function uses(changed,from=[]){
    changed(cards[Math.min(at,cards.length-1)].inputs.channel)
   })
   box.append(note,copies.box,remove)
-  const card={box,title,inputs,remove,audience,copies,scope}
+  const card={box,title,inputs,remove,audience,copies,end,scope}
   cards.push(card)
   add.before(box)
   count()
@@ -99,12 +104,12 @@ export function uses(changed,from=[]){
  list.append(add)
  if(from.length)for(const use of from)append(undefined,use)
  else append()
- function terms({inputs,audience,copies,scope}){
+ function terms({inputs,audience,copies,end,scope}){
   const handoffs=copies.value()
   return {channel:inputs.channel.value,...Object.fromEntries(kept.map(name=>[name,inputs[name].value])),audience:audience.value(),territory:inputs.territory.value,
    // A copied request keeps the two conditions that only an agent can ask for.
    edits:['verbatim',...['excerpt','technical'].filter(name=>inputs[name].checked),...scope?.edits.includes('exact_confirmation')?['exact_confirmation']:[]],
-   ...scope?.startsAt&&{startsAt:scope.startsAt},...inputs.lastDay.value&&{endsAt:after(inputs.lastDay.value)},...handoffs.length&&{handoffs}}
+   ...scope?.startsAt&&{startsAt:scope.startsAt},...end()&&{endsAt:end()},...handoffs.length&&{handoffs}}
  }
  const choices=shared=>{
   const ids=distinct(cards.map(({inputs})=>inputs.channel.value))

@@ -43,3 +43,12 @@ test('each use keeps an ID of its own', async t => {
   const ids = (await send()).choices.map(({ id }) => id)
   assert.equal(new Set(ids).size, 3, ids.join())
 })
+
+test('a use ends at the same moment until another day is chosen', async t => {
+  const { uses, send, group } = await copied(t, { choices: [use('website', { endsAt: noon }), use('paid', { channel: 'paid', endsAt: noon })] })
+  await uses()
+  assert.match(await group(1).innerText(), /the same moment as in the request you copied/)
+  await group(2).getByLabel('Last day').fill(on(50))
+  assert.doesNotMatch(await group(2).innerText(), /the same moment as in the request you copied/)
+  assert.deepEqual((await send()).choices.map(({ scope }) => scope.endsAt), [noon, on(51) + 'T00:00:00.000Z'])
+})
