@@ -7,6 +7,7 @@ import { commandAdapter as createCommandAdapter } from '@runeditrun/rer/adapter'
 import { ownerDeploy } from '@runeditrun/rer/deploy';
 import { localPortability } from '@runeditrun/rer/portability';
 import * as model from './ui/seed.mjs';
+import { wholeRestores } from './backups.mjs';
 
 export { selectLocalState };
 const lifecycle = operatorInstaller({
@@ -27,7 +28,7 @@ export const { install } = lifecycle;
 export const commandAdapter = createCommandAdapter(lifecycle, {
  mailOffSignIn: 'rer signin',
  dev: developmentTarget, preview: previewTarget, verify: ['pnpm', ['run', 'verify:app']], deploy: ownerDeploy('deploy.json', lifecycle),
- portability: localPortability({ database: 'creative-muslin', policy: portabilityPolicy, transient: ['local runtime caches and logs'] }),
+ portability: wholeRestores(localPortability({ database: 'creative-muslin', policy: portabilityPolicy, transient: ['local runtime caches and logs'] })),
  setup: { manifestFile: 'rer-setup.json' }, browserModule: 'scripts/installer/ui/seed.mjs',
  // The run site (rer build --site, rer deploy --site, RER_SITE): pages from
  // edition identity and Run data, written to an ignored folder; its domain is in deploy-site.json.
