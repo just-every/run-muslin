@@ -599,7 +599,7 @@ test("decline records no terms, and expiry is checked on the current link", asyn
   assert.equal((await capability(waiting.packet.url, "answer", { name: participantName, outcome: "declined" })).status, 404)
 })
 
-test("a yes stays proven by the mail it answered, as Muslin 0.1.28 worded it", () => {
+test("a yes stays proven by the mail it answered, as Muslin 0.1.28 and 0.1.29 worded it", () => {
   const sent = `Private intake terms
 Private until you choose a use.
 
@@ -620,4 +620,9 @@ Ends: 2027-03-31T22:59:59.000Z`
   const carried = changes => carriedChoice(sent, { id: "site", language: "You may use this on the website.", scope: { ...terms, ...changes } })
   assert.ok(carriedIntake(sent, "Private until you choose a use.") && carried({}))
   assert.ok(!carriedIntake(sent, "Public at once.") && !carried({ channel: "paid" }) && !carried({ endsAt: null }))
+  const later = `Optional uses
+You may use this on the website.
+(shown by: Sample Company; where: website, Worldwide; to whom: Public; what for: Launch; how: word for word, fitted in size, sound or format, for example as a picture; named as: Synthetic participant; from your yes until 2027-03-31 22:59:59 UTC, or until you take it back)`
+  const proven = changes => carriedChoice(later, { id: "site", language: "You may use this on the website.", scope: { ...terms, ...changes } })
+  assert.ok(proven({}) && !proven({ edits: ["excerpt", "technical"] }) && !proven({ endsAt: null }))
 })

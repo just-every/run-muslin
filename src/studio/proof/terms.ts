@@ -132,17 +132,19 @@ export const offerOf = (given: Choice, offered: Choice[], name?: string) =>
   offered.find(choice => JSON.stringify(namedAs(choice, name)) === JSON.stringify(given))
 
 export const editWords: Record<Scope["edits"][number], string> = {
-  verbatim: "word for word", excerpt: "in parts", technical: "fitted in size, sound or format, for example as a picture",
+  verbatim: "word for word", excerpt: "in parts", technical: "shown as a picture of the words, or changed only in size, sound level or file type",
   exact_confirmation: "only after you confirm the finished piece",
 }
+/** The words in a mail that Muslin 0.1.29 sent. */
+const wordsIn0129: typeof editWords = { ...editWords, technical: "fitted in size, sound or format, for example as a picture" }
 // The evidence of a yes is checked against these lines, so a date never depends on a locale.
 const minute = (at: string) => at.replace("T", " ").replace(/(:00)?\.000Z$/, " UTC")
 
-export function printedChoice(choice: Choice): string {
+export function printedChoice(choice: Choice, words = editWords): string {
   const s = choice.scope
   return choice.language + "\n(" + [
     "shown by: " + s.publisher, "where: " + s.channel + ", " + s.territory, "to whom: " + s.audience, "what for: " + s.purpose,
-    "how: " + s.edits.map(edit => editWords[edit]).join(", "),
+    "how: " + s.edits.map(edit => words[edit]).join(", "),
     ...(s.handoffs ? ["copies for: " + s.handoffs.join(", ")] : []),
     "named as: " + s.attribution, ...(s.disclosure ? ["said beside it: " + s.disclosure] : []),
     "from " + (s.startsAt ? minute(s.startsAt) : "your yes") + " until " + (s.endsAt ? minute(s.endsAt) + ", or until you take it back" : "you take it back"),
@@ -164,5 +166,6 @@ function printedBefore(choice: Choice): string {
 export const intakeHeading = "What happens with your answer"
 
 /** Whether the mail a customer answered carried exactly these terms. */
-export const carriedChoice = (body: string, choice: Choice) => body.includes(printedChoice(choice)) || body.includes(printedBefore(choice))
+export const carriedChoice = (body: string, choice: Choice) =>
+  [printedChoice(choice), printedChoice(choice, wordsIn0129), printedBefore(choice)].some(printed => body.includes(printed))
 export const carriedIntake = (body: string, terms: string) => [intakeHeading, "Private intake terms"].some(heading => body.includes(heading + "\n" + terms))

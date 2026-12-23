@@ -44,7 +44,7 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
     "Kind regards,\n" + requester,
     ...(!review && spec.filmingNotes ? ["Filming notes\n" + spec.filmingNotes] : []),
     ...(review ? [] : [intakeHeading + "\n" + spec.recordingTerms]),
-    terms.length ? "Optional uses\n" + terms.map(printedChoice).join("\n\n") : "The contribution stays private.",
+    terms.length ? "Optional uses\n" + terms.map(term => printedChoice(term)).join("\n\n") : "The contribution stays private.",
     ...(spec.disclosure ? ["Material connection\n" + spec.disclosure.wording] : []),
   ].join("\n\n")
   const packet: Packet = { to: spec.participant.contact, requester, subject, body, url }

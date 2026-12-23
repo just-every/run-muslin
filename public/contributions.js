@@ -55,7 +55,7 @@ export function stories(rows,refresh,open){
 const when=at=>new Date(at).toLocaleString([],{dateStyle:'long',timeStyle:'short'})
 // A use that stops at midnight is easier to check against a letter by its last day.
 const last=at=>at.endsWith('T00:00:00.000Z')?'The end of '+new Date(Date.parse(at)-1).toLocaleDateString([],{dateStyle:'long',timeZone:'UTC'})+' (UTC)':when(at)
-const uses={verbatim:'word for word',excerpt:'in parts',technical:'fitted in size, sound or format, for example as a picture'}
+const uses={verbatim:'word for word',excerpt:'in parts',technical:'shown as a picture of the words, or changed only in size, sound level or file type'}
 // A yes that came by mail, on paper or in a call. It carries a card once a person signed in here says that it is real.
 function recorded(record,row,response,refresh){
  const box=el('section'),{scope,authority}=record,granted=record.outcome==='granted'
