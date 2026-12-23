@@ -733,7 +733,7 @@ test('an end date, a no elsewhere and the notices to the agent hold when an olde
  const other=await f.operate('proof.request.prepare',{key:'other',participant:{name,contact:'Mailed@example.test'},prompts:['And now?'],recordingTerms:'Private.',choices:[]})
  assert.equal((await submit(f,other.packet.url,'answer',{name,outcome:'declined',choices:[],recordingAccepted:false})).status,200)
  f.sqlite.prepare("INSERT INTO studio_agent_notices(answer_id,since,state,at) SELECT id,created_at,'sent',created_at FROM proof_answers").run()
- f.sqlite.prepare("INSERT INTO studio_ending_notices(given_by,choice,state,at) SELECT id,'site','sending',created_at FROM proof_answers").run()
+ f.sqlite.prepare("INSERT INTO studio_ending_notices(given_by,choice,state,at,ends_at) SELECT id,'site','sending',created_at,? FROM proof_answers").run(endsAt)
  const {stops}=await transfer(f.store,'archive.export',{stops:true})
  for(const word of [name,'Private mail','Until tomorrow','Mailed words','@example.test',site.attribution])assert.ok(!JSON.stringify(stops).includes(word),word)
 
@@ -747,8 +747,8 @@ test('an end date, a no elsewhere and the notices to the agent hold when an olde
  assert.equal((await put()).added.dates,1)
  assert.deepEqual([await allowed(f,asset),await allowed(restored,asset),await ends(),await allowed(f,mailed),await allowed(restored,mailed)],[true,true,[endsAt],false,false])
  assert.equal(restored.sqlite.prepare("SELECT count(*) AS n FROM studio_agent_notices WHERE state='sent'").get().n,1)
- // A mail about a use that ends, that may have left before, does not leave again.
- assert.deepEqual(restored.sqlite.prepare('SELECT choice,state FROM studio_ending_notices').all().map(({choice,state})=>[choice,state]),[['site','uncertain']])
+ // A mail about a use that ends, that may have left before, does not leave again. It is known which last day it named.
+ assert.deepEqual(restored.sqlite.prepare('SELECT choice,state,ends_at AS ends FROM studio_ending_notices').all().map(({choice,state,ends})=>[choice,state,ends]),[['site','uncertain',endsAt]])
  assert.equal((await put()).added.dates,0)
  // The other request is not in this backup. An older mail that is written down here now is still from before their no, and a newer one is not.
  for(const [key,capturedAt,open] of [['two','2026-12-02T09:00:00.000Z',false],['three',new Date().toISOString(),true]]){

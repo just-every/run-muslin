@@ -5,7 +5,7 @@ import { attempt, outgoing } from './outgoing.ts'
 import { Store } from './store.ts'
 import { NEWS, nextStep } from './withdrawals.ts'
 
-type Notice = { given_by: string; choice: string; state: 'due' | 'sending' | 'sent' | 'uncertain'; at: number; reason: string | null }
+type Notice = { given_by: string; choice: string; state: 'due' | 'sending' | 'sent' | 'uncertain'; at: number; reason: string | null; ends_at: string | null }
 type Copies = Awaited<ReturnType<typeof copiesUnder>>[number]
 
 const MINUTE = 60_000, AT_ONCE = 5
@@ -14,6 +14,8 @@ const isOver = ({ endsAt }: Ending) => endsAt <= new Date().toISOString()
  *  of only when a copy ends with them. */
 const ofCopies = (use: Ending) => !use.requestId || use.longer
 const same = (use: Ending) => (row: Pick<Notice, 'given_by' | 'choice'>) => row.given_by === use.givenBy && row.choice === use.choice
+/** Whether the mail named another last day than the one that holds now. */
+const outdated = (use: Ending, row: Notice) => row.state !== 'due' && row.ends_at !== null && row.ends_at !== use.endsAt
 const places: Record<string, string> = { website: 'your website', organic: 'posts you do not pay for', paid: 'paid ads' }
 const place = (channel: string) => channel.split(', ').map(one => places[one] ?? line(one)).join(', ')
 
@@ -60,20 +62,24 @@ export async function tellEndings(env: Bindings) {
     .bind(JSON.stringify(found.map(use => use.givenBy))).all<Notice & { attempts: number }>()).results
   const open = found.filter(use => {
     const row = known.find(same(use))
-    return row ? row.state === 'due' && !(row.attempts && row.at + 15 * MINUTE * (1 << row.attempts) > now) : !isOver(use)
+    return row ? row.state !== 'sending' && outdated(use, row) || row.state === 'due' && !(row.attempts && row.at + 15 * MINUTE * (1 << row.attempts) > now) : !isOver(use)
   })
   const quiet = open.filter(ofCopies), shown = quiet.length ? await copiesUnder(store, quiet) : []
   const ready = open.filter(use => !ofCopies(use) || shown[quiet.indexOf(use)].length)
   if (!ready.length) return
-  await db.prepare("INSERT OR IGNORE INTO studio_ending_notices(given_by, choice, at) SELECT json_extract(value,'$.givenBy'), json_extract(value,'$.choice'), ? FROM json_each(?)")
-    .bind(now, JSON.stringify(ready.map(({ givenBy, choice }) => ({ givenBy, choice })))).run()
+  // A last day that moved after its mail left is told of once more.
+  await db.prepare(`INSERT INTO studio_ending_notices(given_by, choice, at, ends_at)
+      SELECT json_extract(value,'$.givenBy'), json_extract(value,'$.choice'), ?, json_extract(value,'$.endsAt') FROM json_each(?) WHERE true
+    ON CONFLICT(given_by, choice) DO UPDATE SET state='due', attempts=0, at=excluded.at, reason=NULL, ends_at=excluded.ends_at
+      WHERE state IN ('sent','uncertain') AND ends_at<>excluded.ends_at`)
+    .bind(now, JSON.stringify(ready.map(({ givenBy, choice, endsAt }) => ({ givenBy, choice, endsAt })))).run()
   const mail = outgoing(env)
   if (!mail) return
   // Soonest end first. The next run goes on with the rest, so a day on which many end leaves room for the other work of a run.
   const due = ready.slice(0, AT_ONCE)
   const [to, cuts, copies] = await Promise.all([ownerAddress(env), store.all<NamedCut>('cut').then(all => new Map(all.map(cut => [cut.id, cut]))), copiesUnder(store, due)])
   for (const [at, use] of due.entries()) {
-    const id = 'ending-' + use.givenBy + (use.choice && '-' + use.choice)
+    const id = ['ending', use.givenBy, ...use.choice ? [use.choice] : [], Date.parse(use.endsAt)].join('-')
     // Written before the row is claimed, so a row that stays at sending is about a mail that may have left.
     let letter
     try { letter = compose(env, use, copies[at], cuts) }
@@ -82,8 +88,8 @@ export async function tellEndings(env: Bindings) {
       continue
     }
     // Whatever changed since it was read can have taken the use back or moved its end. The next run reads it anew.
-    const claimed = await db.prepare(`UPDATE studio_ending_notices SET state='sending', attempts=attempts+1, at=? WHERE given_by=? AND choice=? AND state='due' AND ${moved}=?`)
-      .bind(Date.now(), use.givenBy, use.choice, read).run()
+    const claimed = await db.prepare(`UPDATE studio_ending_notices SET state='sending', attempts=attempts+1, at=?, ends_at=? WHERE given_by=? AND choice=? AND state='due' AND ${moved}=?`)
+      .bind(Date.now(), use.endsAt, use.givenBy, use.choice, read).run()
     if (!claimed.meta.changes) continue
     const [state, reason] = await attempt(mail.sender, { deliveryId: id, ...env.MAIL_PROVIDER === 'rer' && { messageKey: id }, from: mail.from, to: [to], ...letter })
     await db.prepare('UPDATE studio_ending_notices SET state=?, at=?, reason=? WHERE given_by=? AND choice=?').bind(state, Date.now(), reason, use.givenBy, use.choice).run()
@@ -93,7 +99,8 @@ export async function tellEndings(env: Bindings) {
 export const saysEndings = (mail: boolean) => mail ? 'Muslin writes to the owner about 14 days before the last day of a use.'
   : 'No mail is set up in this Muslin, so it cannot write to the owner before a use ends.'
 
-function told(notice: Notice | undefined, mail: boolean) {
+function told(use: Ending, notice: Notice | undefined, mail: boolean) {
+  if (notice && outdated(use, notice)) return { state: 'not_sent', why: `The owner was written to before the last day moved, and the mail named another one.${mail ? ' Muslin writes once more.' : ''} Tell the owner yourself.` }
   if (notice?.state === 'sent') return { state: 'sent', at: new Date(notice.at).toISOString() }
   if (notice?.state === 'sending') return { state: 'sending' }
   if (notice?.state === 'uncertain') return { state: 'unknown', why: 'The mail service gave no clear answer, and Muslin does not send twice. Tell the owner yourself.' }
@@ -119,7 +126,7 @@ export async function endingUses(store: Store, mail: boolean, owner?: string, kn
     .bind(JSON.stringify(seen.map(({ use }) => use.givenBy))).all<Notice>().catch(() => ({ results: [] }))
   return seen.map(({ use, left }) => ({
     requestId: use.requestId, ...!use.requestId && { grantId: use.givenBy, assetId: use.assetId }, channel: use.channel,
-    state: isOver(use) ? 'ended' : 'ends_soon', endsAt: use.endsAt, lastDay: lastDay(use.endsAt), ownerMail: told(results.find(same(use)), mail),
+    state: isOver(use) ? 'ended' : 'ends_soon', endsAt: use.endsAt, lastDay: lastDay(use.endsAt), ownerMail: told(use, results.find(same(use)), mail),
     left: left.map(copy => ({ placementId: copy.id, ...copy.deliveryId && { deliveryId: copy.deliveryId }, kind: copy.kind, destination: copy.destination,
       controller: copy.controller, url: copy.url, status: copy.status, next: next(copy, use) })),
     // A use without an end date says so. It never stands here as a guess.

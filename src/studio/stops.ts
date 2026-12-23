@@ -40,7 +40,7 @@ const newer={
  takenBack:`SELECT id,revoked_at AS at FROM agent_door_standing_approvals WHERE revoked_at IS NOT NULL`,
  ownerMail:`SELECT withdrawal_id AS id,CASE state WHEN 'sent' THEN 'sent' ELSE 'uncertain' END AS state,at FROM studio_withdrawal_notices WHERE state<>'due'`,
  agentMail:`SELECT coalesce(answer_id,withdrawal_id) AS id,CASE state WHEN 'sent' THEN 'sent' ELSE 'uncertain' END AS state,since,at FROM studio_agent_notices WHERE state<>'due'`,
- endingMail:`SELECT given_by AS id,choice,CASE state WHEN 'sent' THEN 'sent' ELSE 'uncertain' END AS state,at FROM studio_ending_notices WHERE state<>'due'`,
+ endingMail:`SELECT given_by AS id,choice,CASE state WHEN 'sent' THEN 'sent' ELSE 'uncertain' END AS state,at,ends_at AS endsAt FROM studio_ending_notices WHERE state<>'due'`,
  dates,
 } as const
 type Name=keyof typeof lists
@@ -178,10 +178,10 @@ export async function applyStops(store:Store,input:Input,secret?:string){
   // So was the agent, about these and about answers.
   db.prepare(each(`INSERT OR IGNORE INTO studio_agent_notices(answer_id,withdrawal_id,since,state,attempts,at) SELECT a.id,w.id,${v('since')},${v('state')},1,${v('at')}
    FROM s LEFT JOIN proof_answers a ON a.id=${v('id')} LEFT JOIN proof_withdrawals w ON w.id=${v('id')} WHERE (a.id IS NULL)<>(w.id IS NULL)`)).bind(rows('agentMail')),
-  // And the owner about uses that were soon to end.
-  db.prepare(each(`INSERT INTO studio_ending_notices(given_by,choice,state,attempts,at) SELECT ${v('id')},${v('choice')},${v('state')},1,${v('at')}
+  // And the owner about uses that were soon to end, with the day they were told.
+  db.prepare(each(`INSERT INTO studio_ending_notices(given_by,choice,state,attempts,at,ends_at) SELECT ${v('id')},${v('choice')},${v('state')},1,${v('at')},${v('endsAt')}
    FROM s WHERE EXISTS(SELECT 1 FROM proof_answers WHERE id=${v('id')} UNION ALL SELECT 1 FROM proof_grants WHERE id=${v('id')} UNION ALL SELECT 1 FROM studio_records WHERE id=${v('id')} AND kind='grant')
-   ON CONFLICT(given_by,choice) DO UPDATE SET state=excluded.state,at=excluded.at WHERE state='due'`)).bind(rows('endingMail')),
+   ON CONFLICT(given_by,choice) DO UPDATE SET state=excluded.state,at=excluded.at,ends_at=excluded.ends_at WHERE state='due' OR at<excluded.at`)).bind(rows('endingMail')),
   ...answers,...refused,...shortened,
  ])
  // What the lists above did not close is still open here, so it ends with a withdrawal of its own.
