@@ -92,7 +92,7 @@ export function uses(changed,from=[]){
   const say=()=>{
    const early=end()&&end()!==after(day.value)
    day.setCustomValidity(end()&&Date.parse(end())<=Date.now()?'This use would have ended already. Choose a later day.':'')
-   day.dataset.warning=early?'It ends on that day already at '+when(end())+' where you are.':''
+   day.dataset.warning=early?'It ends before that day is over: '+when(end())+' where you are.':''
    note.textContent=early?'This use closes by itself on '+when(end())+' where you are, the same moment as in the request you copied. If you choose another day, it runs until that day ends in UTC.':day.value?'This use closes by itself when that day ends in UTC, the same moment for everybody. Where you are, that is '+when(after(day.value))+'.':'Without a last day it runs until they take it back.'
   }
   day.addEventListener('input',say)
@@ -111,7 +111,12 @@ export function uses(changed,from=[]){
    count()
    changed(cards[Math.min(at,cards.length-1)].inputs.channel)
   })
-  box.append(note,copies.box,remove)
+  box.append(note)
+  // Kept from the request to start from. The form has no field for these two.
+  const unseen=[scope?.startsAt&&'It starts on '+when(scope.startsAt)+' where you are.',
+   scope?.edits.includes('exact_confirmation')&&'It counts only for the exact finished piece, once they confirm it.'].filter(Boolean)
+  if(unseen.length)box.append(el('p','Kept from the request you copied: '+unseen.join(' ')+' To ask without that, add another use and remove this one.','sub kept'))
+  box.append(copies.box,remove)
   const card={box,title,inputs,remove,audience,copies,edits,end,scope}
   cards.push(card)
   add.before(box)

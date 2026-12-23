@@ -97,6 +97,8 @@ export function guide(form,subject,steps,make,button){
   }
   controls.forEach((input,i)=>{input.labels[0].hidden=group(i)!==step})
   for(const part of fields.querySelectorAll(':scope>div:has(label)'))part.hidden=!part.querySelector('label:not([hidden])')
+  // Text without a field says itself which step it belongs to.
+  for(const part of fields.querySelectorAll(':scope>[data-step]'))part.hidden=+part.dataset.step!==step
   fields.hidden=final
   review.hidden=!final
   back.hidden=step===0

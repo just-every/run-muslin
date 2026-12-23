@@ -38,6 +38,8 @@ The first time, Muslin asks for your company’s name. Customers read it in the 
 
 What a prepared request asks for never changes. If no link of Muslin could show one of its uses even after a yes, the request says so beside the mail, for as long as they have not answered. Choose **Copy into a new request**: the form opens with the same answers, and you change only what was wrong. **Cancel this request** closes the old one if nobody was mailed and nobody opened it. You can also copy an answered request, to ask for something more.
 
+A copy asks for no more than the old request did. Each use keeps its own name, what is said beside it, the ways their words may be shown and the moment it ends, until you change them. The first step of the form names what does not go along: the old link and the answer, and the name they asked for in it.
+
 ### Send the request
 
 With a mail service connected, the prepared request shows the whole mail and **Send this mail**. Read it and press once: that sends one mail, however often you press. Your AI agent can also mail it. Without a mail service Muslin says so. Choose **Copy the link** and send it yourself. Keep the link confidential, because whoever has it can answer.

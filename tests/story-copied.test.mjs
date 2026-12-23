@@ -82,3 +82,25 @@ test('each use keeps its own name and what is said beside it', async t => {
   await press('Remove use 3')
   assert.deepEqual((await send()).choices.map(({ scope }) => [scope.attribution, scope.disclosure]), [['Dana O.', ''], [other, paid]])
 })
+
+test('the form names what a copy leaves behind and what it keeps unseen', async t => {
+  const given = { connection: 'Dana received a free month.', evidence: 'Invoice 12.', wording: 'Dana got a free month.', condition: 'unconditional' }
+  const { dialog, send, group, shot, press } = await copied(t, { disclosure: given,
+    choices: [use('spring-site', { edits: ['verbatim', 'exact_confirmation'], startsAt: starts, disclosure: given.wording })] }, { viewport: { width: 390, height: 844 },
+    before: async answer => assert.equal((await answer({ choices: ['spring-site'], text: 'The vans leave on time.', nameAs: 'D. Okafor' })).status, 200) })
+  const notes = dialog.locator('.carried')
+  assert.match(await notes.innerText(), /new link[\s\S]+seven days/)
+  assert.match(await notes.innerText(), /asked to be named as “D\. Okafor”/)
+  assert.match(await notes.innerText(), /“Dana received a free month\.”[\s\S]+only while that sentence/)
+  assert.match(await notes.innerText(), /new IDs/)
+  await shot('copied-notes-phone')
+  await press('Continue')
+  assert.equal(await notes.isVisible(), false)
+  await press('Continue')
+  assert.match(await group(1).innerText(), /starts on [\s\S]+finished piece/)
+  await group(1).locator('.kept').scrollIntoViewIfNeeded()
+  await shot('copied-kept-phone')
+  const sent = await send()
+  assert.deepEqual(sent.disclosure, given)
+  assert.deepEqual([sent.choices[0].scope.startsAt, sent.choices[0].scope.edits], [starts, ['verbatim', 'exact_confirmation']])
+})
