@@ -3,6 +3,7 @@ import { against } from '../proof/rights.ts'
 import type { describeSend } from '../proof/sending.ts'
 import { noesHere } from '../closed-uses.ts'
 import { custodyGrants } from '../custody-rights.ts'
+import type { Evidence } from '../proof/records.ts'
 import type { Scope } from '../proof/terms.ts'
 import type { Input, Store } from '../store.ts'
 import { contactKeys, giverAddresses, importStates } from '../import-consent.ts'
@@ -98,7 +99,7 @@ async function describeRecord(store: Store, input: Input) {
     .all<{ choice: string; at: number; evidence: string }>()
   const no = input.outcome !== 'granted', use = scope as unknown as Scope, requestId = String(input.requestId), sourceId = String(about.id)
   const saysYes = !no && about.kind === 'source'
-  const { refused, back: taken } = saysYes ? await against(store.db, requestId, sourceId, use, noesHere(store.db)) : { refused: null, back: [] }
+  const { refused, back: taken } = saysYes ? await against(store.db, requestId, sourceId, { scope: use, revision: (input.revision ?? null) as Evidence['revision'] }, noesHere(store.db)) : { refused: null, back: [] }
   // What they took back on their page is told with its terms.
   const elsewhere = taken.filter(at => !back.some(row => row.at === at))
   const text = [

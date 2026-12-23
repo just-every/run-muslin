@@ -1,7 +1,7 @@
 import {dispatchable,letter,type Packet} from './proof/requests.ts'
 import {proof} from './proof/index.ts'
 import {against,confirmRecord,recordedPermissions} from './proof/rights.ts'
-import type {Scope} from './proof/terms.ts'
+import type {Evidence} from './proof/records.ts'
 import {active,paused} from './admission.ts'
 import {agentAdmission} from './agent/native.ts'
 import {importedNo,leaveOut,refuseAfterNo,saidStop,wasErased} from './import-consent.ts'
@@ -63,12 +63,12 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  if(action==='rights.record_evidence'){
   // An agent can write down what it says a customer said. It becomes a yes when a person said so, by hand or by approving that call.
   const agent=agentAdmission(input),person=agent?agent.approvers[0]?.id:store.actor
-  const saved=await perform(action,input) as {id:string;subject:string;evidence:{outcome:string;scope:Scope}}
+  const saved=await perform(action,input) as {id:string;subject:string;evidence:Evidence}
   if(saved.evidence.outcome!=='granted')return saved
   const db=env.DB.withSession('first-primary'),requestId=String(input.requestId)
   if(person)await confirmRecord(db,store.actor,{requestId,recordId:saved.id},person)
   const [kind,sourceId]=saved.subject.split(/:(.*)/s)
-  const {refused,back}=kind==='source'?await against(db,requestId,sourceId,saved.evidence.scope,noesHere(env.DB)):{refused:null,back:[]}
+  const {refused,back}=kind==='source'?await against(db,requestId,sourceId,saved.evidence,noesHere(env.DB)):{refused:null,back:[]}
   if(refused)return {...saved,confirmed:!!person,refusedSince:true,
    next:refused==='final'?'This opens nothing. This person took back everything they gave for this request on their page, and that is final for it. If they said yes again since, prepare a new request for them with proof.request.prepare and record that yes there':'This opens nothing. This person said no after the date of these words, on this or another request, or in an imported record without a clear date. If they said yes again since, attach that newer mail or letter with proof.source.attach and its own capturedAt, and record the yes for it. If the no stands in an imported record without a clear date, import their yes as a later version of the same evidence first'}
   return {...saved,confirmed:!!person,...(back.length&&{takenBack:`This person took this use back on ${new Date(Math.max(...back)).toISOString()}. Only a yes from after that counts. If this mail or letter is older, record outcome declined for the same use now`}),next:person?'With proof.source.attach\'s sourceId and no receiptId, asset.ingest takes these words for a card. Words from the customer\'s own page keep their receiptId'

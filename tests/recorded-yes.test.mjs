@@ -269,8 +269,28 @@ test('a no to one exact piece ends the cards of that piece and leaves the rest',
   const { sourceId: mail } = await f.mailed(requestId, 'whole', { text: 'It saves us an hour every day.' })
   await f.record(requestId, mail, {}, 'native')
   const part = await f.native('proof.story.edit', { requestId, sourceId: mail, kind: 'quote', ranges: [{ start: 0, end: 'It saves us an hour every day.'.length }] }), card = await f.show((await f.tool('asset.ingest', { requestId, sourceId: mail })).id)
-  await f.record(requestId, mail, { outcome: 'declined', language: 'Not that part.', revision: { id: part.id, version: part.version } })
-  assert.deepEqual([await f.open(card), await checked(mail), await checked(mail, { id: part.id, version: part.version }), await written()], [200, true, false, 'confirmed'])
+  const exact = { id: part.id, version: part.version }
+  const same = async () => [await f.open(card), await checked(mail), await checked(mail, exact), await written()]
+  assert.deepEqual(await same(), [200, true, true, 'confirmed'])
+  await f.record(requestId, letter, { outcome: 'declined', language: 'Nor that one.', revision: exact })
+  assert.deepEqual(await same(), [200, true, false, 'confirmed'])
+  // Whoever writes down a yes to that piece from the older mail reads that it no longer counts.
+  assert.equal((await f.record(requestId, mail, { revision: exact })).refusedSince, true)
+  await f.record(requestId, mail, { outcome: 'declined', language: 'Not that part.', revision: exact })
+  assert.deepEqual(await same(), [200, true, false, 'confirmed'])
+})
+
+test('a customer who sent a piece back and then confirmed it with its terms allows it again', async t => {
+  const f = await studio(t), { requestId, sourceId } = await shown(f, 'sent-back')
+  const { id, version } = await f.native('proof.story.edit', { requestId, sourceId, kind: 'quote', ranges: [{ start: 0, end: WORDS.length }] })
+  const checked = async () => (await f.tool('rights.check', { requestId, subjects: [{ kind: 'source', id: sourceId }], use, revision: { id, version } })).eligible
+  const review = async (key, answer) => f.customer({ requestId, ...await f.native('rights.request', { requestId, key, revisionId: id, version,
+    choices: [{ id: 'website', language: 'You may use this on website.', scope: { ...scope, attribution: NAME } }] }) }, 'answer', answer)
+  assert.equal(await checked(), true)
+  await review('first', { outcome: 'declined', choices: [] })
+  assert.equal(await checked(), false)
+  await review('second', { outcome: 'confirmed', choices: ['website'] })
+  assert.equal(await checked(), true)
 })
 
 test('a use taken back once is over for every yes from before, and only a later yes opens it', async t => {

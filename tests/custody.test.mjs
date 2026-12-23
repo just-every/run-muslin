@@ -14,6 +14,7 @@ import {transfer} from '../src/studio/transfer.ts'
 import {current,share} from '../src/studio/cuts.ts'
 import {privateStudioSource} from '../src/studio/permissions.ts'
 import {proof,participant,bindProofMedia} from '../src/studio/proof/index.ts'
+import {confirmRecord} from '../src/studio/proof/rights.ts'
 import {withoutDetails} from '../src/studio/proof/media-formats.ts'
 import {privateFiles} from '../src/studio/proof/private-files.ts'
 import {Store} from '../src/studio/store.ts'
@@ -607,7 +608,10 @@ test('a use taken back stays closed on every card when the customer looks over o
  for(const {page} of [one,two])await assert.rejects(publicRead(f,page.id))
  for(const {asset} of [one,two])assert.equal((await f.studio('rights.check',{...site,assetId:asset.id,cardFormat:'square'})).allowed,false)
  // Their second look gave the permission another ID. The stop list still names the use they took back.
- assert.deepEqual((await transfer(f.store,'archive.export',{stops:true})).stops.letters.map(({subject})=>subject),['source:'+letter,'source:'+sourceId])
+ const {stops}=await transfer(f.store,'archive.export',{stops:true})
+ assert.deepEqual(stops.letters.map(({subject})=>subject),['source:'+letter,'source:'+sourceId])
+ // Where all of it stands already, the list adds nothing.
+ assert.equal((await transfer(f.store,'archive.restore',{stops},crypto.randomUUID())).added.letters,0)
 })
 
 test('a customer who answered another request since and then said no by mail counts as somebody who said no',async t=>{
@@ -651,6 +655,36 @@ test('a use taken back in a mail stays closed after an older backup, also on a c
  assert.equal((await restored.studio('rights.check',{...site,assetId:made.id})).allowed,false)
  // Where the card is still known, the list closes that card and adds nothing to the records of the words.
  assert.deepEqual([(await transfer(f.store,'archive.restore',{stops},crypto.randomUUID())).added.letters,f.sqlite.prepare('SELECT count(*) AS n FROM proof_grants').get().n],[0,0])
+})
+
+test('a no holds after an older backup that has the card and not yet the permission it named',async t=>{
+ const f=await fixture(t),person=await contribute(f,'second-use',wav(19)),{requestId,sourceId}=person,paid={...site,channel:'paid'}
+ const yes=async(source,key)=>{
+  const {id}=await f.operate('rights.record_evidence',{requestId,subject:{kind:'source',id:source},key,expectedVersion:0,
+   authority:{holder:name,capacity:'Speaker',evidence:'Mail'},outcome:'granted',language:'As an ad too.',scope:paid})
+  await confirmRecord(f.db,owner,{requestId,recordId:id},owner)
+ }
+ const card=await f.studio('asset.ingest',assetRefs(person))
+ const {sourceId:mail}=await f.operate('proof.source.attach',{requestId,key:'mail',kind:'business_evidence',text:'The second mail about it.',speaker:name,sourceRef:'Mail 2',custodian:'Owner',
+  capturedAt:new Date().toISOString(),identityEvidence:'Known address'})
+ await yes(mail,'mail')
+ const other=await f.studio('asset.ingest',{requestId,sourceId:mail})
+ const file=join(await mkdtemp(join(tmpdir(),'muslin-second-')),'backup.sqlite')
+ t.after(()=>rm(dirname(file),{recursive:true}))
+ f.sqlite.prepare('VACUUM INTO ?').run(file)
+ const allowed=async on=>(await on.studio('rights.check',{...paid,assetId:other.id})).allowed
+ assert.equal(await allowed(f),true)
+ await yes(sourceId,'page')
+ const {items}=await f.studio('grant.find',{assetId:card.id}),grant=items.find(({channels})=>channels.includes('paid'))
+ await f.studio('rights.record_withdrawal',{grantId:grant.id,channel:'paid',reason:'Synthetic call'})
+ assert.equal(await allowed(f),false)
+ const {stops}=await transfer(f.store,'archive.export',{stops:true})
+
+ const restored=fixtureOn(new DatabaseSync(file,{enableForeignKeyConstraints:true}))
+ t.after(()=>restored.sqlite.close())
+ assert.equal(await allowed(restored),true)
+ const put=async()=>(await transfer(restored.store,'archive.restore',{stops},crypto.randomUUID())).added.letters
+ assert.deepEqual([await put(),await allowed(restored),await put()],[1,false,0])
 })
 
 test('an end date, a no elsewhere and the notices to the agent hold when an older backup returns',async t=>{

@@ -140,9 +140,9 @@ interface GrantOption {
   confirmed: boolean
   held: boolean
 }
-/** A use given on the page. `reviewedNo` is when the customer took it back on the review of one piece, and `byLetter` says
- *  that a letter or a call ended it and nothing on the page did. */
-interface PageOption extends GrantOption { language: string; reviewedNo: number | null; byLetter: boolean }
+/** A use given on the page. `reviewedNo` is when the customer took it back on the review of one piece, and `takenBack` says
+ *  that they took it back with the button on a page. Without that it ended by a letter or with a review they sent back. */
+interface PageOption extends GrantOption { language: string; reviewedNo: number | null; takenBack: boolean }
 
 /** For words of the customer only a yes that a person stands behind counts, and only as long as nothing since ended it. */
 function standingOptions({ options, reasons, blocked }: ReturnType<typeof documentedOptions>, records: RecordedYes[]) {
@@ -181,12 +181,11 @@ async function participantOptions(
   const exactApproval = confirmations.find(answer => unpack<unknown[]>(answer.terms).length === 0)
   for (const choice of unpack<AnswerEvidence>(original.evidence).choices) {
     const exact = choice.scope.edits.includes("exact_confirmation") ? exactApproval : undefined
+    const takenBack = withdrawals.some(item => item.choice === choice.id)
     options.push({
       id: original.id + ":" + choice.id + (exact ? ":" + exact.id : ""),
-      language: choice.language, scope: choice.scope, confirmed: !!exactApproval, reviewedNo: null,
-      byLetter: byLetter(choice.scope, original.created_at) && !withdrawals.some(item => item.choice === choice.id),
-      held: withdrawals.some(item => item.choice === choice.id) || byLetter(choice.scope, original.created_at)
-        || sentBack(choice.scope, exact?.created_at ?? original.created_at),
+      language: choice.language, scope: choice.scope, confirmed: !!exactApproval, reviewedNo: null, takenBack,
+      held: takenBack || byLetter(choice.scope, original.created_at) || sentBack(choice.scope, exact?.created_at ?? original.created_at),
     })
   }
   for (const answer of confirmations) {
@@ -194,14 +193,17 @@ async function participantOptions(
     for (const choice of unpack<AnswerEvidence>(answer.evidence).choices) {
       options.push({
         id: answer.id + ":" + choice.id, language: choice.language, scope: choice.scope, confirmed: true, reviewedNo: changes.get(choice.id) ?? null,
-        byLetter: byLetter(choice.scope, answer.created_at) && !changes.has(choice.id),
+        takenBack: changes.has(choice.id),
         held: changes.has(choice.id) || byLetter(choice.scope, answer.created_at) || sentBack(choice.scope, answer.created_at),
       })
     }
   }
-  // A yes to new terms from after a letter takes the place of the one that the letter ended.
+  // A yes to new terms from after a letter or a review they sent back takes the place of the one that this ended.
   const standing = options.filter(option => !option.held)
-  return { options: options.filter(option => !option.byLetter || !standing.some(yes => sameUse(yes.scope, option.scope))), blocked: false, answerId: original.id }
+  return {
+    options: options.filter(option => !option.held || option.takenBack || !standing.some(yes => sameUse(yes.scope, option.scope))),
+    blocked: false, answerId: original.id,
+  }
 }
 
 async function revisionSubjects(db: Db, requestId: string, material: Material) {
@@ -259,7 +261,7 @@ export async function checkRights(db: Db, actor: string, input: Record<string, u
       FROM proof_grants g WHERE g.request_id = ? AND g.subject = ? AND g.version = (
         SELECT MAX(version) FROM proof_grants WHERE request_id = g.request_id AND subject = g.subject AND scope_key = g.scope_key
       ) ORDER BY g.version DESC`).bind(request.id, subjectKey(target)))) : [],
-    recordedOf(db, [request], known).then(of => of(request.id)), refusedReviews(db, request.id, revision),
+    recordedOf(db, [request], known, revision).then(of => of(request.id)), refusedReviews(db, request.id, revision),
   ])
   const participant = requested.some(({ target }) => target.source?.answer_id)
     ? await participantOptions(db, request, revision, [...closed, ...noesByLetter(words, revision)], sentBack) : null
@@ -375,16 +377,16 @@ export async function confirmRecord(db: Db, actor: string, input: Record<string,
   return { recordId: row.id, confirmed: true }
 }
 
-/** The records about one source, each with what stands of it today. */
-function recordsAbout(source: SourceRow, known: Known, name: string) {
+/** The records about one source, each with what stands of it today, or of it for one exact piece. */
+function recordsAbout(source: SourceRow, known: Known, name: string, piece: Evidence["revision"]) {
   const records = known.words.find(({ sourceId }) => sourceId === source.id)?.records ?? []
   if (!records.length) return []
   const evidence = unpack<SourceEvidence>(source.evidence), { endedOnPage } = laterNoes(known, source)
   const onPage = source.answer_id ? (known.page?.choices ?? []).filter(term => !endedOnPage(term)) : []
   return records.map(record => {
-    const noes = laterNoes(known, source, record.revision)
+    const noes = laterNoes(known, source, piece ?? record.revision)
     // A record about one exact piece leaves a yes to everything as it is.
-    const others = records.filter(other => isAbout(other, record.revision))
+    const others = records.filter(other => isAbout(other, piece ?? record.revision))
     const before = others.filter(other => other.version < record.version)
     return {
       recordId: record.id, sourceId: source.id, words: evidence.originalText, recording: !!source.original,
@@ -410,7 +412,7 @@ function recordsAbout(source: SourceRow, known: Known, name: string) {
 export type RecordedYes = ReturnType<typeof recordsAbout>[number]
 
 /** What is written down for each of these requests, read for all of them at once. */
-async function recordedOf(db: Db, requests: Pick<RequestRow, "id" | "specification">[], noes: Noes) {
+async function recordedOf(db: Db, requests: Pick<RequestRow, "id" | "specification">[], noes: Noes, piece: Evidence["revision"] = null) {
   const ids = requests.map(({ id }) => id)
   const [sources, known] = await Promise.all([
     rows<SourceRow>(db, "SELECT * FROM proof_sources WHERE request_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid", json(ids)).then(byRequest),
@@ -418,7 +420,7 @@ async function recordedOf(db: Db, requests: Pick<RequestRow, "id" | "specificati
   ])
   const names = new Map(requests.map(({ id, specification }) => [id, unpack<Specification>(specification).participant.name]))
   return (requestId: string) => ({
-    known: known(requestId), records: sources(requestId).flatMap(source => recordsAbout(source, known(requestId), names.get(requestId)!)),
+    known: known(requestId), records: sources(requestId).flatMap(source => recordsAbout(source, known(requestId), names.get(requestId)!, piece)),
   })
 }
 
@@ -526,10 +528,12 @@ export async function recordedTerms(
 /** What stands against a yes written down now for these words. `refused`: a no that is already here came after it, or the
  *  customer took everything back on their page, which is final for the request. `back`: when they took the use back, where
  *  only a person can tell whether this yes came later. */
-export async function against(db: Db, requestId: string, sourceId: string, scope: Scope, noes: Noes): Promise<{ refused: "later" | "final" | null; back: number[] }> {
+export async function against(
+  db: Db, requestId: string, sourceId: string, { scope, revision }: Pick<Evidence, "scope" | "revision">, noes: Noes,
+): Promise<{ refused: "later" | "final" | null; back: number[] }> {
   const [source, known] = await Promise.all([sourceOf(db, requestId, sourceId), knownOf(db, [requestId], noes)])
   if (!source) return { refused: null, back: [] }
-  const { after, everything, back } = laterNoes(known(requestId), source)
+  const { after, everything, back } = laterNoes(known(requestId), source, revision)
   return { refused: everything.length ? "final" : after({ scope, at: now() }).length ? "later" : null, back: back(scope) }
 }
 

@@ -7,7 +7,7 @@ import {addresses,addressMarker,giverAddresses,importStates,noByAddress,personMa
 import {eligibleGrants,notRefused,permissions,type Restriction} from './permissions.ts'
 import type {AnswerEvidence} from './proof/answers.ts'
 import {digest,json,unpack} from './proof/data.ts'
-import type {Specification} from './proof/terms.ts'
+import type {Specification,Use} from './proof/terms.ts'
 import {everyNo} from './no-elsewhere.ts'
 import {dateRecords,dates,newDates} from './stop-dates.ts'
 import {letterRecords,letters,missingLetters,readable} from './stop-letters.ts'
@@ -44,6 +44,9 @@ const later=[...Object.keys(newer),'closed'] as Later[]
 type Row=Record<string,string|number|null>&{id:string}
 type Stops=Record<Name,Row[]>&Partial<Record<Later,Row[]>>&{schema:string;madeAt:string}
 
+/** A use as the records of the words name it, for every piece. */
+const useKey=({publisher,purpose,channel,territory,audience}:Use)=>json([publisher,purpose,channel,territory,audience,null])
+
 const isOwner=(store:Store)=>store.db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(store.actor).first()
 
 /** Everything that must still hold when an older archive is put back. */
@@ -63,8 +66,8 @@ export async function readStops(store:Store):Promise<Stops>{
  // A use closed here after a mail or a call names one card. An older archive may hold the words and not that card, so
  // the list says it of the words too, as it does of a no in a letter.
  const taken=(await store.all<Restriction>('withdrawal')).flatMap(event=>{
-  const uses=new Map(closedBy(event,customers).map(({requestId,sourceId,receiptId,at,scope:{publisher,purpose,channel,territory,audience}}):[string,Row]=>{
-   const scope=json([publisher,purpose,channel,territory,audience,null])
+  const uses=new Map(closedBy(event,customers).map(({requestId,sourceId,receiptId,at,scope:use}):[string,Row]=>{
+   const scope=useKey(use)
    return [scope,{id:event.id,requestId,subject:'source:'+sourceId,receiptId,at,scope}]
   }))
   return [...uses.values()].map((row,n)=>n?{...row,id:row.id+':'+n}:row)
@@ -114,11 +117,14 @@ async function openUses(store:Store,list:Stops){
   &&grant.withdrawals.every(({channel})=>channel!=='*'&&channel!==row.channel)).map(({id})=>({...row,id:'closed_'+id,grantId:id})))
 }
 
-/** The noes of the list that go into the records of the words. One that names a card held here closes that card instead,
- *  and with it every yes to the same use given before. */
+/** The noes of the list that go into the records of the words. One whose withdrawal closes the same use on a card here is
+ *  left to that, which ends every yes to the use given before. */
 async function dueLetters(store:Store,list:Stops){
- const here=new Set((await custodyGrants(store)).map(({id})=>id)),names=new Map(list.withdrawals.map(({id,grantId})=>[id,String(grantId)]))
- return JSON.stringify((list.letters??[]).filter(({id})=>!here.has(names.get(id)??'')))
+ const grants=await custodyGrants(store),named=new Map(list.withdrawals.map(row=>[row.id,row]))
+ return JSON.stringify((list.letters??[]).filter(({id,requestId,scope})=>{
+  const event=named.get(id.split(':')[0])
+  return !event||!closedBy(event as unknown as Restriction,grants).some(closed=>closed.requestId===requestId&&useKey(closed.scope)===scope)
+ }))
 }
 
 /** Puts the list into force here. Sending it again changes nothing. */
