@@ -68,6 +68,6 @@ To move on to another product, ask the agent for a folder with:
 3. the answers customers gave here, from `proof.request.status` and `proof.response.read`
 4. a list of every permission, every no and every place in use
 
-Whoever said no or stop goes on the list, not in the CSV: another product would show them again. Senja takes a CSV with the name in every row, a whole number from 1 to 5 as the rating, and dates like `2026-08-09T00:00:00+00:00`. It takes films one at a time, or through a link to each MP4. It has no field for what a permission says, so keep the list yourself.
+Whoever said no or stop goes on the list, not in the CSV: another product would show them again. Senja’s help lists these columns for a CSV: Customer Name, Customer Email, Customer Photo, Customer Tagline, Customer Company, Testimonial Title, Testimonial Text, Rating, Date, Tags, Source URL, Images and Video MP4 URL. Put the name in every row, write the rating as a whole number from 1 to 5, and dates like `2026-08-09T00:00:00+00:00`. It takes films one at a time, or through a link to each MP4. It has no field for what a permission says, so keep the list yourself.
 
 `archive.export` saves the studio’s full history for a Muslin installation. Other products can’t read it, and it holds at most 24 MB of files. Links published from the studio end with it, so replace them on your pages first.
