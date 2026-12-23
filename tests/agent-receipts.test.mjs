@@ -16,7 +16,23 @@ function policy(extra = rule) {
   doc.rules.push(extra)
   return doc
 }
-function withheld(reply, code) {
+/** Take out what a held call hands the agent for the Business. It names the request, its policy and its classes, and no words. */
+function forBusiness(reply) {
+  const { arguments: asked, tool } = reply.result._meta[error].business_request
+  assert.equal(tool, 'native_approval.reference')
+  assert.deepEqual(Object.keys(asked).sort(), ['actor', 'business', 'classes', 'decision', 'effect', 'expires_at', 'id', 'installation',
+    'native_owner', 'owner', 'policy', 'rule', 'summary_sha256', 'tool', 'url'])
+  assert.doesNotMatch(JSON.stringify(asked), /private-report|prompt/)
+  const without = JSON.parse(JSON.stringify(reply, (key, value) => key === 'business_request' || key === 'com.runeditrun/business-request' ? undefined : value))
+  for (const part of without.result.content) {
+    const { business_request: _, ...said } = JSON.parse(part.text)
+    part.text = JSON.stringify(said)
+  }
+  return { asked, without }
+}
+function withheld(answer, code) {
+  // Only a request that still waits carries it. A closed one tells the agent nothing about the estimate anywhere.
+  const reply = code === 'approval_required' ? forBusiness(answer).without : answer
   const meta = reply.result?._meta ?? reply.error?.data?._meta
   assert.equal(meta?.[error]?.code ?? reply.error?.data?.code, code)
   assert.equal(reply.result?.structuredContent, undefined)
@@ -42,9 +58,10 @@ async function setup(t, previous, beforeReservation) {
     { id: 'standard', class: 'standard', do: 'review' }] }, previous)
   const scope = 'studio:render studio:read events:read'
   const auth = await issue(scope)
+  const payload = (key, seconds) => ({ key, prompt: { id, revision: digest }, use: 'Preview',
+    ...(seconds ? { kind: 'video', purpose: 'b-roll', seconds } : { kind: 'image', purpose: 'concept' }) })
   const call = (key, seconds, bearer = auth) => f.rpc(bearer, 'tools/call', { name: 'muslin.generation.start',
-    arguments: { idempotency_key: key, payload: { key, prompt: { id, revision: digest }, use: 'Preview',
-      ...(seconds ? { kind: 'video', purpose: 'b-roll', seconds } : { kind: 'image', purpose: 'concept' }) } } })
+    arguments: { idempotency_key: key, payload: payload(key, seconds) } })
   async function person(path, body) {
     const response = await f.request('/agents/api/' + path, { headers: { Cookie: f.cookie }, body })
     assert.equal(response.status, 200)
@@ -56,6 +73,12 @@ async function setup(t, previous, beforeReservation) {
     if (!previous) withheld(pending, 'approval_required')
     const path = 'approvals/' + pending.result._meta[error].approval.id
     const { approval } = await person(path)
+    if (!previous) {
+      assert.deepEqual(forBusiness(pending).asked.classes, approval.classes)
+      // The figure it names is one the same agent reads from the estimate tool.
+      const { reserveMicros } = await f.tool('generation.estimate', payload(key, seconds), auth)
+      assert.equal(money(approval.classes), Math.ceil(reserveMicros / 10_000))
+    }
     const { revision, summary_sha256 } = approval
     const decide = async action => (await person(path + '/' + action, { revision, summary_sha256 })).approval
     return { retry, approval, decide }

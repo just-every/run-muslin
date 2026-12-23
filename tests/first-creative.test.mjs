@@ -217,7 +217,11 @@ test('the first mail of a kind waits on the owner\'s Today, and a lasting yes le
   const FIRST = 'muslin.request.first', FOLLOW = 'muslin.request.follow-up'
   const listed = async () => {
     const { tools } = (await f.rpc(await f.bearer(), 'tools/list')).result
-    const kinds = tools.find(tool => tool.name === 'muslin.proof.request.send')._meta['com.runeditrun/standing']
+    const { description, _meta } = tools.find(tool => tool.name === 'muslin.proof.request.send')
+    const kinds = _meta['com.runeditrun/standing']
+    // The description says what the tool does, then for each kind what it covers and whether the first yes is missing.
+    assert.ok(description.startsWith('Send the scoped packet to its intended participant and record the transport receipt. '))
+    for (const kind of kinds) assert.ok(description.includes(kind.words + (kind.yes === 'needed' ? ' (The owner has not said yes to this yet' : ' (')))
     return Object.fromEntries(kinds.map(kind => [kind.surface, kind.yes]))
   }
   const today = ({ request: { arguments: asked } }) => f.issue.pull('native-approval-read', { manager: asked.actor, approval: asked.id, decision: asked.decision })

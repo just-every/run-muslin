@@ -48,6 +48,8 @@ const fixedClasses: Partial<Record<string, ClassId[]>> = {
 // The only tool that writes to a customer. rights.request prepares a link that this one sends, and a delivery goes to
 // a publishing system the company configured.
 const sender = 'proof.request.send'
+// The door ends this one with whether the owner's first yes is still missing, so agent-surface.json pins no text for it.
+const sending = 'Send the scoped packet to its intended participant and record the transport receipt.'
 
 function inspection(value: unknown, readOnly: boolean): Inspection {
   if (!isRecord(value) || !Array.isArray(value.classes)
@@ -72,9 +74,10 @@ export function studioToolFilter(db: D1Database): NonNullable<AgentDoorOptions['
 
 export function studioTools(execute: Execute, origin = 'this installation\'s origin', show?: (picture: Picture) => void): ToolDefinition[] {
   const fields = payloadFields(origin)
-  return surface.tools.flatMap(({ name, scope, readOnly, description, classes, clauses }) => {
+  return surface.tools.flatMap(({ name, scope, readOnly, description: declared, classes, clauses }) => {
     if (name === 'muslin.events.list') return []
     const action = name.slice('muslin.'.length)
+    const description = action === sender ? sending : declared!
     const plans = new WeakMap<Record<string, unknown>, Inspection>()
     const inspect = async (args: Record<string, unknown>, ctx: ToolContext, replay = false) =>
       inspection(await executeAs(execute, 'agent.inspect', { action, payload: payloadOf(args), replay }, ctx), readOnly)
@@ -88,7 +91,7 @@ export function studioTools(execute: Execute, origin = 'this installation\'s ori
 
     const tool: ToolDefinition = {
       name, scope, readOnly, clauses, classes: classes as ClassId[],
-      title: description!, description: description!,
+      title: description, description,
       inputSchema: {
         type: 'object', properties: { payload: payloadSchema(fields[action]) }, required: ['payload'], additionalProperties: false,
       },
