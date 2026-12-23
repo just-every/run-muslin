@@ -120,6 +120,10 @@ test('a customer takes everything back in one step on their page and reads that 
   })
   await tab.goto(nadia.link)
   await tab.getByRole('button', { name: 'Open private request' }).click()
+  // What two uses have in common stands there once, and each use keeps what is its own.
+  await tab.getByText('Publication uses you allow').waitFor({ timeout: 10_000 })
+  const fields = await tab.locator('#content dt').allInnerTexts()
+  assert.deepEqual(['Where', 'To whom', 'Until'].map(field => fields.filter(found => found === field).length), [2, 1, 1])
   // Somebody who only presses the button takes back everything, not the first use on a list.
   await tab.getByRole('button', { name: 'Send', exact: true }).click()
   await tab.getByText('Taken back: everything').waitFor({ timeout: 10_000 })

@@ -72,13 +72,12 @@ export const responseScript = String.raw`
     terms.append(node("legend", data.review ? "Proposed terms for this revision" : "Optional permission to publish"));
     if (!data.choices.length) terms.append(node("p", "No publication uses are proposed."));
     else terms.append(node("p", "Select only the uses you allow. Leave all unselected to keep your contribution private.", "detail"));
-    const checks = [];
-    for (const option of data.choices) {
+    const checks = data.choices.map(option => {
       const checkbox = node("input");
       checkbox.type = "checkbox";
-      checks.push([option.id, checkbox]);
-      terms.append(term(option, checkbox));
-    }
+      return [option.id, checkbox];
+    });
+    terms.append(...uses(data.choices, checks.map(([, checkbox]) => checkbox)));
     section.append(terms);
     if (data.review) section.append(label("Note for the requester (required when requesting changes)", note));
     const actions = node("div", "", "actions");
@@ -148,8 +147,7 @@ export const responseScript = String.raw`
     const over = ended.has("private_intake");
     const allowed = over ? [] : r.choices.filter(choice => !ended.has(choice.id));
     if (allowed.length) {
-      section.append(node("h3", "Publication uses you allow"));
-      for (const choice of allowed) section.append(term(choice));
+      section.append(node("h3", "Publication uses you allow"), ...uses(allowed));
     } else if (r.outcome === "returned" || r.outcome === "confirmed") {
       section.append(node("p", r.choices.length ? "You allow no use any more." : "You granted no publication permission."));
     }

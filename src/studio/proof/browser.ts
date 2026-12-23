@@ -70,22 +70,31 @@ export const browser = String.raw`(() => {
   }
 
   const editWords = ${JSON.stringify(editWords)};
-  function term(option, control) {
-    const item = node("div", "", "term");
-    item.append(control ? label(option.scope.channel, control) : node("h3", option.scope.channel));
-    item.append(paragraph(option.language));
-    const definition = node("dl");
-    const s = option.scope;
-    for (const [field, value] of [
-      ["Shown by", s.publisher], ["Where", s.channel + ", " + s.territory], ["To whom", s.audience], ["What for", s.purpose],
-      ["How", s.edits.map(edit => editWords[edit]).join(", ")],
-      ...(s.handoffs ? [["Copies for", s.handoffs.join(", ")]] : []),
-      ["Named as", s.attribution], ...(s.disclosure ? [["Said beside it", s.disclosure]] : []),
-      ["From", s.startsAt ? new Date(s.startsAt).toLocaleString() : "Your yes"],
-      ["Until", (s.endsAt ? new Date(s.endsAt).toLocaleString() + ", or until you" : "You") + " take it back"],
-    ]) definition.append(node("dt", field), node("dd", value));
-    item.append(definition);
+  const conditions = s => [
+    ["Shown by", s.publisher], ["Where", s.channel + ", " + s.territory], ["To whom", s.audience], ["What for", s.purpose],
+    ["How", s.edits.map(edit => editWords[edit]).join(", ")],
+    ...(s.handoffs ? [["Copies for", s.handoffs.join(", ")]] : []),
+    ["Named as", s.attribution], ...(s.disclosure ? [["Said beside it", s.disclosure]] : []),
+    ["From", s.startsAt ? new Date(s.startsAt).toLocaleString() : "Your yes"],
+    ["Until", (s.endsAt ? new Date(s.endsAt).toLocaleString() + ", or until you" : "You") + " take it back"],
+  ];
+  function term(heading, language, entries) {
+    const item = node("div", "", "term"), definition = node("dl");
+    for (const [field, value] of entries) definition.append(node("dt", field), node("dd", value));
+    item.append(heading, ...(language ? [paragraph(language)] : []), definition);
     return item;
+  }
+  // Conditions that every use has in common stand first and once. Each use keeps those that are its own.
+  function uses(options, controls) {
+    const lists = options.map(option => conditions(option.scope));
+    const common = options.length > 1 ? lists[0].filter(([field, value]) =>
+      lists.every(list => list.some(entry => entry[0] === field && entry[1] === value))) : [];
+    const shared = new Set(common.map(([field]) => field));
+    return [
+      ...(common.length ? [term(node("h3", "The same for every use"), "", common)] : []),
+      ...options.map((option, i) => term(controls ? label(option.scope.channel, controls[i]) : node("h3", option.scope.channel),
+        option.language, lists[i].filter(([field]) => !shared.has(field)))),
+    ];
   }
   const clips = new Set();
   function clearPreviews() {
