@@ -41,7 +41,7 @@ Your agent can have a mailbox of its own. If you fill in **Your agent’s mailbo
 The withdrawal also stands at the top of the studio until every copy on record is down.
 
 - For a picture on your own page, have its code taken out, with its description and any caption. Look at the page, then choose **The code is out**.
-- For a copy elsewhere, choose **Ask for it or record its removal**.
+- For a copy elsewhere, ask whoever looks after it to take it down and choose **Record request**. Once they told you that it is down, choose **Record removal**.
 
 Muslin knows only the copies that were recorded. If you remember another one, have it taken down too.
 
@@ -55,6 +55,6 @@ You are not told about a use the customer already took back, or allowed for long
 
 ## Account for outside copies
 
-Under **Destinations**, choose **⋯ → Download** for a permitted handoff. Enter the exact destination and recipient covered by the grant. The permission must name them under **Allow copies for destination/recipient pairs**, such as `Partner newsletter/Kim Partner`. A refused download says what the permission lists and [what to add](/docs/rights). Use **Log external copy** to record an existing copy without sending it.
+Under **Destinations**, choose **⋯ → Download** for a permitted handoff. Enter the exact destination and recipient covered by the grant. The permission must name them under **Allow copies for destination/recipient pairs**, such as `Partner newsletter/Kim Partner`. A refused download says what the permission lists and [what to add](/docs/rights). Use **Log external copy** to record an existing copy without sending it, with its web address if it has one.
 
 Choose **Remove** to disable an available managed link. For an outside copy, ask the named custodian to remove it and choose **Record request** with what you asked and how. The copy stays open as **Removal requested**. Use **Record removal** only with their confirmation. Muslin cannot discover unlogged reposts or recall someone else’s files.

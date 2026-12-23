@@ -1,6 +1,7 @@
 import {el,ask,call,button} from './forms.js'
 import {box,go,status} from './controls.js'
 import {link} from './placements.js'
+import {canRemove,removalSteps} from './removal.js'
 import {when} from './dates.js'
 
 export const mail={
@@ -11,7 +12,7 @@ export const mail={
 /** One place that still shows it. `soon` tells of a use whose last day is still to come. */
 export function copy(use,{data,refresh},soon=false){
  const row=box('placement'),info=el('div')
- const managed=use.kind==='managed',cut=data.cuts.find(c=>c.id===data.placements.find(p=>p.id===use.placementId)?.cutId)
+ const managed=use.kind==='managed',place=data.placements.find(p=>p.id===use.placementId),cut=data.cuts.find(c=>c.id===place?.cutId)
  info.append(el('strong',use.destination),el('p',soon
   ?managed?'The picture stops loading by itself. The code around it, with any description or caption, stays until '+use.controller+' takes it out.'
    :'Looked after by '+use.controller+', who has to take it down when the last day is over.'
@@ -27,7 +28,8 @@ export function copy(use,{data,refresh},soon=false){
  },{title:use.destination,detail:'Look at the page first. This closes the link for good and ends this reminder.'})))
  else{
   if(use.url)tools.append(link('Look at it',use.url))
-  if(cut&&!soon)tools.append(go('Ask for it or record its removal','placements',{id:cut.use.assetIds[0]},cut,'link'))
+  if(!soon&&place&&canRemove(place))tools.append(...removalSteps(place,refresh))
+  else if(cut&&!soon)tools.append(go('Where this version went','placements',{id:cut.use.assetIds[0]},cut,'link'))
  }
  row.append(tools)
  return row

@@ -1,5 +1,6 @@
 import {go} from './controls.js'
-import {ask,call,button,el,notice} from './forms.js'
+import {call,button,el,notice} from './forms.js'
+import {canRemove,removalSteps} from './removal.js'
 import {placeVersion,versionSummary} from './product-version.js'
 
 const duplicate=(cut,cuts)=>cuts.some(c=>c.id!==cut.id&&c.hook===cut.hook)
@@ -18,6 +19,13 @@ export function link(text,href){
  a.target='_blank'
  a.rel='noopener'
  return a
+}
+function copyLink(url){
+ const copy=button('Copy link',async()=>{
+  try{await navigator.clipboard.writeText(new URL(url,location.href).href);copy.textContent='Link copied'}
+  catch{notice.textContent='Your browser did not let Muslin copy. Open the link and copy its address.'}
+ })
+ return copy
 }
 function trace(p,cut){
  const details=el('section','','trace')
@@ -70,19 +78,14 @@ export function showUses(uses,placements,cuts,cut,refresh){
   row.append(trace(p,version))
   if(p.status==='available'){
    const links=el('div','','tools')
-   links.append(link('View link',p.url),button('Remove',async()=>{
+   links.append(link('View link',p.url),copyLink(p.url),button('Remove',async()=>{
     try{await call('placement.remove',{placementId:p.id});await refresh()}
     catch(e){notice.textContent=e.message}
    }))
    row.append(links)
-  }else if(['removal required','removal requested'].includes(p.status)&&!p.deliveryId){
+  }else if(canRemove(p)){
    const links=el('div','','tools')
-   if(p.status==='removal required')links.append(button('Record request',()=>ask('Record removal request',[
-    ['request','What you asked '+p.controller+', how and when','','textarea']
-   ],'Record request',async values=>{await call('placement.remove',{...values,placementId:p.id});await refresh()})))
-   links.append(button('Record removal',()=>ask('Record removal',[
-    ['custodianReceipt','Confirmation from '+p.controller,'','textarea']
-   ],'Record evidence',async values=>{await call('placement.reconcile',{...values,placementId:p.id});await refresh()})))
+   links.append(...removalSteps(p,refresh))
    row.append(links)
   }
   uses.append(row)

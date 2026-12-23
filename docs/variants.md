@@ -12,7 +12,7 @@ If a headline is too long for one shape, Muslin names the shape and about how ma
 
 ## Make a quote card
 
-A customer’s answer can become a picture: their exact words, a quotation mark in your colour, their name as they allowed it and anything that has to be said beside it. Open **Stories → Inspect request** and press **Make a quote card** under the use they allowed. Your brand name and colour come from your latest brief. All three shapes are ticked.
+A customer’s answer can become a picture: their exact words, a quotation mark in your colour, their name as they allowed it and anything that has to be said beside it. Open **Stories → Inspect request** and press **Make a quote card** under the use they allowed. Your brand name and colour come from your latest brief, or else your company’s name stands there. All three shapes are ticked.
 
 If they allowed their words in parts, mark a part in the box and press **Use only the marked part**. The words cannot be typed over. A card holds up to 512 characters, and fewer when the name or disclosure is long. The studio says when there is no room, and finished shapes stay.
 

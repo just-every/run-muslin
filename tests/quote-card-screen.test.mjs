@@ -25,6 +25,7 @@ const shot = (tab, part) => process.env.QUOTE_SHOT && tab.screenshot({ path: pro
 test('an exact part of an answer becomes a card in every shape, and closes when the customer takes it back', async t => {
   const f = await fixture(t)
   await f.upgradeSchema()
+  await f.native('company.name', { name: 'Tidewater' })
   const dana = await answered(f, [['website', 'verbatim', 'excerpt', 'technical'], ['organic', 'verbatim', 'technical'], ['paid', 'verbatim']])
   const tab = await screen(t, f, process.env.QUOTE_PHONE ? { width: 390, height: 844 } : {})
   const inspect = async () => {
@@ -40,7 +41,7 @@ test('an exact part of an answer becomes a card in every shape, and closes when 
   await tab.getByRole('button', { name: 'Make a quote card for website' }).click()
   const dialog = tab.locator('dialog')
   await dialog.getByRole('heading', { name: 'Make a quote card' }).waitFor()
-  assert.notEqual(await dialog.getByLabel('Your brand name').inputValue(), '')
+  assert.equal(await dialog.getByLabel('Your brand name').inputValue(), 'Tidewater')
   // A mark that starts inside a word takes the whole word. The words themselves cannot be typed over.
   await dialog.getByLabel('Their words').evaluate(box => {
     if (!box.readOnly) throw Error('The words can be changed')
@@ -81,9 +82,40 @@ test('an exact part of an answer becomes a card in every shape, and closes when 
   const page = async use => (await f.native('placement.publish', { cutId: all.cuts.find(cut => cut.use.channel === use).id, destination: use + ' page', controller: 'Web desk' })).url
   const site = await page('website'), post = await page('organic')
   assert.equal((await f.request(site)).status, 200)
+
+  // The owner writes down a copy on another site with its address, and takes the link of their own page with them.
+  const { id: cutId, use: { assetIds: [assetId] } } = all.cuts.find(cut => cut.use.channel === 'website')
+  await tab.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+  await tab.goto(`${origin}/app?view=variants&source=${assetId}&cut=${cutId}`)
+  await tab.getByRole('button', { name: 'Destination options' }).first().click()
+  await tab.getByRole('button', { name: 'Log external copy' }).click()
+  await dialog.getByLabel('Destination (the customer reads it on their page)').fill('Partner blog')
+  await dialog.getByLabel('Recipient or custodian').fill('Kim Partner')
+  await dialog.getByLabel('Its web address').fill('https://bsky.app/profile/kimpartner/post/abc')
+  await dialog.getByRole('button', { name: 'Log external copy' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal((await f.native('studio', {})).placements.find(p => p.destination === 'Partner blog').url, 'https://bsky.app/profile/kimpartner/post/abc')
+  const own = tab.locator('.placement', { hasText: 'website page' })
+  await own.getByRole('button', { name: 'Copy link' }).click()
+  await own.getByRole('button', { name: 'Link copied' }).waitFor()
+  assert.equal(await tab.evaluate(() => navigator.clipboard.readText()), origin + site)
+  await shot(tab, 'places')
+
   await dana.withdraw('website')
   assert.equal((await f.request(site)).status, 410)
   assert.equal((await f.request(post)).status, 200)
+  // What is left to do can be done right where the withdrawal is told.
+  await tab.goto(origin + '/app?view=stories')
+  const left = tab.locator('#withdrawn .placement', { hasText: 'Partner blog' })
+  await left.getByRole('button', { name: 'Record request' }).click()
+  await dialog.getByLabel('What you asked Kim Partner, how and when').fill('Asked by phone today')
+  await dialog.getByRole('button', { name: 'Record request' }).click()
+  await left.getByText('Kim Partner was asked and has not confirmed.').waitFor()
+  await shot(tab, 'left')
+  await left.getByRole('button', { name: 'Record removal' }).click()
+  await dialog.getByLabel('Confirmation from Kim Partner').fill('Gone since noon')
+  await dialog.getByRole('button', { name: 'Record evidence' }).click()
+  await left.waitFor({ state: 'detached' })
 })
 
 test('words too long for a card are said to be, with the way out the customer left open', async t => {
@@ -96,6 +128,7 @@ test('words too long for a card are said to be, with the way out the customer le
     await tab.getByRole('button', { name: 'Inspect request: ' + name }).click()
     await dialog.getByText('No quote card for paid: Dana Okafor wants to confirm the finished piece first.').waitFor()
     await tab.getByRole('button', { name: 'Make a quote card for ' + channel }).click()
+    await dialog.getByLabel('Your brand name').fill('Tidewater Planner')
     await dialog.getByRole('button', { name: 'Make cards' }).click()
     await dialog.getByRole('alert').filter({ hasText: said }).waitFor()
   }
