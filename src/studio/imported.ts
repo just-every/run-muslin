@@ -32,6 +32,13 @@ function permissionOf(state:ImportState,company:boolean,now:string):Permission{
  return statuses.find(status=>found.has(status))??(company&&ownFile(state)?'company':'unknown')
 }
 
+/** Requests of colleagues to one address. An operator reads only their own, so these carry no name or words. */
+export async function requestsOfOthers(store:Store,address:string){
+ const {results}=await store.db.prepare(`SELECT id,EXISTS(SELECT 1 FROM proof_answers a WHERE a.request_id=r.id AND a.review_id IS NULL AND a.outcome='declined') AS declined
+  FROM proof_requests r WHERE owner<>? AND lower(trim(json_extract(specification,'$.participant.contact')))=? ORDER BY created_at`).bind(store.actor,address).all<{id:string;declined:number}>()
+ return results
+}
+
 type Request={requestId:string;name:string;state:string}
 export async function requestsByContact(store:Store){
  const {results}=await store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,lower(trim(json_extract(specification,'$.participant.contact'))) AS contact,
