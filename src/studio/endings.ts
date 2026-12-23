@@ -26,15 +26,17 @@ export interface Ending {
   endsAt: string
   /** What else the same person still allows, each with its own end or none. */
   others: { channel: string; endsAt: string | null }[]
+  /** They have allowed the same use for longer since. A copy under this yes ends all the same. */
+  longer: boolean
 }
 
 const dated = `(SELECT a.request_id, json_extract(c.value,'$.scope.endsAt') AS ends FROM proof_answers a, json_each(a.evidence,'$.choices') c
   UNION SELECT request_id, json_extract(evidence,'$.scope.endsAt') FROM proof_grants WHERE json_extract(evidence,'$.outcome')='granted')`
 
-/** Whether one yes goes on for everything another allows once that one is over. */
-function outlives(other: Yes, use: Yes) {
+/** Whether one yes goes on for everything another allows once that one is over. One that is over by now does not. */
+function outlives(other: Yes, use: Yes, now: string) {
   const { startsAt, endsAt, edits } = other.scope, end = use.scope.endsAt!
-  return sameUse(other.scope, use.scope) && (!endsAt || endsAt > end) && (!startsAt || startsAt <= end) && use.scope.edits.every(edit => edits.includes(edit))
+  return sameUse(other.scope, use.scope) && (!endsAt || endsAt > end && endsAt > now) && (!startsAt || startsAt <= end) && use.scope.edits.every(edit => edits.includes(edit))
     && (!other.piece || same(other.piece, use.piece))
 }
 const same = (one: Piece, two: Piece) => one?.id === two?.id && one?.version === two?.version
@@ -46,7 +48,7 @@ const up = `coalesce(json_extract(p.body,'$.placementId'),p.id) NOT IN (SELECT j
 const outside = `json_extract(p.body,'$.kind')<>'managed'`
 
 /** The uses customers gave until a day before `until`. Those that were over at `since` are read only while an outside copy of
- *  the request is on record. A use they took back is not here, and neither is one they allowed for longer since. */
+ *  the request is on record. A use they took back is not here. */
 async function given(store: Store, since: string, until: string, owner?: string): Promise<Ending[]> {
   const { results: requests } = await store.db.prepare(`SELECT r.id, r.owner, r.specification FROM proof_requests r
     WHERE (?1 IS NULL OR r.owner=?1) AND EXISTS (SELECT 1 FROM ${dated} d WHERE d.request_id=r.id AND d.ends<=?3
@@ -73,10 +75,11 @@ async function given(store: Store, since: string, until: string, owner?: string)
     // The same use until the same day, said twice, is one use.
     const given = all.filter((use, at) => !all.slice(0, at).some(one => sameUse(one.scope, use.scope) && one.scope.endsAt === use.scope.endsAt && (!one.piece || same(one.piece, use.piece))))
     const { participant }: Specification = JSON.parse(specification), now = new Date().toISOString()
-    return given.filter(({ scope: { endsAt } }) => endsAt && endsAt <= until).filter(use => !given.some(other => outlives(other, use))).map((use): Ending => ({
+    return given.filter(({ scope: { endsAt } }) => endsAt && endsAt <= until).map((use): Ending => ({
       givenBy: use.givenBy, choice: use.choice, requestId: id, assetId: null, owner, participant, use: use.scope, language: use.language,
       channel: use.scope.channel, territory: use.scope.territory, purpose: use.scope.purpose, endsAt: use.scope.endsAt!,
       others: given.filter(other => other !== use && (!other.scope.endsAt || other.scope.endsAt > now)).map(({ scope }) => ({ channel: scope.channel, endsAt: scope.endsAt })),
+      longer: given.some(other => outlives(other, use, now)),
     }))
   })
 }
@@ -97,7 +100,7 @@ async function written(store: Store, since: string, until: string, owner?: strin
     return {
       givenBy: id, choice: '', requestId: null, assetId: grant.assetId, owner: actor, participant: { name: grant.holder, contact: '' }, use: null, language: grant.terms,
       channel: grant.channels.join(', '), territory: grant.territories.join(', '), purpose: grant.purposes.join(', '),
-      endsAt: new Date(instant(grant.endsAt!)).toISOString(), others: [],
+      endsAt: new Date(instant(grant.endsAt!)).toISOString(), others: [], longer: false,
     }
   })
 }

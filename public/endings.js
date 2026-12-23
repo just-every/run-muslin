@@ -13,6 +13,7 @@ export function ending(place,ctx){
   const card=box('card'+(over?' over':''))
   card.append(el('h2',name+': permission for '+use.channel.split(', ').map(where).map(text=>text[0].toLowerCase()+text.slice(1)).join(', ')+(over?' ended':' ends')+' on '+lastDay(use.endsAt)),
    el('p',over?'This use passed its last day. What stands outside Muslin has to be taken down.'
+    :use.allowedForLonger?'They have allowed this for longer since. What is up now still closes after that day. To go on, make a new version. You need not ask again.'
     :'This use ends by itself after that day. To go on, '+(grant?'record the new permission, unless it is there already':'ask for a new yes in a new request')+', then make a new version.'),
    el('p',mail[use.ownerMail.state]?.(use.ownerMail)??unsent),...use.left.map(one=>copy(one,ctx,!over)))
   if(!use.left.length)card.append(el('p','Nothing recorded here shows it.'))

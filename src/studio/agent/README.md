@@ -195,9 +195,9 @@ A customer can give a use until a day, on their page or [by mail](#when-a-custom
 - `ownerMail.state`, as for a withdrawal. With `not_sent` or `unknown`, tell the owner yourself.
 - `left`: each copy, who looks after it and the `next` step. Plan the removal of an outside copy for the day after `lastDay`. If you schedule a post, take it down in time, or do not post it.
 - `stillAllowed`: what else the customer allows, each with its `lastDay` or `no end date`.
-- `requestId`, with the same scopes as above. A permission the company recorded for its own material has `grantId` and `assetId` instead, and is listed only while something is up under it.
+- `requestId`, with the same scopes as above. A permission the company recorded for its own material has `grantId` and `assetId` instead, and is listed only while something that is up ends with it.
 
-To go on after the last day, ask the customer in a new request before it comes, then make and publish a new version. A longer yes never opens an old link again. A use the customer took back, or allowed for longer under the same request, is not listed: old versions of the latter still close on the old day, so replace them. `horizon` lists every link and outside copy that ends before a date of your choice.
+To go on after the last day, ask the customer in a new request before it comes, then make and publish a new version. A longer yes never opens an old link again. A use the customer took back is not listed. One they allowed for longer since, under the same request, is listed with `allowedForLonger` while a copy still ends with the earlier yes: do not ask again, make and publish a new version under the newer one. A longer permission recorded for the company's own material works the same way. `horizon` lists every link and outside copy that ends before a date of your choice.
 
 Run `node tests/creative-week.mjs` after a build to play [a full week](../../../tests/creative-week.mjs) of this for an invented company, with the trace and the report to its owner.
 
