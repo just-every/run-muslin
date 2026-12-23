@@ -1,4 +1,5 @@
 import {pageLetters} from './letters/page.ts'
+import {tellStops} from './letters/relay.ts'
 import {letterStops} from './letters/stops.ts'
 import {generationSpend} from './generation/spend.ts'
 import {publisher,requireManagedScope,viewer} from './viewer.ts'
@@ -102,7 +103,12 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
    return await participant(request,env.DB,env.AUTH_ORIGIN,{letters:pageLetters(env,after),
     withdrawn:()=>after(tellOwner(env).catch(error=>console.error('A withdrawal is recorded and its mail to the owner is not sent yet',error)))})
   }
-  const agent=await agentResponse(request,env,(actor,action,input)=>execute(env,actor,action,input))
+  let heard=false
+  const agent=await agentResponse(request,env,(actor,action,input)=>{
+   heard||=action==='stops.take'
+   return execute(env,actor,action,input)
+  })
+  if(heard)later?.(tellStops(env).catch(error=>console.error('A stop is recorded and the mail relay does not know it yet',error)))
   if(agent)return agent
   if(path.startsWith('/permission/')&&request.method==='GET'){
    const row=await env.DB.prepare("SELECT cut_id FROM studio_delivery WHERE id=? AND json_extract(body,'$.removal') IS NULL").bind(path.slice(12)).first<{cut_id:string}>()
