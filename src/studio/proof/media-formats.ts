@@ -244,6 +244,9 @@ function clearMp4(bytes: Uint8Array, view: DataView) {
     if (["mvhd", "tkhd", "mdhd"].includes(box.type)) empty.push({ start: box.start + 4, end: box.start + (view.getUint8(box.start) === 1 ? 20 : 12) })
     // The names of the track and of the encoder. Cameras write their own there.
     if (box.type === "hdlr") empty.push({ start: Math.min(box.start + 24, box.end), end: box.end })
+    // Where an editor had the media on its own disk.
+    if (box.type === "dinf") for (const list of mp4Boxes(view, box.start, box.end))
+      if (list.type === "dref") for (const place of mp4Boxes(view, list.start + 8, list.end)) empty.push({ start: Math.min(place.start + 4, place.end), end: place.end })
     if (!Object.hasOwn(mp4Kept, box.type)) return
     const inside = [...mp4Boxes(view, box.start, box.end)]
     if (box.type === "trak") {
