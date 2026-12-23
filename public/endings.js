@@ -16,7 +16,7 @@ export function ending(place,ctx){
     :'This use ends by itself after that day. To go on, '+(use.grantId?'record the new permission, unless it is there already':'ask for a new yes in a new request')+', then make a new version.'),
    ...told?[el('p',told)]:[],...use.left.map(one=>copy(one,ctx,!over)))
   if(!use.left.length)card.append(el('p','Nothing recorded here shows it.'))
-  if(use.stillAllowed?.length)card.append(el('p','Also allowed: '+use.stillAllowed.map(other=>where(other.channel)+' ('+(other.lastDay==='no end date'?other.lastDay:'last day '+other.lastDay)+')').join(', ')))
+  if(use.stillAllowed?.length)card.append(el('p','Also allowed: '+use.stillAllowed.map(other=>where(other.channel)+(other.but?', '+other.but:'')+' ('+(other.lastDay==='no end date'?other.lastDay:'last day '+other.lastDay)+')').join(', ')))
   return card
  })
  // That no mail is set up holds for all of them, so it stands above them once.
