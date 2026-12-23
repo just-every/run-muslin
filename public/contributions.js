@@ -2,6 +2,7 @@ import {el,ask,button,call,modal} from './forms.js'
 import {newLink,showPacket} from './request-letter.js'
 import {when,lastDay,until,where} from './dates.js'
 import {quoteCard} from './quote-card.js'
+import {tooLarge} from './recording.js'
 
 const area=()=>modal.querySelector('.fields')
 
@@ -97,7 +98,7 @@ function inspect(row,refresh){
     }
     if(response.outcome!=='returned'||!term.scope.edits.includes('verbatim')||ended)continue
     for(const medium of ['text','recording']){
-     if(medium==='text'?!response.originalText:!response.original)continue
+     if(medium==='text'?!response.originalText:!response.original||tooLarge(response.original))continue
      const use=button('Prepare '+medium+' for '+term.scope.channel,async()=>{
       use.disabled=true
       try{
@@ -113,7 +114,7 @@ function inspect(row,refresh){
      list.append(use)
     }
    }
-   if(response.original)list.append(button('Download original',async()=>{
+   if(response.original)list.append(el('p',tooLarge(response.original)),button('Download original',async()=>{
     const r=await fetch('/api/studio/proof.response.original',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,receiptId:response.receiptId})})
     if(!r.ok){modal.querySelector('[role=alert]').textContent='Original unavailable';return}
     // The contributor chose the file's name, so its ending can say anything. Name it after what was checked.
