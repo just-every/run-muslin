@@ -228,6 +228,12 @@
       "name": "0037_withdrawal_notices.sql",
       "sha256": "327b74414c2ea92fcc6102262ca480d093f67a5bfba0aca6372b6c22f90c0e48",
       "sql": "-- Whether the owner was mailed about a customer's withdrawal. One row per withdrawal keeps it to one mail.\n-- It names no customer and goes with the withdrawal when a person is erased, also under an earlier Worker.\nCREATE TABLE studio_withdrawal_notices (\n  withdrawal_id TEXT PRIMARY KEY REFERENCES proof_withdrawals(id) ON DELETE CASCADE,\n  state TEXT NOT NULL DEFAULT 'due' CHECK (state IN ('due', 'sending', 'sent', 'uncertain')),\n  attempts INTEGER NOT NULL DEFAULT 0,\n  at INTEGER NOT NULL,\n  reason TEXT\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0038_same_contribution.sql",
+      "sha256": "9b7e66b3f26e491f4acdc0df094e242bfa142abbf97a03d86238ceb46e0b67c3",
+      "sql": "-- Two people can give the same sentence or send the same file. Each contribution is bound to its own request, and\n-- erasing one leaves the other. Only what was erased stays refused.\nDROP TRIGGER studio_custody_binding;\nCREATE TRIGGER studio_custody_binding BEFORE INSERT ON studio_custody_assets\nWHEN EXISTS(SELECT 1 FROM proof_erased_requests WHERE request_id = NEW.request_id)\n  OR EXISTS(SELECT 1 FROM proof_erased_digests WHERE digest = NEW.digest)\n  OR NOT EXISTS(SELECT 1 FROM proof_sources s JOIN proof_answers a ON a.id = s.answer_id\n    WHERE s.id = NEW.source_id AND s.request_id = NEW.request_id AND a.id = NEW.answer_id\n      AND a.request_id = s.request_id AND a.review_id IS NULL AND a.outcome = 'returned')\nBEGIN SELECT RAISE(ABORT,'Participant evidence is unavailable'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

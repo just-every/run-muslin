@@ -339,6 +339,19 @@ test('owner erasure fences replay, removes proof and archives and preserves pend
  assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM studio_records').get().n,0)
 })
 
+test('two people who send the same file and words are both published, and erasing one leaves the other',async t=>{
+ const f=await fixture(t),bytes=wav(9),pages=[]
+ const people=[await contribute(f,'first',bytes),await contribute(f,'second',bytes)]
+ for(const person of people)for(const medium of ['recording','text'])
+  pages.push(await release(f,await render(f,await f.studio('asset.ingest',{...assetRefs(person),medium})),{destination:person.requestId+medium}))
+ for(const {id} of pages)assert.equal((await publicRead(f,id)).status,200)
+ await f.studio('proof.erase',{requestId:people[0].requestId})
+ for(const {id} of pages.slice(0,2))await assert.rejects(publicRead(f,id))
+ for(const {id} of pages.slice(2))assert.equal((await publicRead(f,id)).status,200)
+ // The erased person's own contribution does not come back.
+ await assert.rejects(f.studio('asset.ingest',assetRefs(people[0])))
+})
+
 test('erasing somebody who sent the company\'s own file leaves the company its file and its page',async t=>{
  const f=await fixture(t),bytes=wav(8)
  const own=await f.studio('asset.ingest',upload(bytes))
