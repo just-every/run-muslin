@@ -266,6 +266,25 @@ Only `muslin.proof.request.send` writes to customers, in four ways. The owner sa
 
 A backup of the installation carries the lasting yeses. When an older one is put back, a yes taken back since then would stand again: the [stop list](#keep-stops-after-an-older-backup) ends it. Look at `/agents` all the same.
 
+### When somebody wants no more mail
+
+A person who tells any tool of the company not to write to them gets no request from Muslin: no first message, no follow-up and no review, whether an agent or a signed-in person sends it. That also holds for a mail that is prepared, waits for the owner or already has their yes. The refusal names the request, the day and where they said it. Sign-in mail and the notice to the owner still go.
+
+`muslin.stops.read` (`stops:read`) lists who said stop, and `muslin.stops.take` (`stops:write`) takes stops from the other tools. Both take their fields at the top level, without a `payload`:
+
+```json
+{"name":"muslin.stops.read","arguments":{}}
+{"name":"muslin.stops.take","arguments":{"stops":[{"email":"ada@customer.example","at":"2026-03-31","said_to":"The shop, order 12"}],"since":"41.9f…","idempotency_key":"stops-2026-12-23"}}
+```
+
+- **What Muslin hears itself.** The private page of each request ends with **Do not write to me again**, and the mail says so. Declining a request, or withdrawing or narrowing a permission, is about that one thing. It is never handed on as a stop.
+- **What it takes.** A stop is only ever added. The first record of a person keeps its day and words. Muslin takes no yes to letters, so `newer_yes` is always empty. A permission or an answer never ends a stop.
+- **With the company's mail relay** (`MAIL_PROVIDER=rer`), Muslin tells it each stop, asks it before each send and keeps what it answers. The relay hears of a stop from the private page at once and of the others within 15 minutes.
+- **Without it**, stops travel with the agent. Do the round before requests go out and once a day.
+- **After an erasure** only a one-way mark is left. It still stops every request, and `address_unknown` counts it. The [stop list](#keep-stops-after-an-older-backup) carries the same marks over an older backup.
+
+A signed-in person can still prepare a link and hand it over themselves. The studio tells them that the person said stop.
+
 ## Save exact policy limits
 
 Worker adoption, 2026-12-21T09:24:32Z UTC. From Muslin 0.1.19
@@ -527,7 +546,7 @@ Both queue cursors crossed two empty windows independently over the update. The 
 
 Confirm authority for permanent deletion. To stop a use, record the withdrawal and verify closed links. Check `muslin.placement.find` with `studio:read` and reconcile outside copies before asset erasure. A proof-bound asset requires its participant request ID and the installation owner. Hold related work while checking the record.
 
-To erase everything imported about one person, send their address alone first. It erases nothing. `records` lists every imported record of that address. `possible` lists records with only the same name, or in which this address answered for somebody else: they stay unless you know better. `requests` need their own call with `requestId`, and so do `requestsOfColleagues`, which only the installation owner can erase. The answer to the erasure names them again while they are still here. With `studio:erasure` alone you see which records they are and not whose names or words: that also takes `studio:evidence:source`, and the state of a request `studio:evidence:status`. Then send the address again with every `recordId`:
+To erase everything imported about one person, send their address alone first. It erases nothing. `records` lists every imported record of that address. `possible` lists records with only the same name, or in which this address answered for somebody else: they stay unless you know better. `requests` need their own call with `requestId`, and so do `requestsOfColleagues`, which only the installation owner can erase. The answer to the erasure names them again while they are still here. With `studio:erasure` alone you see which records they are and not whose names or words: that also takes `studio:evidence:source`, and the state of a request `studio:evidence:status`. `saidStop` says that they told the company not to write to them. Then send the address again with every `recordId`, or with an empty `recordIds` when only the stop holds it:
 
 ```json
 {"name":"muslin.proof.erase","arguments":{"payload":{"email":"ada@customer.example"},"idempotency_key":"erase-list-1"}}
