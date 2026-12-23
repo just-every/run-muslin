@@ -118,6 +118,34 @@ test('an agent makes the page of a company video, without the details in the fil
   assert.equal(shown.length, video.length)
 })
 
+test('a video keeps every byte when its length cannot be told', async () => {
+  const { withLength } = await import('../src/studio/library/webm-length.ts')
+  const part = (id, ...body) => Buffer.concat([Buffer.from(id, 'hex'), Buffer.of(128 + Buffer.concat(body).length), ...body])
+  const video = time => Buffer.concat([part('1a45dfa3'), Buffer.from('1853806701ffffffffffffff', 'hex'), part('1549a966', part('2ad7b1', Buffer.of(15, 66, 64))),
+    part('1f43b675', part('e7', Buffer.from(time, 'hex')), part('a3', Buffer.of(129, 0, 1, 0, 7)))])
+  const told = withLength(video('1388'))
+  assert.equal(Buffer.from(told).readDoubleBE(told.indexOf(0x44) + 3), 5001)
+  // The same moment written in seven bytes.
+  assert.deepEqual(withLength(video('00000000001388')), video('00000000001388'))
+})
+
+test('a browser that does not say what was chosen asks the person before anything is recorded', async t => {
+  const f = await fixture(t)
+  await f.upgradeSchema()
+  const owner = await (await recordingBrowser(t, f))({ Cookie: f.cookie })
+  await owner.addInitScript(() => {
+    const settings = MediaStreamTrack.prototype.getSettings
+    MediaStreamTrack.prototype.getSettings = function () { const { displaySurface: _, ...rest } = settings.call(this); return rest }
+  })
+  await (await owner.newPage()).goto(origin + '/demo-app')
+  const studio = await owner.newPage(), dialog = await take(studio, { voice: false })
+  await dialog.getByText(/does not tell Muslin what you chose\. Is it a single tab or window[\s\S]*Nothing is being recorded yet/).waitFor()
+  await dialog.getByRole('button', { name: 'Choose again' }).click()
+  await dialog.getByRole('button', { name: 'Choose a tab or window' }).click()
+  await dialog.getByRole('button', { name: 'It is one tab or window' }).click()
+  assert.ok((await finish(dialog, studio)).seconds >= 1)
+})
+
 test('without the microphone a recording goes on only when the person says so, and one of unknown origin stays private', async t => {
   const f = await fixture(t)
   await f.upgradeSchema()

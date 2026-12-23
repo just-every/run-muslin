@@ -34,7 +34,11 @@ export function withLength(bytes: Uint8Array): Uint8Array {
         break;
       }
       if (item.unknown) return bytes;
-      if (item.id === TIME) time = uint(bytes, item);
+      if (item.id === TIME) {
+        // A time written in more than six bytes is not read here, so the length would be a guess.
+        if (item.end - item.start > 6) return bytes;
+        time = uint(bytes, item);
+      }
       let block = item.id === BLOCK ? item : undefined;
       if (item.id === GROUP) for (let inner = item.start; inner < item.end && !block;) {
         const child = element(bytes, inner, item.end);

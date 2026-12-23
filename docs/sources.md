@@ -4,7 +4,7 @@ Choose **+** to record, collect, add or import material. **Sources** lists priva
 
 ## Record a demo
 
-Choose **Record a demo** in Chrome, or in another browser on a computer that can record a window. You record one tab or one window, never the whole screen, and not its own sound. Tick **Record my voice with the microphone** if you want to talk over it. It is off until you do. If your browser refuses the microphone, nothing is recorded until you choose to go on without sound.
+Choose **Record a demo** in Chrome, or in another browser on a computer that can record a window. You record one tab or one window, not your whole screen, and not its own sound. If your browser does not tell Muslin what you chose, Muslin asks you before it records. Tick **Record my voice with the microphone** if you want to talk over it. It is off until you do. If your browser refuses the microphone, nothing is recorded until you choose to go on without sound.
 
 A recording can last two minutes and hold 8 MB. You see the time and size left while it runs, and it stops by itself. Then watch it for anything private and say whose recording it is:
 

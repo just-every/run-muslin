@@ -36,7 +36,7 @@ export function record(refresh){
  const sound=el('label','','tick'),agreed=el('input')
  agreed.type='checkbox'
  sound.append(agreed,'Record my voice with the microphone')
- intro.append(el('p','You choose one tab or one window next. Only what it shows is recorded, not its own sound and never the whole screen.'),sound,
+ intro.append(el('p','You choose one tab or one window next. Only what it shows is recorded, not its own sound. Do not choose your whole screen.'),sound,
   el('p','You can record up to '+longest/60+' minutes, '+megabytes(limit)+' at most. It then stops by itself.'),
   el('p','The recording stays private in this studio until you publish it. You see it before you save it.'))
  watch.controls=true
@@ -94,13 +94,19 @@ export function record(refresh){
  }
  async function choose(){
   actions.firstChild.disabled=true
-  const wanted=agreed.checked
   try{screen=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:15,width:1280},audio:false,monitorTypeSurfaces:'exclude'})}
   catch{before('You chose no tab or window, so nothing was recorded.');return}
   if(!modal.open||!says.isConnected){stop();return}
-  if(screen.getVideoTracks()[0].getSettings().displaySurface==='monitor'){before('That was the whole screen. Choose a single tab or window, so that nothing private gets in.');return}
-  screen.getVideoTracks()[0].onended=()=>before('You ended the sharing, so nothing was recorded.')
-  if(wanted){
+  const chosen=screen.getVideoTracks()[0],surface=chosen.getSettings().displaySurface
+  if(surface==='monitor'){before('That was the whole screen. Choose a single tab or window, so that nothing private gets in.');return}
+  chosen.onended=()=>before('You ended the sharing, so nothing was recorded.')
+  if(surface)return voice()
+  // Not every browser says what was chosen. Then only the person knows.
+  show('asking','This browser does not tell Muslin what you chose. Is it a single tab or window, and not your whole screen? Nothing is being recorded yet.',
+   button('It is one tab or window',voice,'primary'),button('Choose again',()=>before()))
+ }
+ async function voice(){
+  if(agreed.checked){
    try{microphone=await navigator.mediaDevices.getUserMedia({audio:true})}
    catch(error){
     if(modal.open&&says.isConnected&&screen)show('asking',(error.name==='NotAllowedError'?'Your browser did not allow the microphone.':'No microphone could be used.')+' Nothing is being recorded yet.',
