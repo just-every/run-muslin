@@ -396,7 +396,11 @@ export const extraFields: Record<string, Fields> = {
     cardFormat: about('With format contribution, for participant text. landscape, square or portrait makes a quote card and needs briefId and the technical edit. It shows the words, their credit and disclosure, and the brief\'s brand and colour. The brief\'s hook and cta are not on it. Leave out for a page. Do not send hook or crop.'),
   },
   'project.edit': {
-    briefId: about('For a film.'), timeline: about('For a film. Object: the timeline, up to 128 sources, 24 scenes and 120 seconds.'),
+    briefId: about('The brief of a film. For a still, optional: another saved brief.'),
+    assetId: about('For a still. Optional. Another original.'), format: about('For a still. Optional. landscape, square or portrait.'),
+    channel: about('For a still. Optional. Another use, like the three below.'), publisher: about('For a still. Optional.'),
+    purpose: about('For a still. Optional.'), territory: about('For a still. Optional.'),
+    timeline: about('For a film. Object: the timeline, up to 128 sources, 24 scenes and 120 seconds.'),
     document: about('For a film. Text: the exact JSON of the same timeline, up to 250000 characters and 512 KiB.'),
   },
   'rights.check': {

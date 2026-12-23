@@ -60,10 +60,13 @@ export async function approvalSummary(store: Store, action: string, input: Input
   const fields = declared[action]?.fields ?? {}
   // A capture plan may be sent without its wrapper.
   const plan = input.plan === undefined ? fields.plan as { properties?: Input } | undefined : undefined
-  const known = { ...fields, ...plan?.properties }, items = [action, subject.kind], extra: string[] = []
+  const known = { ...fields, ...plan?.properties }, items = [action, subject.kind], extra: string[] = [], unlisted: string[] = []
   for (const [name, value] of Object.entries(input)) {
     if (value === undefined || value === null) continue
-    if (!Object.hasOwn(known, name)) extra.push(`${JSON.stringify(shown(name))}: ${JSON.stringify(shown(value))}`)
+    if (!Object.hasOwn(known, name)) {
+      unlisted.push(name)
+      extra.push(`${JSON.stringify(shown(name))}: ${JSON.stringify(shown(value))}`)
+    }
     // The decided record outlives the person, so their address stays out of it.
     else if (action === 'proof.erase' && name === 'email') items.push('email: given, not shown here')
     else if (name === 'archive') items.push('archive: given, not shown here')
@@ -76,7 +79,7 @@ export async function approvalSummary(store: Store, action: string, input: Input
   if (action === 'archive.restore' && input.stops) items.push(...await erasedAgain(store, input.stops as Input))
   if (action === 'import.undo') items.push(`${(await undoSelection(store, input)).length} imported records today`)
   for (const field of extra.slice(0, others)) items.push(`The agent also sent a field this action does not list, ${field}`)
-  if (extra.length > others) items.push(`${extra.length - others} more such fields`)
+  if (extra.length > others) items.push(`${extra.length - others} more such fields: ${shown(unlisted.slice(others).map(name => JSON.stringify(visible(name).slice(0, 60))))}`)
   // The owner also reads this on Today in their Business, so what it is and every word of the mail come first.
   if (mail) return { text: mail.text.split(/\r?\n/).map(visible).join('\n'), target: { id: subject.id, name: shown(mail.name) }, recipients: [shown(mail.to)], items: [mail.label, ...items] }
   if (action === 'proof.request.send' || action === 'rights.request') {
