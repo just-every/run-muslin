@@ -1,4 +1,4 @@
-import { undoSelection } from '../imported.ts'
+import { lastSaidNo, undoSelection } from '../imported.ts'
 import type { Input, Store } from '../store.ts'
 
 // Records that change what may be done with something, as against records that only use it.
@@ -62,6 +62,9 @@ export async function standing(store: Store, action: string, input: Input): Prom
       ON l.request_id=a.request_id AND l.review_id IS a.review_id WHERE l.id=? AND l.request_id=? ORDER BY a.id`, ...link)
     ;(reads['the withdrawals'] ??= []).push(...await all(`SELECT w.id FROM proof_withdrawals w
       JOIN proof_answers a ON a.id=w.answer_id WHERE a.request_id=? ORDER BY w.id`, id(input.requestId)))
+    // Nor a no the same person gave to another request since. The page did not say so when the owner was asked.
+    const [person] = await all(`SELECT json_extract(specification,'$.participant.contact') AS contact FROM proof_requests WHERE id=?`, id(input.requestId))
+    if (person && await lastSaidNo(store, String(person.contact))) reads['the customer\'s answers'].push('no')
   }
   return reads
 }

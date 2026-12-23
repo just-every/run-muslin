@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import test from 'node:test'
 import { chromium } from '@playwright/test'
+import { autonomousPolicy } from './agent-crypto.mjs'
 import { heldMail, meta } from './held-mail.mjs'
 import { fixture, origin } from './studio-worker.mjs'
 
@@ -21,7 +22,7 @@ const pageOf = (f, url, name) => async (path, body) => {
 async function quoted(f, requestId) {
   const { response: { receiptId } } = await f.native('proof.response.read', { requestId })
   const { sourceId } = await f.native('proof.source.attach', { requestId, receiptId, key: 'source' })
-  return f.native('proof.story.edit', { requestId, sourceId, kind: 'quote', ranges: [{ start: 0, end: 10 }] })
+  return { ...await f.native('proof.story.edit', { requestId, sourceId, kind: 'quote', ranges: [{ start: 0, end: 10 }] }), sourceId }
 }
 
 test('a mail that waits outlives an answer to another mail and never follows a customer who took everything back', async t => {
@@ -47,6 +48,29 @@ test('a mail that waits outlives an answer to another mail and never follows a c
   // Nor does the owner's own click send it.
   await assert.rejects(f.native('proof.request.send', { requestId, linkId: three.linkId, key: 'by-hand', intent: 'initial' }))
   assert.equal(f.mailed('nadia'), 1)
+})
+
+test('taking everything back is a no to being asked again, and a no here ends a mail that waits elsewhere', async t => {
+  const f = await heldMail(t, ['nadia', 'omar'], autonomousPolicy())
+  const answer = async (prepared, ...said) => pageOf(f, (await f.native('proof.request.packet', prepared)).packet.url, 'Synthetic customer')(...said)
+  const anew = async (key, contact) => {
+    f.prepared[key] = await f.native('proof.request.prepare', { key, participant: { name: 'Synthetic customer', contact },
+      prompts: ['And now?'], recordingTerms: 'Private until you choose a use.', choices: [] })
+    return f.ask(key)
+  }
+  const allows = async ({ request: { arguments: asked } }) =>
+    (await f.issue.pull('native-approval-read', { manager: asked.actor, approval: asked.id, decision: asked.decision })).ask.allows
+
+  const [first, waiting, omar] = [await f.ask('nadia'), await anew('next', 'Nadia@example.test'), await f.ask('omar')]
+  assert.match(await allows(waiting), /request for their story/)
+  await answer(f.prepared.nadia, 'answer', { outcome: 'returned', recordingAccepted: true, choices: [], text: words })
+  await answer(f.prepared.nadia, 'withdraw', { key: 'stop', choice: 'private_intake', type: 'withdraw' })
+  // The owner said yes to writing to somebody who had not said no. Nothing goes out on that.
+  for (const held of [first, waiting]) assert.notEqual((await held.approve({ yes: 'standing' })).state, 'executed')
+  assert.match(await allows(await anew('later', 'nadia@example.test')), /customer who declined/)
+  // One customer's no leaves the mail to another alone.
+  assert.equal((await omar.approve({ yes: 'once' })).state, 'executed')
+  assert.deepEqual(['nadia', 'Nadia', 'omar'].map(f.mailed), [0, 0, 1])
 })
 
 test('every page tells the customer, the agent and the owner the same about what is still allowed', async t => {
@@ -109,6 +133,17 @@ test('every page tells the customer, the agent and the owner the same about what
   const inspected = await studio.locator('dialog[open]').innerText()
   assert.ok(inspected.includes('You may use this on website.') && !inspected.includes('No longer allowed'), inspected)
   await studio.close()
+
+  // A no by letter to the post counts on every page, until a newer letter allows it again.
+  const wrote = (outcome, expectedVersion) => f.native('rights.record_evidence', { requestId, subject: { kind: 'source', id: quote.sourceId }, key: outcome, expectedVersion,
+    authority: { holder: name, capacity: 'Speaker', evidence: 'Synthetic letter' }, outcome, language: 'About the post.', scope: choice('post', 'organic').scope })
+  await wrote('declined', 0)
+  assert.equal(await eligible('organic'), false)
+  assert.deepEqual(await allowed(review), [[], ['website'], false])
+  assert.deepEqual(await allowed(first), [['site'], [], false])
+  await wrote('granted', 1)
+  assert.equal(await eligible('organic'), true)
+  assert.deepEqual(await allowed(review), [['post'], ['website'], false])
 
   // Taken back on the first page: the review's other use is still live, and nobody says that none is.
   await first('withdraw', { key: 'website', choice: 'site', type: 'withdraw' })

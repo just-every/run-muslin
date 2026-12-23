@@ -28,12 +28,13 @@ async function studio(t, { migrated = true, bindings = MAIL } = {}) {
     const scope = channel => ({ ...use, channel, publisher: origin, edits: ['verbatim', 'technical'], attribution: name, disclosure: 'No payment.' })
     const { requestId, linkId } = await f.tool('proof.request.prepare', { key, participant: { name, contact }, prompts: ['What changed?'],
       recordingTerms: 'Private until you choose a use.', choices: channels.map(id => ({ id, language: `You may use this on ${id}.`, scope: scope(id) })) })
-    const link = new URL((await f.native('proof.request.packet', { requestId, linkId })).packet.url)
-    const post = async (path, body) => {
+    const pageOf = url => async (path, body) => {
+      const link = new URL(url)
       const response = await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: typed, ...body } })
       assert.ok(response.ok, path + ' ' + response.status)
       return response.json()
     }
+    const link = (await f.native('proof.request.packet', { requestId, linkId })).packet.url, post = pageOf(link)
     await post('answer', { outcome: 'returned', recordingAccepted: true, choices: channels, text })
     const { response: { receiptId } } = await f.tool('proof.response.read', { requestId })
     const { sourceId } = await f.tool('proof.source.attach', { requestId, key, receiptId })
@@ -42,7 +43,16 @@ async function studio(t, { migrated = true, bindings = MAIL } = {}) {
       cta: 'See the planner', audience: use.audience, channel: 'website', purpose: use.purpose, claimEvidence: 'Planner page' })
     const cut = async channel => (await f.tool('variant.make', { assetId, briefId: brief.id, ...use, channel, publisher: origin, format: 'contribution', cardFormat: 'square', alt: 'Quote' })).id
     const withdraw = (choice, key = 'stop-' + choice, more = { type: 'withdraw' }) => post('withdraw', { key, choice, ...more })
-    return { requestId, cut, withdraw, link: link.href }
+    /** They check an exact quote on a page of its own and say yes to one more use of it there. */
+    const review = async id => {
+      const quote = await f.native('proof.story.edit', { requestId, sourceId, kind: 'quote', ranges: [{ start: 0, end: 10 }] })
+      const { packet } = await f.native('rights.request', { requestId, key: 'review', revisionId: quote.id, version: quote.version,
+        choices: [{ id, language: `You may use this on ${id}.`, scope: scope(id) }] })
+      const page = pageOf(packet.url)
+      await page('answer', { outcome: 'confirmed', choices: [id] })
+      return page
+    }
+    return { requestId, cut, withdraw, review, link }
   }
   /** The mail leaves after the customer has their answer. */
   async function settled(count) {
@@ -237,6 +247,18 @@ test('a narrower use, erasure and a database without the new table each keep the
   assert.deepEqual([await f.notices(), await f.daily()], [[], undefined])
   await f.scheduled()
   await f.settled(3)
+
+  // A narrower use asked for on the page of a review waits as well. Taking everything back on the first page says it all.
+  const omar = await f.customer('omar', { name: 'Omar Example' })
+  const review = await omar.review('website')
+  for (const [n, note] of ['Without A', 'Without B'].entries()) await review('withdraw', { key: 'less-' + n, choice: 'website', type: 'narrow', note })
+  await f.settled(4)
+  await omar.withdraw('private_intake')
+  assert.equal((await f.settled(5)).subject, 'Omar Example withdrew their permission')
+  await f.storage().prepare("UPDATE studio_withdrawal_notices SET at=at-86400000 WHERE state='sent'").run()
+  await f.scheduled()
+  await f.settled(5)
+  assert.deepEqual((await f.notices()).map(row => row.state), ['sent', 'sent', 'sent'])
 
   // The new Worker runs before its migration: nobody is mailed, nothing is lost, and the mail goes out once it is applied.
   const old = await studio(t, { migrated: false })

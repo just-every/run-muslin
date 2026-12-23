@@ -6,6 +6,7 @@ import {id,list} from './move/value.ts'
 import {search,type Asset} from './library/index.ts'
 import {agentAdmission} from './agent/native.ts'
 import {contactKeys,everNo,fromCustomer,importStates,noByAddress,saysNo,standing} from './import-consent.ts'
+import {tookAllBack} from './proof/data.ts'
 import {ownFile} from './vouch.ts'
 import {field,Refusal,type Input,type Store} from './store.ts'
 
@@ -41,12 +42,14 @@ export async function requestsOfOthers(store:Store,address:string){
  return results.filter(({contact})=>contactKeys(contact).some(key=>wanted.includes(key))).map(({id,declined})=>({id,declined}))
 }
 
-/** Whether the last answer from this address to anybody here was a no to being asked. A story given since counts for more. */
+/** Whether this address last said no to anybody here: it declined the request it answered last, or took back everything it
+ *  gave for it. A story given since counts for more. */
 export async function lastSaidNo(store:Store,address:string){
- const {results}=await store.db.prepare(`SELECT json_extract(r.specification,'$.participant.contact') AS contact,a.outcome
-  FROM proof_answers a JOIN proof_requests r ON r.id=a.request_id WHERE a.review_id IS NULL ORDER BY a.created_at DESC,a.rowid DESC`).all<{contact:string;outcome:string}>()
+ const {results}=await store.db.prepare(`SELECT json_extract(r.specification,'$.participant.contact') AS contact,
+   a.outcome='declined' OR ${tookAllBack('r.id')} AS no
+  FROM proof_answers a JOIN proof_requests r ON r.id=a.request_id WHERE a.review_id IS NULL ORDER BY a.created_at DESC,a.rowid DESC`).all<{contact:string;no:number}>()
  const wanted=contactKeys(address)
- return results.find(({contact})=>contactKeys(contact).some(key=>wanted.includes(key)))?.outcome==='declined'
+ return !!results.find(({contact})=>contactKeys(contact).some(key=>wanted.includes(key)))?.no
 }
 
 type Request={requestId:string;name:string;state:string}

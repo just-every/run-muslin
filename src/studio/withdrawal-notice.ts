@@ -82,10 +82,12 @@ export async function tellOwner(env: Bindings) {
   for (const { id } of due.results) {
     const at = Date.now()
     // One mail tells of every narrower use of this permission that waits, and what becomes of it holds for all of them.
+    // Somebody who takes everything back ends the narrower uses they asked for on other pages of the request as well.
     const claimed = await db.prepare(`UPDATE studio_withdrawal_notices SET state='sending', attempts=attempts+1, at=? WHERE state='due' AND withdrawal_id IN (
-      SELECT o.id FROM studio_withdrawal_notices n JOIN proof_withdrawals w ON w.id=n.withdrawal_id JOIN proof_withdrawals o ON o.answer_id=w.answer_id
+      SELECT o.id FROM studio_withdrawal_notices n JOIN proof_withdrawals w ON w.id=n.withdrawal_id JOIN proof_answers a ON a.id=w.answer_id
+        JOIN proof_answers b ON b.request_id=a.request_id JOIN proof_withdrawals o ON o.answer_id=b.id
       WHERE n.withdrawal_id=? AND n.state='due' AND NOT ${gathered} AND (o.id=w.id OR json_extract(o.request,'$.type')='narrow'
-        AND (o.choice=w.choice OR w.choice='private_intake' AND json_extract(w.request,'$.type')='withdraw'))) RETURNING withdrawal_id AS id`)
+        AND (o.answer_id=w.answer_id AND o.choice=w.choice OR w.choice='private_intake' AND json_extract(w.request,'$.type')='withdraw'))) RETURNING withdrawal_id AS id`)
       .bind(at, id, at - DAY).all<{ id: string }>()
     if (!claimed.results.length) continue
     const ids = JSON.stringify(claimed.results.map(row => row.id))

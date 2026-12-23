@@ -7,7 +7,7 @@ export const sends = {
   "muslin.request.first": "Agents may email customers a request for their story, with the questions and proposed uses the agents prepared, without asking you about each one.",
   "muslin.request.follow-up": "Agents may email a customer again about a request that was already sent to them, without asking you about each one.",
   "muslin.request.review": "Agents may email a customer to check an exact quote, clip or story and how it may be used, without asking you about each one.",
-  "muslin.request.after-no": "Agents may email a customer who declined the last request they answered here, without asking you about each one.",
+  "muslin.request.after-no": "Agents may email a customer who declined the last request they answered here, or took back everything they gave for it, without asking you about each one.",
 } as const
 export type SendKind = keyof typeof sends
 
@@ -15,7 +15,7 @@ const labels: Record<SendKind, string> = {
   "muslin.request.first": "First request to this customer for this story",
   "muslin.request.follow-up": "Another message about a request already sent",
   "muslin.request.review": "Asks the customer to check an exact quote, clip or story",
-  "muslin.request.after-no": "Asks somebody again who declined the last request they answered here",
+  "muslin.request.after-no": "Asks somebody again who declined the last request they answered here, or took back everything they gave for it",
 }
 
 /** One send as the owner reads it before a yes: whom it goes to and every word of the mail. The private link opens the

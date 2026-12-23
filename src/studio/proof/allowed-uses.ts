@@ -8,10 +8,24 @@ interface Yes {
   ended: string
 }
 
+const sameUse = (one: Scope, other: Scope) =>
+  (["publisher", "purpose", "channel", "territory", "audience"] as const).every(field => one[field] === other[field])
+
+/** The uses somebody declined in a letter or a call, as the newest record of each says. Only what holds for everything
+ *  they gave: a no for one of several sources or for one exact piece leaves the use standing for the rest. */
+async function noByLetter(db: Db, requestId: string) {
+  const found = await rows<{ scope: string }>(db, `WITH given AS (SELECT 'source:' || id AS subject FROM proof_sources WHERE request_id = ?1 AND answer_id IS NOT NULL)
+    SELECT json_extract(g.evidence, '$.scope') AS scope FROM proof_grants g
+    WHERE g.request_id = ?1 AND g.subject IN given AND json_extract(g.evidence, '$.outcome') = 'declined' AND json_extract(g.evidence, '$.revision') IS NULL
+      AND g.version = (SELECT MAX(version) FROM proof_grants WHERE request_id = g.request_id AND subject = g.subject AND scope_key = g.scope_key)
+    GROUP BY g.scope_key HAVING count(*) = (SELECT count(*) FROM given)`, requestId)
+  return found.map(row => unpack<Scope>(row.scope))
+}
+
 /** Whether a use that ended keeps another yes to the same use closed too, as the permission check does. Where that
  *  depends on the finished piece, the use counts as still allowed. */
 function closes(ended: Scope, scope: Scope, at: string): boolean {
-  return (["publisher", "purpose", "channel", "territory", "audience"] as const).every(field => ended[field] === scope[field])
+  return sameUse(ended, scope)
     && !(ended.startsAt && at < ended.startsAt) && !(ended.endsAt && at >= ended.endsAt)
     && !ended.edits.includes("exact_confirmation")
     && scope.edits.every(edit => edit === "exact_confirmation" || ended.edits.includes(edit))
@@ -30,12 +44,13 @@ export async function allowedUses(db: Db, requestId: string) {
   }))
   const everythingEnded = answers.some(answer => answer.first && answer.ended.has("private_intake"))
   const at = new Date().toISOString()
+  const refused = await noByLetter(db, requestId)
   const over = answers.flatMap(({ answerId, first, choices, ended }) => choices
     .filter(choice => ended.has(choice.id)).map(({ scope }) => ({ answerId, first, scope })))
-  const allowed = everythingEnded ? [] : answers.flatMap(({ answerId, choices, ended }) => choices
-    .filter(choice => !ended.has(choice.id)
-      && !over.some(other => (other.first || other.answerId === answerId) && closes(other.scope, choice.scope, at)))
-    .map(choice => ({ answerId, choice })))
-  const endedUses: "none" | "some" | "all" = !everythingEnded && !over.length ? "none" : allowed.length ? "some" : "all"
+  const given = answers.flatMap(({ answerId, choices, ended }) => choices.map(choice => ({ answerId, choice,
+    ended: ended.has(choice.id) || refused.some(scope => sameUse(scope, choice.scope))
+      || over.some(other => (other.first || other.answerId === answerId) && closes(other.scope, choice.scope, at)) })))
+  const allowed = everythingEnded ? [] : given.filter(use => !use.ended).map(({ answerId, choice }) => ({ answerId, choice }))
+  const endedUses: "none" | "some" | "all" = !everythingEnded && !given.some(use => use.ended) ? "none" : allowed.length ? "some" : "all"
   return { everythingEnded, allowed, endedUses }
 }
