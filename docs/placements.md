@@ -51,7 +51,7 @@ A use can have [a last day](/docs/rights). About 14 days before it, Muslin write
 
 The same stands at the top of the studio, also when no mail is set up. After the last day it stays there until every copy outside Muslin on record is down. Your agent reads it each day too.
 
-You are not told about a use the customer already took back, or allowed for longer in the same request. A use without an end date says so and is never listed. A permission you recorded for your own material is listed if it has an end date and something is up under it.
+You are not told about a use the customer already took back, or allowed for longer in the same request. A use without an end date says so and is never listed. A permission you recorded for your own material is listed if something that is up ends with it, also when you have recorded a longer one since: what is up does not move to that one by itself. Make a new version under it.
 
 ## Account for outside copies
 

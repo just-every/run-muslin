@@ -31,7 +31,7 @@ async function compose(env: Bindings, use: Ending, copies: Copies) {
     ...copies.length ? [] : ['Nothing recorded in Muslin shows it.'],
     ...part('What else they allow', use.others.map(other => `- ${place(other.channel)}: ${other.endsAt ? 'last day ' + lastDay(other.endsAt) : 'no end date'}`)),
     use.requestId ? `To go on after that day, ask them ${over ? 'again' : 'before it ends'}: in Muslin, choose + and then Collect a story. Then make a new version under the new yes. What is up now does not come back by itself.`
-      : 'To go on after that day, write down the new permission in Muslin and make a new version under it. What is up now does not come back by itself.',
+      : 'To go on after that day, write down the new permission in Muslin, unless it is there already, and make a new version under it. What is up now does not come back by itself.',
     'Muslin knows only the copies that were recorded in it. If you remember another one, have it taken down too.',
     `See it in Muslin: ${env.AUTH_ORIGIN}/app?view=all`,
   ].join('\n\n')
@@ -112,6 +112,6 @@ export async function endingUses(store: Store, mail: boolean, owner?: string) {
     // A use without an end date says so. It never stands here as a guess.
     ...use.requestId && { stillAllowed: use.others.map(({ channel, endsAt }) => ({ channel, lastDay: endsAt ? lastDay(endsAt) : 'no end date' })) },
     toGoOn: use.requestId ? 'Ask the customer for a new yes in a new request, then make and publish a new version under it. What is up now closes all the same.'
-      : 'Record the new permission, then make and publish a new version under it. What is up now closes all the same.',
+      : 'Record the new permission, unless it is there already, then make and publish a new version under it. What is up now closes all the same.',
   }))
 }
