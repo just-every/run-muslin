@@ -51,7 +51,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
       fields: {
         name: text('File name.'),
         mime: text('image/png or image/jpeg for a still creative.'),
-        origin: text('company for a file the company made, including a screenshot of its own product. third-party and unverified files are stored but cannot carry a permission. product needs capture.prepare and a recorded take.'),
+        origin: text('company for a file the company made, including a screenshot of its own product. third-party and unverified files are stored but cannot carry a permission. A customer\'s answer given with requestId, sourceId and receiptId reads unverified and still carries the uses they allowed. product needs capture.prepare and a recorded take.'),
         source: text('What it shows and where it came from, for example the screen and build captured.'),
         rightsRef: text('The document or statement that allows its use.'),
         bytesBase64: text('Standard base64 of the file, or of this part of it. ' + callHolds + ' ' + partRule),

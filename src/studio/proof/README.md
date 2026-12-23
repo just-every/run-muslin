@@ -32,7 +32,7 @@ Operator IDs and retry keys accept letters, digits, underscores and hyphens. Tim
 
 | Action | Input and result |
 | --- | --- |
-| `proof.request.prepare` | `key, participant: {name, contact}, prompts[], filmingNotes?, recordingTerms, choices[], disclosure?, ttlSeconds?`. Returns `requestId`, the active `linkId`, `expiresAt`, exact `packet` and `packetSha256`. Use the same key to recover a prepared request. |
+| `proof.request.prepare` | `key, participant: {name, contact}, prompts[], filmingNotes?, recordingTerms, choices[], disclosure?, ttlSeconds?`. Returns `requestId`, the active `linkId`, `expiresAt`, exact `packet` and `packetSha256`. Through the agent door the packet is left out, because it holds the customer's private link. Use the same key to recover a prepared request. |
 | `proof.request.packet` | `requestId, linkId`. Reads the packet for the named recipient and its digest while the link still opens. |
 | `proof.request.status` | `requestId`. Reads prepared, sent, observed-open, declined or returned state, link history, review responses, transport receipts and withdrawal requests. `staleOriginals` counts private objects still staged after 15 minutes. |
 | `proof.request.expire` | `requestId, linkId`. Revokes the link immediately, also for withdrawal. For an answered request reissue it instead. |

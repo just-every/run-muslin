@@ -63,8 +63,10 @@ Give each place its own placement with `href`, the page people should land on. T
 **On your own website**, use `muslin.placement.publish` and show the picture from its managed link. If permission ends, the picture and the link close by themselves:
 
 ```html
-<a href="<origin>/share/<id>/go"><img src="<origin>/share/<id>" alt="<the version's alt>"></a>
+<a href="<origin>/share/<id>/go"><img src="<origin>/share/<id>" alt="<what the picture shows>"></a>
 ```
+
+The `alt` is text in the page, and it stays when the picture closes. For a customer's piece do not put their words or name in it: write for example `A customer on what changed for them`, and have this code removed after a withdrawal.
 
 If you host a copy of the file instead, it stays up until a person takes it down. Record that copy as an outside one.
 
@@ -85,7 +87,7 @@ Asking, sending and reading an answer need more scopes than the grant above. Add
 2. `muslin.proof.request.send` with `intent: "initial"`. The first one [waits for the owner](#the-first-message-to-customers) unless their policy names `external`. Only `state: "sent"` means the provider accepted it. `not_sent` means nothing left, and its evidence says why. Mend that, then send with a new `key`: the old one returns the failed attempt. `uncertain` means the answer was lost: ask the mail provider, then record what you find with `muslin.proof.request.reconcile`. It is never sent again by itself. If you lost the reply to the send itself, read `sends` in `muslin.proof.request.status`: the request's own `state` stays `prepared` until a send is confirmed. Reconcile an attempt that is still `pending` after 10 minutes the same way. The customer reads the company's name, or the operator's before the studio has one. Their link takes an answer for seven days unless you set `ttlSeconds`, up to 30 days. Once they have answered, the same link stays open for as long as they can withdraw, even past the `expires_at` in its status. From then on it shows their answer and takes a withdrawal, but no longer plays their recording. If they lose it, a person in the studio can find it under **Inspect request**. If they tell you instead, record it with `muslin.rights.record_withdrawal`.
 3. Read `muslin.proof.request.status` until `state` is `returned` or `declined`. Muslin does not message the owner or an agent with a local grant when a customer answers or withdraws. While a customer's piece is up anywhere, read the status each day, and tell the owner that you do. Silence is no permission. `intent: "follow_up"` sends one more message on the same link.
 4. `muslin.proof.response.read`, `muslin.proof.source.attach`, then `muslin.asset.ingest` with `requestId`, `sourceId` and `receiptId`. Make a quote card with `muslin.variant.make`, `format: "contribution"` and a `cardFormat`. Look at it and publish it as above. For a copy someone else runs, see [Post a permitted piece with another tool](#post-a-permitted-piece-with-another-tool).
-5. After a withdrawal the managed link closes by itself. Call `muslin.placement.find` with the `requestId`. Its reason gives the time the customer withdrew, and `history[].authorization` the time the piece was shown with permission. An outside copy reads `removal required`. [Get it taken down](#when-permission-ends).
+5. After a withdrawal the managed link closes by itself. Code around it on a website stays, so have that removed. Call `muslin.placement.find` with the `requestId`. Its reason gives the time the customer withdrew, and `history[].authorization` the time the piece was shown with permission. An outside copy reads `removal required`. [Get it taken down](#when-permission-ends).
 
 Run `node tests/creative-week.mjs` after a build to play [a full week](../../../tests/creative-week.mjs) of this for an invented company, with the trace and the report to its owner.
 
@@ -134,7 +136,8 @@ Other work in the studio leaves a waiting request alone. The yes stands on what 
 The door and revocation copies are Base's at `rer-v0.2.278`
 (`8a5c7310c9b7404551e078050b19ea5224831b74`); `base-copies.json` records each
 file. The pinned CLI is 0.2.278. Apply migration `0035` before this Worker runs:
-without its table, sends, `tools/list` and `/agents` fail.
+without its table, sends, `tools/list` and `/agents` fail. Apply `0036` too:
+without it, visits read `unavailable`.
 
 ### The first message to customers
 
@@ -846,7 +849,7 @@ Return `NativeReceipt` with `result` as the native JSON object, and optional `re
 
 Use the recorded `agent-door` with [batched erasure](#erase-a-busy-source) and the Muslin event projection, `agent-access-revocation`, `operator-auth`, `specialist-events`, `owner-claim` and their transitive imports in `src/modules`. Use Foundation's `Bindings`, `authConfig(env)` and `operatorAuth(env).getSession(request)`. The same operator allow list and native session rules apply here. Business subjects resolve through the durable owner and team mappings.
 
-- Use the numbered Muslin migrations, including 0019, 0024, 0033, 0034 and 0035. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
+- Use the numbered Muslin migrations, including 0019, 0024 and 0033 to 0036. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
 - Apply operator-auth's native schemas, Business settings migrations `0001` through `0003`, and the import door's revoked key ledger. Adopt signed Business settings through the existing settings handler before admitting Business tokens.
 - Supply the canonical `AUTH_ORIGIN`, `DB`, `OWNER_EMAIL` and the existing `SESSION_SECRET` used by Foundation. Paired installs use `RER_OWNER_CLAIM_ISSUER`, `RER_OWNER_CLAIM_INSTALLATION_ID`, `RER_OWNER_CLAIM_PUBLIC_KEYS` and optional matching `RER_OWNER_CLAIM_APP_ORIGIN`.
 - Supply `RER_AGENT_INSTALLER_KEYS` only where the deployer issues installer grants. For a Business-managed installer, use `muslin-studio` as the studio job in deployment configuration. Archive and erasure have separate jobs and scopes. Request the subset needed for the job. In this Base release, retained event polling uses a Business token with `events:read` and the relevant resource scopes because installer job validation covers native tool and resource scopes.

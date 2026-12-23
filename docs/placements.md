@@ -17,7 +17,7 @@ Find the destination. The line below it names the recipient or custodian and the
 
 Your agent can give a placement the page people should land on. The placement then has its own link, which counts each visit and sends the visitor on to that page. Use it behind the picture on your website or as the link in a post. Your agent reads the count for each one. It counts visits, not people. When permission ends or you remove the placement, the link closes and the count stays.
 
-A public picture can stand on your own website straight from its managed link. It then disappears there by itself when permission ends. A copy of the file on your website does not.
+A public picture can stand on your own website straight from its managed link. The picture then disappears there by itself when permission ends. Its description (`alt`) is part of your page and stays, so keep a customer's words and name out of it and remove the code after a withdrawal. A copy of the file on your website stays up too.
 
 ## Account for outside copies
 
