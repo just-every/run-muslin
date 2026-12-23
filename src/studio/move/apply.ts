@@ -100,8 +100,9 @@ function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
   const oldConsent = before.legacyConsent;
   const newConsent = next.legacyConsent;
   // Somebody who said yes can say no later, and the old product then exports only the no. It is taken over with its
-  // own date. The other way is a conflict, as is a no from an export known to be older.
-  const older = !!before.describedAt && !!next.describedAt && next.describedAt < before.describedAt;
+  // own date. The other way is a conflict, as is a no that is known to be older, by its own date or its export's.
+  const older = !!before.describedAt && !!next.describedAt && next.describedAt < before.describedAt ||
+    Date.parse(newConsent?.date ?? "") < Date.parse(oldConsent?.date ?? "");
   const nowNo = !older && !!oldConsent?.choice && collectorSaysNo(next) && !collectorSaysNo(before);
   const legacyConsent = nowNo ? {
     choice: newConsent!.choice, terms: newConsent!.terms ?? oldConsent.terms, date: newConsent!.date,
