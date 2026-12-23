@@ -45,7 +45,7 @@ export async function toldBeforeErasure(env:Bindings,contact:string){
 }
 
 const problems:Record<RelayProblem['problem'],string>={unreachable:'did not answer',wait:'asked to wait',
- key:'no longer accepts this installation’s key. The owner checks the mail connection',absent:'cannot be asked with these mail settings. The owner checks the mail connection'}
+ key:'no longer accepts this installation’s key. The owner checks the mail connection',absent:'gave no answer that can be used. The owner checks the mail connection'}
 /** Keeps what the relay knows of this person. Without an answer it returns why, and the letter waits: silence is no permission. */
 export async function askRelay(env:Bindings,contact:string):Promise<string|undefined>{
  const relay=companyRelay(env),emails=letterAddresses(contact)

@@ -566,7 +566,9 @@ test('through the company’s mail relay a request is a letter, and stops go bot
   for (const [name, answer, why] of [['down', () => new Response(null, { status: 503 }), /did not answer/],
     ['key', () => new Response(null, { status: 401 }), /no longer accepts this installation’s key/],
     ['busy', () => new Response(null, { status: 429, headers: { 'Retry-After': '120' } }), /asked to wait for 120 seconds/],
-    ['old', () => new Response(null, { status: 404 }), /cannot be asked/]]) {
+    ['old', () => new Response(null, { status: 404 }), /gave no answer that can be used/],
+    // Somebody said stop, and nobody can tell who.
+    ['unclear', () => Response.json({ opted_out: ['unclear at example.test'], opt_outs: [] }), /gave no answer that can be used/]]) {
     trouble = answer
     const { reason } = await send(name, 'studio_refused')
     assert.match(reason, why)
