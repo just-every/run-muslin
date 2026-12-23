@@ -41,7 +41,7 @@ The same stops hold for you and for your agent:
 - While agents are paused, no mail to a customer leaves.
 - If it is unknown whether a mail left, Muslin never sends it again by itself. Look in your mail service, then choose what you found in **Inspect request**.
 
-For mails you send yourself, a reminder can go three days after the last one, three mails about one request are the most, and fifty mails to customers can leave in 24 hours. Your agent keeps to the limits you set under **Agents**.
+For mails you send yourself, a reminder can go three days after the last one, three mails about one request are the most, and fifty mails to customers can leave in 24 hours. None leaves once every use in the request has passed its last day, because a yes would then allow nothing. Your agent keeps to the limits you set under **Agents**.
 
 A private link takes an answer for seven days. If it has run out, **Inspect request** makes a new one.
 
