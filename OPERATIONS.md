@@ -173,6 +173,9 @@ See the [owner-account deployment guide](https://github.com/runeditrun/base/blob
 for account scope, resource ownership, migrations, receipts and health checks.
 The application plan reports `providerChecked: false`. Only the separate
 lower-level kit dry run checks provider bindings.
+`AGENT_NOTICE_EMAIL` is optional and empty by default: the agent's own mailbox.
+With a mail provider set, Muslin writes there that something changed after each
+customer answer or withdrawal, with no name and no words. Empty it to stop.
 Local validation does not prove hosted acceptance, provider delivery or remote
 health.
 

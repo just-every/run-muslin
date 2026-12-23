@@ -79,13 +79,24 @@ Then read `muslin.placement.find` with `serves: true`:
 - A `HEAD` request (`curl -I`) and a signed-in editor are not counted, so check a link that way. If you open one otherwise, take that visit off.
 - A closed link answers 410 and stops counting. Earlier counts stay.
 
+### Start every session with what customers said
+
+Customers answer and withdraw while you are away. Before anything else in a session, look for new answers and withdrawals:
+
+- If `tools/list` has `muslin.outside.list`, call it: it is the cheapest way to see both.
+- Otherwise call `muslin.placement.find` with an empty `payload` for `openWithdrawals`, and `muslin.proof.request.status` with any `requestId` for `latestAnswers`.
+
+Deal with a withdrawal first, then read each new answer. Do this even if you were told that nothing happened.
+
+The owner can also have you woken. They put your own mailbox in the setup as `AGENT_NOTICE_EMAIL`, for example in the private file for `rer deploy --env-file FILE`. It is off while it is empty and needs a mail provider. Muslin then writes to it once for each answer, no and withdrawal on a customer's page, or once for several together. The mail says only that something changed, with no name and none of the customer's words. Pause and Stop hold it until agents may work again. What is older than seven days is not mailed. `agentMail` in `muslin.proof.request.status` says whether it is on.
+
 ### Ask a customer for a story
 
 Asking, sending and reading an answer need more scopes than the grant above. Add `studio:proof studio:contact studio:evidence:status studio:evidence:response studio:evidence:source studio:evidence:rights`. Sending also needs a [mail sender](../../../OPERATIONS.md) and policy that allows contacting people.
 
 1. `muslin.proof.request.prepare` saves the request privately. `letter` in the answer is the mail as the customer will read it, without their private link. Read it as they would, and prepare the request again with a fresh `key` to change your part of it. Offer each use as its own choice, because the customer accepts or declines them one by one. Read `managedIssues` before you send: it names each choice that a managed link could not carry, usually because of the publisher. Prepare it again with a fresh `key` to correct it. An answer to the wrong terms cannot be edited, so you would have to ask the customer twice. Keep the `requestId`, because no tool lists requests. An address that said no in an imported record is refused, here and at the send, and the refusal names the records. If they said yes since, import that as a later version of the same evidence. `possibleNo` means somebody of the same name said no: check that this is another person.
 2. `muslin.proof.request.send` with `intent: "initial"`. The first one [waits for the owner](#the-first-message-to-customers) unless their policy names `external`. Only `state: "sent"` means the provider accepted it. `not_sent` means nothing left, and its evidence says why. Mend that, then send with a new `key`: the old one returns the failed attempt. `uncertain` means the answer was lost: ask the mail provider, then record what you find with `muslin.proof.request.reconcile`. It is never sent again by itself. If you lost the reply to the send itself, read `sends` in `muslin.proof.request.status`: the request's own `state` stays `prepared` until a send is confirmed. Reconcile an attempt that is still `pending` after 10 minutes the same way. The customer reads the company's name, or the operator's before the studio has one. Their link takes an answer for seven days unless you set `ttlSeconds`, up to 30 days. Once they have answered, the same link stays open for as long as they can withdraw, even past the `expires_at` in its status. From then on it shows their answer and takes a withdrawal, but no longer plays their recording. If they lose it, a person in the studio can find it under **Inspect request**. If they tell you instead, record it with `muslin.rights.record_withdrawal`.
-3. Read `muslin.proof.request.status` until `state` is `returned` or `declined`. Muslin messages nobody when a customer answers. When one withdraws on their page, [the owner gets a mail and you read it first](#when-a-customer-withdraws). Silence is no permission. `intent: "follow_up"` sends one more message on the same link.
+3. Read `muslin.proof.request.status` until `state` is `returned` or `declined`. Muslin tells nobody what a customer answered, so [look at the start of every session](#start-every-session-with-what-customers-said). When one withdraws on their page, [the owner gets a mail and you read it first](#when-a-customer-withdraws). Silence is no permission. `intent: "follow_up"` sends one more message on the same link.
 4. `muslin.proof.response.read`, `muslin.proof.source.attach`, then `muslin.asset.ingest` with `requestId`, `sourceId` and `receiptId`. Make a quote card with `muslin.variant.make`, `format: "contribution"` and a `cardFormat`. Look at it and publish it as above. For a copy someone else runs, see [Post a permitted piece with another tool](#post-a-permitted-piece-with-another-tool).
 5. While a customer's piece is up anywhere, call `muslin.placement.find` each day, with an empty `payload` if you need nothing else. Withdrawals somebody still has to act on come first in the answer.
 
@@ -183,7 +194,8 @@ without its table, sends, `tools/list` and `/agents` fail. Apply `0036` too:
 without it, visits read `unavailable`. And `0037`: without it a withdrawal is
 kept and shown, but the owner gets no mail about it. `0038`: without it a
 second customer who gives the same words or file as another cannot be published.
-And `0039`: without it no yes given by mail can carry a card.
+`0039`: without it no yes given by mail can carry a card. And `0040`: without it
+nothing is mailed to the agent's mailbox.
 
 ### The first message to customers
 
@@ -901,7 +913,7 @@ Return `NativeReceipt` with `result` as the native JSON object, and optional `re
 
 Use the recorded `agent-door` with [batched erasure](#erase-a-busy-source) and the Muslin event projection, `agent-access-revocation`, `operator-auth`, `specialist-events`, `owner-claim` and their transitive imports in `src/modules`. Use Foundation's `Bindings`, `authConfig(env)` and `operatorAuth(env).getSession(request)`. The same operator allow list and native session rules apply here. Business subjects resolve through the durable owner and team mappings.
 
-- Use the numbered Muslin migrations, including 0019, 0024 and 0033 to 0038. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
+- Use the numbered Muslin migrations, including 0019, 0024 and 0033 to 0040. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
 - Apply operator-auth's native schemas, Business settings migrations `0001` through `0003`, and the import door's revoked key ledger. Adopt signed Business settings through the existing settings handler before admitting Business tokens.
 - Supply the canonical `AUTH_ORIGIN`, `DB`, `OWNER_EMAIL` and the existing `SESSION_SECRET` used by Foundation. Paired installs use `RER_OWNER_CLAIM_ISSUER`, `RER_OWNER_CLAIM_INSTALLATION_ID`, `RER_OWNER_CLAIM_PUBLIC_KEYS` and optional matching `RER_OWNER_CLAIM_APP_ORIGIN`.
 - Supply `RER_AGENT_INSTALLER_KEYS` only where the deployer issues installer grants. For a Business-managed installer, use `muslin-studio` as the studio job in deployment configuration. Archive and erasure have separate jobs and scopes. Request the subset needed for the job. In this Base release, retained event polling uses a Business token with `events:read` and the relevant resource scopes because installer job validation covers native tool and resource scopes.

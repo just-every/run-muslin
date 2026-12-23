@@ -108,8 +108,8 @@ async function getOriginal(db: Db, binding: D1Database, link: LinkRow) {
 
 /** `company` names whose page it is: a customer knows the company, not this product. Before the owner saved a name the
  *  page names nobody until the private request is open, and then the person who wrote.
- *  `withdrawn` runs once a withdrawal is on record. The customer's answer never depends on it. */
-export async function participant(request: Request, db: D1Database, origin: string, company: () => Promise<string | undefined>, withdrawn?: () => unknown): Promise<Response | null> {
+ *  `changed` runs once an answer or a withdrawal is on record. The customer's page never depends on it. */
+export async function participant(request: Request, db: D1Database, origin: string, company: () => Promise<string | undefined>, changed?: (what: "answer" | "withdrawal") => unknown): Promise<Response | null> {
   const url = new URL(request.url)
   if (!url.pathname.startsWith("/contribute/")) return null
   try {
@@ -163,12 +163,14 @@ export async function participant(request: Request, db: D1Database, origin: stri
     if (endpoint === "withdraw") {
       const { payload } = await readBody(request, false)
       const receipt = await requestWithdrawal(session, owner, link, payload)
-      await withdrawn?.()
+      await changed?.("withdrawal")
       return response(receipt)
     }
     const { payload, file } = await readBody(request, !review)
     if (isClipReview) await readReviewClip(session, review)
-    return response(await submitAnswer(session, db, link, owner, review, payload, file))
+    const answer = await submitAnswer(session, db, link, owner, review, payload, file)
+    await changed?.("answer")
+    return response(answer)
   } catch (error) {
     return reportError(error)
   }

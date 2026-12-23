@@ -26,6 +26,7 @@ import {agentAdmission} from './agent/native.ts'
 import {agentResponse} from './agent/index.ts'
 import {outgoing} from './outgoing.ts'
 import {mailed,noMail,openWithdrawals,tellOwner} from './withdrawal-notice.ts'
+import {agentHears,agentMailbox,tellAgent} from './agent-notice.ts'
 
 async function execute(env:Bindings,actor:string,action:string,input:Input){
  const store=new Store(env.DB,actor,trackTransition(env),agentAdmission(input)?.writeBatch)
@@ -54,8 +55,9 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
    }
   }
   if(action==='studio'){
-   const mail=!!outgoing(env)
-   return {...await studioView(store,await managedIssue()),withdrawals:{mail,says:mail?mailed:noMail,open:await openWithdrawals(store,mail)}}
+   const mail=!!outgoing(env),agent=mail&&agentMailbox(env)
+   const says=(mail?mailed:noMail)+(agent?` It tells your agent at ${agent} only that something changed, also after an answer.`:'')
+   return {...await studioView(store,await managedIssue()),withdrawals:{mail,says,open:await openWithdrawals(store,mail)}}
   }
   if(action==='job.status')return renderJob(store,field(input,'jobId'))
   if(action==='job.cancel')throw new Refusal('Render completed or already submitted. Check the receipt before changing a release.',409)
@@ -77,7 +79,7 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
   }
   if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId&&!input.grantId)return contribution(store,env,action,input,managedIssue)
   return run(store,action,input,env.SESSION_SECRET,action==='rights.check'?await managedIssue():undefined)
- },async request=>(await ai().quote(request)).reserveMicros,!!outgoing(env))
+ },async request=>(await ai().quote(request)).reserveMicros,!!outgoing(env),agentHears(env))
 }
 const privateFile=(data:ArrayBuffer,type:string,download?:string)=>new Response(data,{headers:{
  'Content-Type':type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
@@ -96,8 +98,11 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
   if(shared&&!shared[2]&&['GET','HEAD'].includes(request.method))return await share(new Store(env.DB,'public'),shared[1],await viewer(env,request),request)
   if(path.startsWith('/contribute/')){
    if(new URL(request.url).origin!==env.AUTH_ORIGIN)return json({error:'Invalid participant origin'},403)
-   return await participant(request,env.DB,env.AUTH_ORIGIN,()=>companyName(env),()=>{
-    const work=tellOwner(env).catch(error=>console.error('A withdrawal is recorded and its mail to the owner is not sent yet',error))
+   return await participant(request,env.DB,env.AUTH_ORIGIN,()=>companyName(env),what=>{
+    const work=Promise.all([
+     what==='withdrawal'&&tellOwner(env).catch(error=>console.error('A withdrawal is recorded and its mail to the owner is not sent yet',error)),
+     tellAgent(env).catch(error=>console.error('The agent is not told of a change yet',error)),
+    ])
     return later?later(work):work
    })
   }

@@ -1,7 +1,6 @@
 import type { Bindings } from '../auth.server.ts'
-import { MailValidationError } from '../modules/mail/index.mjs'
 import type { Cut } from './cuts.ts'
-import { neverLeft, outgoing } from './outgoing.ts'
+import { attempt, outgoing } from './outgoing.ts'
 import { plainName } from './proof/data.ts'
 import { Store } from './store.ts'
 import { NEWS, nextStep, open, repeated, withdrawals, type Withdrawal } from './withdrawals.ts'
@@ -106,12 +105,7 @@ async function send(env: Bindings, { sender, from }: NonNullable<ReturnType<type
       ORDER BY created_at, rowid`).bind(ids).all<{ at: number }>()
     message = { deliveryId: id, ...env.MAIL_PROVIDER === 'rer' && { messageKey: 'withdrawal-' + id }, from, to: [await ownerAddress(env)], ...await compose(env, withdrawal, asked.results.map(row => row.at)) }
   } catch { return ['due', 'not_written'] }
-  try {
-    const { status, code } = await sender.send(message)
-    return status === 'accepted' ? ['sent', null] : status === 'rejected' || status === 'rate_limited' ? ['due', code ?? status] : ['uncertain', code ?? status]
-  } catch (error) {
-    return error instanceof MailValidationError && neverLeft(error.code) ? ['due', error.code] : ['uncertain', 'no_answer']
-  }
+  return attempt(sender, message)
 }
 
 export const noMail = 'No mail is set up in this Muslin, so it cannot write to the owner when a customer withdraws.'

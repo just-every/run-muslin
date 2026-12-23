@@ -276,6 +276,49 @@ test('a narrower use, erasure and a database without the new table each keep the
   await old.settled(1)
 })
 
+test('the agent\'s own mailbox hears that something changed, never what or who, and only once the owner names it', async t => {
+  const agent = 'agent@tidewater.example'
+  const f = await studio(t, { bindings: { ...MAIL, AGENT_NOTICE_EMAIL: agent } })
+  const heard = () => f.mail.filter(message => message.to[0] === agent)
+  const nadia = await f.customer('nadia')
+  await f.settled(1)
+  await nadia.withdraw('website')
+  await f.settled(3)
+  assert.deepEqual([heard().length, f.mail.filter(message => message.to[0] === OWNER).length], [2, 1])
+  for (const { subject, text } of heard()) {
+    assert.equal(subject, 'Something changed in Muslin')
+    assert.doesNotMatch(subject + text, /Nadia|nadia|launch went out|customer\.example|website|withdrew|answered the/)
+    assert.match(text, /placement\.find.+latestAnswers/)
+  }
+  assert.match((await f.tool('proof.request.status', { requestId: nadia.requestId })).agentMail, /also writes to the mailbox/)
+  // The same again and the schedule add nothing. Pause holds the agent's mail and not the owner's.
+  await nadia.withdraw('website', 'again')
+  await f.scheduled()
+  await f.settled(3)
+  const pause = paused => f.request('/agents/api/pause', { headers: { Cookie: f.cookie }, body: { paused } })
+  assert.equal((await pause(true)).status, 200)
+  await nadia.withdraw('organic')
+  await f.settled(4)
+  await f.scheduled()
+  assert.equal(heard().length, 2)
+  assert.equal((await pause(false)).status, 200)
+  await f.scheduled()
+  await f.settled(5)
+  assert.equal(heard().length, 3)
+  assert.equal((await f.native('proof.erase', { requestId: nadia.requestId })).erased, true)
+  assert.equal(await f.storage().prepare('SELECT count(*) AS n FROM studio_agent_notices').first('n'), 0)
+
+  // Off, and with something that is no address: nothing is written, not even what waits.
+  for (const AGENT_NOTICE_EMAIL of ['', 'my agent']) {
+    const off = await studio(t, { bindings: { ...MAIL, AGENT_NOTICE_EMAIL } })
+    const omar = await off.customer('omar')
+    await off.scheduled()
+    await off.settled(0)
+    assert.equal(await off.storage().prepare('SELECT count(*) AS n FROM studio_agent_notices').first('n'), 0)
+    assert.match((await off.tool('proof.request.status', { requestId: omar.requestId })).agentMail, /^Muslin does not write to you/)
+  }
+})
+
 test('the status of any request names the newest answers to all of them', async t => {
   const f = await studio(t)
   const nadia = await f.customer('nadia'), omar = await f.customer('omar', { name: 'Omar Example', text: 'It held through the winter.' })

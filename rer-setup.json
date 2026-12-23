@@ -201,6 +201,14 @@
         "field": "MAIL_PROVIDER",
         "equals": "cloudflare"
       }
+    },
+    {
+      "name": "AGENT_NOTICE_EMAIL",
+      "label": "Your agent's mailbox",
+      "help": "Optional. Leave empty to send nothing. Muslin then writes here each time a customer answers or withdraws, only that something changed: no name and none of their words. It needs a mail provider.",
+      "kind": "email",
+      "required": false,
+      "default": ""
     }
   ],
   "steps": [

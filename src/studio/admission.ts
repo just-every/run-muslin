@@ -134,7 +134,7 @@ function receipt(action:string,payload:unknown):NativeReceipt{
  const ref=event?.resource??resourceRef({kind:action==='asset.ingest'?'source':action==='brief.save'?'brief':action==='rights.record_evidence'?'grant':'',id})
  return {result,resources:ref?[ref]:[],events:event&&event.resource.id?[event]:[]}
 }
-export async function admit(store:Store,action:string,input:Input,effect:()=>Promise<unknown>,estimate:(input:Input)=>Promise<number>,mail=false){
+export async function admit(store:Store,action:string,input:Input,effect:()=>Promise<unknown>,estimate:(input:Input)=>Promise<number>,mail=false,hears=''){
  const agent=agentAdmission(input)
  try{
   await active(store)
@@ -191,7 +191,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    const named=may('status')||may('rights')
    const open=(await openWithdrawals(store,mail,store.actor)).filter(({left})=>named||left.length)
    done.result={...(open.length&&{openWithdrawals:open.map(({requestId,...item})=>({...(named&&input.horizon==null&&{requestId}),...item}))}),
-    ...done.result,...(action==='proof.request.status'&&{latestAnswers:await latestAnswers(store.db.withSession('first-primary'),store.actor,may('response')||may('source')),whenWithdrawn:mail?mailed:noMail})}
+    ...done.result,...(action==='proof.request.status'&&{latestAnswers:await latestAnswers(store.db.withSession('first-primary'),store.actor,may('response')||may('source')),whenWithdrawn:mail?mailed:noMail,...hears&&{agentMail:hears}})}
   }
   if(original){
    if((done.result.items as unknown[]).length!==1)throw new Refusal('No original you may read has that assetId')

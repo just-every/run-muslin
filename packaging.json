@@ -46,6 +46,7 @@
         "MAIL_FROM",
         "MAIL_RELAY_URL",
         "MAIL_ACCOUNT_ID",
+        "AGENT_NOTICE_EMAIL",
         "OWNER_EMAIL"
       ],
       "secretNames": [

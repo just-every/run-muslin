@@ -17,13 +17,15 @@
     "MAIL_PROVIDER": "none",
     "MAIL_RELAY_URL": "",
     "MAIL_FROM": "",
-    "MAIL_ACCOUNT_ID": ""
+    "MAIL_ACCOUNT_ID": "",
+    "AGENT_NOTICE_EMAIL": ""
   },
   "publicSettings": [
     "MAIL_PROVIDER",
     "MAIL_FROM",
     "MAIL_RELAY_URL",
-    "MAIL_ACCOUNT_ID"
+    "MAIL_ACCOUNT_ID",
+    "AGENT_NOTICE_EMAIL"
   ],
   "secrets": [
     {

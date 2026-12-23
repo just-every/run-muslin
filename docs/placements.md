@@ -23,6 +23,8 @@ A public picture can stand on your own website straight from its managed link. T
 
 A customer can take back their permission on their private page at any time. Muslin closes its own link at once and writes to the owner: what it is about, where it is still up, and who looks after that copy. The mail is sent once and never holds the customer's address. If no mail is set up, **Stories** says so.
 
+Your agent can have a mailbox of its own. If you fill in **Your agent’s mailbox** in the setup (`AGENT_NOTICE_EMAIL`), Muslin also writes there after each answer and each withdrawal, so that the agent looks. That mail says only that something changed. It names nobody and holds none of the customer’s words. It is off until you set it.
+
 The withdrawal also stands at the top of the studio until every copy on record is down.
 
 - For a picture on your own page, have its code taken out, with its description and any caption. Look at the page, then choose **The code is out**.
