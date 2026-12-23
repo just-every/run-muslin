@@ -228,9 +228,17 @@ test('changed terms, expiry, changed hashes and missing proof close current read
  await assert.rejects(publicRead(f,textPlacement.id),/expired/)
  t.mock.timers.reset()
 
- const changed=await contribute(f,'changed',wav(3))
+ // A phone writes where it was beside the sound. The public page plays the sound and leaves the place out.
+ const place='+48.8584+002.2945/',details=Buffer.from('LIST\0\0\0\0'+place)
+ details.writeUInt32LE(place.length,4)
+ const recording=Buffer.concat([wav(3),details])
+ recording.writeUInt32LE(recording.length-8,4)
+ const changed=await contribute(f,'changed',recording)
  const asset=await f.studio('asset.ingest',assetRefs(changed))
  const cut=await render(f,asset),p=await release(f,cut)
+ const shown=Buffer.from(/base64,([^"]+)/.exec(await (await publicRead(f,p.id)).text())[1],'base64')
+ assert.ok(!shown.includes(place))
+ assert.deepEqual([shown.length,shown.subarray(8,-details.length)],[recording.length,recording.subarray(8,-details.length)])
  await f.operate('rights.record_evidence',{
   requestId:changed.requestId,subject:{kind:'source',id:changed.sourceId},key:'revised',expectedVersion:0,
   authority:{holder:name,capacity:'Speaker',evidence:'Documented synthetic change'},outcome:'granted',
