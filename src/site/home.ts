@@ -21,15 +21,15 @@ export function homeHtml(repository: string, styles: string[]): string {
       </div>
       <div class="billing">
         <h1>Your real product.<br>Your customers’ words.</h1>
-        <p>Turn a screenshot into finished pictures, and a customer’s answer into a page you can link to. Muslin keeps what you may use and where you put it.</p>
+        <p>Turn a screenshot into finished pictures, and a customer’s answer into a quote card or a page you can link to. Muslin keeps what you may use and where you put it.</p>
         <div class="links">${run}<a href="/docs/exercise">Your first two pictures</a>${docs}<span>${credit}</span></div>
       </div>
     </section>
     <section class="film">
       <h2>Start with the real screen.</h2>
-      <p>Add a screenshot, or record a browser tab or window. The build you note stays with it.</p>
+      <p>Add a screenshot, or record a browser tab or window and talk over it. The build you note stays with it.</p>
       ${recording()}
-      <p class="fine">Files up to 8 MB. Recordings have no sound and stay private in your studio. To publish, start from a screenshot.</p>
+      <p class="fine">Up to two minutes and 8 MB, with your voice if you switch the microphone on. A recording stays private until you publish it as a page that plays it.</p>
     </section>
     <section class="story">
       <div class="phone"><div><strong>Recording is on</strong><span>Stop recording</span></div></div>
@@ -37,9 +37,9 @@ export function homeHtml(repository: string, styles: string[]): string {
         <blockquote>“We stopped losing Mondays to the schedule.”</blockquote>
         <p><b>Dana Okafor</b> · Ops Director, Brightline HVAC</p>
         <p class="fine">Invented example</p>
-        <p class="permission">Allowed: website · Worldwide · No end date</p>
-        <p>Your customer opens a private link, writes or records, and ticks what you may use. They can take it back on the same page, and Muslin’s own link to it closes.</p>
-        <p class="fine">You publish a written answer as a plain page with their words and name, or a recording of up to 8 MB as a simple player. Customers can open their link once your Muslin is online.</p>
+        <p class="permission">Your website · No end date<br>Paid ads · Last day: Dec 31, 2027</p>
+        <p>Send a private link by your own mail service, or copy it. Your customer writes or records, and answers each use on its own. A use closes by itself after its last day, and Muslin tells you before. They can take it back on the same page, and Muslin’s own links to it close.</p>
+        <p class="fine">You publish a written answer as a quote card or a plain page, and a recording of up to 8 MB as a simple player. Customers can open their link once your Muslin is online.</p>
       </div>
     </section>
     <section class="sizes">
@@ -51,7 +51,7 @@ export function homeHtml(repository: string, styles: string[]): string {
         </div>
       </div>
       <div><h2>One screenshot. Three shapes.</h2>
-      <p>First note who owns the screenshot and what they allow. Then add a headline, a call to action and your brand colour. Muslin makes one finished PNG at a time: 1920×1080, 1080×1080 or 1080×1920.</p></div>
+      <p>First note who owns the screenshot and what they allow. Then add a headline, a call to action and your brand colour. Muslin makes all three finished PNGs at once: 1920×1080, 1080×1080 and 1080×1920.</p></div>
     </section>
     ${placements()}
     ${needs()}

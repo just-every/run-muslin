@@ -34,8 +34,8 @@ export function recording(){
   return `<figure class="take">
     <div class="still">${frame('strip')}</div>
     <div class="player"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg><span>0:24 / 0:42</span></div>
-    <div class="lane"><span>Screen capture.webm</span><i></i></div>
-    <figcaption>Private original · unverified · build 4.2</figcaption>
+    <div class="lane"><span>Screen recording.webm</span><i></i></div>
+    <figcaption>Private original · company · build 4.2</figcaption>
     <svg class="finger" aria-hidden="true" viewBox="0 0 310 142">
      <path d="M314 60Q245 56 160 36L151 55 317 100M158 47L318 138" stroke="#351325" stroke-width="5" fill="#351325"/>
      <path d="M162 39C114 16 96 1 65 8L8 26Q-4 31 5 38Q12 41 61 32L45 46Q38 61 55 57L73 45 56 60Q51 73 66 71L85 56 70 73Q68 86 81 84L102 66Q119 66 148 54Z" fill="#351325"/>
@@ -46,26 +46,29 @@ export function recording(){
 
 export function placements(){
  const rows=[
-  ['LinkedIn post','Marketing · organic','Move a whole day at once · <span>Cut 7dc02ffd</span>','Available'],
-  ['Reels ad','Ad agency · paid','Move a whole day at once · <span>Cut d775162a</span>','Recorded'],
-  ['Partner page','Partner team · website','Customer contribution','Removal required'],
+  ['LinkedIn post','Marketing · organic','Move a whole day at once · <span>Cut 7dc02ffd</span>','Available','Shows 4.2, the current version'],
+  ['Reels ad','Ad agency · paid','Move a whole day at once · <span>Cut d775162a</span>','Recorded','Shows 4.1, current is 4.2'],
+  ['Partner page','Partner team · website','Customer contribution','Removal required',''],
  ]
  return `<section class="record"><div>
     <h2>Know where <br>each one went.</h2>
     <p>Every link Muslin makes goes on the list. Add the other places you used a picture or a quote, and who looks after each. When a permission ends, Muslin closes its own links. For the rest it shows whom to ask, until they confirm.</p>
+    <p>Note which product version a screenshot shows, and the list says which places are out of date.</p>
     <p>Muslin knows only the places you record.</p>
   </div>
   <div class="ledger">
    <div class="stamp">On<br>record</div>
    <p>Invented example</p>
+   <p><b>2 of 3 places show 4.2 · 1 out of date</b></p>
    <details open><summary><span>fernway.com homepage</span><b>Available</b></summary>
     <div class="trace"><span>Fernway Web Desk · website</span>
      <strong>Bulk reschedule</strong>
      <span>Cut 77031c4e · website · landscape</span>
+     <span>Shows 4.2, the current version</span>
      <span>Where this version went · 1</span>
      <a href="/docs/placements">Trace placement →</a></div>
    </details>
-   ${rows.map(([place,desk,version,status])=>`<div class="place"><span>${place}<small>${desk}</small><small>${version}</small></span><b>${status}</b></div>`).join('')}
+   ${rows.map(([place,desk,version,status,shows])=>`<div class="place"><span>${place}<small>${desk}</small><small>${version}</small>${shows&&`<small>${shows}</small>`}</span><b>${status}</b></div>`).join('')}
    <strong>Everywhere it went · 4</strong>
   </div></section>`
 }
