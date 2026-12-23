@@ -14,9 +14,9 @@ export async function capture(store: Store, action: string, input: Input, observ
  // cancellation visible even when later attachment receipts exist.
  const events = async () => {
   const rows = await store.db.prepare(`SELECT id, actor, created_at, body FROM studio_records
-   WHERE rowid IN (SELECT max(rowid) FROM studio_records
-    WHERE kind='capture-event' AND json_extract(body,'$.captureId')=?
-    GROUP BY json_extract(body,'$.state')) ORDER BY rowid DESC`).bind(id)
+   WHERE id IN (SELECT id FROM (SELECT id,row_number() OVER (PARTITION BY json_extract(body,'$.state') ORDER BY created_at DESC,rowid DESC) AS age
+     FROM studio_records WHERE kind='capture-event' AND json_extract(body,'$.captureId')=?) WHERE age=1)
+   ORDER BY created_at DESC,rowid DESC`).bind(id)
    .all<{id:string;actor:string;created_at:string;body:string}>()
   return rows.results.map(row => ({
    ...JSON.parse(row.body) as {state:string}, id:row.id, actor:row.actor, createdAt:row.created_at,

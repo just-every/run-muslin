@@ -48,7 +48,7 @@ export function withdrawalView(row: WithdrawalRow) {
 
 export async function withdrawalList(db: Db, answerId: string) {
   const records = await rows<WithdrawalRow>(db,
-    "SELECT id, choice, request, actor, created_at FROM proof_withdrawals WHERE answer_id = ? ORDER BY rowid", answerId)
+    "SELECT id, choice, request, actor, created_at FROM proof_withdrawals WHERE answer_id = ? ORDER BY created_at, rowid", answerId)
   return records.map(withdrawalView)
 }
 
