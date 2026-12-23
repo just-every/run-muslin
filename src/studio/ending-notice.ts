@@ -1,22 +1,21 @@
 import type { Bindings } from '../auth.server.ts'
-import { endings, type Ending } from './endings.ts'
+import { copiesUnder, endings, type Ending, type Known } from './endings.ts'
 import { called, lastDay, line, ownerAddress, part, piece, short, without, type NamedCut } from './notice-words.ts'
 import { attempt, outgoing } from './outgoing.ts'
 import { Store } from './store.ts'
 import { NEWS, nextStep } from './withdrawals.ts'
 
 type Notice = { given_by: string; choice: string; state: 'due' | 'sending' | 'sent' | 'uncertain'; at: number; reason: string | null }
-type Copies = Awaited<ReturnType<Awaited<ReturnType<typeof endings>>['copies']>>
+type Copies = Awaited<ReturnType<typeof copiesUnder>>[number]
 
-const MINUTE = 60_000
+const MINUTE = 60_000, AT_ONCE = 5
 const isOver = ({ endsAt }: Ending) => endsAt <= new Date().toISOString()
 const same = (use: Ending) => (row: Pick<Notice, 'given_by' | 'choice'>) => row.given_by === use.givenBy && row.choice === use.choice
 const places: Record<string, string> = { website: 'your website', organic: 'posts you do not pay for', paid: 'paid ads' }
 const place = (channel: string) => channel.split(', ').map(one => places[one] ?? line(one)).join(', ')
 
 /** What the owner reads: which use, its last day, where it is still up and who looks after that copy. Never the customer's address. */
-async function compose(env: Bindings, use: Ending, copies: Copies) {
-  const cuts = new Map((await new Store(env.DB, 'ending-notice').all<NamedCut>('cut')).map(cut => [cut.id, cut]))
+function compose(env: Bindings, use: Ending, copies: Copies, cuts: Map<string, NamedCut>) {
   const name = called(use.participant), over = isOver(use), last = lastDay(use.endsAt), hide = without(use.participant.contact)
   const list = (found: Copies, tell: (copy: Copies[number]) => string) =>
     found.map(copy => `- ${piece(cuts.get(copy.cutId))}\n  ${line(copy.destination)}. ${copy.url ? new URL(copy.url, env.AUTH_ORIGIN).href : 'No address is recorded.'}\n  ${tell(copy)}`)
@@ -38,44 +37,54 @@ async function compose(env: Bindings, use: Ending, copies: Copies) {
   return { subject: short(hide(`${name}: permission for ${place(use.channel)} ${over ? 'ended' : 'ends'} on ${last}`), 200), text: hide(text) }
 }
 
+/** SQL for how far everything has come that an end, a yes, a no or a copy is read from. It moves with every new row there. */
+const moved = `(SELECT json_array(${['proof_answers', 'proof_withdrawals', 'proof_grants', 'proof_grant_confirmations', 'studio_records', 'studio_import']
+  .map(table => `(SELECT max(rowid) FROM ${table})`)}))`
+
 /** Mail the owner once about each use that is about to pass its last day. The customer's page calls this when a use is given
  *  with little time left, and the schedule finds the others. Pause does not hold it, because it goes to the owner. */
 export async function tellEndings(env: Bindings) {
   const db = env.DB, now = Date.now(), store = new Store(db, 'ending-notice')
-  // A Worker that stopped between the send and its answer. The mail may have left, so it is not sent again.
-  await db.prepare("UPDATE studio_ending_notices SET state='uncertain', at=?, reason='no_answer' WHERE state='sending' AND at<?").bind(now, now - 10 * MINUTE).run()
-  const { found, copies } = await endings(store, { since: now - NEWS })
+  const [, { results: [{ read }] }] = await db.batch<{ read: string }>([
+    // A Worker that stopped between the send and its answer. The mail may have left, so it is not sent again.
+    db.prepare("UPDATE studio_ending_notices SET state='uncertain', at=?, reason='no_answer' WHERE state='sending' AND at<?").bind(now, now - 10 * MINUTE),
+    db.prepare(`SELECT ${moved} AS read`),
+  ])
+  const found = await endings(store, { since: now - NEWS })
   if (!found.length) return
   const known = (await db.prepare('SELECT * FROM studio_ending_notices WHERE given_by IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(found.map(use => use.givenBy))).all<Notice & { attempts: number }>()).results
-  const mail = outgoing(env)
-  for (const use of found) {
+  const open = found.filter(use => {
     const row = known.find(same(use))
-    if (row ? !mail || row.state !== 'due' || row.attempts && row.at + 15 * MINUTE * (1 << row.attempts) > now : isOver(use)) continue
-    // A permission of the company's own is told of when a copy ends with it. There is no customer to ask again.
-    if (!use.requestId && !(await copies(use)).length) continue
-    if (!row) await db.prepare('INSERT OR IGNORE INTO studio_ending_notices(given_by, choice, at) VALUES(?,?,?)').bind(use.givenBy, use.choice, now).run()
-    if (!mail) continue
-    const at = Date.now(), key = [use.givenBy, use.choice]
-    const claimed = await db.prepare("UPDATE studio_ending_notices SET state='sending', attempts=attempts+1, at=? WHERE given_by=? AND choice=? AND state='due'").bind(at, ...key).run()
-    if (!claimed.meta.changes) continue
-    const [state, reason] = await send(env, mail, store, use)
-    await (state ? db.prepare('UPDATE studio_ending_notices SET state=?, at=?, reason=? WHERE given_by=? AND choice=?').bind(state, Date.now(), reason, ...key)
-      : db.prepare('DELETE FROM studio_ending_notices WHERE given_by=? AND choice=?').bind(...key)).run()
-  }
-}
-
-async function send(env: Bindings, { sender, from }: NonNullable<ReturnType<typeof outgoing>>, store: Store, use: Ending): Promise<[Notice['state'] | null, string | null]> {
-  let message
-  try {
-    // Read again: the customer may have taken it back, or allowed it for longer, since the list was made.
-    const { found, copies } = await endings(store, { since: Date.now() - NEWS, id: use.requestId ?? use.givenBy })
-    const still = found.find(one => one.givenBy === use.givenBy && one.choice === use.choice)
-    if (!still) return [null, null]
+    return row ? row.state === 'due' && !(row.attempts && row.at + 15 * MINUTE * (1 << row.attempts) > now) : !isOver(use)
+  })
+  // A permission of the company's own is told of when a copy ends with it. There is no customer to ask again.
+  const quiet = open.filter(use => !use.requestId), shown = quiet.length ? await copiesUnder(store, quiet) : []
+  const ready = open.filter(use => use.requestId || shown[quiet.indexOf(use)].length)
+  if (!ready.length) return
+  await db.prepare("INSERT OR IGNORE INTO studio_ending_notices(given_by, choice, at) SELECT json_extract(value,'$.givenBy'), json_extract(value,'$.choice'), ? FROM json_each(?)")
+    .bind(now, JSON.stringify(ready.map(({ givenBy, choice }) => ({ givenBy, choice })))).run()
+  const mail = outgoing(env)
+  if (!mail) return
+  // Soonest end first. The next run goes on with the rest, so a day on which many end leaves room for the other work of a run.
+  const due = ready.slice(0, AT_ONCE)
+  const [to, cuts, copies] = await Promise.all([ownerAddress(env), store.all<NamedCut>('cut').then(all => new Map(all.map(cut => [cut.id, cut]))), copiesUnder(store, due)])
+  for (const [at, use] of due.entries()) {
     const id = 'ending-' + use.givenBy + (use.choice && '-' + use.choice)
-    message = { deliveryId: id, ...env.MAIL_PROVIDER === 'rer' && { messageKey: id }, from, to: [await ownerAddress(env)], ...await compose(env, still, await copies(still)) }
-  } catch { return ['due', 'not_written'] }
-  return attempt(sender, message)
+    // Written before the row is claimed, so a row that stays at sending is about a mail that may have left.
+    let letter
+    try { letter = compose(env, use, copies[at], cuts) }
+    catch {
+      await db.prepare("UPDATE studio_ending_notices SET attempts=attempts+1, at=?, reason='not_written' WHERE given_by=? AND choice=? AND state='due'").bind(Date.now(), use.givenBy, use.choice).run()
+      continue
+    }
+    // Whatever changed since it was read can have taken the use back or moved its end. The next run reads it anew.
+    const claimed = await db.prepare(`UPDATE studio_ending_notices SET state='sending', attempts=attempts+1, at=? WHERE given_by=? AND choice=? AND state='due' AND ${moved}=?`)
+      .bind(Date.now(), use.givenBy, use.choice, read).run()
+    if (!claimed.meta.changes) continue
+    const [state, reason] = await attempt(mail.sender, { deliveryId: id, ...env.MAIL_PROVIDER === 'rer' && { messageKey: id }, from: mail.from, to: [to], ...letter })
+    await db.prepare('UPDATE studio_ending_notices SET state=?, at=?, reason=? WHERE given_by=? AND choice=?').bind(state, Date.now(), reason, use.givenBy, use.choice).run()
+  }
 }
 
 export const saysEndings = (mail: boolean) => mail ? 'Muslin writes to the owner about 14 days before the last day of a use.'
@@ -96,10 +105,11 @@ function next(copy: Copies[number], use: Ending) {
 }
 
 /** Uses that end within 14 days, and ended ones an outside copy of which is still up, soonest end first. */
-export async function endingUses(store: Store, mail: boolean, owner?: string) {
-  const { found, copies } = await endings(store, { owner })
+export async function endingUses(store: Store, mail: boolean, owner?: string, known?: Known) {
+  const found = await endings(store, { owner })
   if (!found.length) return []
-  const seen = (await Promise.all(found.map(async use => ({ use, left: await copies(use) }))))
+  const copies = await copiesUnder(store, found, known)
+  const seen = found.map((use, at) => ({ use, left: copies[at] }))
     .filter(({ use, left }) => isOver(use) ? left.some(copy => copy.kind !== 'managed') : use.requestId || left.length)
   // Without migration 0043 nothing was mailed. The uses themselves are still told.
   const { results } = await store.db.prepare('SELECT * FROM studio_ending_notices WHERE given_by IN (SELECT value FROM json_each(?))')

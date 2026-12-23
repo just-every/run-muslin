@@ -6,6 +6,47 @@ import { origin, swatch } from './studio-worker.mjs'
 // Run after pnpm run build. Which ends the owner and their agent hear of, when many come together or something changes in between.
 const own = { purposes: ['Launch'], audiences: ['Public'], territories: ['Worldwide'], publishers: [origin], edits: ['crop', 'text'], holder: 'Example', terms: 'Website', evidence: 'Fixture terms' }
 
+test('sixty customers whose uses end together cost no more statements than one, and their mails leave a few at a time', async t => {
+  const f = await studio(t), end = stops(20), customers = []
+  for (let i = 0; i < 60; i++) customers.push(await f.customer('customer-' + i, { website: end }))
+  const look = async () => ({
+    studio: await f.spent(() => f.native('studio', {})), find: await f.spent(() => f.tool('placement.find', {})),
+    status: await f.spent(() => f.tool('proof.request.status', { requestId: customers[0].requestId })), schedule: await f.spent(() => f.scheduled()),
+  })
+  // What a look costs grows with every original kept. The ends add the same few statements for sixty as for one.
+  const calm = await look(), adds = async (some, what) => {
+    const now = await look()
+    for (const call of Object.keys(calm)) assert.ok(now[call] < calm[call] + some && now[call] < 1000, `${what} ${call}: ${calm[call]} then ${now[call]}`)
+  }
+  await f.on(10)
+  await adds(50, 'soon')
+  await f.settled(5)
+  // Each of the others has its turn, once.
+  for (let i = 0; i < 12; i++) await f.scheduled()
+  await f.settled(60)
+  assert.ok((await f.notices()).every(({ state, attempts }) => state === 'sent' && attempts === 1))
+  assert.equal((await f.daily()).length, 60)
+  await f.on(40)
+  await adds(20, 'over')
+  assert.equal(await f.daily(), undefined)
+})
+
+test('a use taken back while other mails leave is not told of as one that ends', async t => {
+  const f = await studio(t), end = stops(20)
+  await f.customer('first', { website: end })
+  const second = await f.customer('second', { website: end })
+  await f.on(10)
+  f.provider.before = () => {
+    f.provider.before = null
+    return second.withdraw('website')
+  }
+  await f.scheduled()
+  await f.settled(2)
+  await f.scheduled()
+  await f.settled(2)
+  assert.deepEqual(f.mail.map(({ subject }) => subject.replace(/ends on.+/, 'ends')).sort(), ['Dana Okafor withdrew their permission', 'Dana Okafor: permission for your website ends'])
+})
+
 test('a longer permission recorded since hides no copy that still ends, and a link renewed under it is told of on its own day', async t => {
   const f = await studio(t), first = stops(5), second = stops(40)
   const { original, assetId, grant } = await swatch(f.tool, { endsAt: first })
