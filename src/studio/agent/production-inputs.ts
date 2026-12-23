@@ -159,12 +159,14 @@ const planFields: Fields = {
 /** What the participant, import, generation, archive, capture and controller tools take. */
 export const productionFields: Record<string, { description: string; fields: Fields }> = {
   'archive.export': {
-    description: 'Send {} to export your sponsor\'s current studio. The reply holds archiveId, sha256 and the size, not the archive itself.',
-    fields: { historyId: about('Optional text from archive.search or archive.restore. Exports that restored archive instead.') },
+    description: 'Send {} to export your sponsor\'s current studio. The reply holds archiveId, sha256 and the size, not the archive itself. Send {"stops":true} alone for the stop list to keep beside every installation backup.',
+    fields: { historyId: about('Optional text from archive.search or archive.restore. Exports that restored archive instead.'),
+      stops: about('true, alone. Answers stops: every erasure, withdrawal, removal, no and sent mail so far, as IDs and one-way marks without names, addresses or words. Save it as a private file. An older backup put back later knows nothing of these until archive.restore gets the list. Owner\'s agent only.', true) },
   },
   'archive.restore': {
-    description: 'Required: sha256, with archiveId or archive. Restores a private history. No link or permission becomes active.',
+    description: 'Required: sha256, with archiveId or archive. Restores a private history. No link or permission becomes active. After an older installation backup was put back, send stops alone instead, before anything else runs.',
     fields: {
+      stops: about('Object, alone. The newest list from archive.export with stops:true. Erases again who was erased since the backup, closes again what was stopped or removed, and records mail already sent so that it does not go twice. Repeat the same list until inForce is true. Owner\'s agent only.'),
       sha256: about('Text. The sha256 that came with the archive.'), archiveId: about('Text from archive.export in this studio.'),
       archive: about('Object. A whole muslin-move/v1 archive, when you hold one that fits in one call: about 8 MB of JSON, or 1.8 MB if a person has to approve it. Not needed with archiveId.'),
     },

@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
-import {readdir,readFile} from 'node:fs/promises'
+import {mkdtemp,readdir,readFile,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {dirname,join} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 import test from 'node:test'
 import {placeForUse,run} from '../src/studio/actions.ts'
+import {addressMarker,importedNo} from '../src/studio/import-consent.ts'
+import {transfer} from '../src/studio/transfer.ts'
 import {current,share} from '../src/studio/cuts.ts'
 import {privateStudioSource} from '../src/studio/permissions.ts'
 import {proof,participant,bindProofMedia} from '../src/studio/proof/index.ts'
 import {privateFiles} from '../src/studio/proof/private-files.ts'
 import {Store} from '../src/studio/store.ts'
-import {transfer} from '../src/studio/transfer.ts'
 
 const origin='https://muslin.example.test'
 const owner='synthetic-owner'
@@ -67,6 +70,10 @@ async function fixture(t){
  sqlite.exec(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at)
   VALUES ('${owner}','owner@example.test','Synthetic owner','owner','active',1),
          ('${admin}','admin@example.test','Synthetic admin','admin','active',2)`)
+ return fixtureOn(sqlite)
+}
+
+function fixtureOn(sqlite){
  const db=d1(sqlite),store=new Store(db,owner)
  bindProofMedia(db,privateFiles(db))
  return {sqlite,db,store,operate:(action,input)=>proof(db,owner,action,input,origin),
@@ -310,6 +317,56 @@ test('owner erasure fences replay, removes proof and archives and preserves pend
  assert.deepEqual(await f.studio('proof.erase',{requestId:person.requestId}),done)
  assert.deepEqual(await f.studio('proof.erase',{requestId:person.requestId}),done)
  assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM studio_records').get().n,0)
+})
+
+test('an older backup put back stays closed to everyone erased, stopped or already written to since',async t=>{
+ const f=await fixture(t),secret=crypto.randomUUID()
+ const [gone,stopped]=[await contribute(f,'gone',wav(11)),await contribute(f,'stopped',wav(12))]
+ const links=[]
+ for(const person of [gone,stopped])links.push(await release(f,await render(f,await f.studio('asset.ingest',assetRefs(person)))))
+ const declines=await prepare(f,'declines'),mailed=await prepare(f,'mailed')
+ const send={requestId:mailed.requestId,linkId:mailed.packet.linkId??mailed.linkId,key:'first',intent:'initial',transport:'synthetic'}
+
+ // The backup is made here. Everything below happens after it.
+ const file=join(await mkdtemp(join(tmpdir(),'muslin-stops-')),'backup.sqlite')
+ t.after(()=>rm(dirname(file),{recursive:true}))
+ f.sqlite.prepare('VACUUM INTO ?').run(file)
+ const later=await prepare(f,'asked-later')
+ assert.equal((await f.studio('proof.erase',{requestId:gone.requestId})).erased,true)
+ assert.equal((await submit(f,stopped.url,'withdraw',{key:'stop',name,choice:'site',type:'withdraw',note:'Private reason'})).status,200)
+ for(const request of [declines,later])
+  assert.equal((await submit(f,request.packet.url,'answer',{name,outcome:'declined',choices:[],recordingAccepted:false})).status,200)
+ const {attemptId}=await f.operate('proof.request.send',send)
+ await f.operate('proof.request.receipt',{requestId:mailed.requestId,attemptId,key:'sent',reference:'message-1',observation:'sent',actualSender:'studio@example.test',evidence:'accepted'})
+ const {stops}=await transfer(f.store,'archive.export',{stops:true})
+ for(const word of [name,'Private reason','gone@','stopped@','mailed@'])assert.ok(!JSON.stringify(stops).includes(word),word)
+
+ const restored=fixtureOn(new DatabaseSync(file,{enableForeignKeyConstraints:true}))
+ t.after(()=>restored.sqlite.close())
+ for(const link of links)assert.equal((await publicRead(restored,link.id)).status,200)
+ await assert.rejects(transfer(new Store(restored.db,admin),'archive.restore',{stops},secret),{status:403})
+ await assert.rejects(transfer(restored.store,'archive.restore',{stops:{...stops,sent:undefined}},secret),/Nothing was changed/)
+ const put=await transfer(restored.store,'archive.restore',{stops},secret)
+ assert.deepEqual([put.inForce,put.erased.requests,put.added.participantStops,put.added.declined,put.added.sentMail],[true,1,1,1,1])
+ for(const link of links)await assert.rejects(publicRead(restored,link.id))
+ assert.equal(restored.sqlite.prepare('SELECT count(*) AS n FROM proof_requests WHERE id=?').get(gone.requestId).n,0)
+ assert.equal((await restored.operate('proof.request.status',{requestId:declines.requestId})).state,'declined')
+ // The same send reads back the mail that left before. No other first mail can leave.
+ assert.deepEqual((({disposition,state})=>[disposition,state])(await restored.operate('proof.request.send',send)),['recheck','sent'])
+ await assert.rejects(restored.operate('proof.request.send',{...send,key:'second'}),{status:409})
+ // The backup never knew this person. The list still says that they said no.
+ assert.equal((await importedNo(restored.store,{contact:'asked-later@example.test'})).stopped,true)
+ const again=await transfer(restored.store,'archive.restore',{stops},secret)
+ assert.deepEqual([again.inForce,again.erased,Object.values(again.added).some(Boolean)],[true,{requests:0,records:0},false])
+ // The one who declined after the backup is not in it. A list from another installation must not read as if it held here.
+ assert.deepEqual([again.notHere.declined,again.notHere.sent,again.stillHere],[1,0,[]])
+ const other=await transfer((await fixture(t)).store,'archive.restore',{stops},secret)
+ assert.match(other.next,/Nothing this list names by ID is in this backup/)
+ const erased=[...stops.erased,{id:await addressMarker('mailed@example.test'),at:'2026-12-01T00:00:00Z'}]
+ assert.deepEqual((await transfer(restored.store,'archive.restore',{stops:{...stops,erased}},secret)).stillHere,[mailed.requestId])
+ // The list travels on, so the next one still holds it all.
+ const next=(await transfer(restored.store,'archive.export',{stops:true})).stops
+ for(const kind of ['erased','erasedRequests','erasedDigests'])for(const {id} of stops[kind])assert.ok(next[kind].some(row=>row.id===id),kind)
 })
 
 test('only a participant review of the exact revision can release an exact-confirmation excerpt',async t=>{
