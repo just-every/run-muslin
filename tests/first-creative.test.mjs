@@ -541,7 +541,7 @@ test('through the company’s mail relay a request is a letter, and stops go bot
         const opted_out = body.emails.filter(email => known[email.split('@')[0]])
         return Response.json({ opted_out, opt_outs: opted_out.map(email => ({ email, at: known[email.split('@')[0]] })) })
       }
-      if (path === 'outside/opt-outs') return Response.json({ invalid: [], ok: told.push(...body.opt_outs) })
+      if (path === 'outside/opt-outs') return trouble?.() ?? Response.json({ invalid: [], ok: told.push(...body.opt_outs) })
       assert.equal(path, 'send')
       letters.push(body)
       return body.to.startsWith('complained') ? Response.json({ code: 'business_mail_recipient_did_not_ask' }, { status: 403 })
@@ -596,4 +596,14 @@ test('through the company’s mail relay a request is a letter, and stops go bot
   assert.deepEqual([(await stops('take', { stops: [later] })).taken, (await stops('take', { stops: [later] })).already], [1, 1])
   for (let wait = 0; wait < 50 && told.length < 2; wait++) await new Promise(resolve => setTimeout(resolve, 100))
   assert.deepEqual(told.slice(1), [{ email: 'here@example.test', at: '2026-06-01T08:00:00.000Z' }])
+
+  // An erasure takes the address, so it waits until the relay knows the stop. One the relay knows waits for nothing.
+  trouble = () => new Response(null, { status: 503 })
+  await stops('take', { stops: [{ ...later, email: 'leaving@example.test' }] })
+  const erase = async email => (await f.request('/api/studio/proof.erase', { body: { email, recordIds: [] }, headers: { Cookie: f.cookie } })).json()
+  assert.match((await erase('leaving@example.test')).error, /Nothing was erased yet/)
+  assert.equal((await erase('here@example.test')).erased, true)
+  trouble = undefined
+  assert.equal((await erase('leaving@example.test')).erased, true)
+  assert.deepEqual(told.slice(2), [{ email: 'leaving@example.test', at: '2026-06-01T08:00:00.000Z' }])
 })

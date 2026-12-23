@@ -2,9 +2,9 @@
 import type {Bindings} from '../../auth.server.ts'
 import {createMailSender} from '../../modules/mail/index.mjs'
 import type {outgoing} from '../outgoing.ts'
-import {hash} from '../store.ts'
+import {hash,Refusal} from '../store.ts'
 import {RELAY_STOPS,relayStops,stopTime,STOPS_AT_ONCE,type RelayProblem} from './company-stops.ts'
-import {hearStops,letterAddresses} from './stops.ts'
+import {hearStops,letterAddresses,stopIds} from './stops.ts'
 
 const relaySaid='The company’s mail relay'
 const companyRelay=(env:Bindings)=>env.AUTH_LOCAL==='true'?undefined:relayStops(env)
@@ -23,10 +23,24 @@ export async function tellStops(env:Bindings){
    ORDER BY json_extract(body,'$.seq') LIMIT ?`).bind(to,STOPS_AT_ONCE).all<{email:string;at:string;seq:number}>()
   if(!results.length)return
   const answer=await relay.tell(results)
-  if('problem' in answer)return console.warn('The mail relay was not told of every stop yet. Muslin tries again with the next schedule.',answer.problem)
+  if('problem' in answer){
+   console.warn('The mail relay was not told of every stop yet. Muslin tries again with the next schedule.',answer.problem)
+   return {problem:answer.problem,to}
+  }
   await db.prepare(`INSERT INTO studio_records(id,kind,actor,created_at,body) VALUES('letters-told','letters-told','relay',?,?)
    ON CONFLICT(id) DO UPDATE SET created_at=excluded.created_at,body=excluded.body`).bind(new Date().toISOString(),JSON.stringify({to,seq:results.at(-1)!.seq})).run()
  }
+}
+
+/** An erasure takes the address that the relay needs. So it waits while the relay is only out of reach and does not know
+ * this person's stop yet: the company's other tools would go on writing. Wrong mail settings never hold an erasure up. */
+export async function toldBeforeErasure(env:Bindings,contact:string){
+ const untold=await tellStops(env)
+ if(untold?.problem!=='unreachable'&&untold?.problem!=='wait')return
+ const waiting=await env.DB.prepare(`SELECT 1 FROM studio_records WHERE id IN (SELECT value FROM json_each(?)) AND json_extract(body,'$.source')<>'relay'
+  AND json_extract(body,'$.seq')>coalesce((SELECT json_extract(body,'$.seq') FROM studio_records WHERE id='letters-told' AND json_extract(body,'$.to')=?),0)`)
+  .bind(await stopIds(contact),untold.to).first()
+ if(waiting)throw new Refusal('Nothing was erased yet. This person told the company not to write to them, and the company’s mail relay does not know it: it could not be reached. Erase again in a few minutes')
 }
 
 const problems:Record<RelayProblem['problem'],string>={unreachable:'did not answer',wait:'asked to wait',
