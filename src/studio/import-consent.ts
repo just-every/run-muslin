@@ -23,10 +23,17 @@ export function standing(permissions:ImportState['permissions']){
  return [...found.values()]
 }
 
-/** Whether the person's own last word on this record is no or stop. */
+/** Nobody knows which month 3/4/2026 is in, and a date still to come is a mistake. Neither says what came first. */
+export function moment(value=''){
+ const at=/^\s*\d{1,2}\D\d{1,2}\D\d/.test(value)?NaN:Date.parse(value)
+ return at<=Date.now()?at:NaN
+}
+
+/** Whether the person's own last word on this record is no or stop. A yes from before the collector's no does not undo it. */
 export function saysNo({source,permissions}:ImportState){
  const now=standing(permissions)
- return now.some(isNo)||collectorSaysNo(source)&&!now.some(entry=>entry.action==='publication'&&entry.decision==='allowed')
+ return now.some(isNo)||collectorSaysNo(source)&&!now.some(entry=>entry.action==='publication'&&entry.decision==='allowed'&&
+  !(moment(entry.recordedAt)<moment(source.legacyConsent?.date)))
 }
 /** Whether a no was ever recorded, even if a later yes replaced it. */
 export const everNo=({source,permissions}:ImportState)=>permissions.some(isNo)||collectorSaysNo(source)

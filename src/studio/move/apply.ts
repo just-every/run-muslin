@@ -1,4 +1,4 @@
-import { collectorSaysNo } from "../import-consent.ts";
+import { collectorSaysNo, moment } from "../import-consent.ts";
 import { blobKey, type HeldFile, type ImportFile } from "./files.ts";
 import { asset, type PermissionEvidence, type SourceAsset } from "./model.ts";
 import { buildPreview } from "./preview.ts";
@@ -84,12 +84,6 @@ function describing(before: SourceAsset, next: SourceAsset) {
   const company = pick(before.contributor?.company, next.contributor?.company, "source.contributor.company");
   const role = pick(before.contributor?.role, next.contributor?.role, "source.contributor.role");
   return { title, company, role, describedAt: changed && !older ? next.describedAt : known };
-}
-
-// Nobody knows which month 3/4/2026 is in, and a date still to come is a mistake. Neither says what came first.
-function moment(value = ""): number {
-  const at = /^\s*\d{1,2}\D\d{1,2}\D\d/.test(value) ? NaN : Date.parse(value);
-  return at <= Date.now() ? at : NaN;
 }
 
 function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
