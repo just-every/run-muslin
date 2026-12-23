@@ -1,6 +1,6 @@
 import type {ImportState} from './move/apply.ts'
 import type {PermissionEvidence,SourceAsset} from './move/model.ts'
-import {hash,type Store} from './store.ts'
+import {hash,Refusal,type Input,type Store} from './store.ts'
 
 const isNo=({decision}:PermissionEvidence)=>decision==='declined'||decision==='withdrawn'
 // What a collector's consent column holds when the person did not agree. Any other word settles nothing.
@@ -79,4 +79,17 @@ export async function importedNo(store:Store,{name,contact}:{name?:unknown;conta
  const possible=states.filter(state=>!sure.has(state.source.id)&&!!called&&people(state).some(value=>plain(value)===called))
  const [stopped,asked]=await Promise.all([marked(store,'stopped',contacts),marked(store,'asked',contacts)])
  return {sure:[...sure],possible:possible.map(state=>state.source.id),erased,stopped,asked}
+}
+
+export const wasErased='Everything imported about this person was erased here.',saidStop='This person said no or stop here before an older backup was put back.',leaveOut='Leave them out. Only a person signed in to the studio can decide to ask again'
+// The no can arrive after the request was prepared. An answer given here since, or an attempt already made, stands.
+export async function refuseAfterNo(store:Store,input:Input){
+ const row=await store.db.prepare(`SELECT json_extract(specification,'$.participant.contact') AS contact FROM proof_requests r WHERE id=? AND owner=?
+  AND NOT EXISTS(SELECT 1 FROM proof_answers WHERE request_id=r.id AND outcome='returned')
+  AND NOT EXISTS(SELECT 1 FROM proof_transport WHERE request_id=r.id AND client_key=?)`)
+  .bind(String(input.requestId),store.actor,String(input.key)).first<{contact:string}>()
+ const {sure,erased,stopped}=row?await importedNo(store,row):{sure:[],erased:false,stopped:false}
+ if(erased)throw new Refusal(`${wasErased} Nothing was sent. ${leaveOut}`)
+ if(stopped&&!sure.length)throw new Refusal(`${saidStop} Nothing was sent. ${leaveOut}`)
+ if(sure.length)throw new Refusal(`This person said no, in imported ${sure.join(', ')}. Nothing was sent. Leave them out. Only a person signed in to the studio can decide to ask again`)
 }

@@ -1,4 +1,5 @@
 import type { ApprovalSummary } from '../../modules/agent-door/index.ts'
+import type { describeSend } from '../proof/sending.ts'
 import type { Input, Store } from '../store.ts'
 import { undoSelection } from '../imported.ts'
 import { payloadFields } from './inputs.ts'
@@ -24,7 +25,8 @@ function shown(value: unknown) {
 
 /** Tells the person who decides what the call carries. Every value stands behind the name of its field, so nothing
  * an agent writes reads as a statement by Muslin. */
-export async function approvalSummary(store: Store, action: string, input: Input, subject: { kind: string; id: string }): Promise<ApprovalSummary> {
+export async function approvalSummary(store: Store, action: string, input: Input, subject: { kind: string; id: string },
+  mail?: Awaited<ReturnType<typeof describeSend>>): Promise<ApprovalSummary> {
   const fields = declared[action]?.fields ?? {}
   // A capture plan may be sent without its wrapper.
   const plan = input.plan === undefined ? fields.plan as { properties?: Input } | undefined : undefined
@@ -43,6 +45,8 @@ export async function approvalSummary(store: Store, action: string, input: Input
   if (action === 'import.undo') items.push(`${(await undoSelection(store, input)).length} imported records today`)
   for (const field of extra.slice(0, others)) items.push(`The agent also sent a field this action does not list, ${field}`)
   if (extra.length > others) items.push(`${extra.length - others} more such fields`)
+  // The owner also reads this on Today in their Business, so what it is and every word of the mail come first.
+  if (mail) return { text: mail.text.split(/\r?\n/).map(visible).join('\n'), target: { id: subject.id, name: shown(mail.name) }, recipients: [shown(mail.to)], items: [mail.label, ...items] }
   if (action === 'proof.request.send' || action === 'rights.request') {
     const person = await store.db.prepare(`SELECT json_extract(specification,'$.participant.name') AS name,
       json_extract(specification,'$.participant.contact') AS contact FROM proof_requests WHERE id=? AND owner=?`)

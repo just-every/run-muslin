@@ -10,6 +10,8 @@ import {resourceRef} from './agent/resources.ts'
 import {Store,Refusal,field,hash,type Input,type Row} from './store.ts'
 import {ProofError} from './proof/data.ts'
 import {requestStatus} from './proof/requests.ts'
+import {describeSend} from './proof/sending.ts'
+import {refuseAfterNo} from './import-consent.ts'
 import {permissions} from './permissions.ts'
 import {linkState,LinkConflict} from './managed.ts'
 import {trace,renderJob,type Cut} from './cuts.ts'
@@ -66,7 +68,9 @@ async function inspect(store:Store,action:string,input:Input,estimate:(input:Inp
   {subject:subject.id,widens:action!=='rights.record_withdrawal'}:null
  if(authority)classes.push({class:'access',facts:{measure:1,direction:authority.widens?'widens':'narrows'}})
  if(action==='brief.save'||!classes.length)classes.push({class:'standard',facts:{measure:1}})
- return {revision,guard,stands,classes,authority,target:subject,summary:entry.readOnly?undefined:await approvalSummary(store,action,input,subject)}
+ const mail=action==='proof.request.send'?await describeSend(store.db,store.actor,input):null
+ return {revision,guard,stands,classes,authority,target:subject,...action==='proof.request.send'&&{sends:mail?.kind??null},
+  summary:entry.readOnly?undefined:await approvalSummary(store,action,input,subject,mail)}
 }
 async function resource(store:Store,input:Input,scopes:readonly string[]){
  const ref=resourceRef(input)
@@ -160,6 +164,8 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    const name=field(input,'action')
    if(input.replay)await checkSavedReceipt(store,name,agent.agent.id,agent.idempotencyKey)
    await checkRelatedRead(store,name,input.payload as Input,agent.scopes)
+   // Nobody is asked for a yes to a mail that would be refused.
+   if(name==='proof.request.send'&&!input.replay)await refuseAfterNo(store,input.payload as Input)
    return await inspect(store,name,input.payload as Input,estimate)
   }
   const facts=await inspect(store,action,input,estimate)
