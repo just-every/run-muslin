@@ -6,9 +6,10 @@ import {collect} from './story-request.js'
 export function deliveryMenu({asset,cuts,refresh},cut){
  const actions=[['Share link','placement.publish'],['Download','download'],['Log external copy','placement.record']]
  return menu('Destination options',actions.map(([label,action])=>button(label,()=>ask(label,[
-  ['destination','Destination'],['controller','Recipient or custodian']
- ],label,async values=>{
-  const input={...values,cutId:cut.id}
+  ['destination',cut.custody?'Destination (the customer reads it on their page)':'Destination'],['controller','Recipient or custodian'],
+  ...action==='placement.record'?[['url','Its web address, starting with https:// (optional)','','url',true]]:[]
+ ],label,async({url,...values})=>{
+  const input={...values,cutId:cut.id,...url&&{url}}
   if(action==='download'){
    const r=await fetch('/api/studio/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})
    if(!r.ok)throw Error((await r.json()).error)

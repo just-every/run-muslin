@@ -1,4 +1,5 @@
 import {el,ask,button,call,modal} from './forms.js'
+import {companyName} from './company-name.js'
 import {shapePicker} from './shapes.js'
 
 const most=512
@@ -70,7 +71,7 @@ export function quoteCard({requestId,name,words,scope,source},refresh){
   let brief=known
   ask('Make a quote card',[
    ['words','','',picked.field],['facts','','',facts],
-   ['brand','Your brand name',known?.brand||document.body.dataset.workspace],['colour','Brand colour',known?.colour||'#691948','color'],
+   ['brand','Your brand name',known?.brand||companyName()],['colour','Brand colour',known?.colour||'#691948','color'],
    ['shapes','','',shapes.field],
   ],'Make cards',async({brand,colour})=>{
    const range=picked.chosen(),key=JSON.stringify(range)
