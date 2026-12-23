@@ -9,7 +9,8 @@ Find the destination. The line below it names the recipient or custodian and the
 ## Read the status
 
 - **Available** means the managed link is active. **View link** still checks who can open it.
-- **Delivered** records a handoff or logged copy. Inspect the receipt where present. A log alone cannot confirm a publication.
+- **Delivered** means a file was handed over from Muslin, or a copy was logged with its web address. Inspect the receipt where present.
+- **Recorded** means you logged a copy that is somewhere else. A log alone cannot confirm a publication.
 - **Blocked** means a managed use is restricted. **Removal required** means an outside copy needs follow-up. **Removal requested** means you asked its custodian and are waiting for their confirmation.
 - **Removed** records that access ended or removal was confirmed. Expand the trace for evidence.
 
@@ -36,6 +37,6 @@ Muslin knows only the copies that were recorded. If you remember another one, ha
 
 ## Account for outside copies
 
-Under **Destinations**, choose **⋯ → Download** for a permitted handoff. Enter the exact destination and recipient covered by the grant. Use **Log external copy** to record an existing copy without sending it.
+Under **Destinations**, choose **⋯ → Download** for a permitted handoff. Enter the exact destination and recipient covered by the grant. The permission must name them under **Allow copies for destination/recipient pairs**, such as `Partner newsletter/Kim Partner`. Use **Log external copy** to record an existing copy without sending it.
 
 Choose **Remove** to disable an available managed link. For an outside copy, ask the named custodian to remove it and choose **Record request** with what you asked and how. The copy stays open as **Removal requested**. Use **Record removal** only with their confirmation. Muslin cannot discover unlogged reposts or recall someone else’s files.
