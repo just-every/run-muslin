@@ -40,7 +40,7 @@ For automation use the [participant actions](src/studio/proof/README.md). Attach
 
 ## Erase an asset or participant
 
-Withdraw permission first when use must stop. Before permanent erasure, check the original ID and every known outside copy. Reconcile external asset placements first. Only the installation owner can erase participant evidence, using the original request ID. Follow [the worked calls and recovery checks](src/studio/agent/README.md#erase-a-busy-source) and keep unconfirmed removals open. Restoring older software cannot recover erased material.
+Withdraw permission first when use must stop. Before permanent erasure, check the original ID and every known outside copy. Reconcile external asset placements first. Only the installation owner can erase participant evidence, using the original request ID. Follow [the worked calls and recovery checks](src/studio/agent/README.md#erase-a-busy-source) and keep unconfirmed removals open. Restoring older software cannot recover erased material. Restoring an older backup does, so [keep a stop list](OPERATIONS.md#back-up-restore-update-and-mend).
 
 ## Production
 
@@ -66,7 +66,7 @@ Optional generation is restricted to decorative assets with a configured eligibl
 
 Run `pnpm install --frozen-lockfile`, `pnpm run build`, `pnpm run typecheck` and the affected commands in [verification.json](verification.json). The browser checks use Chromium and FFmpeg. Tests use private temporary databases and synthetic records.
 
-Before upgrading, retain the deployed revision and take a private database backup. Exercise the restore in isolation, compare the source and cut digests, and check the withdrawn links. Keep live distribution off until the existing permissions, restrictions and external receipts have been reconciled. Treat a portable historical export as sensitive data.
+Follow [Back up, restore, update and mend](OPERATIONS.md#back-up-restore-update-and-mend) in order. Before upgrading, retain the deployed revision and take a private database backup. Exercise the restore in isolation, compare the source and cut digests, and check the withdrawn links. Keep live distribution off until the existing permissions, restrictions and external receipts have been reconciled. Treat a portable historical export as sensitive data.
 
 ## Scope and follow-up
 

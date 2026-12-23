@@ -1,5 +1,73 @@
 # Foundation operations
 
+To keep an installation's work safe, use only the next section. It is complete, and its steps are in order.
+
+## Back up, restore, update and mend
+
+`rer` below is the version this checkout was tested with: `node_modules/.bin/rer`. After changing versions run `rer install` first.
+"Local" means the store in this checkout (`.wrangler/state`). "Hosted" means your own Cloudflare account. Never print private files or paste them into a chat.
+
+### Back up
+
+A backup is four private things. Keep them together, away from this computer. Note which shared pages are open and which requests wait, so that you can compare later.
+
+1. **The work.** Local: `rer dev --stop`, then `rer export --output exports/DATE.rer`. Note the tables and rows it prints, then start again if it was running. Hosted: `npx wrangler d1 export NAME --remote --output exports/DATE.sql` with the Cloudflare credentials that deployed it (`npx wrangler d1 list` prints the name).
+2. **The settings and keys.** Local: `.dev.vars`. Hosted: the file you pass to `--env-file`, and the whole `.rer/deploy/` folder. No export holds them, and `rer reset` deletes `.dev.vars`. Without the same `SESSION_SECRET` every private link you sent stops working.
+3. **The code.** Your own branch with your branding, for example `git bundle create exports/DATE.bundle HEAD`.
+4. **The stop list.** While Muslin runs, the owner's agent with `studio:archive` calls `muslin.archive.export` with `{"stops":true}` and saves the answer's `stops` as a private `.json` file. It says who was erased, what was stopped and which mail left, as IDs, one-way marks and your own sending address. If no agent has that access yet, read the list from the copy you prove the backup with. A new `rer agent-grant` for the same agent on the installation itself ends the requests of that agent that wait for a yes.
+
+Save a new stop list also after every erasure, withdrawal and "no", and keep the earlier ones. They are the only thing that keeps these true when an older backup comes back. After an erasure make a new full backup too, and ask the owner whether the older ones go.
+
+An export leaves out sign-in sessions and agent access. It holds everything else, waiting requests included.
+
+### Restore, or prove that a backup works
+
+Do this in a new folder. Never reset an installation before its copy is proven.
+
+1. Clone this repository there, switch to the branch from the backup (`git clone ./exports/DATE.bundle` works too), and run `rer install`.
+2. Local export: copy it into `exports/` there, then `rer import --input exports/DATE.rer`. A path outside the folder is refused. The tables and rows must equal the ones you noted.
+   Hosted export: do step 3 first, then `node scripts/open-export.mjs DATE.sql`. It checks every table and says how many rows it opened.
+3. Put only the lines `SESSION_SECRET`, `INSTALLATION_KEY` and `RER_AGENT_INSTALLER_KEYS` from the saved settings into a new `.dev.vars` with mode 0600: private links then open, and nothing can be sent yet. Then run `rer setup --owner-email OWNER`. It keeps the file's values and the restored owner.
+4. `rer dev`, beside a running installation with `--port 8788`. The port you start with is written to `AUTH_ORIGIN` in `.dev.vars`. [Connect the owner's agent](src/studio/agent/README.md#connect-an-agent-to-a-local-studio) with `studio:archive`: no agent access comes back with a backup. **Before anything else, put every stop list saved since this backup into force, oldest first:** `muslin.archive.restore` with `{"stops": …}`, repeated until `inForce` is true. Then follow `next`, `stillHere` and `pendingRemoval` in the answer. Without a list an older backup brings erased people back and opens stopped pages again. Without any list, ask the owner who was erased or stopped since the backup, and look in the mailbox.
+5. Check: `/health` says `"ok": true`. Compare `muslin.asset.search`, `muslin.placement.find` and the open requests with your notes. Open one page that should be open and one that should be closed (`<origin>/share/<id>`).
+6. A trial ends here. For a real restore run `rer dev --stop`, copy the whole saved `.dev.vars` back, and start again. Give the other agents access again and have them ask again for what waited for a yes. A yes to an older waiting call no longer works.
+7. Make a new backup and stop list. Ask the owner whether the old backups go: they still hold everybody erased since.
+
+`rer import --journal` is refused with `erasure_epoch` once anybody was erased. Use the stop list.
+
+A hosted database can go back in place, to a moment in the last 30 days: `npx wrangler d1 time-travel restore NAME --timestamp TIME`. It takes back everything saved since, so save a stop list first and do steps 4 to 7 after it. A `.sql` file opens locally as above. `rer import` does not write to a hosted installation.
+
+### Update
+
+1. Ask the owner to answer or decline waiting requests in `/agents`: open each one by its title. Many updates end them.
+2. Read `agentUpdateInstructions` of every version you pass, oldest first (`git fetch origin --tags`, `git show vVERSION:RELEASE.json`). A line about going back matters now too.
+3. Back up, as above. A version up to 0.1.25 has no stop list: read it from the updated copy in step 5. Note the current version: `git branch before-update`. Hosted: also note `deployment.versionId` in `/health`.
+4. `git merge vVERSION` on your own branch. Your branding stays. Then `rer install`.
+5. Try it: restore the backup in a new folder with the new code and only the trial settings, and check it as above.
+6. Switch. Local: `rer dev --stop`, then `rer dev`. Hosted: `rer deploy --env-file FILE`, from the checkout that deployed before or one that holds its `.rer/deploy/`. It publishes committed code only. Migrations run by themselves.
+7. `/health` must say `"ok": true`. Then compare the same pages and lists.
+
+If a deploy stops, run the same command from the same commit again. It continues.
+
+**The way back** keeps the database, with everything saved since. Never put an older database under it. Local: `rer dev --stop`, `git switch -c back before-update`, `rer install`, `rer dev`. Hosted: `rer deploy --put-back VERSION_ID` with the ID you noted. Requests that wait for a yes have to be asked again. An older version does not know the newer safeguards: until you update again hold back imports, erasures and requests to customers, and do what the release notes you passed say about going back. Work on from the branch `back`, and merge the next release into it.
+
+### Mend
+
+Open `/health` first. It names what is missing, and never a value.
+
+| What you see | Cause | What to do |
+| --- | --- | --- |
+| `Settings missing: …`. Shared pages answer 503, sign-in fails, agents get "credential is missing, expired or revoked" | A deploy or reset lost a setting | Put the **same** value back from the backup. Local: `.dev.vars`, then restart. Hosted: `rer deploy --env-file FILE --set-secret NAME`. A new `SESSION_SECRET` ends every private link, a new `INSTALLATION_KEY` makes connected tools unreadable |
+| `An update stopped before its migrations were done` | The connection or the machine stopped | Back up, then run the same deploy from the same commit again. Do not run migrations by hand |
+| `The scheduled job last ran at …` | The cron trigger is gone | Hosted: `rer deploy` puts back the trigger from `wrangler.jsonc`. Local: it runs only while `rer dev` runs. The next run tells what ended meanwhile, once |
+| A mail, delivery or generation answers 401 or 403, or stays `uncertain` | The provider's key expired | Ask the owner for a new key, set it as above and save it in the settings file. Then read `muslin.proof.request.status`, or the `handoff` of that delivery in `muslin.placement.find` with its `assetId`. `not_sent`: nothing left, send again with a new `key`. `uncertain`: it may have left. Ask the provider and reconcile. **Do not send again before you know** |
+| Shared page answers 410 | It was withdrawn, removed, or its permission ended | Not a fault. `muslin.placement.find` gives the reason |
+| Shared page answers 503 | A fault here | `/health`, then the log: `npx wrangler tail WORKER` or the `rer dev` window |
+
+Copy the store before you change anything, and compare the lists after.
+
+## Move in and start
+
 For a product that offers data move-in, sign in as the owner and use its import
 screen. First step: open this path on the destination app:
 
@@ -55,14 +123,8 @@ Before a deploy, run the tests of the files you touched and `rer build`; use
 `rer deploy --dry-run --json` to check the local plan. `rer verify` is the whole
 suite and runs in CI, so do not run it locally before a deploy.
 
-To back up and restore this installation, use:
-
-```sh
-rer export --output exports/installation.rer
-rer import --input exports/installation.rer --yes
-```
-
-These commands save and restore a supported installation archive. They do not
+`rer export` and `rer import` save and restore an installation archive, as
+[described above](#back-up-restore-update-and-mend). They do not
 use the studio import screen or provide its per-file reconciliation.
 Archive restore requires an empty destination. Use
 the signed-in import door when bringing records in.
@@ -80,10 +142,10 @@ sign-in uses the checkout’s private key; keep `RER_OPEN` private. Private
 settings are kept in `.dev.vars` with mode 0600 and are not copied into build output.
 
 Local export creates a private archive with an integrity receipt and explicit
-exclusions. The local archive includes the domain tables declared in the installer. Keep an independent backup of the entire private database before a move. Owner/auth, outbox, bookkeeping, private settings and
+exclusions. The local archive includes the domain tables declared in the installer, the owner and the team. Sign-in sessions, agent access, bookkeeping, private settings and
 transient runtime state are excluded. Archive restore validates and restores atomically
-into an empty destination; confirmed reset preserves export archives. Run setup
-after restore to establish a fresh owner. Each first-party seed verifies local
+into an empty destination; confirmed reset preserves export archives and deletes `.dev.vars`. Run setup
+after restore: it keeps the restored owner. Each first-party seed verifies local
 export/import/export equivalence across its supported resources. Remote transfer
 is available only when the adapter declares complete resource coverage.
 
