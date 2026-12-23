@@ -89,6 +89,26 @@ Asking, sending and reading an answer need more scopes than the grant above. Add
 4. `muslin.proof.response.read`, `muslin.proof.source.attach`, then `muslin.asset.ingest` with `requestId`, `sourceId` and `receiptId`. Make a quote card with `muslin.variant.make`, `format: "contribution"` and a `cardFormat`. Look at it and publish it as above. For a copy someone else runs, see [Post a permitted piece with another tool](#post-a-permitted-piece-with-another-tool).
 5. While a customer's piece is up anywhere, call `muslin.placement.find` each day, with an empty `payload` if you need nothing else. Withdrawals somebody still has to act on come first in the answer.
 
+### When a customer says yes by mail
+
+A yes in a mail, a letter or a call counts as much as one on the customer's page, for exactly the uses, the name and the time it states. You write it down. It opens a use only when a person has read it: the owner approves your call, or, where your policy let the call run by itself, presses **This is their yes** in the studio under **Customer stories**, **Inspect request**. Both show the words, the yes, your evidence, the name, the uses, the end date and anything the customer took back before. Never write down a yes you only expect, and never fill in a use, a name or an end date they did not state: ask them.
+
+1. You need a request to keep it under. Use the one they answered by mail. For somebody you never asked here, prepare one with `muslin.proof.request.prepare` and do not send it.
+2. `muslin.proof.source.attach` holds the words you will show. Leave out `receiptId`. Send `kind: "business_evidence"` with `text` (their words, unedited), `speaker` (their name exactly as in the request), `sourceRef` (where the mail is kept), `custodian` (who keeps it), `capturedAt` and `identityEvidence` (how you know that it was them). If they answered on their page and only the yes came by mail, attach that answer with its `receiptId` alone.
+3. `muslin.rights.record_evidence` holds the yes, one call for each use:
+
+```json
+{"name":"muslin.rights.record_evidence","arguments":{"payload":{"requestId":"<requestId>","subject":{"kind":"source","id":"<sourceId>"},"key":"mail-yes-website","expectedVersion":0,"outcome":"granted","authority":{"holder":"<their name as in the request>","capacity":"Wrote the words","evidence":"Mail of 9 December 2026, kept in the stories mailbox"},"language":"<what they wrote about the use>","scope":{"channel":"website","publisher":"<origin>","purpose":"Launch","audience":"Public","territory":"Worldwide","edits":["verbatim","technical"],"attribution":"<the name they want>","endsAt":"2027-03-31T00:00:00.000Z"}},"idempotency_key":"mail-yes-website"}}
+```
+
+`confirmed` in the answer says whether a person stands behind it. `expectedVersion` is the number of records on these words so far. A picture needs the edits `verbatim` and `technical`. Leave `endsAt` out if they named no end.
+
+4. `muslin.asset.ingest` with `requestId` and `sourceId`, and no `receiptId`. The refusal names whatever is missing. Then make, look at and publish the card like any other.
+
+An end date the customer gives later is a further record for the same use, with the same name and edits and the earlier date in `endsAt`. Cards already up stay up until that day and close then. No person has to confirm a no or a shorter time. A record never makes the use on their page wider: a longer time or another name is a new yes, with a new card.
+
+If they take a mailed yes back by mail or in a call, call `muslin.rights.record_withdrawal` with the `grantId` from `muslin.grant.find`. If they do it on their page, it ends the mailed yes for that use too. Either way every card with these words for that use closes. Only a yes given after that opens it again. Taking everything back on the page is final for these words.
+
 ### When a customer withdraws
 
 The managed link closes at once. The code around it on a website stays, with its `alt` and any caption, and so does every copy elsewhere. People still have to take those down.
@@ -161,8 +181,9 @@ The door and revocation copies are Base's at `rer-v0.2.282`
 file. The pinned CLI is 0.2.282. Apply migration `0035` before this Worker runs:
 without its table, sends, `tools/list` and `/agents` fail. Apply `0036` too:
 without it, visits read `unavailable`. And `0037`: without it a withdrawal is
-kept and shown, but the owner gets no mail about it. And `0038`: without it a
+kept and shown, but the owner gets no mail about it. `0038`: without it a
 second customer who gives the same words or file as another cannot be published.
+And `0039`: without it no yes given by mail can carry a card.
 
 ### The first message to customers
 

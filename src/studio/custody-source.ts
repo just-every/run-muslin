@@ -5,6 +5,7 @@ import {digest, integer, key, object, unpack} from './proof/data.ts'
 import type {AnswerEvidence} from './proof/answers.ts'
 import {originalInfo, type Original} from './proof/media.ts'
 import {privateFiles} from './proof/private-files.ts'
+import {recordIssue,suppliedGaps} from './proof/rights.ts'
 import type {SourceEvidence} from './proof/sources.ts'
 import {carriedChoice, carriedIntake, type Specification} from './proof/terms.ts'
 import {hash, Refusal, Store, type Input} from './store.ts'
@@ -29,7 +30,7 @@ const evidenceSql = `SELECT r.owner,r.specification,s.evidence AS source_evidenc
  WHERE r.id=? AND s.id=? AND a.id=?
  AND NOT EXISTS(SELECT 1 FROM proof_erased_requests WHERE request_id=r.id)`
 
-export async function participantEvidence(db:D1Database, requestId:string, sourceId:string, answerId:string){
+async function participantEvidence(db:D1Database, requestId:string, sourceId:string, answerId:string){
  const row=await db.prepare(evidenceSql).bind(requestId,sourceId,answerId).first<EvidenceRow>()
  if(!row)return null
  const spec=unpack<Specification>(row.specification)
@@ -50,12 +51,31 @@ export async function participantEvidence(db:D1Database, requestId:string, sourc
     await digest(JSON.stringify({outcome:'returned',evidence:answer,original:originalInfo(original)}))!==row.fingerprint)return null
  const seal=await digest(JSON.stringify([requestId,sourceId,answerId,row.owner,row.specification,row.source_evidence,
   row.answer_evidence,row.answer_original,row.fingerprint,row.link_id,row.packet_digest,row.recorded_at]))
- return {row,answer,original,seal}
+ return {owner:row.owner,participant:answer.participant,text:answer.originalText,original,seal,answer:{answer,recordedAt:row.recorded_at}}
 }
 
-export async function participantBytes(db:D1Database,requestId:string,evidence:NonNullable<Awaited<ReturnType<typeof participantEvidence>>>,medium:Medium){
+/** Words or a recording that came by mail, on paper or in a call. They have no answer on the page. */
+async function suppliedEvidence(db:D1Database,requestId:string,sourceId:string){
+ const row=await db.prepare(`SELECT r.owner,r.specification,s.evidence,s.original,s.actor,s.created_at FROM proof_requests r
+   JOIN proof_sources s ON s.request_id=r.id AND s.answer_id IS NULL WHERE r.id=? AND s.id=?
+   AND NOT EXISTS(SELECT 1 FROM proof_erased_requests WHERE request_id=r.id)`).bind(requestId,sourceId)
+  .first<{owner:string;specification:string;evidence:string;original:string|null;actor:string;created_at:number}>()
+ if(!row)return null
+ const {participant}=unpack<Specification>(row.specification),source=unpack<SourceEvidence>(row.evidence)
+ if(source.kind==='participant')return null
+ const seal=await digest(JSON.stringify(['recorded',requestId,sourceId,row.owner,row.specification,row.evidence,row.original,row.actor,row.created_at]))
+ return {owner:row.owner,participant:participant.name,text:source.originalText,original:row.original?unpack<Original>(row.original):null,seal,
+  answer:null,gaps:suppliedGaps(source,participant.name)}
+}
+export type Evidence=NonNullable<Awaited<ReturnType<typeof participantEvidence|typeof suppliedEvidence>>>
+
+/** Where there is no answer, the source stands for itself: its ID is then also the answer ID of the binding. */
+export const custodyEvidence=(db:D1Database,requestId:string,sourceId:string,answerId:string):Promise<Evidence|null>=>
+ answerId===sourceId?suppliedEvidence(db,requestId,sourceId):participantEvidence(db,requestId,sourceId,answerId)
+
+export async function participantBytes(db:D1Database,requestId:string,evidence:Evidence,medium:Medium){
  if(medium==='text'){
-  const bytes=new TextEncoder().encode(evidence.answer.originalText)
+  const bytes=new TextEncoder().encode(evidence.text)
   return bytes.length ? {bytes,type:'text/plain',name:'Contribution.txt',digest:await hash(bytes)} : null
  }
  const original=evidence.original
@@ -84,13 +104,25 @@ export async function custodyAsset(store:Store,assetId:string){
 }
 
 export async function attachParticipantAsset(store:Store,input:Input):Promise<Asset>{
- const requestId=key(input.requestId,'Request ID'),sourceId=key(input.sourceId,'Source ID'),answerId=key(input.receiptId,'Contribution receipt')
+ const requestId=key(input.requestId,'Request ID'),sourceId=key(input.sourceId,'Source ID')
+ // Without a receipt the words came another way, and a recorded yes stands in for the answer.
+ const answerId=input.receiptId==null?sourceId:key(input.receiptId,'Contribution receipt')
  if(['bytesBase64','origin','digest','source','rightsRef','evidence'].some(name=>input[name]!==undefined)){
   throw new Refusal('Select the exact contribution by request, source and receipt')
  }
  const db=store.db
- const evidence=await participantEvidence(db,requestId,sourceId,answerId)
- if(!evidence||evidence.row.owner!==store.actor)throw new Refusal('Participant evidence is unavailable',404)
+ const evidence=await custodyEvidence(db,requestId,sourceId,answerId)
+ if(!evidence||evidence.owner!==store.actor){
+  const answered=input.receiptId==null&&await db.prepare(`SELECT s.answer_id AS id FROM proof_sources s JOIN proof_requests r ON r.id=s.request_id
+   WHERE s.id=? AND r.id=? AND r.owner=? AND s.answer_id IS NOT NULL`).bind(sourceId,requestId,store.actor).first()
+  if(answered)throw new Refusal('These words are the customer\'s answer on their page. Send its receiptId too')
+  throw new Refusal('Participant evidence is unavailable',404)
+ }
+ if(!evidence.answer){
+  if(evidence.gaps.length)throw new Refusal('These words cannot become a card yet. '+evidence.gaps.join(' ')+' Nothing was stored. A source cannot be changed: attach it again under a new key with proof.source.attach, then record the yes for the new sourceId')
+  const issue=await recordIssue(db,requestId,sourceId,evidence.participant)
+  if(issue)throw new Refusal(issue+'. Nothing was stored')
+ }
  const medium=input.medium??(evidence.original?'recording':'text')
  if(medium!=='recording'&&medium!=='text')throw new Refusal('Choose recording or text')
  const revision=input.proofRevision===undefined?null:object(input.proofRevision,'Proof revision')
@@ -138,7 +170,7 @@ export async function attachParticipantAsset(store:Store,input:Input):Promise<As
  }
  const binding=prior??await replay()
  if(!binding||binding.seal!==material.seal||binding.digest!==sha||binding.answer_id!==answerId||
-    (await participantEvidence(db,requestId,sourceId,answerId))?.seal!==evidence.seal){
+    (await custodyEvidence(db,requestId,sourceId,answerId))?.seal!==evidence.seal){
   throw new Refusal('Participant evidence changed during intake',409)
  }
  return (await read(db,binding.asset_id)).asset

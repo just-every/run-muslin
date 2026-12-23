@@ -1,13 +1,13 @@
 import { allowedUses } from "./allowed-uses.ts"
 import { getAnswer, withdrawalList, type AnswerEvidence } from "./answers.ts"
 import {
-  conflict, digest, id, integer, invalid, json, key, list, literal, now, object, oneOf, owned, rows, text, unpack,
+  conflict, digest, id, integer, invalid, json, key, list, literal, missing, now, object, oneOf, owned, rows, text, unpack,
   type Db, type RequestRow, type SourceRow,
 } from "./data.ts"
 import { citations, getRevision, type Material } from "./revisions.ts"
 import type { ReviewMaterial } from "./reviews.ts"
 import { findSource, sourceGaps, type SourceEvidence } from "./sources.ts"
-import { carriedChoice, edits, scope, type Choice, type Scope } from "./terms.ts"
+import { carriedChoice, edits, scope, type Choice, type Scope, type Specification } from "./terms.ts"
 
 interface Evidence {
   outcome: "granted" | "declined"
@@ -252,7 +252,13 @@ export async function checkRights(db: Db, actor: string, input: Record<string, u
       if (participant.blocked) {
         options.length = 0
         reasons.push("The participant requested withdrawal of the private intake.")
-      } else options.push(...participant.options)
+      } else {
+        const records = recorded[index].results.map(row => unpack<Evidence>(row.evidence)).filter(record => !record.revision ||
+          (record.revision.id === revision?.id && record.revision.version === revision.version))
+        // An end date that somebody recorded later shortens what the customer gave on their page.
+        options.push(...participant.options.map(option => ({ ...option,
+          scope: { ...option.scope, ...period({ language: "", scope: option.scope }, records) } })))
+      }
     }
     const matches = options.map(option => ({
       option,
@@ -323,7 +329,164 @@ async function studioReviews(db: Db, requestId: string, participant: string, rev
   return proven.filter(item => item !== null)
 }
 
-/** Studio grants can only come from the exact original answer or an authentic review of the exact excerpt. */
+interface RecordRow extends Omit<GrantRow, "subject"> {
+  scope_key: string
+  confirmed_at: number | null
+}
+
+/** Every permission recorded for a source, oldest first, with the time a person stood behind it. */
+async function yesRecords(db: Db, requestId: string, sourceId: string) {
+  const read = (confirmed: string, join: string) => rows<RecordRow>(db, `
+    SELECT g.id,g.version,g.scope_key,g.evidence,g.actor,g.created_at,${confirmed} AS confirmed_at FROM proof_grants g ${join}
+    WHERE g.request_id=? AND g.subject=? ORDER BY g.version`, requestId, "source:" + sourceId)
+  // Before migration 0039 has run nobody can have stood behind a record. Uses given on the page stay as they are.
+  const found = await read("c.confirmed_at", "LEFT JOIN proof_grant_confirmations c ON c.grant_id=g.id").catch(error => {
+    if (String(error).includes("no such table: proof_grant_confirmations")) return read("NULL", "")
+    throw error
+  })
+  // What narrows or ends a use counts at once and from anybody. Only a yes that a person stands behind lifts it again.
+  const lifted = new Map(found.filter(row => row.confirmed_at !== null && unpack<Evidence>(row.evidence).outcome === "granted")
+    .map(row => [row.scope_key, row.version]))
+  return found.map(row => ({
+    ...unpack<Evidence>(row.evidence), id: row.id, version: row.version, at: row.created_at, actor: row.actor,
+    confirmedAt: row.confirmed_at, current: row.version >= (lifted.get(row.scope_key) ?? 0),
+  }))
+}
+
+const undated = ({ startsAt: _start, endsAt: _end, edits, handoffs, ...rest }: Scope) =>
+  json([rest.publisher, rest.purpose, rest.channel, rest.territory, rest.audience, rest.attribution, rest.disclosure,
+    [...edits].sort(), handoffs ? [...handoffs].sort() : null])
+const later = (a: string | null, b: string | null) => !a || b && b > a ? b : a
+const earlier = (a: string | null, b: string | null) => !a || b && b < a ? b : a
+
+/** What a further record does to a use: nothing, other dates, or its end. A record never makes a use wider. */
+function change(terms: Pick<Choice, "language" | "scope">, record: Evidence): "none" | "dates" | "ends" {
+  if (useMismatch(record.scope, terms.scope)) return "none"
+  if (record.outcome === "declined" || undated(record.scope) !== undated(terms.scope)) return "ends"
+  if (record.scope.startsAt !== terms.scope.startsAt || record.scope.endsAt !== terms.scope.endsAt) return "dates"
+  return record.language === terms.language ? "none" : "ends"
+}
+
+/** The days a use has left once every record that only names other dates is counted. */
+function period(terms: Pick<Choice, "language" | "scope">, records: Evidence[]) {
+  return records.filter(record => change(terms, record) === "dates").reduce(({ startsAt, endsAt }, { scope }) =>
+    ({ startsAt: later(startsAt, scope.startsAt), endsAt: earlier(endsAt, scope.endsAt) }),
+    { startsAt: terms.scope.startsAt, endsAt: terms.scope.endsAt })
+}
+
+/** The person signed in, or the one who approved an agent's call, says that this record is what the customer said. */
+export async function confirmRecord(db: Db, actor: string, input: Record<string, unknown>, person: string) {
+  const request = await owned(db, actor, input.requestId)
+  const row = await db.prepare("SELECT id, evidence FROM proof_grants WHERE id = ? AND request_id = ?")
+    .bind(key(input.recordId, "Recorded permission"), request.id).first<{ id: string; evidence: string }>()
+  if (!row) return missing()
+  if (unpack<Evidence>(row.evidence).outcome === "granted") await db.prepare(
+    "INSERT INTO proof_grant_confirmations (grant_id, confirmed_by, confirmed_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+    .bind(row.id, person, now()).run()
+  return { recordId: row.id, confirmed: true }
+}
+
+/** The permissions a person can read and stand behind in the studio, with the words they are about. */
+export async function recordedPermissions(db: Db, actor: string, input: Record<string, unknown>) {
+  const request = await owned(db, actor, input.requestId)
+  const sources = await rows<SourceRow>(db, "SELECT * FROM proof_sources WHERE request_id = ? ORDER BY created_at, rowid", request.id)
+  const page = await pageAnswer(db, request.id)
+  return {
+    requestId: request.id,
+    records: (await Promise.all(sources.map(async source => {
+      const evidence = unpack<SourceEvidence>(source.evidence), records = await yesRecords(db, request.id, source.id)
+      return records.map(record => ({
+        recordId: record.id, sourceId: source.id, words: evidence.originalText, recording: !!source.original,
+        speaker: evidence.speaker, identityEvidence: evidence.identityEvidence, sourceRef: evidence.sourceRef,
+        capturedAt: evidence.capturedAt, onPage: !!source.answer_id, outcome: record.outcome, authority: record.authority,
+        language: record.language, scope: record.scope, revision: record.revision,
+        recordedAt: new Date(record.at).toISOString(), confirmed: record.confirmedAt !== null,
+        replaced: records.some(other => other.version > record.version && change(record, other) === "ends"),
+        withdrawnAt: takenBack(page, record.scope).map(at => new Date(at).toISOString()),
+      }))
+    }))).flat(),
+  }
+}
+
+/** What stops words somebody sent from standing in for an answer on the page. */
+export function suppliedGaps(evidence: SourceEvidence, participant: string) {
+  const same = evidence.speaker.trim().normalize("NFC") === participant.normalize("NFC")
+  const gaps = sourceGaps(evidence)
+  return [...new Set([
+    ...gaps, ...same ? [] : [`speaker must be the person of this request, ${participant}.`],
+    ...evidence.identityEvidence.trim() ? [] : ["identityEvidence is missing: say how you know that they wrote or said it."],
+  ])]
+}
+
+const isHolder = (record: Evidence, participant: string) => record.authority.holder.normalize("NFC") === participant.normalize("NFC")
+
+/** Why no recorded yes carries these words yet, in terms the one who records can act on. */
+export async function recordIssue(db: Db, requestId: string, sourceId: string, participant: string) {
+  const granted = (await yesRecords(db, requestId, sourceId)).filter(record => record.outcome === "granted")
+  if (!granted.length) return "No yes is recorded for these words. Record it with rights.record_evidence, with this sourceId as subject"
+  const own = granted.filter(record => isHolder(record, participant))
+  if (!own.length) return `The recorded yes is not from the person who said the words. authority.holder must be ${participant}`
+  if (own.every(record => record.confirmedAt === null))
+    return "A recorded yes waits for a person. They open Muslin, find the customer under Customer stories, press Inspect request, read the yes and its evidence, and press This is their yes"
+  return null
+}
+
+interface PageAnswer {
+  outcome: string; choices: Choice[]; refused: Choice[]; at: number; withdrawn: { choice: string; at: number }[]
+}
+
+async function pageAnswer(db: Db, requestId: string): Promise<PageAnswer | null> {
+  const row = await db.prepare(`SELECT a.id, a.outcome, a.evidence, a.created_at, r.specification FROM proof_answers a
+    JOIN proof_requests r ON r.id = a.request_id WHERE a.request_id = ? AND a.review_id IS NULL`)
+    .bind(requestId).first<{ id: string; outcome: string; evidence: string; created_at: number; specification: string }>()
+  if (!row) return null
+  const { choices } = unpack<AnswerEvidence>(row.evidence)
+  return {
+    outcome: row.outcome, choices, at: row.created_at,
+    // Every use they were asked for on the page and did not give there.
+    refused: unpack<Specification>(row.specification).choices.filter(offered => !choices.some(({ id: given }) => given === offered.id)),
+    withdrawn: await rows(db, "SELECT choice, created_at AS at FROM proof_withdrawals WHERE answer_id = ?", row.id),
+  }
+}
+
+const takenBack = (page: PageAnswer | null, use: Use) => (page?.withdrawn ?? []).filter(({ choice }) => choice === "private_intake" ||
+  page!.choices.some(offered => offered.id === choice && !useMismatch(offered.scope, use))).map(({ at }) => at)
+
+/** Uses that rest on a recorded yes. Each one is a yes of its own: what came after it ends or shortens it, and nothing before. */
+export async function recordedTerms(
+  db: Db, binding: { request_id: string; source_id: string }, participant: string, review: StudioReview | null,
+) {
+  const [all, page, reviews] = await Promise.all([
+    yesRecords(db, binding.request_id, binding.source_id), pageAnswer(db, binding.request_id),
+    studioReviews(db, binding.request_id, participant, review),
+  ])
+  const records = all.filter(record => !record.revision ||
+    (record.revision.id === review?.revision.id && record.revision.version === review.revision.version))
+  return records.flatMap(record => {
+    if (record.outcome !== "granted" || record.confirmedAt === null || !isHolder(record, participant)) return []
+    const newer = records.filter(other => other.version > record.version)
+    const intake = (page?.withdrawn ?? []).filter(item => item.choice === "private_intake").map(item => item.at)
+    const held = [
+      ...takenBack(page, record.scope),
+      ...page && (page.outcome === "declined" || page.refused.some(term => !useMismatch(term.scope, record.scope))) ? [page.at] : [],
+      ...reviews.flatMap(decision => [
+        ...decision.withdrawn.filter(([id]) => decision.choices.some(term => term.id === id && !useMismatch(term.scope, record.scope))).map(([, at]) => at),
+        ...decision.row.outcome !== "confirmed" && (!decision.offered.length ||
+          decision.offered.some(term => !useMismatch(term.scope, record.scope))) ? [decision.row.created_at] : [],
+      ]),
+    ].filter(at => at >= record.at)
+    const changed = newer.filter(other => change(record, other) === "ends").map(other => other.at)
+    const reason = intake.length ? "Participant withdrew or narrowed private intake"
+      : held.length ? "Participant withdrew or declined this use after the recorded yes"
+        : changed.length ? "A later authority record changed this use" : null
+    return [{
+      record, period: period(record, newer),
+      restriction: reason && { reason, at: Math.min(...intake, ...held, ...changed) },
+    }]
+  })
+}
+
+/** These grants come from the exact original answer or an authentic review of the exact excerpt. */
 export async function participantTerms(
   db: Db,
   binding: { request_id: string; source_id: string; answer_id: string },
@@ -331,21 +494,16 @@ export async function participantTerms(
   review: StudioReview | null,
 ) {
   const { request_id, source_id, answer_id } = binding
-  const [[changes, current], reviews] = await Promise.all([
-    db.batch<{choice:string;evidence:string;created_at:number}>([
-      db.prepare(`
-        SELECT w.choice,w.created_at FROM proof_withdrawals w JOIN proof_answers a ON a.id=w.answer_id
-        WHERE a.id=? AND a.request_id=? AND a.review_id IS NULL`).bind(answer_id, request_id),
-      db.prepare(`
-        SELECT g.evidence,g.created_at FROM proof_grants g WHERE g.request_id=? AND g.subject=?
-        AND g.version=(SELECT MAX(n.version) FROM proof_grants n WHERE n.request_id=g.request_id
-          AND n.subject=g.subject AND n.scope_key=g.scope_key)`).bind(request_id, 'source:' + source_id),
-    ]),
+  const [changes, recorded, reviews] = await Promise.all([
+    rows<{choice:string;created_at:number}>(db, `
+      SELECT w.choice,w.created_at FROM proof_withdrawals w JOIN proof_answers a ON a.id=w.answer_id
+      WHERE a.id=? AND a.request_id=? AND a.review_id IS NULL`, answer_id, request_id),
+    yesRecords(db, request_id, source_id),
     studioReviews(db, request_id, original.answer.participant, review),
   ])
-  const withdrawn = changes.results.map(row => [row.choice, row.created_at] as const)
-  const records = current.results.map(row => ({...unpack<Evidence>(row.evidence), at:row.created_at})).filter(record =>
-    !record.revision || (record.revision.id === review?.revision.id && record.revision.version === review.revision.version))
+  const withdrawn = changes.map(row => [row.choice, row.created_at] as const)
+  const records = recorded.filter(record => record.current &&
+    (!record.revision || (record.revision.id === review?.revision.id && record.revision.version === review.revision.version)))
   const exact = reviews.find(decision => !decision.offered.length && decision.row.outcome === "confirmed")
   const initial = original.answer.choices.map(choice => ({
     choice, confirmed:choice.scope.edits.includes('exact_confirmation') ? exact?.row : undefined, recordedAt:original.recordedAt,
@@ -369,15 +527,13 @@ export async function participantTerms(
       decision.choices.some(term => !useMismatch(term.scope, choice.scope) &&
         (term.language !== choice.language || json(term.scope) !== json(choice.scope))))
       .map(decision => decision.row.created_at)
-    const changed = [...superseded, ...records.filter(record => !useMismatch(record.scope, choice.scope) &&
-      (record.outcome === 'declined' || record.language !== choice.language || json(record.scope) !== json(choice.scope)))
-      .map(record => record.at)]
+    const changed = [...superseded, ...records.filter(record => change(choice, record) === "ends").map(record => record.at)]
     const reason = intake.length ? "Participant withdrew or narrowed private intake"
       : held.length ? "Participant withdrew or narrowed this use"
         : refused.length ? "Participant declined the reviewed material or terms"
           : changed.length ? "The current authority record changed this use" : null
     // The first of these ended the permission, whichever reason is reported.
     const restriction = reason && {reason, at:Math.min(...intake, ...held, ...refused, ...changed)}
-    return {...option, restriction}
+    return {...option, restriction, period:period(choice, records)}
   })
 }

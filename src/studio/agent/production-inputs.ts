@@ -388,7 +388,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
 export const extraFields: Record<string, Fields> = {
   'asset.ingest': {
     requestId: about('For a participant\'s answer, send only requestId, sourceId, receiptId and these optional fields. No bytes, origin, source or rightsRef.'),
-    sourceId: about('Text from proof.source.attach.'), receiptId: about('Text. The receipt that source was attached from.'),
+    sourceId: about('Text from proof.source.attach.'), receiptId: about('Text. The receipt that source was attached from. Leave it out only for words that came by mail, on paper or in a call: then a yes for them must be on record with rights.record_evidence and a person must stand behind it.'),
     medium: about('Optional. recording or text. Defaults to the recording when there is one.'), proofRevision: revision('Optional. A saved quote or clip to use instead of the whole answer.'),
   },
   'variant.make': {
@@ -413,7 +413,7 @@ export const extraFields: Record<string, Fields> = {
     revision: revision('Optional, with requestId. The exact saved revision.'), subjects: each('Optional list of up to 12, with requestId. Other items the use needs.', subject),
   },
   'rights.record_evidence': {
-    requestId: about('For material in a participant request. Send with subject, key, expectedVersion, outcome, authority, language and scope, and without the fields above.'),
+    requestId: about('For material in a participant request. Send with subject, key, expectedVersion, outcome, authority, language and scope, and without the fields above. Write down only what the customer really said. A yes counts for a card once a person approved this call or confirmed it in the studio. A no, or an end date, counts at once.'),
     subject, key: operationKey('this record'), expectedVersion: about('Whole number. The latest version from proof.rights.inspect, or 0 for the first record.'),
     outcome: about('granted or declined.'),
     authority: group('Who decided.', { holder: about('Text up to 200 characters.'), capacity: about('Text up to 500 characters. Why they may decide.'), evidence: about('Text up to 4000 characters. Where the decision is written.') }),

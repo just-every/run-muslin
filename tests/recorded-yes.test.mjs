@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { heldPolicy } from './agent-crypto.mjs'
+import { fixture, origin } from './studio-worker.mjs'
+
+// Run after pnpm run build. A yes that came by mail carries a card through the agent door of the emitted Worker.
+const NAME = 'Nadia Example', WORDS = 'Friday planning takes ten minutes now.'
+const use = { channel: 'website', publisher: origin, purpose: 'Launch', audience: 'Public', territory: 'Worldwide' }
+const scope = { ...use, edits: ['verbatim', 'technical'], attribution: 'Nadia E., Example Bakery' }
+const day = 86_400_000
+
+async function studio(t) {
+  const f = await fixture(t, ['studio:proof', 'studio:evidence:status', 'studio:evidence:response', 'studio:evidence:rights', 'studio:evidence:source', 'studio:evidence:grant'])
+  await f.upgradeSchema()
+  const versions = new Map()
+  const prepare = (key, channels = ['website', 'organic']) => f.tool('proof.request.prepare', { key, participant: { name: NAME, contact: key + '@customer.example' }, prompts: ['What changed?'],
+    recordingTerms: 'Private until you choose a use.', choices: channels.map(channel => ({ id: channel, language: `You may use this on ${channel}.`, scope: { ...scope, attribution: NAME, channel } })) })
+  const mailed = (requestId, key, more = {}) => f.tool('proof.source.attach', { requestId, key, kind: 'business_evidence', text: WORDS, speaker: NAME, sourceRef: 'Mail 41', custodian: 'Owner',
+    capturedAt: '2026-12-09T09:00:00.000Z', identityEvidence: 'Sent from the address on the order', ...more })
+  const terms = (requestId, sourceId, more = {}) => ({ requestId, subject: { kind: 'source', id: sourceId }, key: 'record-' + (versions.get(sourceId) ?? 0) + sourceId.slice(0, 8), expectedVersion: versions.get(sourceId) ?? 0, outcome: 'granted',
+    authority: { holder: NAME, capacity: 'Wrote it', evidence: 'Mail of 9 December' }, language: 'Sure, put it on your website.', scope, ...more })
+  const record = async (requestId, sourceId, more, by = 'tool') => {
+    const saved = await f[by]('rights.record_evidence', terms(requestId, sourceId, more))
+    versions.set(sourceId, saved.version)
+    return saved
+  }
+  const brief = await f.tool('brief.save', { brand: 'Tidewater', product: 'Planner', colour: '#14342b', hook: 'Every crew covered', cta: 'See the planner', audience: use.audience, channel: 'website', purpose: use.purpose, claimEvidence: 'Planner page' })
+  const card = (assetId, more = {}) => f.tool('variant.make', { assetId, briefId: brief.id, ...use, format: 'contribution', cardFormat: 'square', ...more })
+  const show = async (assetId, more) => f.tool('placement.publish', { cutId: (await card(assetId, more)).id, destination: 'Home page', controller: 'Web desk' })
+  const open = async page => (await f.request(page.url)).status
+  const customer = async (request, path, body) => {
+    const link = new URL((await f.native('proof.request.packet', { requestId: request.requestId, linkId: request.linkId })).packet.url)
+    const response = await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: NAME, ...body } })
+    assert.ok(response.ok, path + ' ' + response.status)
+    return response.json()
+  }
+  const refusal = async (action, input, pattern) => assert.match(JSON.stringify(await f.tool(action, input, f.token, 'studio_refused')), pattern)
+  return { ...f, prepare, mailed, terms, record, card, show, open, customer, refusal }
+}
+
+test('a yes given by mail carries a card for exactly what it states once a person stands behind it', async t => {
+  const f = await studio(t)
+  const { requestId } = await f.prepare('mail')
+  // Words without the evidence never become a card, and one refusal names all that is missing.
+  const bare = await f.mailed(requestId, 'bare', { speaker: 'Somebody', identityEvidence: undefined, capturedAt: undefined })
+  await f.refusal('asset.ingest', { requestId, sourceId: bare.sourceId }, /Source date is missing[\s\S]+speaker must be[\s\S]+identityEvidence is missing/)
+  const { sourceId } = await f.mailed(requestId, 'mail')
+  await f.refusal('asset.ingest', { requestId, sourceId }, /No yes is recorded/)
+  await f.record(requestId, sourceId, { authority: { holder: 'Her colleague', capacity: 'Friend', evidence: 'Said so' } })
+  await f.refusal('asset.ingest', { requestId, sourceId }, /not from the person who said the words/)
+
+  // The policy of this studio lets agents act freely. What an agent wrote down still opens nothing by itself.
+  const saved = await f.record(requestId, sourceId)
+  assert.equal(saved.confirmed, false)
+  assert.match(saved.next, /This is their yes/)
+  await f.refusal('asset.ingest', { requestId, sourceId }, /waits for a person/)
+  const { records } = await f.native('rights.recorded', { requestId })
+  const waiting = records.find(row => row.recordId === saved.id)
+  assert.deepEqual([waiting.words, waiting.language, waiting.authority.evidence, waiting.scope.attribution, waiting.confirmed],
+    [WORDS, 'Sure, put it on your website.', 'Mail of 9 December', scope.attribution, false])
+  await f.native('rights.confirm_evidence', { requestId, recordId: saved.id })
+
+  const asset = await f.tool('asset.ingest', { requestId, sourceId })
+  for (const more of [{ channel: 'organic' }, { purpose: 'Another' }, { audience: 'Investors' }])
+    await f.refusal('variant.make', { ...{ assetId: asset.id, ...use, format: 'contribution' }, ...more }, /does not cover/)
+  const card = await f.card(asset.id)
+  assert.equal(card.disclosure, scope.attribution)
+  const page = await f.show(asset.id)
+  assert.equal(await f.open(page), 200)
+
+  // Taken back by mail: this card closes like any other, and saying yes again needs a new yes from a person.
+  const [grant] = (await f.tool('grant.find', { assetId: asset.id })).items
+  assert.equal(grant.terms, 'Sure, put it on your website.')
+  const { affected } = await f.tool('rights.record_withdrawal', { grantId: grant.id, channel: 'website', reason: 'Mail of 20 December' })
+  assert.deepEqual(affected.map(use => use.id), [page.id])
+  assert.equal(await f.open(page), 410)
+  await f.record(requestId, sourceId)
+  await f.tool('variant.make', { assetId: asset.id, ...use, format: 'contribution' }, f.token, 'studio_refused')
+  await f.record(requestId, sourceId, { language: 'Fine, use it again.' }, 'native')
+  assert.equal(await f.open(await f.show(asset.id)), 200)
+  assert.equal(await f.open(page), 410)
+
+  assert.equal((await f.native('proof.erase', { requestId })).erased, true)
+  assert.equal((await f.storage().prepare('SELECT count(*) AS n FROM proof_grant_confirmations').first()).n, 0)
+})
+
+test('what the customer does on their page ends a mailed yes from before, and only that', async t => {
+  const f = await studio(t)
+  const request = await f.prepare('page', ['website', 'organic']), { requestId } = request
+  const { receiptId } = await f.customer(request, 'answer', { outcome: 'returned', recordingAccepted: true, choices: ['website'], text: WORDS })
+  const { sourceId } = await f.tool('proof.source.attach', { requestId, key: 'page', receiptId })
+  const asset = await f.tool('asset.ingest', { requestId, sourceId, receiptId })
+  await f.refusal('asset.ingest', { requestId, sourceId }, /Send its receiptId/)
+  const website = await f.show(asset.id)
+  // They did not tick this one on the page and wrote later that it is fine.
+  await f.tool('variant.make', { assetId: asset.id, ...use, channel: 'organic', format: 'contribution' }, f.token, 'studio_refused')
+  await f.record(requestId, sourceId, { language: 'Posts are fine too.', scope: { ...scope, channel: 'organic' } }, 'native')
+  const post = await f.show(asset.id, { channel: 'organic' })
+  assert.deepEqual([await f.open(website), await f.open(post)], [200, 200])
+  // The same use twice: on the page and by mail. Taking it back once ends both.
+  await f.record(requestId, sourceId, { language: 'And the website, as I said.', scope: { ...scope, attribution: NAME, endsAt: new Date(Date.now() + 90 * day).toISOString() } }, 'native')
+  assert.equal(await f.open(website), 200)
+  await f.customer(request, 'withdraw', { key: 'stop', choice: 'website', type: 'withdraw' })
+  assert.deepEqual([await f.open(website), await f.open(post)], [410, 200])
+  await f.tool('variant.make', { assetId: asset.id, ...use, format: 'contribution' }, f.token, 'studio_refused')
+  await f.customer(request, 'withdraw', { key: 'all', choice: 'private_intake', type: 'withdraw' })
+  assert.equal(await f.open(post), 410)
+  await f.record(requestId, sourceId, { scope: { ...scope, channel: 'organic' } }, 'native')
+  await f.tool('variant.make', { assetId: asset.id, ...use, channel: 'organic', format: 'contribution' }, f.token, 'studio_refused')
+})
+
+test('an end date given later keeps the card up until that day and closes it then', async t => {
+  const f = await studio(t)
+  const request = await f.prepare('dated'), { requestId } = request
+  const { receiptId } = await f.customer(request, 'answer', { outcome: 'returned', recordingAccepted: true, choices: ['website', 'organic'], text: WORDS })
+  const { sourceId } = await f.tool('proof.source.attach', { requestId, key: 'page', receiptId })
+  const asset = await f.tool('asset.ingest', { requestId, sourceId, receiptId }), page = await f.show(asset.id), post = await f.show(asset.id, { channel: 'organic' })
+  const granted = { ...scope, attribution: NAME }, soon = new Date(Date.now() + 4_000).toISOString()
+  // An agent may shorten a yes by itself. It names the edits in another order and the customer's own words.
+  await f.record(requestId, sourceId, { language: 'Until the end of March, please.', scope: { ...granted, edits: ['technical', 'verbatim'], endsAt: new Date(Date.now() + 90 * day).toISOString() } })
+  assert.equal(await f.open(page), 200)
+  const later = await f.show(asset.id)
+  assert.ok(Math.abs(Date.parse((await f.tool('grant.find', { assetId: asset.id })).items.find(grant => grant.channels[0] === 'website').endsAt) - Date.now() - 90 * day) < 60_000)
+  // Taking the date away again is a yes, so an agent's word is not enough.
+  await f.record(requestId, sourceId, { language: 'Only until tonight.', scope: { ...granted, endsAt: soon } })
+  await f.record(requestId, sourceId, { language: 'You may use this on website.', scope: granted })
+  await new Promise(done => setTimeout(done, Math.max(0, Date.parse(soon) - Date.now()) + 50))
+  assert.deepEqual([await f.open(page), await f.open(later), await f.open(post)], [410, 410, 200])
+  const { records } = await f.native('rights.recorded', { requestId })
+  await f.native('rights.confirm_evidence', { requestId, recordId: records.at(-1).recordId })
+  assert.equal(await f.open(page), 200)
+  await f.record(requestId, sourceId, { outcome: 'declined', language: 'Please stop.', scope: granted })
+  assert.equal(await f.open(page), 410)
+})
+
+test('an owner who approves the call reads the words and the yes first, and then it counts', async t => {
+  const f = await studio(t)
+  const request = await f.prepare('asked'), { requestId } = request
+  await f.customer(request, 'answer', { outcome: 'returned', recordingAccepted: true, choices: ['website'], text: 'Another answer.' })
+  await f.customer(request, 'withdraw', { key: 'stop', choice: 'website', type: 'withdraw' })
+  const { sourceId } = await f.mailed(requestId, 'mail')
+  const issue = await f.pair(heldPolicy()), auth = await issue('studio:rights studio:proof studio:edit studio:delivery')
+  const headers = { Cookie: await f.sessionFor('owner-native') }
+  const call = (action, payload) => f.rpc(auth, 'tools/call', { name: 'muslin.' + action, arguments: { payload, idempotency_key: action } })
+  const { approval: { id } } = (await call('rights.record_evidence', f.terms(requestId, sourceId))).result._meta['com.runeditrun/error']
+  const { approval } = await (await f.request('/agents/api/approvals/' + id, { headers })).json()
+  assert.equal(approval.summary.target.name, NAME)
+  for (const part of [WORDS, 'Sure, put it on your website.', 'Mail of 9 December', 'Named as: ' + scope.attribution, 'Until: they take it back', 'took something back on their own page', 'You may use this on website.'])
+    assert.ok(approval.summary.text.includes(part), part)
+  assert.ok(!approval.summary.text.includes('@customer.example'))
+  const { revision, summary_sha256 } = approval
+  const done = await (await f.request(`/agents/api/approvals/${id}/approve`, { headers, body: { revision, summary_sha256 } })).json()
+  assert.equal(done.approval.state, 'executed')
+  // The one who asked is the one who may use it, and the owner reads whose words go out before they do.
+  const asset = await f.native('asset.ingest', { requestId, sourceId })
+  const cut = await f.native('variant.make', { assetId: asset.id, ...use, format: 'contribution' })
+  const publish = (await call('placement.publish', { cutId: cut.id, destination: 'Home page', controller: 'Web desk' })).result._meta['com.runeditrun/error']
+  const { approval: { summary } } = await (await f.request('/agents/api/approvals/' + publish.approval.id, { headers })).json()
+  for (const line of ['Words of the customer ' + NAME, 'Their yes was not given on their page. It was recorded from: Mail of 9 December'])
+    assert.ok(summary.items.includes(line), JSON.stringify(summary.items))
+})

@@ -44,11 +44,52 @@ export function stories(rows,refresh){
   section.append(item)
  }
 }
+const when=at=>new Date(at).toLocaleString([],{dateStyle:'long',timeStyle:'short'})
+// A yes that came by mail, on paper or in a call. It carries a card once a person signed in here says that it is real.
+function recorded(record,row,response,refresh){
+ const box=el('section'),{scope,authority}=record,granted=record.outcome==='granted'
+ const facts=el('dl')
+ const fact=(name,value)=>value&&facts.append(el('dt',name),el('dd',value))
+ fact(granted?'What they allowed, in their own words':'What they said',record.language)
+ fact('Their words for the card',record.words||(record.recording?'A recording or file':''))
+ fact('How this is known',authority.evidence)
+ fact('Who gave it',authority.holder+', '+authority.capacity)
+ fact('How the person was recognised',record.onPage?'They answered on their private page':record.identityEvidence)
+ fact('Where the words are kept',record.onPage?'':record.sourceRef)
+ fact('Where',scope.channel+', '+scope.territory+', shown by '+scope.publisher)
+ fact('To whom and what for',scope.audience+', '+scope.purpose)
+ fact('Named as',scope.attribution)
+ fact('Said beside it',scope.disclosure)
+ fact('Until',granted?scope.endsAt?when(scope.endsAt):'They take it back':'')
+ box.append(el('h3',granted?'A yes somebody wrote down':'A no somebody wrote down'),el('p','Written down on '+when(record.recordedAt),'sub'),facts)
+ const later=record.withdrawnAt.filter(at=>at>record.recordedAt)
+ for(const at of record.withdrawnAt)box.append(el('strong','They took this back on their page on '+when(at)+'.'+(later.length?'':' Only a yes from after that counts.')))
+ if(!granted)return box
+ if(record.replaced||later.length){box.append(el('p','This yes no longer counts. Something later ended it.'));return box}
+ const prepare=()=>button('Prepare a card for '+scope.channel,async()=>{
+  try{
+   const asset=await call('asset.ingest',{requestId:row.id,sourceId:record.sourceId,...record.onPage?{receiptId:response.receiptId}:{},...record.words?{medium:'text'}:{}})
+   const cut=await call('variant.make',{...scope,assetId:asset.id,format:'contribution'})
+   modal.close()
+   await refresh(asset.id,cut.id,'edit')
+  }catch(error){modal.querySelector('[role=alert]').textContent=error.message}
+ })
+ if(record.confirmed){box.append(el('p','A person confirmed this yes.','sub'),prepare());return box}
+ const note=el('p','No card can use this yet. Look at the mail, letter or notes yourself first.')
+ const yes=button('This is their yes',async()=>{
+  yes.disabled=true
+  try{await call('rights.confirm_evidence',{requestId:row.id,recordId:record.recordId});note.textContent='You confirmed this yes.';yes.replaceWith(prepare())}
+  catch(error){yes.disabled=false;modal.querySelector('[role=alert]').textContent=error.message}
+ })
+ box.append(note,yes)
+ return box
+}
 function inspect(row,refresh){
  const requestId=row.id
  ask('Customer story',[],'Read status',async()=>{
   const status=await call('proof.request.status',{requestId})
   const {response}=await call('proof.response.read',{requestId})
+  const {records}=await call('rights.recorded',{requestId})
   const list=area()
   const everything=status.withdrawals.find(w=>w.choice==='private_intake')
   list.append(el('h3',row.name+' · '+(everything?'everything taken back':status.state)))
@@ -91,10 +132,11 @@ function inspect(row,refresh){
    }))
    const own=status.links.find(l=>!l.review_id&&!l.revoked_at)
    if(own&&response.outcome==='returned')list.append(button('Find their private link',async()=>showPacket(await call('proof.request.packet',{requestId,linkId:own.id}),true)))
-  }else{
+  }else if(!records.length){
    const link=status.links.find(l=>!l.review_id&&!l.revoked_at&&l.expires_at>Date.now())
    if(link)showPacket(await call('proof.request.packet',{requestId,linkId:link.id}))
   }
+  for(const record of records)list.append(recorded(record,row,response,refresh))
   modal.querySelector('[type=submit]').hidden=true
   return list
  })

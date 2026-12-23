@@ -1,11 +1,10 @@
 import {digest, unpack, type RevisionRow} from './proof/data.ts'
 import type {Clip, Quote} from './proof/revisions.ts'
 import type {ReviewMaterial} from './proof/reviews.ts'
-import type {participantBytes, participantEvidence, Binding} from './custody-source.ts'
+import type {participantBytes, Binding, Evidence} from './custody-source.ts'
 import {hash} from './store.ts'
 
 export type Selection=Pick<Binding,'request_id'|'source_id'|'medium'|'revision_id'|'revision_version'>
-type Evidence=NonNullable<Awaited<ReturnType<typeof participantEvidence>>>
 
 function quoteBytes(bytes:Uint8Array,quote:Quote){
  if(quote.transcript||!quote.ranges.length)return null

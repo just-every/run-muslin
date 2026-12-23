@@ -10,6 +10,12 @@ A channel name alone never authorizes a use. Ask the holder for any missing perm
 
 For a restricted customer story, **Prepare new permission request** opens **Collect a story** with the participant’s name. Review the new terms before preparing the private packet. The original grant stays unchanged.
 
+## Confirm a yes that came by mail
+
+A customer can also say yes in a mail, a letter or a call. Your agent writes down their words, the yes and where it stands. Approve that call, or open **Inspect request** under **Customer stories** and press **This is their yes** once you have read the mail yourself. A card can then be made for exactly the uses, the name and the time written there. A yes nobody confirmed opens nothing.
+
+If the customer names an end date later, the card stays up until that day and closes then. What they take back closes every card with those words for that use, whether they gave the yes by mail or on their page.
+
 ## Restrict use
 
 Open **⋯ → Restrict use** on the specific grant. Match its ID and evidence again, select the channel and enter **Reason and evidence**. **Apply restriction** changes access. Check [known placements](/docs/placements) and follow up on every outside copy that needs removal.

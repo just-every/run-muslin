@@ -3,6 +3,7 @@ import type { describeSend } from '../proof/sending.ts'
 import type { Input, Store } from '../store.ts'
 import { contactKeys, giverAddresses, importStates } from '../import-consent.ts'
 import { requestsOfOthers, undoSelection } from '../imported.ts'
+import { permissions } from '../permissions.ts'
 import { hereAgain, newHere } from '../stops.ts'
 import { payloadFields } from './inputs.ts'
 
@@ -64,7 +65,7 @@ async function erasedAgain(store: Store, list: Input) {
   return present.length || records ? [`Erases for good, over one or more calls: ${present.length} participant requests${answered?.n ? ` (${answered.n} answered)` : ''} and ${records} imported records or originals that are here today`] : []
 }
 
-/** What versions say, in the order given. A customer's own words stay out, because the decided record outlives the person. */
+/** What versions say, in the order given. A customer's own words are named as such and not repeated. */
 async function versions(store: Store, ids: unknown) {
   const { results } = await store.db.prepare(`SELECT json_extract(r.body,'$.custody') IS NOT NULL AS customer, json_extract(r.body,'$.custody.revision.id') AS part,
       json_extract(r.body,'$.custody.reviewReceiptId') IS NOT NULL AS checked, json_extract(r.body,'$.hook') AS headline,
@@ -74,6 +75,55 @@ async function versions(store: Store, ids: unknown) {
   return results.map(({ customer, part, checked, headline, description, button }) => !customer ? { headline, description, button }
     : { headline: !part ? 'a contribution exactly as the customer gave it'
       : `a part of what the customer gave, chosen here${checked ? ' and checked by them' : ''}. Read it before you say yes: excerpt ${part}` })
+}
+
+const until = (at: unknown) => typeof at === 'string' && at ? shown(at.slice(0, 16).replace('T', ' ')) + ' UTC' : 'they take it back'
+
+/** A yes that came by mail or in a call, as the owner reads it before it counts: the words, the yes and how anybody knows of it. */
+async function describeRecord(store: Store, input: Input) {
+  const part = (value: unknown) => (value && typeof value === 'object' ? value : {}) as Input
+  const authority = part(input.authority), scope = part(input.scope), about = part(input.subject)
+  const person = await store.db.prepare(`SELECT json_extract(specification,'$.participant.name') AS name FROM proof_requests WHERE id=? AND owner=?`)
+    .bind(String(input.requestId), store.actor).first<{ name: string }>()
+  if (!person) return null
+  const source = await store.db.prepare(`SELECT evidence FROM proof_sources WHERE id=? AND request_id=?`)
+    .bind(String(about.id), String(input.requestId)).first<{ evidence: string }>()
+  const from = part(source && JSON.parse(source.evidence))
+  const { results: back } = await store.db.prepare(`SELECT w.choice, w.created_at AS at, a.evidence FROM proof_withdrawals w
+    JOIN proof_answers a ON a.id=w.answer_id WHERE a.request_id=? ORDER BY w.created_at`).bind(String(input.requestId))
+    .all<{ choice: string; at: number; evidence: string }>()
+  const no = input.outcome !== 'granted'
+  const text = [
+    no ? 'An agent wants to write down that a customer does not allow something.'
+      : 'An agent wants to write down that a customer said yes. Your yes here makes it count, and their words can then go out as described. Check it against the mail, letter or call yourself.',
+    ['Customer: ' + shown(person.name), 'Their words: ' + (from.originalText ? shown(from.originalText) : 'a recording or file, or not on record'),
+      (no ? 'What they said about its use: ' : 'What they allowed, as they wrote or said it: ') + shown(input.language ?? '')].join('\n'),
+    ['How this is known: ' + shown(authority.evidence ?? 'not said'), 'Who gave it: ' + shown(authority.holder ?? 'not said'),
+      ...from.sourceRef ? ['Where the words are kept: ' + shown(from.sourceRef)] : [],
+      ...from.identityEvidence ? ['How the person was recognised: ' + shown(from.identityEvidence)] : []].join('\n'),
+    ['Where: ' + shown(scope.channel ?? '') + ', ' + shown(scope.territory ?? ''), 'Shown by: ' + shown(scope.publisher ?? ''),
+      'To whom: ' + shown(scope.audience ?? ''), 'What for: ' + shown(scope.purpose ?? ''), 'Named as: ' + shown(scope.attribution ?? ''),
+      ...scope.disclosure ? ['Said beside it: ' + shown(scope.disclosure)] : [], ...no ? [] : ['Until: ' + until(scope.endsAt)]].join('\n'),
+    ...back.map(({ at, choice, evidence }) => {
+      const terms = (JSON.parse(evidence).choices as { id: string; language: string }[]).find(item => item.id === choice)
+      return `This customer took something back on their own page on ${until(new Date(at).toISOString())}: ${terms ? shown(terms.language) : 'everything they gave'}. A yes from before that no longer counts.`
+    }),
+  ].join('\n\n')
+  return { name: person.name, text }
+}
+
+/** Whose words a version shows and what its permission rests on. A person decides on that, and not on a version's ID. */
+async function customerPiece(store: Store, cutId: string) {
+  const row = await store.db.prepare(`SELECT c.body, json_extract(q.specification,'$.participant.name') AS name, g.evidence AS recorded FROM studio_records c
+    JOIN proof_requests q ON q.id=json_extract(c.body,'$.custody.requestId') AND q.owner=c.actor
+    LEFT JOIN proof_grants g ON g.id=json_extract(c.body,'$.custody.choiceId') AND g.request_id=q.id
+    WHERE c.id=? AND c.kind='cut' AND c.actor=?`).bind(cutId, store.actor).first<{ body: string; name: string; recorded: string | null }>()
+  if (!row) return []
+  const cut = JSON.parse(row.body) as { alt: string; format: string; disclosure: string; use: Record<string, string>; grantIds: string[] }
+  const grant = (await permissions(store, (JSON.parse(row.body).use.assetIds as string[])[0])).find(item => cut.grantIds.includes(item.id))
+  return [`Words of the customer ${shown(row.name)}`, ...cut.format === 'contribution' ? [] : [`On the picture: ${shown(cut.alt)}`],
+    row.recorded ? `Their yes was not given on their page. It was recorded from: ${shown(JSON.parse(row.recorded).authority.evidence)}` : 'Their yes was given on their own page',
+    `Allowed for ${shown(cut.use.channel)}, ${shown(cut.use.audience)}, for ${shown(cut.use.purpose)}, until ${until(grant?.endsAt)}`]
 }
 
 /** Tells the person who decides what the call carries. Every value stands behind the name of its field, so nothing
@@ -112,6 +162,10 @@ export async function approvalSummary(store: Store, action: string, input: Input
       .bind(subject.id, store.actor).first<{ name: string; contact: string }>()
     if (person) return { target: { id: subject.id, name: shown(person.name) }, recipients: [shown(person.contact)], items }
   }
+  if (action === 'rights.record_evidence' && input.requestId) {
+    const yes = await describeRecord(store, input)
+    if (yes) return { text: yes.text, target: { id: subject.id, name: shown(yes.name) }, items }
+  }
   let version = ['placement.publish', 'placement.record'].includes(action) && subject.kind !== 'sequence' ? input.cutId : undefined
   if (action === 'delivery.send') {
     const saved = await store.db.prepare(`SELECT json_extract(body,'$.manifest.destination.id') AS destination, json_extract(body,'$.manifest.revisionId') AS version,
@@ -120,6 +174,7 @@ export async function approvalSummary(store: Store, action: string, input: Input
     if (saved) items.push(`Goes to ${shown(saved.destination)}`, `Recipient ${shown(saved.recipient)}`, ...saved.link ? [`Its link leads to ${shown(saved.link)}`] : [], `Version: ${shown(saved.version)}`)
     version = saved?.version
   }
+  if (typeof version === 'string') items.push(...await customerPiece(store, version.trim()))
   // A version is made, and a walkthrough written, in an earlier call that asks nobody, so the words and addresses are read here.
   for (const { headline, description, button } of version == null ? [] : await versions(store, version))
     items.push(`Version headline: ${shown(headline)}`, ...button ? [`Version button: ${shown(button)}`] : [], ...description ? [`Version description: ${shown(description)}`] : [])

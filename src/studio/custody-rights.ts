@@ -1,7 +1,8 @@
 import {read, LibraryError} from './library/index.ts'
-import {participantBytes,participantEvidence,type Binding} from './custody-source.ts'
+import {custodyEvidence,participantBytes,type Binding} from './custody-source.ts'
 import {custodyMaterial} from './custody-material.ts'
-import {participantTerms} from './proof/rights.ts'
+import {participantTerms,recordedTerms} from './proof/rights.ts'
+import type {Scope} from './proof/terms.ts'
 import type {Grant} from './rights/index.ts'
 import {hash,type Store} from './store.ts'
 
@@ -25,7 +26,7 @@ export async function custodyGrants(store:Store,only?:string|string[]):Promise<C
  const bindings=(await query.bind(only===undefined?null:JSON.stringify([only].flat())).all<Binding>()).results
  return (await Promise.all(bindings.map(async binding=>{
   const {request_id,source_id,answer_id,digest,asset_id,medium,seal}=binding
-  const evidence=await participantEvidence(store.db,request_id,source_id,answer_id)
+  const evidence=await custodyEvidence(store.db,request_id,source_id,answer_id)
   if(!evidence)return []
   const [original,asset]=await Promise.all([
    participantBytes(store.db,request_id,evidence,medium),
@@ -37,24 +38,33 @@ export async function custodyGrants(store:Store,only?:string|string[]):Promise<C
   const material=await custodyMaterial(db,binding,evidence,original)
   if(!material||material.seal!==seal||material.digest!==digest||asset?.asset.digest!==digest||asset.asset.mime!==material.type)return []
   const review=material.revision&&material.review?{revision:material.revision,material:material.review}:null
-  const choices=await participantTerms(db,binding,{answer:evidence.answer,recordedAt:evidence.row.recorded_at},review)
-  return Promise.all(choices.map(async ({choice,restriction,confirmed,recordedAt}):Promise<CustodyGrant>=>{
-   const {scope}=choice
-   const granted=Math.max(recordedAt,confirmed?.created_at??0),at=new Date(granted).toISOString()
+  const [choices,records]=await Promise.all([
+   evidence.answer?participantTerms(db,binding,evidence.answer,review):[],
+   recordedTerms(db,binding,evidence.participant,review),
+  ])
+  // The ID stands on the terms as they were given. Dates that a later record shortens do not change it, so a card stays up until then.
+  const issue=async(terms:{id:string;language:string;scope:Scope;signed:unknown[];exact:boolean;by:string;at:number;reviewed:string|null},
+   {period,restriction}:Pick<Awaited<ReturnType<typeof recordedTerms>>[number],'period'|'restriction'>):Promise<CustodyGrant>=>{
+   const {scope}=terms
    // A restriction on record already applies, even if another machine's clock ran ahead when it was saved.
-   const ended=restriction&&new Date(Math.max(granted,Math.min(restriction.at,Date.now()))).toISOString()
-   const id='custody-'+await hash(new TextEncoder().encode(JSON.stringify([asset_id,seal,choice,confirmed?.id,confirmed?.fingerprint])))
-   const edits=scope.edits.includes('exact_confirmation')?(confirmed?['excerpt']:[]):scope.edits
+   const ended=restriction&&new Date(Math.max(terms.at,Math.min(restriction.at,Date.now()))).toISOString()
+   const edits=scope.edits.includes('exact_confirmation')?(terms.exact?['excerpt']:[]):scope.edits
    return {
-    id,assetId:asset_id,holder:evidence.answer.participant,
-    evidence:answer_id+':'+choice.id,terms:choice.language,actor:evidence.answer.actor.name,recordedAt:at,
+    id:'custody-'+await hash(new TextEncoder().encode(JSON.stringify([asset_id,seal,...terms.signed]))),assetId:asset_id,holder:evidence.participant,
+    evidence:answer_id+':'+terms.id,terms:terms.language,actor:terms.by,recordedAt:new Date(terms.at).toISOString(),
     channels:[scope.channel],publishers:[scope.publisher],purposes:[scope.purpose],audiences:[scope.audience],
     territories:[scope.territory],handoffs:scope.handoffs,edits:[...edits],
-    attribution:scope.attribution,disclosure:scope.disclosure,startsAt:scope.startsAt??undefined,endsAt:scope.endsAt??undefined,
+    attribution:scope.attribution,disclosure:scope.disclosure,startsAt:period.startsAt??undefined,endsAt:period.endsAt??undefined,
     withdrawals:ended?[{at:ended,reason:restriction.reason,channel:scope.channel}]:[],
-    custody:{requestId:request_id,sourceId:source_id,receiptId:answer_id,choiceId:choice.id,sha256:digest,
-     originalSha256:material.originalDigest,revision:material.revision,reviewReceiptId:confirmed?.id??null},
+    custody:{requestId:request_id,sourceId:source_id,receiptId:answer_id,choiceId:terms.id,sha256:digest,
+     originalSha256:material.originalDigest,revision:material.revision,reviewReceiptId:terms.reviewed},
    }
-  }))
+  }
+  return Promise.all([
+   ...choices.map(term=>issue({...term.choice,signed:[term.choice,term.confirmed?.id,term.confirmed?.fingerprint],exact:!!term.confirmed,
+    by:evidence.answer!.answer.actor.name,at:Math.max(term.recordedAt,term.confirmed?.created_at??0),reviewed:term.confirmed?.id??null},term)),
+   ...records.map(({record,...term})=>issue({...record,signed:['recorded',record.id],exact:!!record.revision,
+    by:record.actor,at:Math.max(record.at,record.confirmedAt??0),reviewed:null},term)),
+  ])
  }))).flat()
 }

@@ -129,8 +129,11 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
   case 'rights.record_withdrawal': {
    const event=await restrict(store,input)
    const queued=await containWithdrawn(store)
-   const placements=await placementsWithCustody(store,event.assetId)
-   const affected=placements.filter(p=>p.grantIds.includes(event.grantId)&&(event.channel==='*'||event.channel===p.channel))
+   // The words of one customer can stand in several versions. Each of them ended with this.
+   const custody=await custodyAsset(store,event.assetId)
+   const ended=new Set([event.grantId,...custody?(await permissions(store)).filter(g=>'custody' in g&&g.custody.sourceId===custody.source_id&&g.withdrawals.some(w=>w.at===event.at)).map(g=>g.id):[]])
+   const placements=await placementsWithCustody(store,custody?'proof:'+custody.request_id:event.assetId)
+   const affected=placements.filter(p=>p.grantIds.some(id=>ended.has(id))&&(event.channel==='*'||event.channel===p.channel))
    // Outside copies stay open until their controller or custodian confirms removal.
    const pending=affected.filter(p=>p.kind!=='managed'&&p.status!=='removed').map(p=>p.id)
    return {event,affected,queued,pending,placements}

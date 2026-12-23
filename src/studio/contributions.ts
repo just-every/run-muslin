@@ -1,5 +1,6 @@
 import {dispatchable,letter,type Packet} from './proof/requests.ts'
 import {proof} from './proof/index.ts'
+import {confirmRecord,recordedPermissions} from './proof/rights.ts'
 import {active,paused} from './admission.ts'
 import {agentAdmission} from './agent/native.ts'
 import {importedNo,leaveOut,refuseAfterNo,saidStop,wasErased} from './import-consent.ts'
@@ -50,6 +51,20 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  }
  if(action==='proof.request.reissue')return perform(action,input,await requester(store,env))
  if(action==='proof.rights.inspect')return perform('rights.inspect',input)
+ if(action==='rights.recorded'||action==='rights.confirm_evidence'){
+  if(agentAdmission(input))throw new Refusal('Only a person signed in to the studio can say that a recorded yes is the customer\'s',403)
+  const db=env.DB.withSession('first-primary')
+  return action==='rights.recorded'?recordedPermissions(db,store.actor,input):confirmRecord(db,store.actor,input,store.actor)
+ }
+ if(action==='rights.record_evidence'){
+  // An agent can write down what it says a customer said. It becomes a yes when a person said so, by hand or by approving that call.
+  const agent=agentAdmission(input),person=agent?agent.approvers[0]?.id:store.actor
+  const saved=await perform(action,input) as {id:string;evidence:{outcome:string}}
+  if(saved.evidence.outcome!=='granted')return saved
+  if(person)await confirmRecord(env.DB.withSession('first-primary'),store.actor,{requestId:input.requestId,recordId:saved.id},person)
+  return {...saved,confirmed:!!person,next:person?'With proof.source.attach\'s sourceId and no receiptId, asset.ingest takes these words for a card. Words from the customer\'s own page keep their receiptId'
+   :'This is on record and opens no use yet. Ask the owner to read it: in the studio under Customer stories, Inspect request, This is their yes'}
+ }
  if(action==='proof.story.edit'&&(input.kind==='clip'||input.kind==='quote'))return perform('proof.excerpt.edit',input)
  if(action==='proof.request.reconcile'){
   const observed=await perform('proof.request.recheck',input) as {state:string;createdAt:number}

@@ -1,0 +1,20 @@
+-- A permission somebody recorded from a mail, a letter or a call can carry a card once a person stands behind it.
+-- Without a row here the record stays evidence and opens no use.
+CREATE TABLE proof_grant_confirmations (
+  grant_id TEXT PRIMARY KEY NOT NULL REFERENCES proof_grants(id) ON DELETE CASCADE,
+  confirmed_by TEXT NOT NULL,
+  confirmed_at INTEGER NOT NULL
+) STRICT;
+
+-- Words that did not come through the customer's page have no answer. Their own source ID stands in its place,
+-- so a version of Muslin that does not know this finds no answer and keeps the use closed.
+DROP TRIGGER studio_custody_binding;
+CREATE TRIGGER studio_custody_binding BEFORE INSERT ON studio_custody_assets
+WHEN EXISTS(SELECT 1 FROM proof_erased_requests WHERE request_id = NEW.request_id)
+  OR EXISTS(SELECT 1 FROM proof_erased_digests WHERE digest = NEW.digest)
+  OR NOT EXISTS(SELECT 1 FROM proof_sources s JOIN proof_answers a ON a.id = s.answer_id
+    WHERE s.id = NEW.source_id AND s.request_id = NEW.request_id AND a.id = NEW.answer_id
+      AND a.request_id = s.request_id AND a.review_id IS NULL AND a.outcome = 'returned')
+  AND NOT EXISTS(SELECT 1 FROM proof_sources s
+    WHERE s.id = NEW.source_id AND s.request_id = NEW.request_id AND s.answer_id IS NULL AND NEW.answer_id = NEW.source_id)
+BEGIN SELECT RAISE(ABORT,'Participant evidence is unavailable'); END;
