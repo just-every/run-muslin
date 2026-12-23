@@ -12,4 +12,4 @@ Most installations open the app immediately. If the owner review is enabled, ope
 
 ## Choose your first job
 
-[Try the two-link exercise](/docs/exercise) with an image you own, or [move in from the tools you use now](/docs/moving-in). For a team installation, see [hosting](/docs/hosting).
+[Make your first two pictures](/docs/exercise) from an image you own, or [move in from the tools you use now](/docs/moving-in). For a team installation, see [hosting](/docs/hosting).

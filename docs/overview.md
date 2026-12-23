@@ -1,6 +1,6 @@
 # Muslin docs
 
-Follow a piece of creative work from the private original to the places where you’ve used it. Start with [one image and two links](/docs/exercise) in a local studio.
+Muslin turns a screenshot or a customer’s own words into something you can publish. It keeps the private original, what you may use and the places you put it. Start with [one image and two links](/docs/exercise) on your own computer. To give other people links they can open, [put your studio online](/docs/hosting).
 
 ## A copy needs updating
 
@@ -8,10 +8,10 @@ Follow a piece of creative work from the private original to the places where yo
 
 ## A customer has changed their mind
 
-[Check the recorded terms](/docs/rights) before acting. Restrict the affected use, then follow up with the people who hold copies outside Muslin.
+A customer who answered through a private link can withdraw on that same page. Muslin’s own links to their answer then close, and the studio shows a notice. For any other source, [check the recorded terms](/docs/rights) and restrict the use yourself. Either way, follow up with the people who hold copies outside Muslin.
 
 ## A new release is ready
 
-[Record a demo or collect a story](/docs/sources). Review the original and make [channel variants](/docs/variants). A new cut gets its own links. Existing copies keep their own history.
+Muslin doesn’t watch your product, so you decide when a picture is out of date. [Add a new screenshot](/docs/sources) and make [new versions](/docs/variants) from it. Each new version gets its own links. The old links keep showing the old version until you remove them or restrict their use.
 
 See the [roadmap](/contract) for what’s available today and what’s planned.
