@@ -47,8 +47,8 @@ function trace(p,cut){
 export function showUses(uses,placements,cuts,cut,refresh){
  const byId=new Map(cuts.map(c=>[c.id,c]))
  const here=cut?placements.filter(p=>p.cutId===cut.id):placements
- uses.replaceChildren(el('h2',(cut?'Placements for this version':'All placements')+' · '+here.length))
- if(!here.length)uses.append(el('p',cut?'No placements recorded for this version.':'No placements recorded for this source.'))
+ uses.replaceChildren(el('h2',(cut?'Where this version went':'Everywhere it went')+' · '+here.length))
+ if(!here.length)uses.append(el('p',cut?'No place is on record for this version.':'No place is on record for this source.'))
  for(const p of here){
   const row=el('div','','placement'),info=el('div'),version=byId.get(p.cutId)
   info.append(el('strong',p.destination.replace(/ · [a-f0-9-]{36} · /,' · Step ')),el('p',p.controller+' · '+p.channel,'sub'))

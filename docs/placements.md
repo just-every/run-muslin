@@ -1,6 +1,6 @@
 # Trace a placement
 
-Start in **Placements** in the studio navigation to see every known placement. On a cut, **Placements** shows just the selected version. Choose **All placements** to include other versions of the same source.
+Start in **Where it went** in the studio navigation to see every known placement. On a cut, **Where it went** shows just the selected version. Choose **Everywhere it went** to include other versions of the same source.
 
 ## Who holds the copy?
 

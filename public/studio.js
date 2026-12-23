@@ -19,8 +19,8 @@ const creation=menu('Add media',[
 const historyMenu=menu('History options',[
  button('Export archive',archive),button('Search history',findHistory),button('Restore history',restore)
 ])
-const tabs={edit:'Edit',variants:'Variants',placements:'Placements',rights:'Rights'}
-const sections={cuts:'Cuts',sources:'Sources',stories:'Stories',all:'Placements',briefs:'Briefs',agents:'Agents & policy'}
+const tabs={edit:'Edit',variants:'Versions',placements:'Where it went',rights:'Rights'}
+const sections={cuts:'Cuts',sources:'Sources',stories:'Stories',all:'Where it went',briefs:'Briefs',agents:'Agents'}
 function navigation(ctx){
  const {view,asset,cut}=ctx
  const rail=document.querySelector('#rail'),bar=document.querySelector('#bar')
@@ -79,7 +79,7 @@ function empty(){
  welcome.append(glyph('Camera'),el('p','Start with a take of the real product or a customer’s own words.'))
  const add=button('＋ Add media',()=>{creation.firstChild.focus();creation.firstChild.click()},'primary')
  welcome.append(add)
- for(const [title,note] of [['Destinations','No variants yet'],['Sources in this cut','Nothing added'],['Placements','Placements appear after you share, download or log a copy.']]){
+ for(const [title,note] of [['Destinations','No versions yet'],['Sources in this cut','Nothing added'],['Where it went','Each place appears here after you share, download or log a copy.']]){
   const card=box('card')
   card.append(el('h2',title),el('p',note));right.append(card)
  }

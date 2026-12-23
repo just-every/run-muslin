@@ -428,7 +428,7 @@ test('where no mail is set up, agents and the owner\'s screen say so and show wh
   assert.deepEqual((await f.daily())[0].left.map(item => item.placementId), [post.id])
   await f.tool('placement.reconcile', { placementId: post.id, custodianReceipt: 'Deleted' })
   await tab.reload()
-  await tab.getByRole('heading', { name: 'Placements', exact: true }).waitFor()
+  await tab.getByRole('heading', { name: 'Where it went', exact: true }).waitFor()
   assert.equal(await open.locator('*').count(), 0)
   assert.equal((await f.request(page.url)).status, 410)
 

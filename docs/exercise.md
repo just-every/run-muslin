@@ -14,9 +14,9 @@ For a private test, use terms that allow the installation’s display name as pu
 
 ## Make two links
 
-1. Open **Variants → Create variant**. Use a supported claim, its evidence and an accessible description. Pick **landscape** and **website**, review the scope and choose **Render PNG**.
+1. Open **Versions → Create version**. Use a supported claim, its evidence and an accessible description. Pick **landscape** and **website**, review the scope and choose **Render PNG**.
 2. Under **Destinations**, choose **⋯ → Share link**. Name the destination and custodian. Open **View link** while signed in.
-3. Return to **Variants**. Make a **square** for **organic**, give it a different headline, then share it to a second destination. Check both links.
+3. Return to **Versions**. Make a **square** for **organic**, give it a different headline, then share it to a second destination. Check both links.
 
 ## Restrict one use
 

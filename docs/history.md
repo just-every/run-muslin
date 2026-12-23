@@ -6,6 +6,6 @@ Choose **⋯ → Export archive** in the top bar. Keep the file private and stor
 
 ## Control agent work
 
-Choose **Agents & policy** to review the installation’s policy and recent activity. Owners can use **Pause agents** to suspend agent work. Browser sessions remain available. An agent approval cannot replace a participant’s own permission.
+Choose **Agents** to review the installation’s policy and recent activity, and to take back a yes you gave for later mails. Owners can use **Pause agents** to suspend agent work. Browser sessions remain available. An agent approval cannot replace a participant’s own permission.
 
 For an installation update, keep a private backup and verify the restore before switching. See [deployment and recovery](https://github.com/just-every/run-muslin/blob/main/OPERATIONS.md).

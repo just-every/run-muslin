@@ -9,7 +9,7 @@ function changeCut(ctx,c){
  const {asset,data,refresh}=ctx
  const grant=data.grants.find(g=>g.assetId===asset.id&&(!c||c.recordedGrants.includes(g.id)))
  if(!grant||['customer','unverified'].includes(asset.origin)||!['image/png','image/jpeg'].includes(asset.mime)||asset.source.startsWith('proof:')||c?.manifest)return null
- return button(c?'Edit as new variant':'Create variant',()=>cutDialog(asset,grant,refresh,data.briefs.find(b=>b.id===(c||ctx.cut||ctx.cuts[0])?.briefId),c))
+ return button(c?'Edit as new version':'Create version',()=>cutDialog(asset,grant,refresh,data.briefs.find(b=>b.id===(c||ctx.cut||ctx.cuts[0])?.briefId),c))
 }
 export function versions({asset,cuts,cut,placements}){
  const items=[go('Private original','edit',asset)]
@@ -62,7 +62,7 @@ function destinations(ctx){
  const {asset,cuts,placements,targets}=ctx
  const card=box('card')
  card.append(el('h2','Destinations'))
- if(!cuts.length)card.append(el('p','No variants yet.'),go('Variants','variants',asset))
+ if(!cuts.length)card.append(el('p','No versions yet.'),go('Versions','variants',asset))
  for(const c of cuts){
   const group=box('destination'),d=el('details'),summary=el('summary')
   const rows=placements.filter(p=>p.cutId===c.id)
@@ -105,7 +105,7 @@ export function edit(ctx){
  }
  const card=box('card')
  const rows=placements.filter(p=>!cut||p.cutId===cut.id)
- card.append(el('h2',(cut?'Placements for this version':'All placements')+' · '+rows.length))
+ card.append(el('h2',(cut?'Where this version went':'Everywhere it went')+' · '+rows.length))
  for(const p of rows){
   const a=go(p.destination,'placements',asset,cut,'row')
   a.append(status(p.status),el('small',p.controller+' · '+p.channel));card.append(a)
@@ -145,7 +145,7 @@ export function variants(ctx){
 export function ledger(ctx){
  const {placements,cuts,cut,asset,refresh}=ctx
  const list=box('uses'),section=el('section')
- if(cut)list.append(go('All placements · '+placements.length,'placements',asset))
+ if(cut)list.append(go('Everywhere it went · '+placements.length,'placements',asset))
  if(ctx.targets.length)list.append(el('h2','New links'),pending(ctx))
  showUses(section,placements,cuts,cut,()=>refresh(asset?.id,cut?.id))
  list.append(section)

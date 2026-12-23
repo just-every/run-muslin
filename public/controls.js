@@ -19,7 +19,7 @@ const paths={
  Cuts:'M3 5h18v14H3zM7 5v14M17 5v14M3 10h4m10 0h4M3 14h4m10 0h4',
  Sources:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
  Stories:'M4 4h16v13H9l-5 4zm6 4 5 3-5 3z',
- Placements:'M2 4h20v13H2zm10 13v4m-5 0h10',
+ Where:'M2 4h20v13H2zm10 13v4m-5 0h10',
  Briefs:'M5 2h10l4 4v16H5zm4 8h6m-6 4h6m-6 4h3',
  Agents:'M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM8 12l3 3 5-6',
  Camera:'M2 6h13v12H2zm13 4 7-4v12l-7-4',
@@ -56,7 +56,7 @@ export function menu(label,items,mark='⋯'){
 for(const event of ['click','focusin'])document.addEventListener(event,e=>{
  for(const wrap of document.querySelectorAll('.menu'))if(!wrap.contains(e.target))close(wrap)
 },true)
-export const count=n=>n+(n===1?' placement':' placements')
+export const count=n=>n+(n===1?' place':' places')
 export function status(value){
  return el('span',value,'pill '+(['ready','available','delivered','permitted'].includes(value)?'ok':value==='removed'?'off':'blocked'))
 }
