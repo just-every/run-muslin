@@ -1,6 +1,10 @@
 # Move in from other tools
 
-Ask an agent to do the move. Say what you use now, and that nothing may go out twice or get lost. It needs a grant with the import and reading scopes, and these from you:
+Ask an agent to do the move. Say what you use now, and that nothing may go out twice or get lost.
+
+It needs a grant with `studio:read studio:edit studio:transfer studio:evidence:source`. Without `studio:transfer` the import tools are not even listed. Add `studio:proof studio:evidence:status` to prepare permission requests and `studio:contact` to send them. Erasing a person needs a grant of its own, for the job `muslin-erasure`. Whoever installed the studio [issues the grant](https://github.com/just-every/run-muslin/blob/main/src/studio/agent/README.md#connect-an-agent-to-a-local-studio). You see it, and can revoke it, in `/agents`.
+
+It also needs these from you:
 
 - the shared folder, downloaded from Google Drive or Dropbox
 - Canva designs, downloaded as PNG, JPG or MP4
