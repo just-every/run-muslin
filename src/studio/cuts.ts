@@ -80,7 +80,8 @@ export async function current(store:Store,cutId:string){
   const {asset}=await read(store.db,cut.use.assetIds[0])
   if(asset.origin==='unverified'||asset.origin!==cut.origin||asset.digest!==cut.sourceDigest)throw new Refusal('Source unavailable',410)
  }
- const status=availability(await permissions(store),cut)
+ // Strangers open public links. Check what this one shows, not every recording in the library.
+ const status=availability(await permissions(store,cut.use.assetIds),cut)
  if(!status.allowed)throw new Refusal(status.reasons.join(' · ')||'Use withdrawn',410)
  return cut
 }

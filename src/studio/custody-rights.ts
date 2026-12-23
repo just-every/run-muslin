@@ -14,15 +14,15 @@ export interface CustodyGrant extends Grant {
  custody:CustodyReference
 }
 
-export async function custodyGrants(store:Store,assetId?:string):Promise<CustodyGrant[]>{
+export async function custodyGrants(store:Store,only?:string|string[]):Promise<CustodyGrant[]>{
  const db=store.db
  const query=db.prepare(`SELECT c.* FROM studio_custody_assets c
   JOIN studio_library_assets a ON a.id=c.asset_id AND a.digest=c.digest AND a.origin='customer'
-  WHERE (? IS NULL OR c.asset_id=?) AND a.source='proof:'||c.request_id||CASE WHEN c.revision_id='' THEN '' ELSE ':'||c.revision_id||':'||c.revision_version END
+  WHERE (?1 IS NULL OR c.asset_id IN (SELECT value FROM json_each(?1))) AND a.source='proof:'||c.request_id||CASE WHEN c.revision_id='' THEN '' ELSE ':'||c.revision_id||':'||c.revision_version END
    AND a.rights_ref=c.answer_id
    AND NOT EXISTS(SELECT 1 FROM proof_protected_digests p WHERE p.digest=c.digest AND p.request_id IS NOT c.request_id)
    AND NOT EXISTS(SELECT 1 FROM proof_erased_requests WHERE request_id=c.request_id)`)
- const bindings=(await query.bind(assetId??null,assetId??null).all<Binding>()).results
+ const bindings=(await query.bind(only===undefined?null:JSON.stringify([only].flat())).all<Binding>()).results
  return (await Promise.all(bindings.map(async binding=>{
   const {request_id,source_id,answer_id,digest,asset_id,medium,seal}=binding
   const evidence=await participantEvidence(store.db,request_id,source_id,answer_id)
