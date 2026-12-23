@@ -1,6 +1,7 @@
 import {el,ask,button,call,modal} from './forms.js'
 import {newLink,showPacket} from './request-letter.js'
 import {when,lastDay,until,where} from './dates.js'
+import {quoteCard} from './quote-card.js'
 
 const area=()=>modal.querySelector('.fields')
 
@@ -55,11 +56,13 @@ function recorded(record,row,response,refresh){
    await refresh(asset.id,cut.id,'edit')
   }catch(error){modal.querySelector('[role=alert]').textContent=error.message}
  })
- if(record.confirmed){box.append(el('p','A person confirmed this yes.','sub'),prepare());return box}
+ const from={sourceId:record.sourceId,...record.onPage?{receiptId:response.receiptId}:{}}
+ const card=()=>record.words?quoteCard({requestId:row.id,name:row.name,words:record.words,scope,source:async()=>from},refresh):''
+ if(record.confirmed){box.append(el('p','A person confirmed this yes.','sub'),prepare(),card());return box}
  const note=el('p','No card can use this yet. Look at the mail, letter or notes yourself first. If you press the button, cards may show these words as written above. Nothing goes online by itself, and '+row.name+' gets no mail. If they take it back later, tell your agent.')
  const yes=button('This is their yes',async()=>{
   yes.disabled=true
-  try{await call('rights.confirm_evidence',{requestId:row.id,recordId:record.recordId});note.textContent='You confirmed this yes. Nothing is online yet.';yes.replaceWith(prepare());modal.querySelector('.fields h3').textContent=row.name;await refresh()}
+  try{await call('rights.confirm_evidence',{requestId:row.id,recordId:record.recordId});note.textContent='You confirmed this yes. Nothing is online yet.';yes.replaceWith(prepare(),card());modal.querySelector('.fields h3').textContent=row.name;await refresh()}
   catch(error){yes.disabled=false;modal.querySelector('[role=alert]').textContent=error.message}
  })
  box.append(note,yes)
@@ -88,6 +91,10 @@ function inspect(row,refresh){
     const ended=over||(everything??status.withdrawals.find(w=>!w.reviewId&&w.choice===term.id))
     list.append(el('p',(ended?'No longer allowed: ':'')+term.language),
      el('p',where(term.scope.channel)+' · '+(!endsAt?'No end date':over?'Ended by itself. Last day: '+lastDay(endsAt):'Last day: '+lastDay(endsAt)),'sub'))
+    if(response.outcome==='returned'&&response.originalText&&!ended){
+     const {receiptId}=response,source=async()=>({sourceId:(await call('proof.source.attach',{requestId,receiptId,key:'original-'+receiptId})).sourceId,receiptId})
+     list.append(quoteCard({requestId,name:row.name,words:response.originalText,scope:term.scope,source},refresh))
+    }
     if(response.outcome!=='returned'||!term.scope.edits.includes('verbatim')||ended)continue
     for(const medium of ['text','recording']){
      if(medium==='text'?!response.originalText:!response.original)continue
