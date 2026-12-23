@@ -2,7 +2,8 @@ import {pageLetters} from './letters/page.ts'
 import {tellOfErased,tellStops,toldBeforeErasure} from './letters/relay.ts'
 import {letterStops} from './letters/stops.ts'
 import {generationSpend} from './generation/spend.ts'
-import {companyName,publisher,requireManagedScope,viewer} from './viewer.ts'
+import {publishers,requireManagedScope,viewer} from './viewer.ts'
+import {companyName,readName,saveCompanyName} from './company-name.ts'
 import {saveSequence,publishSequence,tourResponse} from './tours.ts'
 import {operatorAuth,runtimeBindings,type Bindings} from '../auth.server'
 import {Store,json,Refusal,field,type Input} from './store.ts'
@@ -55,17 +56,18 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
    return ai().execute(action,input)
   }
   const managedIssue=async()=>{
-   const name=await publisher(env)
+   const names=await publishers(env)
    return (use:Use)=>{
-    try{requireManagedScope(use,name,env.AUTH_ORIGIN);return null}
+    try{requireManagedScope(use,names,env.AUTH_ORIGIN);return null}
     catch(error){if(error instanceof Refusal)return error.message;throw error}
    }
   }
   if(action==='studio'){
    const mail=!!outgoing(env),agent=mail&&agentMailbox(env)
    const says=(mail?mailed:noMail)+(agent?` It tells your agent at ${agent} only that something changed, also after an answer.`:'')
-   return {...await studioView(store,await managedIssue()),withdrawals:{mail,says,open:await openWithdrawals(store,mail)}}
+   return {...await studioView(store,await managedIssue()),customersRead:await readName(store,env),withdrawals:{mail,says,open:await openWithdrawals(store,mail)}}
   }
+  if(action==='company.name')return saveCompanyName(store,env,input)
   if(action==='job.status')return renderJob(store,field(input,'jobId'))
   if(action==='job.cancel')throw new Refusal('Render completed or already submitted. Check the receipt before changing a release.',409)
   if(input.predecessorDeliveryId!==undefined&&action!=='delivery.prepare')
@@ -75,14 +77,14 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
   if(action.startsWith('delivery.')||input.deliveryId&&['placement.reconcile','placement.remove'].includes(action))return handoff(store,env,action,input)
   if(action==='walkthrough.edit')return saveSequence(store,input)
   if(action==='placement.publish'){
-   const name=await publisher(env)
+   const names=await publishers(env)
    if((input.expectedRevision!==undefined&&input.placementId===undefined)||(input.placementId!==undefined&&input.sequenceId!==undefined))
     throw new Refusal('Choose one managed placementId and expectedRevision to update a cut')
    if(input.sequenceId!==undefined){
     if(input.cutId!==undefined)throw new Refusal('Choose either a walkthrough sequenceId or a single cutId')
-    return publishSequence(store,input,env.AUTH_ORIGIN,name)
+    return publishSequence(store,input,env.AUTH_ORIGIN,names)
    }
-   requireManagedScope((await current(store,field(input,'cutId'))).use,name,env.AUTH_ORIGIN)
+   requireManagedScope((await current(store,field(input,'cutId'))).use,names,env.AUTH_ORIGIN)
   }
   if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId&&!input.grantId)return contribution(store,env,action,input,managedIssue)
   if(action==='proof.erase'&&(input.requestId!==undefined||input.recordIds!==undefined)){

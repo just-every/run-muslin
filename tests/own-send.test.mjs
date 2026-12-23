@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { pages } from './studio-page.mjs'
+import { fixture, origin } from './studio-worker.mjs'
+
+// Run after pnpm run build. The owner sends a request from the studio's own page. Only the mail provider is faked.
+const DAY = 86_400_000, FROM = 'stories@example.test'
+const MAIL = { MAIL_PROVIDER: 'resend', MAIL_FROM: FROM, MAIL_API_KEY: 'synthetic' }
+const scope = { publisher: origin, purpose: 'Launch', channel: 'website', audience: 'Public', territory: 'Worldwide', edits: ['verbatim'], attribution: 'Dana Okafor', disclosure: '' }
+
+async function studio(t, bindings = MAIL) {
+  const mail = [], provider = { status: 200 }
+  let ahead = 0, cookie
+  const f = await fixture(t, ['studio:proof', 'studio:transfer'], undefined, {
+    bindings, now: () => Date.now() + ahead, clock: () => new Response(String(ahead)),
+    async fetch(call) {
+      const message = await call.json()
+      if (provider.status === 200 || provider.status >= 500) mail.push(message)
+      return provider.status === 200 ? Response.json({ id: 'message-' + mail.length }) : new Response('{}', { status: provider.status })
+    },
+  })
+  await f.upgradeSchema()
+  cookie = await f.sessionFor('owner-native')
+  const call = async (action, body) => {
+    const response = await f.request('/api/studio/' + action, { body, headers: { Cookie: cookie } })
+    return { status: response.status, ...await response.json() }
+  }
+  const prepare = async (key, contact = key + '@customer.example') => call('proof.request.prepare', { key, participant: { name: 'Dana Okafor', contact },
+    prompts: ['What changed?'], recordingTerms: 'Private until you choose a use.', choices: [{ id: 'site', language: 'On our website.', scope }] })
+  const letter = ({ requestId, linkId }) => call('proof.request.letter', { requestId, linkId })
+  /** Presses Send on the letter as it was read. */
+  const press = async (read, more) => call('proof.request.send', { requestId: read.requestId, linkId: read.linkId, key: read.key, intent: read.intent,
+    packetSha256: read.packetSha256, kind: read.kind, ...more })
+  const answer = async ({ packet }, body) => {
+    const link = new URL(packet.url)
+    const response = await f.request(link.pathname + '/answer', { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: 'Dana Okafor', ...body } })
+    assert.equal(response.status, 200)
+  }
+  return { ...f, mail, provider, call, prepare, letter, press, answer, get cookie() { return cookie },
+    async later(ms) { ahead += ms; cookie = await f.sessionFor('owner-native') } }
+}
+
+test('the owner gives the company a name, reads the mail and sends it once from the studio', async t => {
+  const f = await studio(t), open = await pages(t, f)
+  // An account that nobody named does not sign a request.
+  await f.storage().prepare("UPDATE oa_operators SET display_name='Owner' WHERE id='owner-native'").run()
+  const page = await open('/app?view=stories', { cookie: f.cookie })
+  await page.getByText('Customers may not know who that is').waitFor()
+  await page.getByRole('button', { name: 'Add media' }).click()
+  await page.getByRole('button', { name: 'Collect a story' }).click()
+  await page.getByLabel('Your company’s name, as customers know it').fill('Brightline HVAC')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('heading', { name: 'Collect a story' }).waitFor()
+  await page.getByRole('button', { name: 'Close dialog' }).click()
+  await page.getByText('Customers read your requests as coming from Brightline HVAC').waitFor()
+
+  await f.call('company.name', { name: 'Brightlin' })
+  const old = await f.prepare('dana')
+  await f.call('company.name', { name: 'Brightline HVAC' })
+  // Written before the name was corrected. Nobody has it yet, so it can still be written anew.
+  await page.goto(origin + '/app?view=stories&request=' + old.requestId)
+  await page.getByRole('button', { name: 'Write it as Brightline HVAC' }).click()
+  await page.getByText('A question from Brightline HVAC', { exact: true }).waitFor()
+  const asked = { ...old, packet: { url: await page.getByLabel('Private link').inputValue() } }
+  assert.notEqual(asked.packet.url, old.packet.url)
+  await page.goto(origin + '/app?view=stories')
+  await page.getByRole('button', { name: 'Inspect request: Dana Okafor' }).click()
+  await page.getByRole('heading', { name: 'Send it by mail' }).waitFor()
+  const dialog = page.locator('dialog')
+  const read = await dialog.innerText()
+  for (const words of ['From ' + FROM + ' to dana@customer.example', 'Subject: A question from Brightline HVAC', 'What changed?', '[their private link]']) assert.ok(read.includes(words), words)
+  assert.ok(!(await dialog.locator('pre').innerText()).includes(asked.packet.url))
+  assert.equal(await dialog.getByLabel('Private link').inputValue(), asked.packet.url)
+  await dialog.getByRole('button', { name: 'Send this mail' }).click()
+  await dialog.getByText('Mailed ·').waitFor()
+  assert.equal(f.mail.length, 1)
+  assert.deepEqual([f.mail[0].to, f.mail[0].from], [['dana@customer.example'], FROM])
+  assert.ok(f.mail[0].text.includes(asked.packet.url))
+  // Nothing invites a second press, and what left cannot be cancelled.
+  await dialog.getByText('A reminder can go 3 days after it').waitFor()
+  assert.equal(await dialog.getByRole('button', { name: /^(Send|Cancel)/ }).count(), 0)
+
+  const customer = await open(asked.packet.url, { viewport: { width: 390, height: 844 } })
+  assert.match(await customer.locator('body').innerText(), /Brightline HVAC sent you this private link/)
+  await customer.getByRole('button', { name: 'Open private request' }).click()
+  await customer.getByText('Dana Okafor, this private request is from Brightline HVAC.').waitFor()
+})
+
+test('one yes sends one mail, a reminder waits three days and the third mail is the last', async t => {
+  const f = await studio(t), asked = await f.prepare('dana')
+  const read = await f.letter(asked)
+  assert.equal(read.kind, 'muslin.request.first')
+  const pressed = await Promise.all([f.press(read), f.press(read), f.press(await f.letter(asked))])
+  assert.ok(pressed.some(({ state }) => state === 'sent'), JSON.stringify(pressed))
+  assert.equal((await f.press(read)).disposition, 'recheck')
+  assert.equal(f.mail.length, 1)
+  const early = await f.letter(asked)
+  assert.deepEqual([early.stop.code, early.intent], ['soon', 'follow_up'])
+  assert.equal((await f.press(early)).status, 422)
+  for (const count of [2, 3]) {
+    await f.later(3 * DAY)
+    const next = await f.letter(asked)
+    assert.deepEqual([next.stop, next.kind], [null, 'muslin.request.follow-up'])
+    assert.equal((await f.press(next)).state, 'sent')
+    assert.equal(f.mail.length, count)
+  }
+  // The link lives seven days. A new one starts no new count.
+  await f.later(3 * DAY)
+  assert.equal((await f.letter(asked)).stop.code, 'link')
+  const { linkId } = await f.call('proof.request.reissue', asked), over = await f.letter({ ...asked, linkId })
+  assert.equal(over.stop.code, 'enough')
+  assert.equal((await f.press(over)).status, 422)
+  assert.equal(f.mail.length, 3)
+})
+
+test('a mail with no clear answer waits until a person says what became of it', async t => {
+  const f = await studio(t), open = await pages(t, f), asked = await f.prepare('dana')
+  f.provider.status = 502
+  const read = await f.letter(asked)
+  assert.equal((await f.press(read)).state, 'uncertain')
+  f.provider.status = 200
+  await f.press(read)
+  assert.equal((await f.press(await f.letter(asked))).status, 422)
+  assert.equal(f.mail.length, 1)
+
+  const page = await open('/app?view=stories', { cookie: f.cookie })
+  await page.getByText('Unknown whether the mail left').waitFor()
+  await page.getByRole('button', { name: 'Inspect request' }).click()
+  await page.getByText('Muslin does not send it again by itself').waitFor()
+  await page.getByLabel('What does your mail service say?').selectOption('not_sent')
+  await page.getByLabel('Where did you see it?').fill('Not in its list of sent mail')
+  await page.getByRole('button', { name: 'Save what I found' }).click()
+  // The owner reads that the customer may have it before they send it anew.
+  await page.getByText('The customer may already have it').waitFor()
+  await page.getByRole('button', { name: 'Send this mail' }).click()
+  await page.getByText('Mailed ·').waitFor()
+  assert.equal(f.mail.length, 2)
+})
+
+test('a no, a pause and a changed letter stop the owner\'s mail as they stop an agent\'s', async t => {
+  const f = await studio(t), open = await pages(t, f)
+  const first = await f.prepare('dana'), again = await f.prepare('dana-2', 'Dana@customer.example')
+  const before = await f.letter(again)
+  await f.answer(first, { outcome: 'declined', choices: [] })
+  // The yes was for somebody who had not said no.
+  assert.equal((await f.press(before)).status, 409)
+  const raw = { requestId: again.requestId, linkId: again.linkId, key: 'raw', intent: 'initial' }
+  assert.equal((await f.call('proof.request.send', raw)).status, 409)
+  assert.equal((await f.press(await f.letter(again), { packetSha256: '0'.repeat(64) })).status, 409)
+
+  const page = await open('/app?view=stories&request=' + again.requestId, { cookie: f.cookie, viewport: { width: 390, height: 844 } })
+  const send = page.getByRole('button', { name: 'Send this mail' })
+  await send.waitFor()
+  assert.ok(await send.isDisabled())
+  await page.getByLabel(/They said no the last time/).check()
+
+  const pause = async paused => assert.equal((await f.request('/agents/api/pause', { headers: { Cookie: f.cookie }, body: { paused } })).status, 200)
+  await pause(true)
+  assert.equal((await f.letter(again)).stop.code, 'paused')
+  await send.click()
+  await page.getByText('Muslin is paused, so no mail leaves').first().waitFor()
+  assert.equal(f.mail.length, 0)
+  await pause(false)
+  assert.equal((await f.press(await f.letter(again))).state, 'sent')
+
+  // Somebody who took everything back hears no more of that request.
+  const eva = await f.prepare('eva'), link = new URL(eva.packet.url)
+  await f.answer(eva, { outcome: 'returned', recordingAccepted: true, choices: ['site'], text: 'It works.' })
+  await f.request(link.pathname + '/withdraw', { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: 'Dana Okafor', key: 'stop', choice: 'private_intake', type: 'withdraw' } })
+  assert.equal((await f.letter(eva)).stop.code, 'took_back')
+  assert.deepEqual(f.mail.filter(({ to }) => to[0] !== 'owner@example.test').map(({ to }) => to[0]), ['Dana@customer.example'])
+})
+
+test('without a mail service the owner copies the link and reads why', async t => {
+  const f = await studio(t, {}), open = await pages(t, f), asked = await f.prepare('dana')
+  const page = await open('/app?view=stories&request=' + asked.requestId, { cookie: f.cookie, permissions: ['clipboard-read', 'clipboard-write'] })
+  await page.getByText('No mail service is set up, so Muslin cannot send this. Copy the link and send it yourself.').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Send this mail' }).count(), 0)
+  await page.getByRole('button', { name: 'Copy the link' }).click()
+  await page.getByText('Copied.').waitFor()
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), asked.packet.url)
+  assert.equal((await f.press(await f.letter(asked))).status, 422)
+})

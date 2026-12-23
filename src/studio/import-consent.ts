@@ -107,16 +107,21 @@ export async function importedNo(store:Store,{name,contact}:{name?:unknown;conta
 
 export const wasErased='This person was erased here, and Muslin writes to nobody who was.',saidStop='This person said no or stop here before an older backup was put back.',leaveOut='Leave them out. Only a person signed in to the studio can decide to ask again'
 // The no can arrive after the request was prepared. An answer given here since, or an attempt already made, stands.
-export async function refuseAfterNo(store:Store,input:Input){
+export async function noBefore(store:Store,input:Input):Promise<{code:'took_back'|'less'|'stopped'}|{code:'imported';records:string[]}|null>{
  const back=await store.db.prepare(`SELECT ${onlyLess('r.id')} AS less FROM proof_requests r WHERE id=? AND owner=? AND ${tookAllBack('r.id')}
   AND NOT EXISTS(SELECT 1 FROM proof_transport WHERE request_id=r.id AND client_key=?)`)
   .bind(String(input.requestId),store.actor,String(input.key)).first<{less:number}>()
- if(back)throw new Refusal(backWords(back.less))
+ if(back)return {code:back.less?'less':'took_back'}
  const row=await store.db.prepare(`SELECT json_extract(specification,'$.participant.contact') AS contact FROM proof_requests r WHERE id=? AND owner=?
   AND NOT EXISTS(SELECT 1 FROM proof_answers WHERE request_id=r.id AND outcome='returned')
   AND NOT EXISTS(SELECT 1 FROM proof_transport WHERE request_id=r.id AND client_key=?)`)
   .bind(String(input.requestId),store.actor,String(input.key)).first<{contact:string}>()
  const {sure,stopped}=row?await importedNo(store,row):{sure:[],stopped:false}
- if(stopped&&!sure.length)throw new Refusal(`${saidStop} Nothing was sent. ${leaveOut}`)
- if(sure.length)throw new Refusal(`This person said no, in imported ${sure.join(', ')}. Nothing was sent. Leave them out. Only a person signed in to the studio can decide to ask again`)
+ return sure.length?{code:'imported',records:sure}:stopped?{code:'stopped'}:null
+}
+/** The same no in the words an agent reads. */
+export async function refuseAfterNo(store:Store,input:Input){
+ const no=await noBefore(store,input)
+ if(no)throw new Refusal(no.code==='imported'?`This person said no, in imported ${no.records.join(', ')}. Nothing was sent. Leave them out. Only a person signed in to the studio can decide to ask again`
+  :no.code==='stopped'?`${saidStop} Nothing was sent. ${leaveOut}`:backWords(no.code==='less'))
 }

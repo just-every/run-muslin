@@ -10,21 +10,13 @@ import {importedNo,leaveOut,refuseAfterNo,saidStop,wasErased} from './import-con
 import {noesHere} from './closed-uses.ts'
 import {requestsByContact,requestsOfOthers} from './imported.ts'
 import {requestState} from './request-state.ts'
-import {companyName} from './viewer.ts'
+import {requester} from './company-name.ts'
+import {mayWrite,ownLetter} from './own-send.ts'
 import type {Use} from './rights/index.ts'
 import {neverLeft,outgoing} from './outgoing.ts'
 import {MailValidationError} from '../modules/mail/index.mjs'
-import {identity} from '../identity.ts'
 import type {Bindings} from '../auth.server.ts'
 import {Refusal,Store,type Input} from './store.ts'
-
-// The participant reads who is asking: the company, or the person before it has a name. Never an account ID.
-async function requester(store:Store,env:Bindings){
- const name=await companyName(env)
- if(name)return name
- const person=await store.db.prepare('SELECT display_name AS name FROM oa_operators WHERE id=?').bind(store.actor).first<{name:string}>()
- return person?.name.trim()||identity.product
-}
 
 /** What the imported records say this person already answered. An agent does not ask somebody again who said no. */
 async function heardBefore(store:Store,input:Input){
@@ -55,6 +47,10 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
   return {...result,...(action==='proof.request.prepare'&&result.packet&&{letter:letter(result.packet)}),managedIssues,...heard}
  }
  if(action==='proof.request.reissue')return perform(action,input,await requester(store,env))
+ if(action==='proof.request.letter'){
+  if(agentAdmission(input))throw new Refusal('proof.request.prepare already gave you the letter',403)
+  return ownLetter(store,env,input)
+ }
  if(action==='proof.request.status')return requestState(env.DB.withSession('first-primary'),store.actor,input)
  if(action==='proof.rights.inspect')return perform('rights.inspect',input)
  if(action==='rights.recorded'||action==='rights.confirm_evidence'){
@@ -86,6 +82,7 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  }
  if(action!=='proof.request.send')return perform(action,input)
  if(agentAdmission(input))await refuseAfterNo(store,input)
+ else await mayWrite(store,env,input)
  const mail=outgoing(env)
  await refuseStopped(store,input,mail?contact=>askRelay(env,contact):undefined)
  if(!mail)throw new Refusal('No eligible sender is configured. The packet is still private. The person you work for can copy its link from this request in the studio and send it to the participant themselves')

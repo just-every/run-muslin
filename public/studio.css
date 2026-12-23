@@ -1,5 +1,6 @@
 @import url('./steps.css');
 @import url('./review.css');
+@import url('./requests.css');
 :root{font:15px/1.5 system-ui,sans-serif;color:#211c25;background:white;--ink:#691948;--line:#e5dce1;--pale:#fae1eb;--soft:#fff8fb}
 *{box-sizing:border-box}body,h1,h2,h3,p,figure{margin:0}
 body{font:15px/1.5 system-ui,sans-serif;--rail:216px;min-height:100vh}

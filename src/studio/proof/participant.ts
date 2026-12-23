@@ -79,7 +79,7 @@ const answering = (link: LinkRow) => link.expires_at > now()
  *  `letters` lets the person end all mail, which is apart from what they answer and allow here. */
 export interface Studio extends Noes { places?: (requestId: string) => Promise<unknown[]>; letters?: PageLetters }
 
-async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow | null, studio: Studio) {
+async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow | null, studio: Studio, company?: string) {
   if (link.opened_at === null) {
     const opened = await db.prepare(`UPDATE proof_links AS l SET opened_at = COALESCE(opened_at, ?)
       WHERE l.id = ? AND ${linkOpen}`).bind(now(), link.id).run()
@@ -100,7 +100,8 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
   })
   return {
     ...known !== undefined && { places: known },
-    requester: unpack<Packet>(link.packet).requester,
+    // The page is headed with the company's name today, so it says the same name throughout.
+    requester: company ?? unpack<Packet>(link.packet).requester,
     participant: spec.participant.name,
     ...(review ? {
       review: { id: review.id, revisionId: review.revision_id, version: review.version, material: unpack<ReviewMaterial>(review.material) },
@@ -179,7 +180,7 @@ export async function participant(request: Request, db: D1Database, origin: stri
     }
     if (endpoint === "view") {
       if (isClipReview) await readReviewClip(session, review)
-      return response(await view(session, link, owner, review, studio))
+      return response(await view(session, link, owner, review, studio, await company()))
     }
     if (endpoint === "withdraw") {
       const { payload } = await readBody(request, false)

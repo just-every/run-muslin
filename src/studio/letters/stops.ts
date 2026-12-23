@@ -1,5 +1,6 @@
 // Who told the company not to write to them, as Muslin knows it. A stop is only ever added. Muslin takes no yes to
 // letters: a permission is about what a person gave, and never says that they want mail.
+import {agentAdmission} from '../agent/native.ts'
 import {addresses,erasedAddress,erasedMarks,spellings,wasErased} from '../import-consent.ts'
 import {hash,Refusal,type Input,type Store} from '../store.ts'
 import {readStops,stopAddress,STOPS_AT_ONCE,type Stop} from './company-stops.ts'
@@ -32,16 +33,23 @@ async function stopOfSend(store:Store,input:Input){
 }
 export const whereAndWhen=({at,said_to}:Said)=>`on ${at.slice(0,10)}. ${said_to?`Where they said it: ${said_to.replace(/\.$/,'')}`:'Where they said it is not kept here any more'}`
 const leaveOut='Do not write to them with another tool either.'
-/** Every mail Muslin writes to a customer is its own idea, so a stop ends all of them, for agents and for people. */
-export async function refuseStopped(store:Store,input:Input,ask?:(contact:string)=>Promise<string|undefined>){
+/** Why Muslin writes no mail to the person of this request. Every mail Muslin writes to a customer is its own idea, so a stop
+ * ends all of them, for agents and for people. With `ask` the company's relay is asked too, and its silence holds the mail. */
+export async function heldLetter(store:Store,input:Input,ask?:(contact:string)=>Promise<string|undefined>){
+ const who=agentAdmission(input)?`The person of request ${String(input.requestId)}`:'This person'
  let found=await stopOfSend(store,input)
  if(found&&!found.said&&ask){
   const unanswered=await ask(found.contact)
   found=await stopOfSend(store,input)
-  if(unanswered&&found&&!found.said)throw new Refusal(`Whether the person of request ${String(input.requestId)} told this company not to write to them is not known: ${unanswered}. Nothing was sent, and the request can be sent later`)
+  if(unanswered&&found&&!found.said)return {code:'relay',says:`Whether ${who[0].toLowerCase()+who.slice(1)} told this company not to write to them is not known: ${unanswered}. Nothing was sent, and the request can be sent later`}
  }
- if(found?.said)throw new Refusal(`The person of request ${String(input.requestId)} told this company not to write to them, ${whereAndWhen(found.said)}. Nothing was sent. ${leaveOut}`)
- if(found&&await erasedAddress(store.db,spellings(found.contact)))throw new Refusal(`${wasErased} Nothing was sent. ${leaveOut}`)
+ if(found?.said)return {code:'no_mail_wanted',says:`${who} told this company not to write to them, ${whereAndWhen(found.said)}. Nothing was sent. ${leaveOut}`}
+ if(found&&await erasedAddress(store.db,spellings(found.contact)))return {code:'erased',says:`${wasErased} Nothing was sent. ${leaveOut}`}
+ return null
+}
+export async function refuseStopped(...of:Parameters<typeof heldLetter>){
+ const held=await heldLetter(...of)
+ if(held)throw new Refusal(held.says)
 }
 
 /** Statements that keep these stops. One said on a later day takes the place of the one kept, and is handed on again: the
