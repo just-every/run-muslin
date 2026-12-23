@@ -1,4 +1,4 @@
-import { recordOrigin } from './origin.ts'
+import { recordOrigin,recordVisit } from './origin.ts'
 import {managedTarget,changeLink,managedReceipt,linkState,LinkConflict,type LinkChange} from './managed.ts'
 import {requireViewer,type Viewer} from './viewer.ts'
 import {campaign,publicLink} from './campaign.ts'
@@ -21,6 +21,8 @@ export interface Cut {
 }
 export interface Placement extends Campaign {
  url?:string|null
+ /** Where the placement's own counted link leads. */
+ href?:string
  deliveryId?:string;cutId:string;channel:string;destination:string;controller:string;use:Use;grantIds:string[]
  kind:'managed'|'external'|'download';digest:string
 }
@@ -101,7 +103,9 @@ export function requireDestination(grants:Grant[],destination:string){
  if(grants.some(g=>g.placements&&!g.placements.includes(destination)))
   throw new Refusal('Placement outside the recorded evidence',403)
 }
-export async function preparePlacement(cut:Row<Cut>,attribution:Campaign & {url?:string},kind:Placement['kind'],destination:string,controller:string){
+/** The counted link of a placement that leads somewhere, relative to this installation like a managed url. */
+export const visitLink=(p:{id:string;href?:string})=>p.href?{visitUrl:'/share/'+p.id+'/go'}:{}
+export async function preparePlacement(cut:Row<Cut>,attribution:Campaign & {url?:string;href?:string},kind:Placement['kind'],destination:string,controller:string){
  const record:Placement={cutId:cut.id,kind,destination,controller,channel:cut.use.channel,use:cut.use,grantIds:cut.grantIds,digest:cut.digest,...attribution}
  // Keep pre-campaign identities intact. Two copies at the same desk can have different URLs.
  const identity=[cut.id,kind,destination,controller,...(Object.keys(attribution).length?[attribution]:[])]
@@ -121,7 +125,8 @@ export async function place(store:Store,input:Input,kind:Placement['kind']){
  }
  if(kind==='download'&&([destination,controller].some(s=>s.includes('/'))||!grants.length||grants.some(g=>!g.handoffs?.includes(destination+'/'+controller))))
   throw new Refusal('No permission for this destination and recipient',403)
- const attribution={...campaign(input),...(kind==='external'&&input.url!==undefined&&{url:publicLink(input,'url')})}
+ const attribution={...campaign(input),...(kind==='external'&&input.url!==undefined&&{url:publicLink(input,'url')}),
+  ...(kind!=='download'&&input.href!=null&&{href:publicLink(input,'href')})}
  const {id,record}=await preparePlacement(cut,attribution,kind,destination,controller)
  // A copy recorded before it had an address keeps its first ID, so the same copy with its address is that record.
  const statement=kind==='external'
@@ -133,14 +138,14 @@ export async function place(store:Store,input:Input,kind:Placement['kind']){
   const state=await linkState(store,id)
   if(state.removed)throw new Refusal('Managed link permanently removed',410)
   if(state.latest&&state.latest.cutId!==p.cutId)throw new LinkConflict(state.revision)
-  return {...p,revision:state.revision,url:'/share/'+id}
+  return {...p,revision:state.revision,url:'/share/'+id,...visitLink(p)}
  }
  const known=await statement.first<{id:string}>()
  if(known)return existing(known.id)
  try{
   const saved=await store.save('placement',record,cut.use.assetIds,undefined,id)
-  if(kind==='managed')await recordOrigin(store,id,1,'publish',saved.createdAt)
-  return kind==='managed'?{...saved,revision:1,url:'/share/'+id}:saved
+  if(kind==='managed'||saved.href)await recordOrigin(store,id,1,'publish',saved.createdAt)
+  return kind==='managed'?{...saved,revision:1,url:'/share/'+id,...visitLink(saved)}:saved
  }catch(error){
   const made=await statement.first<{id:string}>()
   if(made)return existing(made.id)
@@ -224,11 +229,24 @@ export async function trace(store:Store,assetId?:string){
   return {...p,status,removal,receipt:handoff?.receipt,evidence:evidence?.evidence??delivery?.removal?.receipt?.receiptId,
    ...(delivery&&{...links(delivery),issue:delivery.issue,removalReceipt:delivery.removal?.receipt}),
    ...(request&&{request:{text:request.request,at:request.createdAt}}),
-   ...(results.has(p.id)&&{results:results.get(p.id)!.map(({source,observedAt,counts,createdAt})=>({source,observedAt,counts,recordedAt:createdAt}))}),reasons:check?.reasons??[],url:url??null,
+   ...(results.has(p.id)&&{results:results.get(p.id)!.map(({source,observedAt,counts,createdAt})=>({source,observedAt,counts,recordedAt:createdAt}))}),reasons:check?.reasons??[],url:url??null,...visitLink(p),
    ...(delivery?.manifest.campaignId&&{campaignId:delivery.manifest.campaignId}),
    ...(delivery?.manifest.utm&&{utm:delivery.manifest.utm}),
    ...(delivery?.manifest.cta&&{ctaUrl:delivery.manifest.cta.url})}
  })
+}
+/** Send a visitor on to where this placement leads and count the visit. It closes with the placement's permission. */
+export async function follow(store:Store,id:string,who:Viewer,request:Request){
+ const p=await store.get<Placement>('placement',id)
+ if(!p.href)throw new Refusal('Unavailable',410)
+ const state=await linkState(store,id)
+ if(state.removed)throw new Refusal('Unavailable',410)
+ const cut=await current(store,state.latest?.cutId??p.cutId)
+ // An outside copy is published by whoever runs that place, so only a managed link answers for its viewer here.
+ if(p.kind==='managed')requireViewer(cut.use,who)
+ if(request.method==='GET'&&!who.editor)await recordVisit(store,id,state.revision)
+ return new Response(null,{status:302,headers:{location:p.href,'cache-control':'private, no-store, max-age=0','cdn-cache-control':'no-store',
+  'referrer-policy':'no-referrer','x-content-type-options':'nosniff'}})
 }
 export async function share(store:Store,id:string,who:Viewer,request?:Request){
  const p=await store.get<Placement>('placement',id)
@@ -247,9 +265,11 @@ export async function share(store:Store,id:string,who:Viewer,request?:Request){
   if(checked.revision!==state.revision){state=checked;continue}
   const etag='"'+cut.digest+'"'
   const match=request?.headers.get('If-None-Match')?.split(',').some(tag=>tag.trim()==='*'||tag.trim().replace(/^W\//,'')===etag)
-  const response=new Response(match?null:bytes,{status:match?304:200,headers:{
+  // A picture anyone may open can stand in the company's own page. One for signed-in editors stays here.
+  const anyone=cut.use.audience.toLowerCase()==='public'
+  const response=new Response(match||request?.method==='HEAD'?null:bytes,{status:match?304:200,headers:{
    etag,'content-type':cut.mime??'image/png','cache-control':'private, no-store, max-age=0','cdn-cache-control':'no-store',
-   'cross-origin-resource-policy':'same-origin','content-security-policy':"frame-ancestors 'self'; default-src 'none'; media-src data:; style-src 'unsafe-inline'; sandbox",
+   'cross-origin-resource-policy':anyone?'cross-origin':'same-origin','content-security-policy':"frame-ancestors 'self'; default-src 'none'; media-src data:; style-src 'unsafe-inline'; sandbox",
    'x-content-type-options':'nosniff','referrer-policy':'no-referrer'
   }})
   if(request?.method==='GET'&&!who.editor)await recordOrigin(store,id,checked.revision,match?304:200)

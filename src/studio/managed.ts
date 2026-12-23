@@ -1,5 +1,5 @@
 import { recordOrigin } from './origin.ts'
-import type { Cut, Placement } from './cuts.ts'
+import { visitLink, type Cut, type Placement } from './cuts.ts'
 import { evaluate, type Grant, type Use } from './rights/index.ts'
 import { instant } from './rights/grant.ts'
 import { permissions, requireUse } from './permissions.ts'
@@ -89,8 +89,9 @@ export async function managedTarget(store: Store, input: Input) {
       input.controller !== undefined && input.controller !== p.controller ||
       tags.campaignId !== undefined && tags.campaignId !== p.campaignId ||
       tags.utm !== undefined && JSON.stringify(tags.utm) !== JSON.stringify(p.utm) ||
+      input.href != null && input.href !== p.href ||
       input.url !== undefined || input.deliveryId !== undefined || input.grantId !== undefined)
-    throw new Refusal('Keep the managed destination, controller, URL and campaign unchanged')
+    throw new Refusal('Keep the managed destination, controller, URL, href and campaign unchanged')
   if (await store.db.prepare(`SELECT 1 FROM studio_records t, json_each(t.body,'$.parts') part
     WHERE t.kind='tour' AND part.value=? LIMIT 1`).bind(id).first())
     throw new Refusal('Publish a new walkthrough to change its steps')
@@ -137,6 +138,6 @@ export async function changeLink(store: Store, target: Awaited<ReturnType<typeof
     throw new Refusal('The placement or its rights changed. Check placement.find before retrying.', 409)
   }
   await recordOrigin(store, p.id, change.revision, 'publish', at)
-  return { ...p, ...change, url: '/share/' + p.id, previousCutId: old.id, previousDigest: old.digest,
+  return { ...p, ...change, url: '/share/' + p.id, ...visitLink(p), previousCutId: old.id, previousDigest: old.digest,
     changedAt: at, changedBy: store.actor }
 }

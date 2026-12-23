@@ -6,7 +6,7 @@ import {Store,json,Refusal,field,type Input} from './store.ts'
 import {run,placeForUse,studioView} from './actions.ts'
 import type {Use} from './rights/index.ts'
 import {privateStudioSource} from './permissions.ts'
-import {current,share,renderJob} from './cuts.ts'
+import {current,follow,share,renderJob} from './cuts.ts'
 import {admit} from './admission.ts'
 import {handoff} from './handoff.ts'
 import {observedTake,observedRender} from './runner-receipt.ts'
@@ -83,10 +83,11 @@ export async function studioResponse(request:Request,bindings:Bindings):Promise<
  const {pathname:path}=new URL(request.url)
  bindProofMedia(env.DB,privateFiles(env.DB))
  const tour=/^\/share\/([a-f0-9-]{36})(?:\/media\/(\d+))?$/.exec(path)
- const shared=/^\/share\/([0-9a-f]{40})$/.exec(path)
+ const shared=/^\/share\/([0-9a-f]{40})(\/go)?$/.exec(path)
  try{
   if(tour)return await tourResponse(new Store(env.DB,'public'),request,tour[1],await viewer(env,request),tour[2])
-  if(shared&&request.method==='GET')return await share(new Store(env.DB,'public'),shared[1],await viewer(env,request),request)
+  if(shared?.[2]&&['GET','HEAD'].includes(request.method))return await follow(new Store(env.DB,'public'),shared[1],await viewer(env,request),request)
+  if(shared&&!shared[2]&&['GET','HEAD'].includes(request.method))return await share(new Store(env.DB,'public'),shared[1],await viewer(env,request),request)
   if(path.startsWith('/contribute/')){
    if(new URL(request.url).origin!==env.AUTH_ORIGIN)return json({error:'Invalid participant origin'},403)
    return await participant(request,env.DB,env.AUTH_ORIGIN)

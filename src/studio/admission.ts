@@ -1,4 +1,4 @@
-import { originDelivery } from './origin.ts'
+import { linkVisits,originDelivery } from './origin.ts'
 import {ToolRefusal} from '../modules/agent-door/index.ts'
 import {agentAdmission,listsErasure,type Inspection,type NativeReceipt,type StudioEvent} from './agent/index.ts'
 import {agentResult,checkRelatedRead,checkCut,checkSavedReceipt,safeResult} from './agent/evidence.ts'
@@ -88,8 +88,9 @@ async function resource(store:Store,input:Input,scopes:readonly string[]){
  if(kind==='source')return (await search(store.db)).find(a=>a.id===id)??null
  if(kind==='grant')return (await permissions(store)).find(g=>g.id===id)??null
  if(kind==='placement'){
-  const placement=(await trace(store)).find(p=>p.id===id)
-  if(!placement)return null
+  const found=(await trace(store)).find(p=>p.id===id)
+  if(!found)return null
+  const placement=found.visitUrl?{...found,visits:(await linkVisits(store,[id])).get(id)}:found
   if(placement.kind!=='managed'||!('revision' in placement)||typeof placement.revision!=='number')return placement
   return {...placement,originDelivery:(await originDelivery(store,[{id,revision:placement.revision}])).get(id)}
  }
