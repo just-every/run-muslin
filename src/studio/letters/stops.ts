@@ -33,11 +33,12 @@ async function stopOfSend(store:Store,input:Input){
 export const whereAndWhen=({at,said_to}:Said)=>`on ${at.slice(0,10)}. ${said_to?`Where they said it: ${said_to.replace(/\.$/,'')}`:'Where they said it is not kept here any more'}`
 const leaveOut='Do not write to them with another tool either.'
 /** Every mail Muslin writes to a customer is its own idea, so a stop ends all of them, for agents and for people. */
-export async function refuseStopped(store:Store,input:Input,ask?:(contact:string)=>Promise<void>){
+export async function refuseStopped(store:Store,input:Input,ask?:(contact:string)=>Promise<string|undefined>){
  let found=await stopOfSend(store,input)
  if(found&&!found.said&&ask){
-  await ask(found.contact)
+  const unanswered=await ask(found.contact)
   found=await stopOfSend(store,input)
+  if(unanswered&&found&&!found.said)throw new Refusal(`Whether the person of request ${String(input.requestId)} told this company not to write to them is not known: ${unanswered}. Nothing was sent, and the request can be sent later`)
  }
  if(found?.said)throw new Refusal(`The person of request ${String(input.requestId)} told this company not to write to them, ${whereAndWhen(found.said)}. Nothing was sent. ${leaveOut}`)
 }

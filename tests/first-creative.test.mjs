@@ -419,6 +419,8 @@ test('a sign-in link says it was asked for, reaches the owner once and a request
   const { request, tool, upgradeSchema, allowCustomerMail } = await fixture(t, ['studio:proof', 'studio:contact'], undefined, {
     bindings: { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: relayUrl, MAIL_FROM: 'stories@example.test', MAIL_API_KEY: 'synthetic' },
     async fetch(call) {
+      // Asked before the request to the customer leaves: nobody said stop.
+      if (call.url === 'https://relay.example.test/outside/status') return Response.json({ opted_out: [] })
       assert.equal(call.url, relayUrl)
       const mail = await call.json()
       posts.push(mail)
@@ -475,8 +477,8 @@ test('a person who told any tool of the company to stop gets no request, whateve
   const stops = stopCalls(f, () => f.issue('stops:read stops:write', false, { consent: crypto.randomUUID() }))
   const [queued, gone, page, free] = [await f.ask('queued'), await f.ask('gone'), await f.ask('page'), await f.ask('free')]
   const shop = { email: 'Queued <QUEUED@Example.TEST>', at: '2026-03-31', said_to: 'The shop, order 12' }
-  assert.deepEqual(await stops('take', { stops: [shop, { ...shop, email: 'gone@example.test' }, { ...shop, email: 'nobody' }] }),
-    { taken: 2, already: 0, newer_yes: [], unreadable: [{ row: 2, why: 'address' }] })
+  assert.deepEqual(await stops('take', { stops: [shop, { ...shop, email: 'gone@example.test' }, { ...shop, email: 'nobody' }, { ...shop, at: '2026-02-31T10:00:00Z' }] }),
+    { taken: 2, already: 0, newer_yes: [], unreadable: [{ row: 2, why: 'address' }, { row: 3, why: 'day' }] })
   // The same again, or later with other words, changes nothing.
   assert.equal((await stops('take', { stops: [{ ...shop, at: '2026-05-01', said_to: 'Elsewhere' }] })).already, 1)
   const first = await stops('read', {})
@@ -529,11 +531,13 @@ test('a person who told any tool of the company to stop gets no request, whateve
 test('through the company’s mail relay a request is a letter, and stops go both ways', async t => {
   const base = 'https://relay.example.test/api/managed-mail/', known = { asked: '2026-04-02T10:00:00.000Z' }
   const told = [], letters = []
+  let trouble
   const f = await fixture(t, ['studio:proof', 'studio:contact', 'stops:read', 'stops:write'], undefined, {
     bindings: { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: base + 'send', MAIL_FROM: 'stories@example.test', MAIL_API_KEY: 'synthetic' },
     async fetch(call) {
       const body = await call.json(), path = call.url.slice(base.length)
       if (path === 'outside/status') {
+        if (trouble) return trouble()
         const opted_out = body.emails.filter(email => known[email.split('@')[0]])
         return Response.json({ opted_out, opt_outs: opted_out.map(email => ({ email, at: known[email.split('@')[0]] })) })
       }
@@ -558,6 +562,19 @@ test('through the company’s mail relay a request is a letter, and stops go bot
   // Told to another tool, so the letter never leaves here.
   assert.match((await send('asked', 'studio_refused')).reason, /on 2026-04-02\. Where they said it: The company’s mail relay/)
   assert.equal(letters.length, 1)
+  // While the relay cannot say whether somebody stopped, nothing leaves. The same request goes once it can.
+  for (const [name, answer, why] of [['down', () => new Response(null, { status: 503 }), /did not answer/],
+    ['key', () => new Response(null, { status: 401 }), /no longer accepts this installation’s key/],
+    ['busy', () => new Response(null, { status: 429, headers: { 'Retry-After': '120' } }), /asked to wait for 120 seconds/],
+    ['old', () => new Response(null, { status: 404 }), /cannot be asked/]]) {
+    trouble = answer
+    const { reason } = await send(name, 'studio_refused')
+    assert.match(reason, why)
+    assert.match(reason, /Nothing was sent/)
+  }
+  trouble = undefined
+  assert.equal(letters.length, 1)
+  assert.equal((await send('down')).state, 'sent')
   // Refused by the relay itself: a complaint is a stop, a switch that is off is not.
   const complained = await send('complained'), off = await send('off')
   assert.deepEqual([complained.state, off.state], ['not_sent', 'not_sent'])

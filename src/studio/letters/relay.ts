@@ -3,7 +3,7 @@ import type {Bindings} from '../../auth.server.ts'
 import {createMailSender} from '../../modules/mail/index.mjs'
 import type {outgoing} from '../outgoing.ts'
 import {hash} from '../store.ts'
-import {RELAY_STOPS,relayStops,stopTime,STOPS_AT_ONCE} from './company-stops.ts'
+import {RELAY_STOPS,relayStops,stopTime,STOPS_AT_ONCE,type RelayProblem} from './company-stops.ts'
 import {hearStops,letterAddresses} from './stops.ts'
 
 const relaySaid='The company’s mail relay'
@@ -29,12 +29,14 @@ export async function tellStops(env:Bindings){
  }
 }
 
-/** Keeps what the relay knows of this person. Without an answer the relay still refuses the letter itself. */
-export async function askRelay(env:Bindings,contact:string){
+const problems:Record<RelayProblem['problem'],string>={unreachable:'did not answer',wait:'asked to wait',
+ key:'no longer accepts this installation’s key. The owner checks the mail connection',absent:'cannot be asked with these mail settings. The owner checks the mail connection'}
+/** Keeps what the relay knows of this person. Without an answer it returns why, and the letter waits: silence is no permission. */
+export async function askRelay(env:Bindings,contact:string):Promise<string|undefined>{
  const relay=companyRelay(env),emails=letterAddresses(contact)
  if(!relay||!emails.length)return
  const answer=await relay.ask(emails)
- if('problem' in answer)return
+ if('problem' in answer)return `the company’s mail relay ${problems[answer.problem]}${answer.seconds?` for ${answer.seconds} seconds`:''}`
  const now=Date.now()
  await hearStops(env.DB,[...answer.stopped].map(([email,at])=>({email,at:stopTime(at,now)??new Date(now).toISOString(),said_to:relaySaid})),'relay')
 }
