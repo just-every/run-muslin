@@ -140,6 +140,13 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
   async function upgradeSchema(from = upgrade, until = '9999') {
     for (const file of migrations.filter(file => file >= from && file < until)) await migrate(file)
   }
+  /** The owner says in their policy that agents may write to customers. Without it the first mail of each kind waits for them. */
+  async function allowCustomerMail() {
+    const document = autonomousPolicy()
+    document.rules.push({ id: 'customer-mail', class: 'external', do: 'autonomous' })
+    const response = await request('/agents/api/policy', { method: 'PUT', headers: { Cookie: await sessionFor('owner-native') }, body: { document, revision: 1 } })
+    assert.equal(response.status, 200)
+  }
   async function native(action, body) {
     const response = await request('/api/studio/' + action, { body, headers: { Cookie: cookie } })
     assert.equal(response.status, 200, action)
@@ -207,7 +214,16 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       assert.equal((await request('/api/rer/agent-access/revoke', { body: { revocation } })).status, 200)
     }
     const proposal = (source, options) => policyEnvelope(business, JSON.parse(source), options, source)
-    return Object.assign(issue, { adopt, renew, retire, settings, trustSettings, proposal })
+    /** Business reads what waits for the owner here, or the lasting yeses they gave, to show it on their Today. */
+    async function pull(name, claims = {}) {
+      const iat = Math.floor(now() / 1000)
+      const signed = await signJws(keys.privateKey, signer.kid, `rer-${name}+jwt`, { v: 1, iss: signer.issuer, aud: origin, sub: signer.installationId,
+        business: business.business, owner: business.person.sub, jti: crypto.randomUUID(), iat, exp: iat + 60, ...claims })
+      const response = await request('/api/rer/' + name, { body: { pull: signed }, headers: { 'Rer-Business-Today': 'v1',
+        'Rer-Native-Approval-Owner-Authority': 'v1', 'Rer-Native-Approval-Policy-Change': 'v1' } })
+      return { status: response.status, ...await response.json() }
+    }
+    return Object.assign(issue, { adopt, renew, retire, settings, trustSettings, proposal, pull })
   }
   async function checkRetainedResults() {
     const { results } = await db.prepare(`
@@ -223,7 +239,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       readStatus: payload => tool('job.status', payload) }, task, folder, new AbortController())
   }
   const scheduled = async () => (await worker.getWorker()).scheduled({ scheduledTime: new Date(), cron: '*/15 * * * *' })
-  return { scheduled, superviseRender, storage: () => db, cookie, sessionFor, start, checkRetainedResults, request, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
+  return { scheduled, superviseRender, storage: () => db, cookie, sessionFor, start, checkRetainedResults, request, allowCustomerMail, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
 }
 
 export async function swatch(tool, terms = {}, green = 127) {

@@ -143,6 +143,20 @@ test("dispatch checks the exact reserved packet after revocation and expiry", as
   }
 })
 
+test("a lasting yes taken back first stops the reservation and the dispatch", async () => {
+  await db.prepare("CREATE TABLE test_yes (id TEXT PRIMARY KEY)").run()
+  const standing = { sql: "EXISTS(SELECT 1 FROM test_yes WHERE id=?)", values: ["yes"], standing: "yes" }
+  const { requestId, linkId, packetSha256 } = await operate("proof.request.prepare", specification("lasting"))
+  const send = () => proof(db, actor, "proof.request.send", { requestId, linkId, key: "lasting", intent: "initial", transport: "synthetic-transport" }, origin, actor, standing)
+  await assert.rejects(send(), { status: 409, message: /taken back/ })
+  assert.equal((await operate("proof.request.status", { requestId })).state, "prepared")
+  await db.prepare("INSERT INTO test_yes VALUES('yes')").run()
+  const { attemptId } = await send()
+  assert.ok(await dispatchable(db, actor, attemptId, packetSha256, standing))
+  await db.prepare("DELETE FROM test_yes").run()
+  assert.equal(await dispatchable(db, actor, attemptId, packetSha256, standing), false)
+})
+
 test("scoped packet, dropped transport acknowledgement, private recording, terms and withdrawal", async t => {
   const prepared = await proof(db, actor, "proof.request.prepare", specification("intake"), origin, "Sample Company")
   const { requestId, linkId, packet, packetSha256 } = prepared

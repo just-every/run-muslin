@@ -45,6 +45,8 @@ const f = await fixture({ after: work => cleanup.push(work) }, [], resolve(proce
   },
 })
 await f.upgradeSchema()
+// The owner's policy lets the agent write to customers. Otherwise the first message of each kind waits for them.
+await f.allowCustomerMail()
 await f.storage().prepare("UPDATE oa_operators SET display_name='Fennmoor Saunas' WHERE role='owner'").run()
 
 // ---- The agent's side of the door

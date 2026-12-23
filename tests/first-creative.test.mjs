@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PNG } from 'pngjs'
-import { heldPolicy } from './agent-crypto.mjs'
+import { autonomousPolicy, heldPolicy } from './agent-crypto.mjs'
 import { DAY, heldMail, meta } from './held-mail.mjs'
 import { fixture, origin, sha } from './studio-worker.mjs'
 
@@ -67,7 +67,7 @@ test('an agent takes one product capture to two live versions and compares their
 test('an agent asks a customer for a story, places it and sees when the customer withdrew', async t => {
   const mail = []
   let lost = false
-  const { request, tool, storage, upgradeSchema } = await fixture(t, ['studio:proof', 'studio:contact', 'studio:evidence:status',
+  const { request, tool, storage, upgradeSchema, allowCustomerMail } = await fixture(t, ['studio:proof', 'studio:contact', 'studio:evidence:status',
     'studio:evidence:response', 'studio:evidence:rights'], undefined, {
     bindings: { MAIL_PROVIDER: 'resend', MAIL_FROM: 'stories@example.test', MAIL_API_KEY: 'synthetic' },
     async fetch(call) {
@@ -77,6 +77,7 @@ test('an agent asks a customer for a story, places it and sees when the customer
     },
   })
   await upgradeSchema()
+  await allowCustomerMail()
   const name = 'Synthetic customer', disclosure = 'No payment.'
   const use = { purpose: 'Launch', channel: 'website', territory: 'Worldwide', audience: 'Public' }
   const ask = (key, publisher, contact = 'customer@example.test') => tool('proof.request.prepare', { key, participant: { name, contact }, prompts: ['What changed?'],
@@ -183,6 +184,80 @@ test('a person has 30 days to say yes to a customer mail, and one yes sends it o
   assert.equal(f.sent, 3)
 })
 
+test('the first mail of a kind waits on the owner\'s Today, and a lasting yes lets later ones go until it ends', async t => {
+  const f = await heldMail(t, ['no', 'one', 'two', 'three', 'paused', 'stopped', 'four'], autonomousPolicy())
+  const FIRST = 'muslin.request.first', FOLLOW = 'muslin.request.follow-up'
+  const listed = async () => {
+    const { tools } = (await f.rpc(await f.bearer(), 'tools/list')).result
+    const kinds = tools.find(tool => tool.name === 'muslin.proof.request.send')._meta['com.runeditrun/standing']
+    return Object.fromEntries(kinds.map(kind => [kind.surface, kind.yes]))
+  }
+  const today = ({ request: { arguments: asked } }) => f.issue.pull('native-approval-read', { manager: asked.actor, approval: asked.id, decision: asked.decision })
+  const yeses = async () => (await f.issue.pull('standing-approvals-read')).standing
+  const code = reply => meta(reply, 'error').code
+
+  // The policy lets every call run and says nothing about customers, so the agent reads that the first one waits.
+  assert.deepEqual(await listed(), { [FIRST]: 'needed', [FOLLOW]: 'needed', 'muslin.request.review': 'needed' })
+  const no = await f.ask('no'), one = await f.ask('one')
+  assert.equal(one.request.tool, 'native_approval.reference')
+  assert.doesNotMatch(JSON.stringify(one.request), /Synthetic customer|example\.test|What changed/)
+  // The owner's Business reads whom it is for and the mail itself. The customer's private link is not in it.
+  const shown = await today(one)
+  assert.deepEqual([shown.status, shown.state, shown.standing, shown.ask.subject, shown.ask.to], [200, 'pending', true, 'Synthetic customer', ['one@example.test']])
+  assert.match(shown.ask.text, /^Subject: .+\n\n.*\[their private link\]/s)
+  assert.match(shown.ask.allows, /request for their story/)
+  const page = await f.page('/agents/approvals/' + one.id)
+  assert.ok(page.includes('one@example.test') && page.includes('value="standing"'))
+  const { packet } = await f.storage().prepare('SELECT packet FROM proof_links WHERE id=?').bind(f.prepared.one.linkId).first()
+  const secret = new URL(JSON.parse(packet).url).hash.slice(1)
+  assert.ok(secret.length > 20)
+  const held = await f.storage().prepare('SELECT saved FROM agent_door_approvals WHERE id=?').bind(one.id).first('saved')
+  for (const text of [JSON.stringify(shown), page, held]) assert.ok(!text.includes(secret))
+
+  // A no sends nothing. A lasting yes sends this one, and the next customer's goes without asking.
+  assert.equal((await no.reject()).state, 'rejected')
+  assert.deepEqual([f.sent, (await today(no)).state, await yeses()], [0, 'rejected', []])
+  assert.equal((await one.approve({ yes: 'standing' })).state, 'executed')
+  assert.deepEqual([(await today(one)).state, f.mailed('one')], ['executed', 1])
+  const [lasting, ...others] = await yeses()
+  assert.deepEqual([lasting.surface, lasting.in_force, others], [FIRST, true, []])
+  assert.ok((await f.page('/agents')).includes(`data-standing-id="${lasting.id}"`))
+  assert.equal(meta(await f.send('two'), 'receipt').yes, 'standing')
+  assert.equal(f.mailed('two'), 1)
+  // Writing again is another kind.
+  assert.deepEqual([(await listed())[FIRST], (await listed())[FOLLOW]], ['standing', 'needed'])
+  const chase = await f.ask('two', undefined, { key: 'chase', intent: 'follow_up' })
+  assert.match((await today(chase)).ask.allows, /email a customer again/)
+  assert.equal((await chase.approve({ yes: 'once' })).state, 'executed')
+  assert.deepEqual([f.mailed('two'), (await yeses()).length], [2, 1])
+  await f.ask('one', undefined, { key: 'chase', intent: 'follow_up' })
+
+  // Pause and Stop win over it.
+  await f.person('pause', { paused: true })
+  assert.equal(code(await f.send('paused')), 'agents_paused')
+  assert.equal((await yeses())[0].in_force, false)
+  await f.person('pause', { paused: false })
+  await f.storage().prepare('UPDATE bs_settings SET stopped=1').run()
+  assert.equal((await f.send('stopped')).status, 401)
+  await f.storage().prepare('UPDATE bs_settings SET stopped=0').run()
+  assert.equal(f.mailed('paused') + f.mailed('stopped'), 0)
+  assert.equal(meta(await f.send('three'), 'receipt').yes, 'standing')
+  // Taken back, the next one waits again.
+  assert.equal((await f.person(`standing/${lasting.id}/take-back`, {})).standing.in_force, false)
+  assert.deepEqual([await yeses(), (await listed())[FIRST]], [[], 'needed'])
+  const four = await f.ask('four')
+  assert.equal((await today(four)).state, 'pending')
+  assert.equal(f.mailed('four'), 0)
+
+  // Erasing a customer removes the held mail with their name and address. The owner's yes named nobody and stays.
+  assert.equal((await f.native('proof.erase', { requestId: f.prepared.four.requestId })).erased, true)
+  assert.equal((await today(four)).status, 404)
+  const kept = (await f.storage().prepare(`SELECT json_array(saved,result) AS row FROM agent_door_approvals UNION ALL SELECT json_array(row,evidence) FROM agent_door_audit
+    UNION ALL SELECT event FROM agent_door_events UNION ALL SELECT json_array(id,owner,native_owner,surface,rule,classes) FROM agent_door_standing_approvals`).all()).results
+  assert.ok(!JSON.stringify(kept).includes('four@example.test') && !JSON.stringify(kept).includes(f.prepared.four.requestId))
+  assert.equal(await f.storage().prepare('SELECT count(*) AS n FROM agent_door_standing_approvals').first('n'), 1)
+})
+
 test('a No, withdrawn access, a new ban, unpairing and Stop each end a waiting customer mail', async t => {
   const f = await heldMail(t, ['no', 'key', 'consent', 'agent', 'blocked', 'unpaired'])
   const keyExp = Math.floor(f.now() / 1000) + 300
@@ -263,7 +338,7 @@ test('a sign-in link says it was asked for, reaches the owner once and a request
   const relayUrl = 'https://relay.example.test/send', owner = 'owner@example.test'
   const posts = [], delivered = []
   let relay
-  const { request, tool, upgradeSchema } = await fixture(t, ['studio:proof', 'studio:contact'], undefined, {
+  const { request, tool, upgradeSchema, allowCustomerMail } = await fixture(t, ['studio:proof', 'studio:contact'], undefined, {
     bindings: { MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: relayUrl, MAIL_FROM: 'stories@example.test', MAIL_API_KEY: 'synthetic' },
     async fetch(call) {
       assert.equal(call.url, relayUrl)
@@ -278,6 +353,7 @@ test('a sign-in link says it was asked for, reaches the owner once and a request
     },
   })
   await upgradeSchema()
+  await allowCustomerMail()
   const signIn = async (kind, status = 202) => {
     relay = kind
     posts.length = delivered.length = 0
