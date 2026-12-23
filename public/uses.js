@@ -4,7 +4,8 @@ import {after,dayOf,places,when} from './dates.js'
 import {audienceChoice,linkField} from './audience.js'
 import {fileCopies} from './file-copies.js'
 
-const most=8,kept=['publisher','purpose']
+const most=8
+export const nameLabel='Name to show beside their words',besideLabel='To be said beside it, such as a gift or a discount'
 /** What the customer reads and says yes to, until the owner writes it in their own way. */
 const words={website:'You may show my words on your website.',organic:'You may show my words in your posts, for example on social media. Ads are not included.',paid:'You may show my words in ads you pay for.'}
 
@@ -22,6 +23,9 @@ function distinct(channels){
 /** The uses one request asks for. The customer ticks each of them alone. `from` are the uses of a request to start from. */
 export function uses(changed,from=[]){
  const list=el('div','','uses'),cards=[]
+ // One name and one sentence stand for all uses, unless the request to start from had several. Then each use has its own.
+ const apart=['attribution','disclosure'].some(name=>from.some(({scope})=>scope[name]!==from[0].scope[name]))
+ const kept=['publisher','purpose',...apart?['attribution','disclosure']:[]]
  let made=0
  const add=button('Add another use',()=>{const card=append(cards.at(-1));changed(card.inputs.channel)})
  function count(){
@@ -55,6 +59,10 @@ export function uses(changed,from=[]){
   field('language','What they read and say yes to',language)
   field('publisher','Shown by',el('input'))
   field('purpose','What for',el('input'))
+  if(apart){
+   field('attribution',nameLabel,el('input'))
+   field('disclosure',besideLabel+' (optional)',el('input'),true)
+  }
   inputs.publisher.value=companyName()
   for(const name of kept)inputs[name].value=scope?.[name]??before?.inputs[name].value??inputs[name].value
   const audience=audienceChoice(id,changed,scope?.audience??before?.audience.value()),
@@ -122,5 +130,5 @@ export function uses(changed,from=[]){
   const ids=distinct(cards.map(({inputs})=>inputs.channel.value))
   return cards.map((card,i)=>({id:ids[i],language:card.inputs.language.value,scope:{...shared,...terms(card)}}))
  }
- return {list,first:cards[0].inputs.channel.name,choices}
+ return {list,first:cards[0].inputs.channel.name,choices,apart}
 }
