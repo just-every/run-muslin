@@ -53,15 +53,15 @@ export function contributionPage(nonce: string, company: string): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Private contribution · ${name}</title>
+<title>A question from ${name}</title>
 <style nonce="${nonce}">${css}</style>
 </head>
 <body>
 <header>${name}</header>
 <main>
   <div class="hero">
-    <h1 id="title">Private contribution</h1>
-    <p id="intro">Open the request to see what was shared with you.</p>
+    <h1 id="title">A question from ${name}</h1>
+    <p id="intro">${name} sent you this private link. Open it to read the question and answer it, or to see what you answered and take it back.</p>
     <button id="open" type="button">Open private request</button>
   </div>
   <output id="status" role="status" aria-live="polite"></output>

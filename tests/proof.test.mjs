@@ -206,6 +206,7 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   assert.match(html, /Open private request/)
   // A customer knows the company, not this product.
   assert.ok(html.includes("<header>Thread &#38; Needle</header>") && !html.includes("Muslin"))
+  assert.ok(html.includes("Thread &#38; Needle sent you this private link."))
   assert.equal((await operate("proof.request.status", base)).state, "sent")
   const firstView = await success(await capability(packet.url, "view"))
   assert.equal(firstView.participant, participantName)
