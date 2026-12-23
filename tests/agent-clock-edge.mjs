@@ -19,8 +19,10 @@ async function arrive(env) {
   const edge = env.DB.fetcher
   if (wrapped.has(edge)) return
   const send = edge.fetch
-  edge.fetch = (url, init) => {
+  edge.fetch = async (url, init) => {
     statements += [].concat(JSON.parse(init.body)).length
+    // A journey can do something between what a run read and the notes it makes of it.
+    if (init.body.includes('INSERT INTO studio_ending_notices')) await env.CLOCK.fetch('http://clock.local/?noting')
     return send.call(edge, url, { ...init,
       body: init.body.replaceAll("unixepoch('subsec')", `(unixepoch('subsec') + ${ahead / 1000})`) })
   }
