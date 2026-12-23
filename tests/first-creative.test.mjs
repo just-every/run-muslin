@@ -147,6 +147,7 @@ test('a person has 30 days to say yes to a customer mail, and one yes sends it o
   const minutes = await f.ask('minutes'), day = await f.ask('day'), month = await f.ask('month'), late = await f.ask('late')
   assert.ok(Math.abs(month.expires - f.now() - 30 * DAY) < 60_000, 'the person has 30 days, not the five minutes of the key')
   assert.equal(f.sent, 0)
+  assert.deepEqual((await f.person('approvals/' + month.id)).approval.summary.recipients, ['month@example.test'])
   // The studio's other work goes on while a person decides.
   await f.native('brief.save', { brand: 'Example', product: 'Swatch', colour: '#691948', audience: 'Public',
     channel: 'website', purpose: 'Launch', claimEvidence: 'Fixture', hook: 'Spring colours', cta: 'See colours' })
@@ -242,7 +243,12 @@ test('a waiting permission call survives other work, and a change to its origina
     return approval.state === 'executed' ? 'executed' : approval.code
   }
   const withdraw = grant => ({ grantId: grant.id, channel: 'website', reason: 'Ended' })
-  const one = await hold('rights.record_evidence', { ...terms, terms: 'Third' }, 'third')
+  const one = await hold('rights.record_evidence', { ...terms, terms: 'Third', cutId: 'old-logo' }, 'third')
+  // The person reads what the yes will do. A field the action ignores never stands in for the record it works on.
+  const { approval: { summary } } = await (await f.request('/agents/api/approvals/' + one, { headers })).json()
+  assert.equal(summary.target.id, assetId)
+  for (const line of ['holder: Example', 'terms: Third', 'audiences: Public']) assert.ok(summary.items.includes(line), line)
+  assert.ok(summary.items.some(item => item.startsWith('The agent also sent') && item.includes('old-logo')))
   const two = await hold('rights.record_evidence', { ...terms, terms: 'Fourth' }, 'fourth')
   const stop = await hold('rights.record_withdrawal', withdraw(first), 'first')
   const also = await hold('rights.record_withdrawal', withdraw(second), 'second')

@@ -91,6 +91,8 @@ Measured on a local Worker and database, with an original of 8,388,608 bytes: 40
 
 A call that needs a yes waits as long as the company's rule says, up to 30 days. It does not end with the key that asked. Read `expires_at` from the held reply, and later repeat the same call with the same `idempotency_key` under any live key of the same agent. That returns the same request and, once it has run, its receipt, which stays with the key for 30 days after completion. A No, Stop, unpairing and a revoked key, agent or consent end the request at once. A policy that now forbids the act stops it at the yes.
 
+The person reads the record the call acts on, each value behind the name of its field, and who a customer request goes to. A field the action does not list is shown as such, so send only the fields that `tools/list` gives. Text a capture types is not shown.
+
 Other work in the studio leaves a waiting request alone. The yes stands on what the call names: if that record, its delivery, or a permission, withdrawal, removal, link change, capture or erasure that concerns it is recorded while the request waits, the yes answers `approval_evidence_changed`. Ask again under a new `idempotency_key`. So two calls that record permissions on one original are best answered one at a time. A withdrawal or a link removal stands on the record it names alone. Leave `expected_revision` out of a call that may wait: with it, the yes still needs the studio at that revision.
 
 - What the request acts on keeps its own lifetime. A customer link lasts 7 days unless `proof.request.prepare` sets `ttlSeconds`, up to 30 days, and nothing is sent on an expired link.

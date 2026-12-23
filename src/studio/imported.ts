@@ -147,14 +147,18 @@ export const forgetImports=(db:D1Database,ids:string[])=>{
   files:(found:string[])=>db.prepare(`DELETE FROM studio_files WHERE digest IN (SELECT value FROM json_each(?)) AND ${unreferenced}`).bind(JSON.stringify(found))}
 }
 
+const sourceIds=(input:Input)=>input.sourceIds==null?null:new Set(list(id,1000)(input.sourceIds,'sourceIds'))
+/** The imported records an undo is about. */
+export async function undoSelection(store:Store,input:Input){
+ const from=product(input.product,'product'),sourceSet=id(input.sourceSet,'sourceSet'),wanted=sourceIds(input)
+ return (await importStates(store)).filter(({source:{source}})=>
+  source.product===from&&source.sourceSet===sourceSet&&(!wanted||wanted.has(source.sourceId)))
+}
 /** Takes an import back. A record that is in use here, or that says no, stays and is named. */
 export async function undoImport(store:Store,input:Input){
  const {product:_product,sourceSet:_set,sourceIds:_ids,...extra}=input
  if(Object.keys(extra).length)throw new Refusal('Send only product, sourceSet and sourceIds. Remove '+Object.keys(extra).join(', '))
- const from=product(input.product,'product'),sourceSet=id(input.sourceSet,'sourceSet')
- const wanted=input.sourceIds==null?null:new Set(list(id,1000)(input.sourceIds,'sourceIds'))
- const states=(await importStates(store)).filter(({source:{source}})=>
-  source.product===from&&source.sourceSet===sourceSet&&(!wanted||wanted.has(source.sourceId)))
+ const wanted=sourceIds(input),states=await undoSelection(store,input)
  const present=new Set(states.map(({source})=>source.source.sourceId))
  // A customer's no must outlive a changed mind about the import.
  const refused=new Set(states.filter(everNo).map(({source})=>source.id))
