@@ -20,6 +20,7 @@ import {DeliveryError,type DeliveryRecord} from './delivery/index.ts'
 import {deliveryLinks} from './delivery/replacement.ts'
 import surface from '../../agent-surface.json' with {type:'json'}
 
+import {mailed,noMail,openWithdrawals} from './withdrawal-notice.ts'
 import {active,paused} from './access.ts'
 export {active,paused}
 function target(input:Input){
@@ -122,7 +123,7 @@ function receipt(action:string,payload:unknown):NativeReceipt{
  const ref=event?.resource??resourceRef({kind:action==='asset.ingest'?'source':action==='brief.save'?'brief':action==='rights.record_evidence'?'grant':'',id})
  return {result,resources:ref?[ref]:[],events:event&&event.resource.id?[event]:[]}
 }
-export async function admit(store:Store,action:string,input:Input,effect:()=>Promise<unknown>,estimate:(input:Input)=>Promise<number>){
+export async function admit(store:Store,action:string,input:Input,effect:()=>Promise<unknown>,estimate:(input:Input)=>Promise<number>,mail=false){
  const agent=agentAdmission(input)
  try{
   await active(store)
@@ -170,6 +171,13 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   if(looking&&(input.captureId||input.planId||input.key))throw new Refusal('Look at one saved version by its jobId')
   const value=await effect()
   const done=receipt(action,await agentResult(store,agent.scopes,action,value))
+  if(['placement.find','proof.request.status'].includes(action)){
+   // What agents read each day starts with what customers withdrew, until every copy is down.
+   const open=await openWithdrawals(store,mail,store.actor)
+   const named=['status','rights'].some(kind=>agent.scopes.includes('studio:evidence:'+kind))
+   done.result={...(open.length&&{openWithdrawals:open.map(({requestId,...item})=>({...(named&&{requestId}),...item}))}),
+    ...done.result,...(action==='proof.request.status'&&{whenWithdrawn:mail?mailed:noMail})}
+  }
   if(original){
    if((done.result.items as unknown[]).length!==1)throw new Refusal('No original you may read has that assetId')
    const {picture,look}=await lookAtOriginal(store,field(input,'assetId'))

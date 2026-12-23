@@ -3,6 +3,7 @@ import { sendDueStudioEvent, studioEventStatement } from './studio/agent/index.t
 import { Store } from './studio/store.ts'
 import { paused } from './studio/admission.ts'
 import { expirePieces } from './studio/parts.ts'
+import { tellOwner } from './studio/withdrawal-notice.ts'
 import { expireReplayCalls } from './modules/agent-door/index.ts'
 import { studioResponse } from './studio/routes'
 import { withDemo } from './modules/demo/index.mjs'
@@ -36,6 +37,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     // Forgetting what is over goes on while agents are paused.
     await expireReplayCalls({options:{db:env.DB},now:Date.now})
     await expirePieces(env.DB,Date.now())
+    await tellOwner(env).catch(error=>console.error('The owner is not told of a withdrawal yet',error))
     if(await paused(store))return
     await containWithdrawn(store)
     if(!env.RER_OWNER_CLAIM_ISSUER)return
@@ -51,7 +53,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
-    const studio = await studioResponse(request, env)
+    const studio = await studioResponse(request, env, work => execution.waitUntil(work))
     if (studio) return rejectedResponse(request,studio)
     const auth = await authResponse(request, env, work => execution.waitUntil(work))
     if (auth) return auth

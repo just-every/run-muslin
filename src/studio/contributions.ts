@@ -5,8 +5,8 @@ import {agentAdmission} from './agent/native.ts'
 import {importedNo,leaveOut,refuseAfterNo,wasErased} from './import-consent.ts'
 import {publisher} from './viewer.ts'
 import type {Use} from './rights/index.ts'
-import {operatorMail} from '../mail.server.mjs'
-import {MailValidationError,type MailSender} from '../modules/mail/index.mjs'
+import {neverLeft,outgoing} from './outgoing.ts'
+import {MailValidationError} from '../modules/mail/index.mjs'
 import {company,type Bindings} from '../auth.server.ts'
 import {Refusal,Store,type Input} from './store.ts'
 
@@ -50,8 +50,8 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  }
  if(action!=='proof.request.send')return perform(action,input)
  if(agentAdmission(input))await refuseAfterNo(store,input)
- const sender=operatorMail(env) as MailSender|undefined
- if(!sender||!env.MAIL_FROM||env.RER_DEMO==='1'||env.AUTH_LOCAL==='true')throw new Refusal('No eligible sender is configured. The packet is still private. The person you work for can copy its link from this request in the studio and send it to the participant themselves')
+ const mail=outgoing(env)
+ if(!mail)throw new Refusal('No eligible sender is configured. The packet is still private. The person you work for can copy its link from this request in the studio and send it to the participant themselves')
  if(await paused(store))throw new Refusal('Sending is paused',403)
  const reservation=await perform(action,{...input,transport:env.MAIL_PROVIDER}) as {attemptId:string;requestId:string;disposition:string;packetSha256:string;packet?:{to:string;subject:string;body:string}}
  const {attemptId,requestId,packet}=reservation
@@ -62,16 +62,15 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
    evidence:'Dispatch stopped before transport. Check Pause, the owner\'s lasting yes, the private link and the current response.'})
  }
  // Only the relay takes a message key. Every other provider refuses the whole message, so nothing would leave.
- const message={deliveryId:attemptId,...env.MAIL_PROVIDER==='rer'&&{messageKey:attemptId},from:env.MAIL_FROM,to:[packet.to],subject:packet.subject,text:packet.body}
+ const message={deliveryId:attemptId,...env.MAIL_PROVIDER==='rer'&&{messageKey:attemptId},from:mail.from,to:[packet.to],subject:packet.subject,text:packet.body}
  let report
- try{report=await sender.send(message)}
+ try{report=await mail.sender.send(message)}
  catch(error){
-  // The sender checks its settings and the message before it contacts anyone. Only a fault in a reply comes later.
-  const unsent=error instanceof MailValidationError&&!/^invalid_(send_result|result_code|provider_message_id|recipient_)/.test(error.code)
+  const unsent=error instanceof MailValidationError&&neverLeft(error.code)
   return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:attemptId,...unsent
    ?{observation:'not_sent',evidence:'Nothing left. The sender refused the message or its settings: '+error.code}
    :{observation:'uncertain',evidence:'No acknowledgement from the configured sender. Verify the original attempt.'}})
  }
  const observation=report.status==='accepted'?'sent':report.status==='rejected'||report.status==='rate_limited'?'not_sent':'uncertain'
- return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:report.providerMessageId??attemptId,observation,actualSender:env.MAIL_FROM,evidence:report.provider+' · '+report.status})
+ return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:report.providerMessageId??attemptId,observation,actualSender:mail.from,evidence:report.provider+' · '+report.status})
 }

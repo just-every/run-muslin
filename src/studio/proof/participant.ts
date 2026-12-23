@@ -101,7 +101,8 @@ async function getOriginal(db: Db, binding: D1Database, link: LinkRow) {
   return readOriginal(binding, unpack<Original>(answer.original))
 }
 
-export async function participant(request: Request, db: D1Database, origin: string): Promise<Response | null> {
+/** `withdrawn` runs once a withdrawal is on record. The customer's answer never depends on it. */
+export async function participant(request: Request, db: D1Database, origin: string, withdrawn?: () => unknown): Promise<Response | null> {
   const url = new URL(request.url)
   if (!url.pathname.startsWith("/contribute/")) return null
   try {
@@ -154,7 +155,9 @@ export async function participant(request: Request, db: D1Database, origin: stri
     }
     if (endpoint === "withdraw") {
       const { payload } = await readBody(request, false)
-      return response(await requestWithdrawal(session, owner, link, payload))
+      const receipt = await requestWithdrawal(session, owner, link, payload)
+      await withdrawn?.()
+      return response(receipt)
     }
     const { payload, file } = await readBody(request, !review)
     if (isClipReview) await readReviewClip(session, review)
