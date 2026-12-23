@@ -11,7 +11,15 @@ export const browser = String.raw`(() => {
   const token = location.hash.slice(1);
   // Keep the capability in this page's address for refresh and receipt readback.
   // Fragments never travel in a request URL.
-  const say = message => { status.textContent = message; };
+  // The message stands under what the person just used and moves with the page, so it covers nothing.
+  const beside = control => {
+    const at = control.closest(".actions, label") || control;
+    if (at.isConnected && at.nextElementSibling !== status) at.after(status);
+  };
+  const say = message => {
+    status.textContent = message;
+    if (message) status.scrollIntoView({ block: "nearest" });
+  };
   const node = (tag, value, className) => {
     const element = document.createElement(tag);
     if (value) element.textContent = value;
@@ -68,17 +76,19 @@ export const browser = String.raw`(() => {
   }
   async function busy(control, fn) {
     control.disabled = true;
+    beside(control);
     say("");
     try { await fn(); } catch (error) { tell(error); }
     finally { control.disabled = false; }
   }
 
+  const date = { year: "numeric", month: "long", day: "numeric" };
+  const day = at => new Date(at).toLocaleDateString([], date);
+  const moment = at => new Date(at).toLocaleString([], { ...date, hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+  const wholeDay = at => new Date(at).toLocaleDateString([], { ...date, timeZone: "UTC" }) + " (UTC)";
+  const midnight = at => at.endsWith("T00:00:00.000Z");
   // A use stops at the moment in endsAt. At midnight UTC that is the end of the day before.
-  const lastDay = at => {
-    const whole = at.endsWith("T00:00:00.000Z");
-    return whole ? new Date(Date.parse(at) - 1).toLocaleDateString([], { dateStyle: "long", timeZone: "UTC" }) + " (UTC)"
-      : new Date(at).toLocaleString([], { dateStyle: "long", timeStyle: "short" });
-  };
+  const lastDay = at => midnight(at) ? wholeDay(Date.parse(at) - 1) : moment(at);
   const editWords = ${JSON.stringify(editWords)};
   const channelWords = ${JSON.stringify(channelWords)};
   const channelWord = channel => Object.hasOwn(channelWords, channel) ? channelWords[channel] : channel;
@@ -87,7 +97,7 @@ export const browser = String.raw`(() => {
     ["How", s.edits.map(edit => editWords[edit]).join(", ")],
     ...(s.handoffs ? [["Copies for", s.handoffs.join(", ")]] : []),
     ["Named as", s.attribution], ...(s.disclosure ? [["Said beside it", s.disclosure]] : []),
-    ["From", s.startsAt ? new Date(s.startsAt).toLocaleString() : "Your yes"],
+    ["From", !s.startsAt ? "Your yes" : midnight(s.startsAt) ? wholeDay(s.startsAt) : moment(s.startsAt)],
     s.endsAt ? ["Last day", lastDay(s.endsAt) + ", or until you take it back"] : ["Until", "You take it back. It has no end date"],
   ];
   function term(heading, language, entries) {
@@ -144,18 +154,22 @@ export const browser = String.raw`(() => {
     item.src = url;
     return item;
   }
-  function recordingButton(section, endpoint, caption, name) {
+  // The link plays what was recorded only as long as it takes an answer. The rest of the receipt stays, so that is said here.
+  function recorded(data, section, endpoint, caption, name) {
+    const until = moment(data.expiresAt);
+    if (!data.mediaAvailable) {
+      section.append(paragraph("This page does not play the recording any more. It did until " + until + ". To hear or see it again, write to " + data.requester + "."));
+      return;
+    }
     const load = button(caption, () => busy(load, async () => {
       const media = playable(await api(endpoint), true);
       media.setAttribute("aria-label", name);
-      media.addEventListener("error", () => say("This recording could not be played in your browser."));
-      section.append(media);
-      load.remove();
+      media.addEventListener("error", () => { beside(media); say("This recording could not be played in your browser."); });
+      box.replaceWith(media);
     }), true);
-    section.append(load);
-  }
-  function originalButton(section, metadata) {
-    recordingButton(section, "original", "Load your recording", metadata.name);
+    const box = node("div", "", "actions");
+    box.append(load);
+    section.append(box, ...(data.response ? [node("p", "This page plays it until " + until + ". Your receipt stays after that.", "detail")] : []));
   }
   function showReview(data, section) {
     const material = data.review.material;
@@ -163,7 +177,7 @@ export const browser = String.raw`(() => {
     if (material.kind === "quote") section.append(node("blockquote", material.quotation, "block"));
     if (material.kind === "clip") {
       section.append(node("p", "From " + material.startMs / 1000 + " to " + material.endMs / 1000 + " seconds."));
-      if (data.mediaAvailable) recordingButton(section, "excerpt", "Load excerpt", "Proposed excerpt");
+      recorded(data, section, "excerpt", "Load excerpt", "Proposed excerpt");
     }
     if (material.kind === "story") {
       section.append(node("h3", material.title), paragraph(material.customer));
@@ -193,17 +207,18 @@ ${recorderScript}
     byId("title").textContent = data.review ? "Review your contribution" : "Your contribution";
     byId("intro").textContent = data.participant + ", this private request is from " + data.requester + ".";
     const grid = node("div", "", "grid");
-    const briefing = card(data.review ? "Material for your review" : "What to talk about");
+    // Once they answered, only what they were asked still matters.
+    const briefing = card(data.review ? "Material for your review" : data.response ? "What you were asked" : "What to talk about");
     if (data.review) showReview(data, briefing);
     else {
       const questions = node("ol");
       for (const prompt of data.prompts) questions.append(node("li", prompt));
       briefing.append(questions);
-      if (data.filmingNotes) briefing.append(node("h3", "Filming notes"), paragraph(data.filmingNotes));
+      if (data.filmingNotes && !data.response) briefing.append(node("h3", "Filming notes"), paragraph(data.filmingNotes));
       if (data.disclosure) briefing.append(node("h3", "Disclosure"), paragraph(data.disclosure));
-      briefing.append(node("p", "You can decline. A positive response is never required.", "detail"));
+      if (!data.response) briefing.append(node("p", "You can decline. A positive response is never required.", "detail"));
     }
-    const by = new Date(data.expiresAt).toLocaleString();
+    const by = moment(data.expiresAt);
     const left = data.response && standing(data), all = data.response && takesAll(data);
     briefing.append(node("p", !data.response ? "Answer by " + by + "." + (data.review && !data.choices.length ? ""
       : " Keep this link. You can send one answer, and later take back what you allowed on the same page.")
@@ -211,6 +226,7 @@ ${recorderScript}
         + (left.over || !all && !left.allowed.length ? "read this receipt again." : over(data) ? "take back everything you sent." : "take back what you allowed.")
         : "Link expires " + by + ".", "detail"));
     grid.append(briefing, data.response ? readback(data) : compose(data));
+    content.before(status);
     content.replaceChildren(...(data.response ? takenBack(data) : []), grid);
   }
 ${responseScript}

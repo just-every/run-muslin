@@ -36,6 +36,7 @@ export const recorderScript = String.raw`
       start.disabled = true;
       mode.disabled = true;
       markRecording(true);
+      beside(start);
       say("");
       try {
         const video = mode.value === "video";
@@ -60,12 +61,13 @@ export const recorderScript = String.raw`
           // What the recorder still holds comes after it stops.
           if (size >= limit - 300_000 && recording.state === "recording") { ended = true; stop(); }
         });
-        recording.addEventListener("error", () => { failed = true; stop(); say("Recording stopped. Try again or upload a file."); });
+        recording.addEventListener("error", () => { failed = true; stop(); beside(start); say("Recording stopped. Try again or upload a file."); });
         recording.addEventListener("stop", () => {
           start.disabled = false;
           mode.disabled = false;
           markRecording(false);
           if (!section.isConnected || failed) return;
+          beside(start);
           if (!size || size > limit) {
             say("That recording could not be used. Record a shorter take or upload a file of up to " + megabytes(limit) + ".");
             return;

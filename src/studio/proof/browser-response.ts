@@ -44,7 +44,7 @@ export const responseScript = String.raw`
           durationMs = Math.max(1, Math.round(preview.duration * 1000));
         }
       });
-      preview.addEventListener("error", () => say("This take could not be previewed in your browser."));
+      preview.addEventListener("error", () => { beside(previewArea); say("This take could not be previewed in your browser."); });
       previewArea.append(preview, button("Remove this take", () => {
         file.value = "";
         selectOriginal(null);
@@ -57,6 +57,7 @@ export const responseScript = String.raw`
           : chosen?.size > limit ? chosen.name + " is " + megabytes(chosen.size) + ", and this page takes up to " + megabytes(limit) + ". It was not added. Choose a shorter one, or record here." : "";
         if (refused) file.value = "";
         selectOriginal(refused ? null : chosen);
+        beside(file);
         say(refused);
       });
       block.append(label("Write in your own words (optional with a recording)", entered));
@@ -116,8 +117,10 @@ export const responseScript = String.raw`
         await api("answer", body);
         const saved = await api("view");
         render(saved);
+        const receipt = content.querySelector("[data-receipt]");
+        receipt.before(status);
         say("Your response was recorded. Your receipt is below.");
-        focusReadback();
+        receipt.focus();
       } finally {
         saving = false;
       }
@@ -134,10 +137,6 @@ export const responseScript = String.raw`
     return section;
   }
 
-  function focusReadback() {
-    const heading = content.querySelector("[data-receipt]");
-    if (heading) heading.focus();
-  }
   function readback(data) {
     const section = card("Your receipt");
     const heading = section.firstElementChild;
@@ -145,9 +144,9 @@ export const responseScript = String.raw`
     heading.dataset.receipt = "";
     const r = data.response;
     const outcomes = { returned: "Contribution received", confirmed: "Revision confirmed", declined: "Declined", changes_requested: "Changes requested" };
-    section.append(node("h3", outcomes[r.outcome]), paragraph("Receipt " + r.receiptId + "\n" + new Date(r.at).toLocaleString()));
+    section.append(node("h3", outcomes[r.outcome]), paragraph("Receipt " + r.receiptId + "\n" + moment(r.at)));
     if (r.originalText) section.append(node("blockquote", r.originalText, "block"));
-    if (r.original && data.mediaAvailable) originalButton(section, r.original);
+    if (r.original) recorded(data, section, "original", "Load your recording", r.original.name);
     if (r.cameraOperator) section.append(paragraph("Camera operator: " + r.cameraOperator));
     if (r.comment) section.append(paragraph(r.comment));
     if (r.recordingTerms) section.append(node("h3", "What happens with your answer"), paragraph(r.recordingTerms));
@@ -180,7 +179,7 @@ export const responseScript = String.raw`
       const use = r.choices.find(choice => choice.id === entry.choice);
       const about = entry.choice === "private_intake" ? "everything" : use ? called(use, r.choices) : entry.choice;
       const back = entry.request.type === "withdraw";
-      section.append(node("h3", (back ? "Taken back: " : "Change asked for: ") + about), paragraph(new Date(entry.created_at).toLocaleString() +
+      section.append(node("h3", (back ? "Taken back: " : "Change asked for: ") + about), paragraph(moment(entry.created_at) +
         ". It counts from this moment, and nobody has to agree." + (back ? "" : " This use has ended until you say yes to new terms.") +
         (entry.request.note ? "\n" + entry.request.note : "") + "\nReceipt " + entry.id));
     }
@@ -203,7 +202,7 @@ export const responseScript = String.raw`
     };
     const list = node("ul");
     for (const place of data.places) {
-      const item = node("li", place.where + " (" + channelWord(place.channel) + "), since " + new Date(place.since).toLocaleDateString() + ". " + (says[place.state] || says.unknown));
+      const item = node("li", place.where + " (" + channelWord(place.channel) + "), since " + day(place.since) + ". " + (says[place.state] || says.unknown));
       if (place.url && !["closed", "removed"].includes(place.state)) {
         const link = node("a", "Look at it");
         link.href = place.url;
