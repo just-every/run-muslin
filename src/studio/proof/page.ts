@@ -17,7 +17,8 @@ h3{font-size:1.06rem}
 .hero p:last-child,.card > :last-child{margin-bottom:0}
 .grid{display:grid;gap:1rem;align-items:start;margin-top:1rem}
 .card{background:white;border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,3vw,1.6rem);min-width:0}
-.section{margin-top:1rem}
+.section,.taken-back{margin-top:1rem}
+.taken-back{border:2px solid #1f6b43}
 fieldset{min-inline-size:0;margin:1.3rem 0;padding:.9rem;border:1px solid var(--line);border-radius:.7rem}
 legend,label{font-weight:650}
 label{display:block;margin-bottom:.8rem}

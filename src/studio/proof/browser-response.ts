@@ -226,8 +226,8 @@ export const responseScript = String.raw`
       previous = next;
       await api("withdraw", { name: data.response.actor.name, choice: choice.value, type: type.value, note: note.value, key });
       render(await api("view"));
-      say("Done. It counts from now on. Your receipt is below.");
-      focusReadback();
+      say(type.value === "withdraw" ? "Taken back. It is in effect now." : "Changed. It is in effect now.");
+      content.querySelector("[data-taken-back]")?.focus();
     }));
     fields.append(label("What it is about", choice), label("What you want", type), label("What you still allow, or anything else we should know (needed when you allow less)", note), control);
     return fields;
