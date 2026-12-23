@@ -42,10 +42,12 @@ export class Store {
   if(!row)throw new Refusal('Unknown '+kind,404)
   return decode<T>(row)
  }
+ // Newest first. A restored archive does not keep the physical row order, so time comes before it here and
+ // wherever a row counts as the latest.
  async all<T>(kind:string,assetId?:string){
   const query=assetId
-   ?this.db.prepare('SELECT r.* FROM studio_records r JOIN studio_ingredients i ON r.id=i.record_id WHERE r.kind=? AND i.asset_id=? ORDER BY r.rowid DESC').bind(kind,assetId)
-   :this.db.prepare('SELECT * FROM studio_records WHERE kind=? ORDER BY rowid DESC').bind(kind)
+   ?this.db.prepare('SELECT r.* FROM studio_records r JOIN studio_ingredients i ON r.id=i.record_id WHERE r.kind=? AND i.asset_id=? ORDER BY r.created_at DESC,r.rowid DESC').bind(kind,assetId)
+   :this.db.prepare('SELECT * FROM studio_records WHERE kind=? ORDER BY created_at DESC,rowid DESC').bind(kind)
   return (await query.all<Stored>()).results.map(decode<T>)
  }
  async save<T extends object>(kind:string,value:T,assets:string[]=[],bytes?:Uint8Array,id=crypto.randomUUID() as string){

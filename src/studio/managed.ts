@@ -68,7 +68,7 @@ export function managedReceipt(p: Row<Placement>, changes: Row<LinkChange>[], cu
 export async function linkState(store: Store, id: string) {
   const row = await store.db.prepare(`SELECT
     (SELECT body FROM studio_records WHERE kind='managed-revision' AND json_extract(body,'$.placementId')=?
-      ORDER BY rowid DESC LIMIT 1) AS latest,
+      ORDER BY json_extract(body,'$.revision') DESC LIMIT 1) AS latest,
     EXISTS(SELECT 1 FROM studio_records WHERE kind='removal' AND json_extract(body,'$.placementId')=?) AS removed`).bind(id, id)
     .first<{ latest: string | null; removed: number }>()
   if (!row) throw new Refusal('Managed link unavailable', 410)

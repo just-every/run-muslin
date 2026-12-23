@@ -101,7 +101,7 @@ async function resource(store:Store,input:Input,scopes:readonly string[]){
  }
  if(kind==='delivery'){
   const rows=await store.db.prepare(`SELECT id,body FROM studio_delivery WHERE id=?
-   OR json_extract(body,'$.manifest.predecessor.deliveryId')=? ORDER BY rowid DESC`).bind(id,id).all<{id:string;body:string}>()
+   OR json_extract(body,'$.manifest.predecessor.deliveryId')=? ORDER BY json_extract(body,'$.preparedAt') DESC,rowid DESC`).bind(id,id).all<{id:string;body:string}>()
   const row=rows.results.find(item=>item.id===id)
   if(!row)return null
   const links=deliveryLinks(rows.results.map(item=>JSON.parse(item.body) as DeliveryRecord))

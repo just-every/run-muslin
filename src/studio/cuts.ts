@@ -125,7 +125,7 @@ export async function place(store:Store,input:Input,kind:Placement['kind']){
  const {id,record}=await preparePlacement(cut,attribution,kind,destination,controller)
  // A copy recorded before it had an address keeps its first ID, so the same copy with its address is that record.
  const statement=kind==='external'
-  ?store.db.prepare("SELECT id FROM studio_records WHERE kind='placement' AND (id=? OR json(body)=json(?)) ORDER BY rowid LIMIT 1").bind(id,JSON.stringify(record))
+  ?store.db.prepare("SELECT id FROM studio_records WHERE kind='placement' AND (id=? OR json(body)=json(?)) ORDER BY created_at,rowid LIMIT 1").bind(id,JSON.stringify(record))
   :store.db.prepare("SELECT id FROM studio_records WHERE kind='placement' AND id=?").bind(id)
  async function existing(saved=id){
   const p=await store.get<Placement>('placement',saved)
@@ -187,7 +187,7 @@ export async function trace(store:Store,assetId?:string){
  const [grants,cuts,uses,removed,requests,changes,readings]=await Promise.all([permissions(store),store.all<Cut>('cut',assetId),store.all<Placement>('placement',assetId),
   store.all<{placementId:string;evidence:string}>('removal'),store.all<{placementId:string;request:string}>('removal-request'),store.all<LinkChange>('managed-revision',assetId),
   store.all<PlacementResult>('placement-result',assetId)])
- const deliveryRows=await store.db.prepare('SELECT id,body FROM studio_delivery ORDER BY rowid DESC').all<{id:string;body:string}>()
+ const deliveryRows=await store.db.prepare('SELECT id,body FROM studio_delivery ORDER BY json_extract(body,\'$.preparedAt\') DESC,rowid DESC').all<{id:string;body:string}>()
  const deliveries=new Map(deliveryRows.results.map(r=>[r.id,JSON.parse(r.body) as DeliveryRecord]))
  const links=deliveryLinks(deliveries.values())
  const byId=new Map(cuts.map(c=>[c.id,c]))
@@ -198,7 +198,7 @@ export async function trace(store:Store,assetId?:string){
  // Use one instant for current status and every historical grant check in this read.
  const now=new Date().toISOString()
  const history=new Map<string,Row<LinkChange>[]>()
- for(const change of changes.reverse()){
+ for(const change of changes.sort((a,b)=>a.revision-b.revision)){
   const entries=history.get(change.placementId)??[]
   entries.push(change)
   history.set(change.placementId,entries)

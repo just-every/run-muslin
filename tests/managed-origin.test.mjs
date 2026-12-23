@@ -5,7 +5,7 @@ import { autonomousPolicy } from './agent-crypto.mjs'
 import { fixture, origin, sha, swatch } from './studio-worker.mjs'
 
 test('managed origin counts follow the served revision through refresh, restart and undo', async t => {
-  const { cookie, start, request, tool, resource, token, upgradeSchema } = await fixture(t)
+  const { cookie, start, request, tool, resource, token, upgradeSchema, storage } = await fixture(t)
   const { assetId, grant, original, withdraw } = await swatch(tool)
   const publish = destination => tool('placement.publish', {
     cutId: original.id, destination, controller: 'Desk', campaignId: 'spring', utm: { utm_source: 'desk' },
@@ -67,6 +67,14 @@ test('managed origin counts follow the served revision through refresh, restart 
   })
   const observed = await inspect(home)
   assert.deepEqual(totals(observed), [[1, 9, 4], [2, 1, 1], [3, 1, 0]])
+  // A restored archive holds the same rows in another physical order. The page still shows the newest picture.
+  const turn = () => storage().prepare('UPDATE studio_records SET rowid=100000-rowid').run()
+  await turn()
+  await request(home.url, editor).then(async r => assert.equal(sha(Buffer.from(await r.arrayBuffer())), original.digest))
+  assert.deepEqual((await resource(home.id)).history.map(r => r.revision), [1, 2, 3])
+  const [ahead] = (await tool('placement.find', { horizon: '2099-01-01T00:00:00Z' })).items.filter(item => item.id === home.id)
+  assert.equal(ahead.revision, 3)
+  await turn()
   assert.deepEqual(observed.revisions.slice(0, 2), link.originDelivery.revisions)
   const independent = await inspect(other)
   assert.deepEqual(totals(independent), [[1, 1, 0]])

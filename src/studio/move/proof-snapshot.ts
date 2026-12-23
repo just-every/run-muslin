@@ -30,13 +30,13 @@ export async function readProofSnapshot(store: Store, files: ArchiveFiles): Prom
       FROM proof_links l JOIN owned r ON r.id = l.request_id`,
     `SELECT t.id, request_id AS requestId, link_id AS linkId, transport, intent, state, actor, t.created_at AS at
       FROM proof_transport t JOIN owned r ON r.id = t.request_id`,
-    `SELECT e.id, attempt_id AS attemptId, row_number() OVER (PARTITION BY attempt_id ORDER BY e.rowid) AS sequence,
+    `SELECT e.id, attempt_id AS attemptId, row_number() OVER (PARTITION BY attempt_id ORDER BY e.observed_at, e.rowid) AS sequence,
         observation, actual_sender AS actualSender, reference, evidence, e.actor, observed_at AS at
       FROM proof_transport_receipts e JOIN proof_transport t ON t.id = e.attempt_id JOIN owned r ON r.id = t.request_id`,
     `SELECT a.id, request_id AS requestId, link_id AS linkId, review_id AS reviewId, outcome,
         evidence, original, a.created_at AS at FROM proof_answers a JOIN owned r ON r.id = a.request_id`,
     `SELECT w.id, answer_id AS answerId, w.link_id AS linkId,
-        row_number() OVER (PARTITION BY answer_id ORDER BY w.rowid) AS sequence,
+        row_number() OVER (PARTITION BY answer_id ORDER BY w.created_at, w.rowid) AS sequence,
         choice, request, actor, w.created_at AS at
       FROM proof_withdrawals w JOIN proof_answers a ON a.id = w.answer_id JOIN owned r ON r.id = a.request_id`,
     `SELECT s.id, request_id AS requestId, answer_id AS answerId, evidence, original, actor, s.created_at AS at

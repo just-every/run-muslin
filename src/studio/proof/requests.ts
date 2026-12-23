@@ -181,7 +181,7 @@ function transportView(attempt: TransportRow, packetSha256: string, receipts: Re
 async function attemptReceipt(db: Db, attempt: TransportRow) {
   const [link, evidence] = await Promise.all([
     getLink(db, attempt.request_id, attempt.link_id),
-    rows<ReceiptRow>(db, "SELECT * FROM proof_transport_receipts WHERE attempt_id = ? ORDER BY rowid", attempt.id),
+    rows<ReceiptRow>(db, "SELECT * FROM proof_transport_receipts WHERE attempt_id = ? ORDER BY observed_at, rowid", attempt.id),
   ])
   return transportView(attempt, link.packet_digest, evidence)
 }
@@ -190,13 +190,13 @@ export async function requestStatus(db: Db, actor: string, input: Record<string,
   const row = await owned(db, actor, input.requestId)
   const [links, transport, answers, withdrawals, unattached] = await Promise.all([
     rows<Pick<LinkRow, "id" | "review_id" | "issued_at" | "expires_at" | "revoked_at" | "opened_at">>(db,
-      "SELECT id, review_id, issued_at, expires_at, revoked_at, opened_at FROM proof_links WHERE request_id = ? ORDER BY rowid", row.id),
+      "SELECT id, review_id, issued_at, expires_at, revoked_at, opened_at FROM proof_links WHERE request_id = ? ORDER BY issued_at, rowid", row.id),
     rows<TransportRow & { packet_digest: string; observed: string }>(db, `SELECT t.*, l.packet_digest,
       (SELECT json_group_array(json_object('id',id, 'attempt_id',attempt_id, 'client_key',client_key,
         'observation',observation, 'actual_sender',actual_sender, 'reference',reference,
         'evidence',evidence, 'actor',actor, 'observed_at',observed_at))
-       FROM (SELECT * FROM proof_transport_receipts WHERE attempt_id = t.id ORDER BY rowid)) AS observed
-      FROM proof_transport t JOIN proof_links l ON l.id = t.link_id WHERE t.request_id = ? ORDER BY t.rowid`, row.id),
+       FROM (SELECT * FROM proof_transport_receipts WHERE attempt_id = t.id ORDER BY observed_at, rowid)) AS observed
+      FROM proof_transport t JOIN proof_links l ON l.id = t.link_id WHERE t.request_id = ? ORDER BY t.created_at, t.rowid`, row.id),
     rows<{ id: string; review_id: string | null; outcome: string; created_at: number }>(db,
       "SELECT id, review_id, outcome, created_at FROM proof_answers WHERE request_id = ? ORDER BY created_at, id", row.id),
     rows<WithdrawalRow & { receiptId: string; reviewId: string | null }>(db,

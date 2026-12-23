@@ -20,7 +20,7 @@ export async function permissions(store:Store,only?:string|string[]){
  const [events,rows,participant]=await Promise.all([
   store.all<Restriction>('withdrawal',Array.isArray(only)?undefined:only),
   db.prepare(`SELECT g.id,g.actor,g.body ${eligibleGrants} AND (?1 IS NULL OR a.id IN (SELECT value FROM json_each(?1)))
-   ORDER BY g.rowid DESC`).bind(assets).all<{id:string;actor:string;body:string}>(),
+   ORDER BY g.created_at DESC,g.rowid DESC`).bind(assets).all<{id:string;actor:string;body:string}>(),
   custodyGrants(store,only),
  ])
  const grants:(Grant|CustodyGrant)[]=[...rows.results.map(row=>({...JSON.parse(row.body) as Grant,id:row.id,actor:row.actor})),...participant]

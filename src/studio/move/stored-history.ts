@@ -90,7 +90,7 @@ export async function restoreHistory(store: Store, input: Input) {
 // Historical results have no live handles, reusable links or authority.
 export async function searchHistory(store: Store, input: Input) {
   if (!input.historyId) {
-    const history = await store.db.prepare("SELECT id,created_at AS restoredAt,json_extract(body,'$.sha256') AS sha256 FROM studio_records WHERE kind='history' AND actor=? ORDER BY rowid DESC")
+    const history = await store.db.prepare("SELECT id,created_at AS restoredAt,json_extract(body,'$.sha256') AS sha256 FROM studio_records WHERE kind='history' AND actor=? ORDER BY created_at DESC,rowid DESC")
       .bind(store.actor).all();
     return { history: history.results };
   }

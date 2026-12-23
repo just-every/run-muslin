@@ -11,10 +11,10 @@ type Link = {
   cut: string | null; removed: string | null; tour: number
 }
 
-// Match linkState's append order. Read only the selected cut, without building
+// Select the same revision as linkState. Read only the selected cut, without building
 // histories, opening output bytes or loading any controller receipts.
 const currentLinks = `WITH latest AS (
-    SELECT json_extract(body,'$.placementId') AS placement_id, max(rowid) AS selected
+    SELECT json_extract(body,'$.placementId') AS placement_id, id AS selected, max(json_extract(body,'$.revision'))
     FROM studio_records WHERE kind='managed-revision' GROUP BY placement_id
   ), retired AS (
     SELECT json_extract(body,'$.placementId') AS placement_id, min(created_at) AS removed
@@ -27,7 +27,7 @@ const currentLinks = `WITH latest AS (
     c.body AS cut, retired.removed, steps.placement_id IS NOT NULL AS tour
   FROM studio_records p
   LEFT JOIN latest ON latest.placement_id=p.id
-  LEFT JOIN studio_records r ON r.rowid=latest.selected
+  LEFT JOIN studio_records r ON r.id=latest.selected
   LEFT JOIN studio_records c ON c.kind='cut' AND c.id=json_extract(coalesce(r.body,p.body),'$.cutId')
   LEFT JOIN retired ON retired.placement_id=p.id
   LEFT JOIN steps ON steps.placement_id=p.id
