@@ -302,6 +302,8 @@ test('an imported no is not asked again, stays after undo, and an erased row sta
   await f.tool('import.apply', { ...wall, items: [person('Eva', say('publication', 'declined'))] })
   const send = await f.tool('proof.request.send', { requestId: eva.requestId, linkId: eva.linkId, key: 'first', intent: 'initial' }, f.token, 'studio_refused')
   assert.match(send.reason, /said no.*Nothing was sent/s)
+  // This studio has no mail service, so nobody is asked to approve a mail that cannot leave.
+  assert.match((await f.tool('proof.request.send', { requestId: ana.requestId, linkId: ana.linkId, key: 'first', intent: 'initial' }, f.token, 'studio_refused')).reason, /No eligible sender/)
   assert.equal(await count(f, 'SELECT count(*) AS n FROM proof_transport'), 0)
 
   const undone = await f.tool('import.undo', { product: 'senja', sourceSet: 'wall' })

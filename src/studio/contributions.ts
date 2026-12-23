@@ -10,7 +10,7 @@ import {requestsByContact,requestsOfOthers} from './imported.ts'
 import {requestState} from './request-state.ts'
 import {companyName} from './viewer.ts'
 import type {Use} from './rights/index.ts'
-import {neverLeft,outgoing} from './outgoing.ts'
+import {neverLeft,noSender,outgoing} from './outgoing.ts'
 import {MailValidationError} from '../modules/mail/index.mjs'
 import {identity} from '../identity.ts'
 import type {Bindings} from '../auth.server.ts'
@@ -85,7 +85,7 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  if(action!=='proof.request.send')return perform(action,input)
  if(agentAdmission(input))await refuseAfterNo(store,input)
  const mail=outgoing(env)
- if(!mail)throw new Refusal('No eligible sender is configured. The packet is still private. The person you work for can copy its link from this request in the studio and send it to the participant themselves')
+ if(!mail)throw new Refusal(noSender)
  if(await paused(store))throw new Refusal('Sending is paused',403)
  const reservation=await perform(action,{...input,transport:env.MAIL_PROVIDER}) as {attemptId:string;requestId:string;disposition:string;packetSha256:string;packet?:{to:string;subject:string;body:string}}
  const {attemptId,requestId,packet}=reservation

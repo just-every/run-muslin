@@ -8,6 +8,8 @@ export function outgoing(env: Bindings) {
   return sender && env.MAIL_FROM && env.RER_DEMO !== '1' && env.AUTH_LOCAL !== 'true' ? { sender, from: env.MAIL_FROM } : null
 }
 
+export const noSender = 'No eligible sender is configured. The packet is still private. The person you work for can copy its link from this request in the studio and send it to the participant themselves'
+
 /** The sender checks its settings and the message before it contacts anyone. Only a fault in a reply comes later. */
 export const neverLeft = (code: string) => !/^invalid_(send_result|result_code|provider_message_id|recipient_)/.test(code)
 
