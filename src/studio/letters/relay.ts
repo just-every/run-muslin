@@ -8,7 +8,8 @@ import {hearStops,letterAddresses,stopIds} from './stops.ts'
 
 const relaySaid='The company’s mail relay'
 const companyRelay=(env:Bindings)=>env.AUTH_LOCAL==='true'?undefined:relayStops(env)
-export const throughRelay=(env:Bindings)=>!!companyRelay(env)
+/** Whether the relay can carry stops. With other settings nothing can be asked, so letters wait and agents carry the stops. */
+export const throughRelay=(env:Bindings)=>!!companyRelay(env)&&!!env.MAIL_API_KEY&&/^https:\/\/[^/]+\/api\/managed-mail\/send$/.test(env.MAIL_RELAY_URL??'')
 
 /** Tells the relay each stop it does not know from Muslin yet. A Business that is stopped has ended the connection. */
 export async function tellStops(env:Bindings){
