@@ -78,9 +78,9 @@ export async function readAnswer(db: Db, actor: string, input: Record<string, un
 }
 
 export function participantName(input: Record<string, unknown>, spec: Specification) {
-  const name = text(input.name, "Your name")
+  const name = text(input.name, "Your name", 200, true).trim()
   if (name.normalize("NFC") !== spec.participant.name.normalize("NFC")) {
-    return invalid("Enter the name shown on your private request.")
+    return invalid("Type your full name as it stands on this page: " + spec.participant.name)
   }
   return name
 }
@@ -107,9 +107,11 @@ export async function submitAnswer(
   const originalText = text(input.text, "Contribution text", 18_000, true)
   const cameraOperator = text(input.cameraOperator, "Camera operator", 200, true)
   if (outcome !== "returned" && (originalText || cameraOperator)) return invalid("A contribution requires a returned response.")
-  if (outcome === "returned" &&
-      (!flag(input.recordingAccepted, "Private intake consent") || (!file && !originalText.trim()))) {
-    return invalid("Accept the private intake terms and add your text or recording.")
+  if (outcome === "returned") {
+    if (!file && !originalText.trim()) return invalid("Write your answer or add a recording first.")
+    if (!flag(input.recordingAccepted, "Private intake consent")) {
+      return invalid("Tick “I agree to this” under “What happens with your answer” first.")
+    }
   }
   const upload = file ? await inspectUpload(file, file.name, input.durationMs) : null
   if (cameraOperator && !upload?.info.type.startsWith("video/")) {

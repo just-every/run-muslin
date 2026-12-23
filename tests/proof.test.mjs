@@ -221,6 +221,15 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
     durationMs: 1000,
   }
   assert.equal((await capability(link, "answer", payload, "https://unrelated.example.test")).status, 403)
+  // Each refusal names what is still missing, in the words that stand on the page.
+  const refusal = async change => {
+    const reply = await capability(link, "answer", { ...payload, ...change })
+    assert.equal(reply.status, 400)
+    return (await reply.json()).message
+  }
+  for (const name of ["Synthetic", ""]) assert.match(await refusal({ name }), /full name.*Synthetic participant/)
+  assert.match(await refusal({ recordingAccepted: false }), /Tick “I agree to this”/)
+  assert.match(await refusal({ text: " " }), /Write your answer or add a recording/)
   assert.equal((await capability(link, "answer", recording(payload, Buffer.from("not a wave")))).status, 400)
   assert.equal((await operate("proof.response.read", base)).response, null)
 

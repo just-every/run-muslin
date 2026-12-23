@@ -8,7 +8,7 @@ export const responseScript = String.raw`
   function compose(data) {
     const section = card(data.review ? "Your decision" : "Your response");
     const name = nameField();
-    section.append(label("Type your name as shown above", name));
+    section.append(label("Type your full name: " + data.participant, name));
     const note = node("textarea");
     note.maxLength = 2000;
     const entered = node("textarea");
