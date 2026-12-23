@@ -10,7 +10,11 @@ const handoffState = {
   prepared: "prepared", unknown: "uncertain", absent: "failed", acknowledged: "acknowledged", placed: "acknowledged",
 } as const;
 
-export async function readDestinations(store: Store, cuts: Map<string, Cut>, ours: (assetIds: string[]) => boolean) {
+export async function readDestinations(
+  store: Store, cuts: Map<string, Cut>, ours: (assetIds: string[]) => boolean, permissions: ReadonlyMap<string, unknown>,
+) {
+  // A permission without its evidence is not in the archive. The details still name it.
+  const grants = (ids: string[]) => [...new Set(ids)].filter((id) => permissions.has(id)).map((id) => ({ id, version: 1 }));
   const [placements, removals, ledger] = await Promise.all([
     trace(store),
     store.all<Removal>("removal"),
@@ -44,7 +48,7 @@ export async function readDestinations(store: Store, cuts: Map<string, Cut>, our
     deliveries.push({
       id: row.id, destination: historicalText(destinationId), edit: { id: row.cut_id, version: 1 },
       assetIds: [...new Set([...cut.use.assetIds, ...bindings.map((binding) => binding.assetId)])],
-      grants: [...new Set([...cut.grantIds, ...bindings.map((binding) => binding.grantId)])].map((id) => ({ id, version: 1 })),
+      grants: grants([...cut.grantIds, ...bindings.map((binding) => binding.grantId)]),
       observedState: record.exportedAt !== null && handoff.status === "prepared" ? "sent" : handoffState[handoff.status],
       observedAt: at ?? new Date(record.exportedAt ?? record.preparedAt).toISOString(),
       externalVersion,
@@ -66,7 +70,7 @@ export async function readDestinations(store: Store, cuts: Map<string, Cut>, our
     const { url: _liveUrl, ...observed } = p;
     destinations.push({
       id: p.id, destination: historicalText(p.destination), controller: p.controller, edit: { id: p.cutId, version: 1 },
-      deliveryId: p.deliveryId, assetIds: p.use.assetIds, grants: p.grantIds.map((id) => ({ id, version: 1 })),
+      deliveryId: p.deliveryId, assetIds: p.use.assetIds, grants: grants(p.grantIds),
       observedState: placementState(p),
       observedAt: p.receipt?.observedAt,
       externalVersion: p.receipt?.placement?.version,

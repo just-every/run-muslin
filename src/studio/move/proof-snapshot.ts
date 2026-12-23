@@ -1,5 +1,5 @@
 import { readReviewClip } from "../proof/clip-media.ts";
-import { privateFiles } from "../proof/private-files.ts";
+import { keptOriginal } from "../proof/private-files.ts";
 import { originalInfo, type Original } from "../proof/media.ts";
 import { type Store, Refusal } from "../store.ts";
 import { historicalJson, historicalText } from "./history-value.ts";
@@ -66,7 +66,7 @@ export async function readProofSnapshot(store: Store, files: ArchiveFiles): Prom
     const ref = proofRecording({ ...info, name: historicalText(info.name), mimeType: type }, "proof.original");
     if (committed.get(original.objectKey) !== requestId) throw new Refusal("Proof original is unavailable", 409);
     if (!checked.has(original.objectKey)) {
-      const file = await privateFiles(db).get(original.objectKey);
+      const file = await keptOriginal(db, original.objectKey);
       const checksum = file?.checksums.sha256;
       const sha256 = checksum && Array.from(new Uint8Array(checksum), (byte) => byte.toString(16).padStart(2, "0")).join("");
       if (!file || file.size !== ref.size || sha256 !== ref.sha256) throw new Refusal("Proof original failed its integrity check", 409);

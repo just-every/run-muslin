@@ -299,6 +299,9 @@ test('owner erasure fences replay, removes proof and archives and preserves pend
  const pending=await f.studio('proof.erase',{requestId:person.requestId})
  assert.equal(pending.erased,false)
  assert.deepEqual(pending.pendingRemoval.map(row=>row.id),[external.id])
+ // The owner can take the rest out while the outside copy still waits.
+ const during=(await transfer(f.store,'archive.export',{})).snapshot
+ assert.deepEqual([during.sources,during.edits,during.placements,during.files,during.proof],[[],[],[],[],undefined])
  await assert.rejects(publicRead(f,managed.id),{status:404})
  for(const table of ['proof_requests','proof_revisions','proof_reviews','proof_links','proof_answers','proof_sources',
   'proof_transcripts','proof_original_objects','proof_chunks','proof_recording_digests','studio_library_assets','studio_library_chunks','studio_outputs']){
@@ -317,6 +320,36 @@ test('owner erasure fences replay, removes proof and archives and preserves pend
  assert.deepEqual(await f.studio('proof.erase',{requestId:person.requestId}),done)
  assert.deepEqual(await f.studio('proof.erase',{requestId:person.requestId}),done)
  assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM studio_records').get().n,0)
+})
+
+test('an owner can still take the whole studio out after a contributor withdrew the private contribution',async t=>{
+ const f=await fixture(t),bytes=wav(8),person=await contribute(f,'takes-back',bytes)
+ // The company's own copy of the same file lost its permission when the person sent theirs.
+ const copy=await f.studio('asset.ingest',upload(wav(9)))
+ const {id:lost}=await f.studio('rights.record_evidence',studioGrant(copy.id))
+ await contribute(f,'same-file',wav(9))
+ await f.studio('rights.record_withdrawal',{grantId:lost,channel:'*',reason:'Synthetic end'})
+ const asset=await f.studio('asset.ingest',assetRefs(person)),cut=await render(f,asset),page=await release(f,cut)
+ await f.studio('rights.record_withdrawal',{grantId:cut.grantIds[0],channel:site.channel,reason:'Asked by phone'})
+ const before=await transfer(f.store,'archive.export',{})
+ assert.equal((await submit(f,person.url,'withdraw',{key:'back',name,choice:'private_intake',type:'withdraw'})).status,200)
+ assert.equal(await privateFiles(f.db).get(f.sqlite.prepare('SELECT object_key AS k FROM proof_original_objects WHERE request_id=?').get(person.requestId).k),null)
+ await assert.rejects(publicRead(f,page.id))
+
+ const archive=await transfer(f.store,'archive.export',{}),{snapshot}=archive
+ assert.deepEqual(snapshot.files.map(file=>file.sha256),before.snapshot.files.map(file=>file.sha256))
+ assert.deepEqual(snapshot.proof.withdrawals.map(row=>row.choice),['private_intake'])
+ // What an operator recorded about a permission stays, though the permission itself no longer stands.
+ assert.deepEqual(snapshot.permissions.map(grant=>[grant.id,grant.decision]).sort(),[[cut.grantIds[0],'withdrawn'],[lost,'withdrawn']].sort())
+ assert.deepEqual(snapshot.rightsHistory.map(event=>event.action),['withdrawn','withdrawn'])
+ assert.equal(snapshot.placements[0].observedState,'disabled')
+ assert.equal((await transfer(f.store,'archive.restore',{archive,sha256:archive.sha256})).status,'restored')
+ await assert.rejects(publicRead(f,page.id))
+ // Another admin's archive still leaves it out, and erasing removes it from the next one.
+ const other=await transfer(new Store(f.db,admin),'archive.export',{})
+ assert.ok(!JSON.stringify(other).includes(bytes.toString('base64')))
+ assert.equal((await f.studio('proof.erase',{requestId:person.requestId})).erased,true)
+ assert.ok(!JSON.stringify(await transfer(f.store,'archive.export',{})).includes(bytes.toString('base64')))
 })
 
 test('an older backup put back stays closed to everyone erased, stopped or already written to since',async t=>{

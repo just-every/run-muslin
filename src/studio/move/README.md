@@ -160,6 +160,13 @@ another operator asked for is left out, with its file in the studio, its
 permissions and every version, delivery, placement and removal that uses it.
 Each operator exports their own.
 
+A contribution the person withdrew stays in that operator's archive with its
+recording and the withdrawal. Muslin itself plays and shares it no more. A
+permission that no longer stands on its evidence is left out, or kept as
+`withdrawn` when somebody recorded an end for it. Erase the request to take the
+recording out of the studio and of every later archive. Archives you saved
+elsewhere still hold it until you delete them.
+
 Native deliveries preserve the exact revision and files, the historical
 grant bindings, observed placement version, and ordered send, readback and
 removal observations. A destination receipt represents what the ledger

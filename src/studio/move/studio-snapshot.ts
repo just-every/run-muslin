@@ -23,8 +23,10 @@ export async function studioSnapshot(store: Store): Promise<ArchiveSnapshot> {
     }
   }
   // A contribution someone else asked for stays with them, and so does everything made from it.
+  // An erased one is gone, though a copy elsewhere can still wait for its removal.
   const { results: theirs } = await store.db.prepare(`SELECT c.asset_id AS id FROM studio_custody_assets c
-    LEFT JOIN proof_requests r ON r.id = c.request_id WHERE r.owner IS NOT ?`).bind(store.actor).all<{ id: string }>();
+    LEFT JOIN proof_requests r ON r.id = c.request_id WHERE r.owner IS NOT ?
+    UNION SELECT asset_id FROM studio_custody_erasure_assets`).bind(store.actor).all<{ id: string }>();
   const kept = new Set(theirs.map((asset) => asset.id));
   const ours = (assetIds: string[]) => !assetIds.some((id) => kept.has(id));
   for (const asset of await search(store.db)) {
@@ -64,6 +66,12 @@ export async function studioSnapshot(store: Store): Promise<ArchiveSnapshot> {
   }
   for (const event of (await store.all<Restriction>("withdrawal")).reverse()) {
     if (theirGrants.has(event.grantId) || (event.assetId && kept.has(event.assetId))) continue;
+    if (!sequences.has(event.grantId)) {
+      // The permission no longer stands on its evidence, so only its withdrawal is left to tell.
+      const { assetId } = event;
+      if (!assetId || !data.sources.some((source) => source.id === assetId)) continue;
+      data.permissions.push({ id: event.grantId, version: 1, assetId, sourceId: assetId, action: "publication", decision: "withdrawn", subject: "original" });
+    }
     const sequence = (sequences.get(event.grantId) ?? 1) + 1;
     sequences.set(event.grantId, sequence);
     data.rightsHistory.push({
@@ -92,7 +100,7 @@ export async function studioSnapshot(store: Store): Promise<ArchiveSnapshot> {
       document: historicalJson({ ...cut, brief: cut.briefId ? await store.get("brief", cut.briefId) : null, ...(cut.editId && { edit: await store.get("edit", cut.editId) }) }),
     });
   }
-  const destinations = await readDestinations(store, new Map(cuts.map((cut) => [cut.id, cut])), ours);
+  const destinations = await readDestinations(store, new Map(cuts.map((cut) => [cut.id, cut])), ours, sequences);
   const proof = await readProofSnapshot(store, files);
   return { ...data, ...destinations, files: files.values(), ...(proof && { proof }) };
 }
