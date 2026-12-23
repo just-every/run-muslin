@@ -173,6 +173,11 @@ test('participant evidence gates the exact bytes, declared use and warmed manage
  // Somebody else sending the same file does not take this page down.
  const copier=await contribute(f,'copier',bytes)
  assert.equal((await publicRead(f,placement.id)).status,200)
+ // Neither does erasing them, though they gave the same words and the same file.
+ const words=await f.studio('asset.ingest',{...assetRefs(other),medium:'text'})
+ const quoted=await release(f,await render(f,words))
+ assert.deepEqual(await f.studio('proof.erase',{requestId:copier.requestId}),{erased:true,unconfirmedCopies:0,pendingRemoval:[]})
+ for(const {id} of [placement,quoted])assert.equal((await publicRead(f,id)).status,200)
  const [trace]=await f.studio('placement.find',{requestId:person.requestId})
  assert.equal(trace.status,'available')
  assert.deepEqual(trace.custody[0],{...assetRefs(person),choiceId:'site',sha256:sha(bytes),originalSha256:sha(bytes),revision:null,reviewReceiptId:null,assetId:asset.id,grantId:cut.grantIds[0]})

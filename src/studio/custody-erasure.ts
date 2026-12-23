@@ -32,25 +32,33 @@ function removeProof(db:D1Database,id:string){
  ].map(sql=>db.prepare(sql).bind(id))
 }
 
-function fence(db:D1Database,id:string,at:string,textDigests:string[]){
+// Two people can give the same sentence or file. Erasing one leaves the other's contribution in place.
+function fence(db:D1Database,id:string,at:string,texts:{text:string;digest:string}[]){
+ const words=JSON.stringify(texts),request='(SELECT id FROM erasing)'
+ const erasing="WITH RECURSIVE erasing(id,words) AS (SELECT ?1,?2),said AS (SELECT value->>'$.digest' AS digest,value->>'$.text' AS text FROM erasing,json_each(words))"
+ const others=`SELECT digest FROM proof_protected_digests WHERE request_id<>${request} AND digest IS NOT NULL
+   UNION SELECT s.digest FROM said s JOIN proof_answers a ON a.request_id<>${request} AND json_extract(a.evidence,'$.originalText')=s.text
+   UNION SELECT s.digest FROM said s JOIN proof_sources o ON o.request_id<>${request} AND json_extract(o.evidence,'$.originalText')=s.text`
+ const forbid=(digests:string)=>db.prepare(`${erasing} INSERT OR IGNORE INTO proof_erased_digests
+  SELECT digest FROM (${digests}) WHERE length(digest)=64 AND digest NOT IN (${others})`).bind(id,words)
+ const own=`NOT EXISTS(SELECT 1 FROM studio_custody_assets o WHERE o.asset_id=a.id AND o.request_id<>${request})`
  return [
   db.prepare('INSERT OR IGNORE INTO proof_erased_requests(request_id,erased_at) VALUES(?,?)').bind(id,at),
-  db.prepare('INSERT OR IGNORE INTO proof_erased_digests SELECT digest FROM proof_protected_digests WHERE request_id=? AND length(digest)=64').bind(id),
-  db.prepare('INSERT OR IGNORE INTO proof_erased_digests SELECT value FROM json_each(?)').bind(JSON.stringify(textDigests)),
-  db.prepare(`WITH RECURSIVE linked(asset_id) AS (
-   SELECT 'proof:'||?
-   UNION SELECT asset_id FROM studio_custody_assets WHERE request_id=?
-   UNION SELECT a.id FROM studio_library_assets a WHERE a.source='proof:'||?
-      OR a.digest IN (SELECT digest FROM proof_protected_digests WHERE request_id=?)
-      OR a.digest IN (SELECT value FROM json_each(?))
+  forbid(`SELECT digest FROM proof_protected_digests WHERE request_id=${request} UNION SELECT digest FROM said`),
+  db.prepare(`${erasing},linked(asset_id) AS (
+   SELECT 'proof:'||${request}
+   UNION SELECT asset_id FROM studio_custody_assets WHERE request_id=${request}
+   UNION SELECT a.id FROM studio_library_assets a WHERE (a.source='proof:'||${request}
+      OR a.digest IN (SELECT digest FROM proof_protected_digests WHERE request_id=${request})
+      OR a.digest IN (SELECT digest FROM said)) AND ${own}
    UNION SELECT a.id FROM linked JOIN studio_ingredients i USING(asset_id)
     JOIN studio_records c ON c.id=i.record_id AND c.kind='cut'
-    JOIN studio_library_assets a ON a.digest=json_extract(c.body,'$.digest')
-  ) INSERT OR IGNORE INTO studio_custody_erasure_assets SELECT ?,asset_id FROM linked`).bind(id,id,id,id,JSON.stringify(textDigests),id),
-  db.prepare(`INSERT OR IGNORE INTO proof_erased_digests
-   SELECT digest FROM studio_library_assets WHERE id IN (${linkedAssets})
+    JOIN studio_library_assets a ON a.digest=json_extract(c.body,'$.digest') AND ${own}
+  ) INSERT OR IGNORE INTO studio_custody_erasure_assets SELECT ${request},asset_id FROM linked`).bind(id,words),
+  forbid(`SELECT digest FROM studio_library_assets
+    WHERE id IN (SELECT asset_id FROM studio_custody_erasure_assets WHERE request_id=${request})
    UNION SELECT json_extract(body,'$.digest') FROM studio_records
-    WHERE kind='cut' AND id IN (${linkedRecords}) AND length(json_extract(body,'$.digest'))=64`).bind(id,id),
+    WHERE kind='cut' AND id IN (SELECT record_id FROM studio_custody_erasure_records WHERE request_id=${request})`),
  ]
 }
 
@@ -144,13 +152,13 @@ export async function eraseParticipant(store:Store,input:Input,secret?:string){
   ) THEN 1 ELSE json_extract('[]','invalid owner') END`).bind(store.actor)
 
  async function commit(text:string[]) {
-  const textDigests=await Promise.all(text.map(value=>digest(value)))
+  const texts=await Promise.all(text.map(async value=>({text:value,digest:await digest(value)})))
   // A concurrently accepted response must be included in the permanent digest denial.
   const unchanged=db.prepare(`SELECT CASE WHEN EXISTS(
    SELECT text FROM (${originalText}) WHERE COALESCE(text,'')<>'' EXCEPT SELECT value FROM json_each(?)
   ) THEN json_extract('[]','intake changed') ELSE 1 END`).bind(id,id,JSON.stringify(text))
   const at=new Date().toISOString()
-  const [claim,...digests]=fence(db,id,at,textDigests)
+  const [claim,...digests]=fence(db,id,at,texts)
   const guards=[owner,unchanged,...await eraseCopies(store,input,secret,at,[id],true)]
   const deletes=[...digests,...removeProof(db,id),...removeStudio(db,id,at)]
   if(store.writeBatch)await store.writeBatch(claim,[...guards,...deletes])
