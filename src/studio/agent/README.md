@@ -70,7 +70,7 @@ The `alt` is text in the page, and it stays when the picture closes. For a custo
 
 If you host a copy of the file instead, it stays up until a person takes it down. Record that copy as an outside one.
 
-**In a post elsewhere**, call `muslin.placement.record` with `href` before you post, and use `<origin>` plus `visitUrl` as the link in the text. Add the post's address afterwards. If a post also shows a customer's piece, use the `visitUrl` of your own picture, so that a withdrawal does not close the link you still need.
+**In a post elsewhere**, call `muslin.placement.record` with `href` before you post, and use `<origin>` plus `visitUrl` as the link in the text. The link opens at once, so a policy that asks for a yes before anything goes live asks here too. Add the post's address afterwards. If a post also shows a customer's piece, use the `visitUrl` of your own picture, so that a withdrawal does not close the link you still need.
 
 Then read `muslin.placement.find` with `serves: true`:
 

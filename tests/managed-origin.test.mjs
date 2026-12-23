@@ -371,6 +371,8 @@ test('delegated studio recovers documented uses and unpublished work across revi
   await tool('placement.publish', { ...release, destination: 'Unlisted' }, token, 'studio_refused')
   await policy({ class: 'live', do: 'blocked' })
   await tool('placement.publish', release, token, 'policy_blocked')
+  // A record with its own public link is a publication too.
+  await tool('placement.record', { ...release, href: 'https://example.com/' }, token, 'policy_blocked')
   await policy({ class: 'live', do: 'approval', approver: ['sponsor'], wait: 'PT1H' })
   const held = await tool('placement.publish', release, token, 'approval_required')
   assert.equal((await tool('placement.find', { assetId })).items.length, 0)

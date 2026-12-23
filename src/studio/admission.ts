@@ -59,9 +59,11 @@ async function inspect(store:Store,action:string,input:Input,estimate:(input:Inp
  const guard=await hash(new TextEncoder().encode(JSON.stringify([store.actor,action,subject,row])))
  const classes:Inspection['classes']=[]
  if(entry.classes.includes('sensitive'))classes.push({class:'sensitive',facts:{kind:subject.kind,measure:1}})
- if(['placement.publish','placement.remove','delivery.send'].includes(action))classes.push({class:'live',facts:{service:'studio-placements',measure:1}})
- if(['proof.request.send','rights.request','delivery.send','generation.start','generation.reconcile','placement.reconcile','placement.publish'].includes(action)||action==='placement.remove'&&input.deliveryId){
-  classes.push({class:'external',facts:{counterparty:action==='placement.publish'?'public':'new',measure:1}})
+ // A record with href also opens a public link here, so it is asked about like any other publication.
+ const opensLink=action==='placement.publish'||action==='placement.record'&&input.placementId==null&&input.href!=null
+ if(opensLink||['placement.remove','delivery.send'].includes(action))classes.push({class:'live',facts:{service:'studio-placements',measure:1}})
+ if(opensLink||['proof.request.send','rights.request','delivery.send','generation.start','generation.reconcile','placement.reconcile'].includes(action)||action==='placement.remove'&&input.deliveryId){
+  classes.push({class:'external',facts:{counterparty:opensLink?'public':'new',measure:1}})
  }
  if(action==='generation.start')classes.push({class:'money',facts:{currency:'USD',counterparty:'known',measure:Math.ceil(await estimate(input)/10000)}})
  if(['proof.erase','archive.restore','import.undo'].includes(action)&&!listsErasure(action,input))classes.push({class:'destructive',facts:{measure:1}})
