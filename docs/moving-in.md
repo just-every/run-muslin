@@ -61,6 +61,8 @@ Before anybody deletes a folder, list what is only there: files over 8 MB, HEIC,
 
 `asset.search` with the original’s `assetId` and `part: 1` returns the exact file, films included. That is how an agent hands you last year’s picture or film.
 
+A picture kept in `attachments` beside somebody’s words has no `assetId`, so it can’t be read back this way. To look at it again, import it a second time as its own original: `product: "media-library"`, a `sourceSet` of its own, a `title`, the customer as `contributor` and the picture as `media`.
+
 To move on to another product, ask the agent for a folder with:
 
 1. every original, read back that way, and checked against its `sha256`
