@@ -9,6 +9,8 @@
 .mast a.run:hover{color:white;background:#8c225a}
 .mast~main h1,.mast~main .intro h1{font-weight:400;letter-spacing:0}
 .mast~main .chooser h2{font-family:system-ui,sans-serif}
+.family{display:inline-flex;align-items:center;min-height:44px;font-size:13px;white-space:nowrap}
+.family:hover{text-decoration:underline;text-underline-offset:4px}
 @media(max-width:620px){
  .mast{padding:12px 5%;flex-wrap:wrap;gap:0;font-size:16px}
  .mast nav{justify-content:space-between;flex:1 0 100%;gap:6px}

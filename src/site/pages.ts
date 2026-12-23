@@ -12,6 +12,8 @@ import { header } from './shell'
 import { homeHtml } from './home'
 import run from './run.json'
 
+const family = '<a class="family" href="https://justevery.com/">Part of JustEvery</a>'
+
 export function sitePages({ contract, hosting, styles = [] }: Partial<SiteContext> = {}): SiteBuild {
   const data: RunData = { ...run, pricing: runPricing }
   const mast = {html:header(), styles}
@@ -24,7 +26,8 @@ export function sitePages({ contract, hosting, styles = [] }: Partial<SiteContex
       ...(hosting !== undefined ? [{ path: '/docs/hosting', html: hostingPageHtml(identity, data, hosting, contract, mast) }] : []),
       ...(contract ? [{ path: '/contract', html: contractPageHtml(identity, data, contract, mast) }] : []),
       { path: '/404', html: siteNotFoundHtml(identity, data, contract, mast) },
-    ],
+      // The last thing in each page's footer. An installation serves none of these pages.
+    ].map(page => ({ ...page, html: page.html.replace('</footer>', family + '</footer>') })),
     assets: ['rer-theme.css', 'fonts', 'brand'],
   }
 }

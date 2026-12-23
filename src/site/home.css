@@ -67,6 +67,7 @@
 .home footer{border-top:1px solid #fff9;margin:0 3%;padding:1.5vw 0}
 .home footer .muslin{font-size:2.7vw}
 .home footer span{margin-right:auto}
+.home footer .family{font-weight:400;font-size:max(14px,1.2vw)}
 @media(min-width:721px) and (max-width:1023px){.billing p,.links>span,.home footer span,.invite p,.story p:last-child,.story .permission{font-size:15px}.links,.home footer{font-size:16px;gap:16px}.links>span,.home footer span{max-width:40%}}
 @media(max-width:720px){
  .home .mast{padding:2px 5%;font-size:15px}
@@ -114,4 +115,5 @@
  .home footer{padding:18px 0 32px;margin:0 6%}
  .home footer span{order:3;font-size:14px}
  .home footer .muslin{margin-right:auto}
+ .home footer .family{order:4}
 }
