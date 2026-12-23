@@ -2,6 +2,7 @@ import { lettersScript } from "./browser-letters.ts"
 import { recorderScript } from "./browser-recorder.ts"
 import { responseScript } from "./browser-response.ts"
 import { takenBackScript } from "./browser-taken-back.ts"
+import { withdrawScript } from "./browser-withdraw.ts"
 import { channelWords, editWords } from "./terms.ts"
 
 export const browser = String.raw`(() => {
@@ -214,6 +215,7 @@ ${recorderScript}
     content.replaceChildren(...(data.response ? takenBack(data) : []), grid, ...(data.letters ? [letters(data)] : []));
   }
 ${responseScript}
+${withdrawScript}
 ${takenBackScript}
 ${lettersScript}
 

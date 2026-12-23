@@ -215,30 +215,4 @@ export const responseScript = String.raw`
     }
     return [title, list, node("p", "This is what " + data.requester + " wrote down here. If you see your words anywhere else, tell them.", "detail")];
   }
-  function withdraw(data, allowed) {
-    const fields = node("fieldset");
-    // Nothing runs any more once every use has passed its last day. Their words are still kept, so they can take those back.
-    const done = over(data);
-    fields.append(node("legend", done ? "Take back everything you sent" : "Take back or change what you allowed"));
-    const terms = allowed.map(choice => [choice.id, "Only this use: " + called(choice, allowed)]);
-    if (takesAll(data)) terms.unshift(["private_intake", done ? "Everything I sent" : "Everything I sent, in every use"]);
-    const choice = options(terms);
-    const type = options([["withdraw", "Take it back"], ...(done ? [] : [["narrow", "Allow less than before"]])]);
-    const note = node("textarea");
-    note.maxLength = 2000;
-    let key = crypto.randomUUID();
-    let previous = "";
-    const control = button("Send", () => busy(control, async () => {
-      const next = JSON.stringify([choice.value, type.value, note.value]);
-      if (previous && previous !== next) key = crypto.randomUUID();
-      previous = next;
-      await api("withdraw", { name: data.response.actor.name, choice: choice.value, type: type.value, note: note.value, key });
-      render(await api("view"));
-      say(type.value === "withdraw" ? "Taken back. It is in effect now." : "Changed. It is in effect now.");
-      content.querySelector("[data-taken-back]")?.focus();
-    }));
-    fields.append(label("What it is about", choice), label("What you want", type), label(done ? "Anything we should know (optional)"
-      : "What you still allow, or anything else we should know (needed when you allow less)", note), control);
-    return fields;
-  }
 `

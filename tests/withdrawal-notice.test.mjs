@@ -142,7 +142,7 @@ test('taking everything back on a page tells the owner of the copies that stood 
   assert.equal((await f.request(other.url)).status, 200)
 })
 
-test('a customer takes everything back in one step on their page and reads that it counts', async t => {
+test('a customer takes everything back on their page with one question in between and reads that it counts', async t => {
   const f = await studio(t)
   const nadia = await f.customer('nadia')
   await site(f)(await nadia.cut('website'))
@@ -162,7 +162,31 @@ test('a customer takes everything back in one step on their page and reads that 
   const fields = await tab.locator('#content dt').allInnerTexts()
   assert.deepEqual(['Where', 'To whom', 'Until'].map(field => fields.filter(found => found === field).length), [2, 1, 1])
   // Somebody who only presses the button takes back everything, not the first use on a list.
-  await tab.getByRole('button', { name: 'Send', exact: true }).click()
+  const form = tab.getByRole('group', { name: 'Take back or change what you allowed' }), press = name => form.getByRole('button', { name, exact: true })
+  const visible = async () => (await form.getByRole('button').allInnerTexts()).filter(Boolean)
+  // The button says what it does, for each choice.
+  const about = form.getByLabel('What it is about'), want = form.getByLabel('What you want')
+  assert.deepEqual(await visible(), ['Take everything back'])
+  await want.selectOption('narrow')
+  assert.deepEqual(await visible(), ['Allow less for everything'])
+  await about.selectOption('website')
+  assert.deepEqual(await visible(), ['Allow less for this use'])
+  await want.selectOption('withdraw')
+  assert.deepEqual(await visible(), ['Take back this use'])
+  await about.selectOption('private_intake')
+  // Everything ends for good, so the page asks once, where a keyboard and a screen reader are led to. A no changes nothing.
+  await press('Take everything back').focus()
+  await tab.keyboard.press('Enter')
+  const sure = form.getByRole('group', { name: 'Take back everything you sent?', description: /may then not use your words.+you cannot undo it here/ })
+  assert.ok(await sure.evaluate(box => box === document.activeElement))
+  await tab.keyboard.press('Enter')
+  assert.equal(f.mail.length, 0)
+  await press('No, leave it as it is').click()
+  assert.ok(await press('Take everything back').evaluate(button => button === document.activeElement) && !await sure.isVisible())
+  assert.equal(await tab.getByText('Taken back: everything').count(), 0)
+  await tab.keyboard.press('Enter')
+  await tab.keyboard.press('Tab')
+  await tab.keyboard.press('Enter')
   await tab.getByText('Taken back: everything').waitFor({ timeout: 10_000 })
   const receipt = await tab.locator('#content').innerText()
   assert.match(receipt, /It counts from this moment/)
