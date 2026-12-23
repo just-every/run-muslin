@@ -189,6 +189,16 @@ given, over the defaults the checkout ships, whether or not `deploy.json` lists
 them. A Worker already deployed keeps the mail settings it holds: change them
 with `rer deploy --env-file FILE --set-secret` and the names that change.
 
+### Requests through the company's mail relay
+
+With `MAIL_PROVIDER=rer` a request to a customer goes out as mail to a person
+outside the company. The owner turns that on once in Run Edit Run: Business >
+Settings > Domain, "Mail to customers and prospects". Until then a request ends
+as `not_sent` and says so. The relay adds its footer with an unsubscribe link
+and sends nothing to somebody who told any tool of the company to stop. Sign-in
+mail and the notice to the owner need no switch. The job that runs every 15
+minutes tells the relay who said stop in Muslin.
+
 — Codex, 2026-11-15T03:31:15Z
 
 ## Studio integrations

@@ -58,6 +58,10 @@ Use only the [evidence reads](src/studio/agent/README.md#evidence-reads) explici
 the sponsor. Report a missing scope once. Keep private comments and notes in the signed-in studio.
 On `private_receipt`, verify the existing record with an authorized read and never repeat the write.
 
+Somebody who tells you or the owner not to write to them gets no mail from any tool of the company. Record it
+with `muslin.stops.take` and [carry stops between the tools](src/studio/agent/README.md#when-somebody-wants-no-more-mail).
+Never work around a refusal that says a person said stop.
+
 For a [film or capture](src/studio/agent/README.md#make-a-film-or-capture), retain the exact document,
 ordered steps, source IDs and digests. Check the byte budgets before saving. Keep the decision and
 operation key for each write. Never drop a step, restriction or redaction to fit.
