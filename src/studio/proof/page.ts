@@ -38,6 +38,7 @@ button:disabled{opacity:.65;cursor:wait}
 .block{white-space:pre-wrap;overflow-wrap:anywhere}
 #status{display:block;position:sticky;top:0;z-index:1;margin-top:1rem;padding:.7rem;background:var(--blush);border-radius:.55rem;color:var(--mulberry);font-weight:650}
 #status:empty{display:none}
+:root:has(#status:not(:empty)){scroll-padding-top:6.5rem}
 video,audio{width:100%;display:block;margin:.6rem 0;background:#201e20;border-radius:.5rem}
 video{max-height:23rem}
 blockquote{margin:.7rem 0;padding:.25rem 0 .25rem .85rem;border-left:4px solid var(--rose);font-size:1.15rem}
