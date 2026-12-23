@@ -99,7 +99,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
     'grant.find': { description: 'Required: assetId.', fields: { assetId: text('Original whose permissions to list.') } },
     'cut.find': { description: 'Required: assetId.', fields: { assetId: text('Original whose versions to list.') } },
     'asset.search': {
-      description: 'Send {} to list the originals. What a customer gave is left out without studio:evidence:source. With any field below, imported records come too, 25 at a time, each with everything the old product said under imported. That is supplied history and never authorizes a use here.',
+      description: 'Send {} to list the originals. What a customer gave is left out without studio:evidence:source. With any field below, imported records come too, 25 at a time, each with everything the old product said under imported. That is supplied history and never authorizes a use here. withdrawals lists what customers took back through their own link, newest first: read it at the start of every day and before anything of theirs goes out, because nobody is told. See proof.request.status for the terms, and take down every copy.',
       fields: {
         query: { description: 'Words that must all appear in the name, title, quote, person, folder, date, old address or place of use. Accents and capitals do not matter.' },
         imported: { description: 'true for imported records only, false for the rest.' },

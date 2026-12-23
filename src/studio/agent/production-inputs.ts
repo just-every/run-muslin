@@ -36,7 +36,7 @@ const participantScope = group('The use in full. Every field is required unless 
   handoffs: about('Optional list of 1 to 20 texts, each destination/recipient, up to 300 characters. Only for files sent with delivery.prepare or downloaded in the studio. A picture on a website or in a post does not need it.', ['press-desk/editor']),
   startsAt: about(`Optional, or null. ${zoned}.`), endsAt: about(`Optional, or null. ${zoned}. After startsAt.`),
 })
-const choices = (required: string) => each(`${required} List of 0 to 8 optional uses the participant can accept or decline one by one.`, group('One use.', {
+const choices = (required: string) => each(`${required} List of 0 to 8 optional uses the participant can accept or decline one by one. Taking one back also ends every other use with the same publisher, channel, purpose, audience and territory. Give words and a film a purpose each if one should outlive the other.`, group('One use.', {
   id: about(`Text: ${id}. Different for each use and not private_intake.`), language: about('Text up to 3000 characters. The exact terms they will read.'), scope: participantScope,
 }))
 const ttlSeconds = about('Optional whole number of seconds the private link takes an answer, from 60 to 2592000 (30 days). Defaults to 604800 (7 days). After an answer it stays open for as long as the participant can withdraw.')
