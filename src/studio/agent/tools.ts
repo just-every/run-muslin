@@ -7,6 +7,7 @@ import { paused, isStudioRole } from '../access.ts'
 import { sends, type SendKind } from '../proof/sending.ts'
 import { eventRef, type StudioEvent } from './events.ts'
 import { payloadFields, payloadSchema } from './inputs.ts'
+import { isStopCall, stopTools } from './letter-stops.ts'
 import type { Shown } from './look.ts'
 import { businessBatch, executeAs, isRecord, listsErasure, payloadOf, plainIds, type Execute } from './native.ts'
 import { resourceName, resourceRef, resourceScope, resourceUri, type ResourceRef } from './resources.ts'
@@ -82,8 +83,8 @@ export function studioToolFilter(db: D1Database): NonNullable<AgentDoorOptions['
 
 export function studioTools(execute: Execute, origin = 'this installation\'s origin', show?: (picture: Shown) => void): ToolDefinition[] {
   const fields = payloadFields(origin)
-  return surface.tools.flatMap(({ name, scope, readOnly, description: declared, classes, clauses }) => {
-    if (name === 'muslin.events.list' || name === 'muslin.outside.list') return []
+  return [...stopTools(execute), ...surface.tools.flatMap(({ name, scope, readOnly, description: declared, classes, clauses }) => {
+    if (name === 'muslin.events.list' || name === 'muslin.outside.list' || isStopCall(name)) return []
     const action = name.slice('muslin.'.length)
     const plain = plainIds[action] && Object.fromEntries(plainIds[action].map(id => [id, { type: 'string' } as const]))
     const description = action === sender ? sending : declared!
@@ -178,5 +179,5 @@ export function studioTools(execute: Execute, origin = 'this installation\'s ori
       }
     }
     return [tool]
-  })
+  })]
 }
