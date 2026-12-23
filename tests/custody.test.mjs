@@ -281,6 +281,7 @@ test('owner erasure fences replay, removes proof and archives and preserves pend
  const archive=await transfer(f.store,'archive.export',{}),other=await transfer(new Store(f.db,admin),'archive.export',{})
  for(const held of [asset.id,cut.id,external.id,bytes.toString('base64')])
   assert.deepEqual([archive,other].map(copy=>JSON.stringify(copy).includes(held)),[true,false])
+ assert.equal((await transfer(f.store,'archive.restore',{archive,sha256:archive.sha256})).status,'restored')
  await f.store.save('export',{digest:sha(bytes)},['proof:'+person.requestId],new Uint8Array(bytes))
  await f.store.save('history',{digest:sha(bytes)},[asset.id],new Uint8Array(bytes))
  await f.operate('proof.source.transcribe',{requestId:person.requestId,sourceId:person.sourceId,expectedVersion:0,segments:[{startMs:0,endMs:300,words:'Synthetic transcript'}]})
