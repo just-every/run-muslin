@@ -20,8 +20,10 @@ export async function studio(t, bindings = MAIL) {
   const now = () => Date.now() + ahead
   const f = await fixture(t, scopes, undefined, {
     bindings, now,
-    clock(call) {
-      statements = Number(new URL(call.url).searchParams.get('statements'))
+    async clock(call) {
+      const asked = new URL(call.url).searchParams
+      if (asked.has('noting')) await provider.noting?.()
+      else statements = Number(asked.get('statements'))
       return new Response(String(ahead))
     },
     async fetch(call) {

@@ -1,5 +1,6 @@
 import type { Bindings } from '../auth.server.ts'
 import { copiesUnder, endings, type Ending, type Known } from './endings.ts'
+import { refusals } from './no-elsewhere.ts'
 import { called, lastDay, line, ownerAddress, part, piece, short, without, type NamedCut } from './notice-words.ts'
 import { attempt, outgoing } from './outgoing.ts'
 import { Store } from './store.ts'
@@ -45,9 +46,13 @@ function compose(env: Bindings, use: Ending, copies: Copies, cuts: Map<string, N
   return { subject: short(hide(`${name}: permission for ${place(use.channel)} ${over ? 'ended' : 'ends'} on ${last}`), 200), text: hide(text) }
 }
 
-/** SQL for how far everything has come that an end, a yes, a no or a copy is read from. It moves with every new row there. */
-const moved = `(SELECT json_array(${['proof_answers', 'proof_withdrawals', 'proof_grants', 'proof_grant_confirmations', 'studio_records', 'studio_import']
-  .map(table => `(SELECT max(rowid) FROM ${table})`)}))`
+/** SQL for how far everything has come that an end, a yes, a no or a copy is read from. It moves with every new row there,
+ *  and with each imported record that says no, because an import is written over in place. */
+const moved = `(SELECT json_array(${['proof_answers', 'proof_withdrawals', 'proof_grants', 'proof_grant_confirmations', 'studio_records']
+  .map(table => `(SELECT max(rowid) FROM ${table})`)}, (SELECT group_concat(revision) FROM studio_import WHERE ${refusals})))`
+/** SQL for whether the yes is still here. An erasure takes it away, which no new row tells. */
+const kept = (id: string) => `EXISTS(SELECT 1 FROM proof_answers WHERE id=${id} UNION ALL SELECT 1 FROM proof_grants WHERE id=${id}
+  UNION ALL SELECT 1 FROM studio_records WHERE id=${id} AND kind='grant')`
 
 /** Mail the owner once about each use that is about to pass its last day. The customer's page calls this when a use is given
  *  with little time left, and the schedule finds the others. Pause does not hold it, because it goes to the owner. */
@@ -71,7 +76,7 @@ export async function tellEndings(env: Bindings) {
   if (!ready.length) return
   // A last day that moved after its mail left is told of once more.
   await db.prepare(`INSERT INTO studio_ending_notices(given_by, choice, at, ends_at)
-      SELECT json_extract(value,'$.givenBy'), json_extract(value,'$.choice'), ?, json_extract(value,'$.endsAt') FROM json_each(?) WHERE true
+      SELECT json_extract(value,'$.givenBy'), json_extract(value,'$.choice'), ?, json_extract(value,'$.endsAt') FROM json_each(?) WHERE ${kept("json_extract(value,'$.givenBy')")}
     ON CONFLICT(given_by, choice) DO UPDATE SET state='due', attempts=0, at=excluded.at, reason=NULL, ends_at=excluded.ends_at
       WHERE state IN ('sent','uncertain') AND ends_at<>excluded.ends_at`)
     .bind(now, JSON.stringify(ready.map(({ givenBy, choice, endsAt }) => ({ givenBy, choice, endsAt })))).run()
@@ -90,7 +95,8 @@ export async function tellEndings(env: Bindings) {
       continue
     }
     // Whatever changed since it was read can have taken the use back or moved its end. The next run reads it anew.
-    const claimed = await db.prepare(`UPDATE studio_ending_notices SET state='sending', attempts=attempts+1, at=?, ends_at=? WHERE given_by=? AND choice=? AND state='due' AND ${moved}=?`)
+    const claimed = await db.prepare(`UPDATE studio_ending_notices SET state='sending', attempts=attempts+1, at=?, ends_at=?
+      WHERE given_by=? AND choice=? AND state='due' AND ${kept('given_by')} AND ${moved}=?`)
       .bind(Date.now(), use.endsAt, use.givenBy, use.choice, read).run()
     if (!claimed.meta.changes) continue
     const [state, reason] = await attempt(mail.sender, { deliveryId: id, ...env.MAIL_PROVIDER === 'rer' && { messageKey: id }, from: mail.from, to: [to], ...letter })

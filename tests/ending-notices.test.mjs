@@ -47,6 +47,44 @@ test('a use taken back while other mails leave is not told of as one that ends',
   assert.deepEqual(f.mail.map(({ subject }) => subject.replace(/ends on.+/, 'ends')).sort(), ['Dana Okafor withdrew their permission', 'Dana Okafor: permission for your website ends'])
 })
 
+test('a customer erased while a run notes and mails the ends is not told of, and no note of them stays', async t => {
+  const f = await studio(t)
+  await f.customer('first', { website: stops(18) })
+  const second = await f.customer('second', { website: stops(19) }), third = await f.customer('third', { website: stops(20) })
+  await f.customer('last', { website: null })
+  await f.on(10)
+  const erase = (when, { requestId }) => f.provider[when] = async () => {
+    f.provider[when] = null
+    assert.equal((await f.native('proof.erase', { requestId })).erased, true)
+  }
+  erase('noting', second)
+  erase('before', third)
+  await f.scheduled()
+  await f.settled(1)
+  await f.scheduled()
+  await f.settled(1)
+  assert.deepEqual((await f.notices()).map(({ state }) => state), ['sent'])
+})
+
+test('an imported no that changes while other mails leave holds back the mail about a yes it ends', async t => {
+  const f = await studio(t)
+  await f.customer('first', { website: stops(19) })
+  const second = await f.customer('second', { website: null })
+  await second.mailed('organic', stops(20))
+  const imported = (version, decision) => f.native('import.apply', { product: 'senja', sourceSet: 'wall', asOf: '2026-12-01T00:00:00Z',
+    items: [{ sourceId: 'old', text: 'Older words.', contributor: { name: NAME, email: 'second@customer.example' }, permissions: [{ sourceId: 'mail', version, action: 'publication', decision }] }] })
+  await imported(1, 'allowed')
+  await f.on(10)
+  f.provider.before = async () => {
+    f.provider.before = null
+    assert.equal((await imported(2, 'declined')).receipts[0].status, 'applied')
+  }
+  await f.scheduled()
+  await f.settled(1)
+  await f.scheduled()
+  await f.settled(1)
+})
+
 test('a use allowed for longer since is told of while a copy still ends on the earlier day', async t => {
   const f = await studio(t), end = stops(20), later = stops(200)
   const dana = await f.customer('dana', { website: end }), link = await f.share(await dana.make('website'))
