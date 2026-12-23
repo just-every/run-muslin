@@ -34,7 +34,9 @@ export function collect(refresh,participant=''){
  },{subject:'Private packet',steps:[['Participant','name'],['Private review','recordingTerms'],['Proposed use','publisher']]})
 }
 const stages={prepared:'Not mailed',cancelled:'Cancelled, never mailed',refused:'You said no to the mail',waits:'Not mailed, the mail waits for your yes',unclear:'Unknown whether the mail left',sent:'Mailed, no answer yet',opened:'Opened, no answer yet',returned:'Answered',declined:'Said no'}
-const stage=row=>row.writtenYes==='waits'?'A yes waits for you to read it':row.writtenYes==='confirmed'&&row.state==='prepared'?'You confirmed their yes':stages[row.state]||row.state
+// What they wrote or said counts as their answer when the page has none.
+const written={confirmed:'You confirmed their yes',ended:'Their yes no longer counts',no:'Said no in a mail or a call'}
+const stage=row=>row.writtenYes==='waits'?'A yes waits for you to read it':['prepared','unclear','sent','opened'].includes(row.state)&&written[row.writtenYes]||stages[row.state]||row.state
 // `open` names the request a link from the agent points at.
 export function stories(rows,refresh,open){
  const section=document.querySelector('#stories')
@@ -63,7 +65,7 @@ function recorded(record,row,response,refresh){
  fact('Their words for the card',record.words||(record.recording?'A recording or file':''))
  fact('How this is known',authority.evidence)
  fact('Who gave it',authority.holder+', '+authority.capacity)
- fact('How the person was recognised',record.onPage?'They answered on their private page':record.identityEvidence)
+ fact('How the person was recognised',record.onPage?'The words for the card came from their private page. How the yes came stands under “How this is known”.':record.identityEvidence)
  fact('Where the words are kept',record.onPage?'':record.sourceRef)
  fact('Where',(granted?'Only ':'')+scope.channel+', '+scope.territory)
  fact('Shown by',scope.publisher===location.origin?scope.publisher+' (this Muslin, which serves the card to your pages)':scope.publisher)

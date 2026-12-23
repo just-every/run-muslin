@@ -447,15 +447,18 @@ export const writtenUses = (records: RecordedYes[]) => records.filter(record => 
   .filter((record, at, all) => !all.slice(at + 1).some(next => next.sourceId === record.sourceId && sameUse(next.scope, record.scope)))
   .map(({ recordId, language, scope, period }) => ({ id: recordId, language, scope: { ...scope, ...period } }))
 
-/** The requests that hold a yes somebody wrote down, and whether one of them still waits for a person to read it. */
+/** The requests that hold a yes somebody wrote down, and whether one of them still waits for a person to read it. `no` is
+ *  a request in which only a no of this customer is written down. */
 export async function writtenYes(db: Db, actor: string, known: Noes) {
   const held = await rows<{ request_id: string }>(db, `SELECT DISTINCT g.request_id FROM proof_grants g JOIN proof_requests r ON r.id=g.request_id
-    WHERE r.owner=? AND g.subject LIKE 'source:%' AND json_extract(g.evidence,'$.outcome')='granted'`, actor)
+    WHERE r.owner=? AND g.subject LIKE 'source:%'`, actor)
   const recorded = await recordedFor(db, actor, held.map(({ request_id }) => request_id), known)
-  return new Map(held.flatMap(({ request_id }): [string, "waits" | "confirmed" | "ended"][] => {
+  return new Map(held.flatMap(({ request_id }): [string, "waits" | "confirmed" | "ended" | "no"][] => {
+    const all = recorded(request_id)
     // An end date somebody wrote down for a use from the page is no yes of its own.
-    const records = recorded(request_id).filter(record => record.outcome === "granted" && (record.confirmed || !record.shortens))
-    return records.length ? [[request_id, records.some(waits) ? "waits" : records.some(stands) ? "confirmed" : "ended"]] : []
+    const records = all.filter(record => record.outcome === "granted" && (record.confirmed || !record.shortens))
+    if (records.length) return [[request_id, records.some(waits) ? "waits" : records.some(stands) ? "confirmed" : "ended"]]
+    return all.some(record => record.own && record.outcome === "declined" && !record.revision) ? [[request_id, "no"]] : []
   }))
 }
 

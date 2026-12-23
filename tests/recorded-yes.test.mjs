@@ -83,6 +83,13 @@ test('a yes given by mail carries a card for exactly what it states once a perso
   await tab.getByRole('button', { name: 'This is their yes' }).click()
   await tab.getByText('You confirmed this yes. Nothing is online yet.').waitFor()
   await tab.locator('#stories').getByText('You confirmed their yes').waitFor()
+  // A no by mail stands in the list as their answer, also to a request that was opened.
+  const other = await f.prepare('letter-no'), { sourceId: refusal } = await f.mailed(other.requestId, 'refusal', { text: 'No, thank you.' })
+  await f.customer(other, 'view')
+  await f.record(other.requestId, refusal, { outcome: 'declined', language: 'No, thank you.' })
+  assert.equal((await listed()).find(row => row.state === 'opened').writtenYes, 'no')
+  await tab.goto(`${origin}/app?view=stories&request=${other.requestId}`)
+  await tab.locator('#stories').getByText('Said no in a mail or a call').waitFor()
   await browser.close()
 
   const asset = await f.tool('asset.ingest', { requestId, sourceId })
