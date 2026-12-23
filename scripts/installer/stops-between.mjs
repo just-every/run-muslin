@@ -12,6 +12,9 @@ const keys = {
  proof_requests: 'id', proof_links: 'id', proof_answers: 'id', proof_withdrawals: 'id', proof_grants: 'id',
 };
 const named = (table, id) => table + '/' + id;
+/** Somebody who wants no more mail. Said again on a later day, it is a stop of its own. */
+const letters = (table, row) => table === 'studio_records' && row.kind === 'letters';
+const nameOf = (table, row) => named(table, row[keys[table]]) + (letters(table, row) ? '/' + JSON.parse(row.body).at.slice(0, 10) : '');
 
 async function* rows(path) {
  try {
@@ -31,7 +34,7 @@ async function contents(path) {
  const held = new Set(), stopped = new Set(), people = new Set();
  for await (const { table, row } of rows(path)) {
   if (!Object.hasOwn(keys, table)) continue;
-  const name = named(table, row[keys[table]]);
+  const name = nameOf(table, row);
   held.add(name);
   if (closed(table, row)) stopped.add(name);
   if (table === 'proof_requests') for (const address of contacts(row)) people.add(address);
@@ -46,17 +49,18 @@ async function contents(path) {
 /** What the later backup holds beyond the older one: whether something was stopped, and new words about uses that may have been given before. */
 async function additions(path, { held, stopped, people }) {
  const belongs = new Map(), addresses = new Map(), onPage = new Set(), stops = [], said = [];
- let erased = false;
+ // An erasure and a stop to all mail hold for a person, also one that the older backup does not know.
+ let whole = false;
  const stop = (table, id, byPerson = false) => stops.push({ name: named(table, id), byPerson });
  for await (const { table, row } of rows(path)) {
   if (table === 'studio_custody_assets') belongs.set(named('studio_library_assets', row.asset_id), named('proof_requests', row.request_id));
   if (table === 'proof_sources' && row.answer_id !== null) onPage.add('source:' + row.id);
   if (!Object.hasOwn(keys, table)) continue;
-  const name = named(table, row[keys[table]]), fresh = !held.has(name);
+  const name = nameOf(table, row), fresh = !held.has(name);
   if (fresh && row.request_id) belongs.set(name, named('proof_requests', row.request_id));
   if (!stopped.has(name) && closed(table, row)) stop(table, row.id, table === 'studio_import');
   if (!fresh) continue;
-  if (table === 'studio_erased' || table === 'proof_erased_requests' || table === 'proof_erased_digests') erased = true;
+  if (table === 'studio_erased' || table === 'proof_erased_requests' || table === 'proof_erased_digests' || letters(table, row)) whole = true;
   if (table === 'proof_requests') addresses.set(name, contacts(row));
   if (table === 'studio_import') addresses.set(name, [...noByAddress([JSON.parse(row.body)]).keys()]);
   if (table === 'studio_library_assets' && row.source.startsWith('import:')) belongs.set(name, named('studio_import', row.source.slice(7)));
@@ -79,7 +83,7 @@ async function additions(path, { held, stopped, people }) {
    if (held.has(at) || byPerson && addresses.get(at)?.some(address => people.has(address))) return true;
   return false;
  };
- return { stopped: erased || stops.some(counts), said, onPage };
+ return { stopped: whole || stops.some(counts), said, onPage };
 }
 
 /** Whether new words end or shorten a use that the older backup still gives. */
@@ -104,7 +108,7 @@ async function narrowed(path, said, onPage) {
  }));
 }
 
-/** Whether the later backup holds a withdrawal, a no, an ended permission or a closed link that the older one lacks. */
+/** Whether the later backup holds a withdrawal, a no, a stop to all mail, an ended permission or a closed link that the older one lacks. */
 export async function stoppedBetween(older, later) {
  const { stopped, said, onPage } = await additions(later, await contents(older));
  return stopped || said.length > 0 && await narrowed(older, said, onPage);

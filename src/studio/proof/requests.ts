@@ -2,7 +2,7 @@ import type { StandingGuard } from "../../modules/agent-door/index.ts"
 import { withdrawalView, type WithdrawalRow } from "./answers.ts"
 import { readReviewClip } from "./clip-media.ts"
 import {
-  conflict, digest, id, integer, invalid, json, key, linkOpen, missing, now, owned, plainName, rows, sqlNow, text, tookAllBack, unpack,
+  backWords, conflict, digest, id, integer, invalid, json, key, linkOpen, missing, now, onlyLess, owned, plainName, rows, sqlNow, text, tookAllBack, unpack,
   type Db, type LinkRow, type RequestRow, type ReviewRow,
 } from "./data.ts"
 import { intakeHeading, printedChoice, specification, type Choice, type Specification } from "./terms.ts"
@@ -289,6 +289,9 @@ export async function reserveSend(db: Db, actor: string, input: Record<string, u
   if (unresolved) return {
     ...await attemptReceipt(db, unresolved), disposition: "recheck", transportIdempotencyKey: unresolved.id,
   }
+  const back = await db.prepare(`SELECT ${onlyLess("r.id")} AS less FROM proof_requests r WHERE r.id = ? AND ${tookAllBack("r.id")}`)
+    .bind(row.id).first<{ less: number }>()
+  if (back) return conflict(backWords(back.less))
   return conflict("This packet cannot be sent or followed up in its current state. Read the request status."
     + (standing ? " If the owner has just taken back their lasting yes, nothing was sent and a new call waits for them." : ""))
 }

@@ -116,6 +116,12 @@ export const linkOpen = `l.revoked_at IS NULL AND (l.expires_at > ${sqlNow} OR E
 /** Whether the customer took back everything they gave for a request. Nothing about it is sent to them after that. */
 export const tookAllBack = (request: string) => `EXISTS (SELECT 1 FROM proof_answers a JOIN proof_withdrawals w ON w.answer_id = a.id
   WHERE a.request_id = ${request} AND a.review_id IS NULL AND w.choice = 'private_intake')`
+/** Whether they only asked to allow less, for everything at once. That ends the request as well, and invites new terms. */
+export const onlyLess = (request: string) => `NOT EXISTS (SELECT 1 FROM proof_answers a JOIN proof_withdrawals w ON w.answer_id = a.id
+  WHERE a.request_id = ${request} AND a.review_id IS NULL AND w.choice = 'private_intake' AND json_extract(w.request, '$.type') = 'withdraw')`
+export const backWords = (less: unknown) => less
+  ? "This person wants to allow less than before, for everything they gave for this request. That closes this request, also for new terms. Nothing was sent. Read in proof.response.read what they still allow, and offer it in a new request with proof.request.prepare"
+  : "This person took back everything they gave for this request. Nothing was sent. Leave them out"
 
 export async function digest(value: string | ArrayBuffer): Promise<string> {
   const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value

@@ -1,6 +1,6 @@
 // Who told the company not to write to them, as Muslin knows it. A stop is only ever added. Muslin takes no yes to
 // letters: a permission is about what a person gave, and never says that they want mail.
-import {addresses,addressMarker} from '../import-consent.ts'
+import {addresses,erasedAddress,erasedMarks,spellings,wasErased} from '../import-consent.ts'
 import {hash,Refusal,type Input,type Store} from '../store.ts'
 import {readStops,stopAddress,STOPS_AT_ONCE,type Stop} from './company-stops.ts'
 
@@ -41,26 +41,27 @@ export async function refuseStopped(store:Store,input:Input,ask?:(contact:string
   if(unanswered&&found&&!found.said)throw new Refusal(`Whether the person of request ${String(input.requestId)} told this company not to write to them is not known: ${unanswered}. Nothing was sent, and the request can be sent later`)
  }
  if(found?.said)throw new Refusal(`The person of request ${String(input.requestId)} told this company not to write to them, ${whereAndWhen(found.said)}. Nothing was sent. ${leaveOut}`)
+ if(found&&await erasedAddress(store.db,spellings(found.contact)))throw new Refusal(`${wasErased} Nothing was sent. ${leaveOut}`)
 }
 
-/** Statements that keep these stops. The first record of a person keeps its day and its words. Only a relay needs one said
- * on a later day (`later`): the person can have said yes to another tool in between. Whoever was erased is not written down again. */
-async function keep(db:Pick<Db,'prepare'>,stops:readonly Stop[],actor:string,source:Source,later=false){
- const rows=JSON.stringify(await Promise.all(stops.map(async stop=>({...stop,id:await mark(stop.email),erased:await addressMarker(stop.email)}))))
+/** Statements that keep these stops. One said on a later day takes the place of the one kept, and is handed on again: the
+ * person can have said yes to another tool in between. What the relay says it knows already. Whoever was erased is not written down again. */
+async function keep(db:Pick<Db,'prepare'>,stops:readonly Stop[],actor:string,source:Source){
+ const rows=JSON.stringify(await Promise.all(stops.map(async stop=>({...stop,id:await mark(stop.email),erased:await erasedMarks([stop.email])}))))
  const v=(name:string)=>`json_extract(j.value,'$.${name}')`
  return [
   db.prepare(`INSERT OR IGNORE INTO studio_erased SELECT ${v('id')},${v('at')} FROM json_each(?) j
-   WHERE EXISTS(SELECT 1 FROM studio_erased WHERE asset_id=${v('erased')}) AND NOT EXISTS(SELECT 1 FROM studio_records WHERE id=${v('id')})`).bind(rows),
+   WHERE EXISTS(SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(j.value,'$.erased'))) AND NOT EXISTS(SELECT 1 FROM studio_records WHERE id=${v('id')})`).bind(rows),
   db.prepare(`INSERT INTO studio_records(id,kind,actor,created_at,body) SELECT ${v('id')},'letters',?,?,
    json_object('seq',(SELECT coalesce(max(${seq}),0) FROM studio_records WHERE kind IN ('letters','letters-told'))+j.key+1,'email',${v('email')},'at',${v('at')},'said_to',${v('said_to')},'source',?)
    FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM studio_erased WHERE asset_id=${v('id')})
    ON CONFLICT(id) DO UPDATE SET actor=excluded.actor,created_at=excluded.created_at,body=excluded.body
-    WHERE ? AND substr(json_extract(excluded.body,'$.at'),1,10)>substr(json_extract(studio_records.body,'$.at'),1,10)`).bind(actor,new Date().toISOString(),source,rows,Number(later)),
+    WHERE json_extract(excluded.body,'$.source')<>'relay' AND substr(json_extract(excluded.body,'$.at'),1,10)>substr(json_extract(studio_records.body,'$.at'),1,10)`).bind(actor,new Date().toISOString(),source,rows),
  ]
 }
 /** Keeps what the person said on their own page, or what the relay knows of them. */
-export async function hearStops(db:Db,stops:readonly Stop[],source:'page'|'relay',later=false){
- if(stops.length)await db.batch(await keep(db,stops,source,source,later))
+export async function hearStops(db:Db,stops:readonly Stop[],source:'page'|'relay'){
+ if(stops.length)await db.batch(await keep(db,stops,source,source))
 }
 
 /** Stops in the order Muslin learned of them. */
@@ -78,14 +79,20 @@ async function since(db:Db,from:unknown,without:readonly Stop[]=[]){
   mark:end?`${end.seq}.${end.id.slice('letters_'.length)}`:typeof from==='string'?from:'',more:found.results.length>rows.length,address_unknown:lost.results[0].n}
 }
 
-/** muslin.stops.read and muslin.stops.take. `relay` says that the company's mail relay hears of stops from here. */
-export async function letterStops(store:Store,action:string,input:Input,relay:boolean){
+/** When people said on their own page here that they want no more mail, without who. */
+export async function pageStops(db:Pick<Db,'prepare'>,from:string,limit:number){
+ return (await db.prepare(`SELECT ${seq} AS seq,created_at AS at FROM studio_records WHERE kind='letters' AND created_at>=? AND json_extract(body,'$.source')='page'
+  ORDER BY created_at LIMIT ?`).bind(from,limit).all<{seq:number;at:string}>()).results
+}
+
+/** muslin.stops.read and muslin.stops.take. */
+export async function letterStops(store:Store,action:string,input:Input){
  if(action==='stops.read')return since(store.db,input.since)
  if(!Array.isArray(input.stops)||input.stops.length>STOPS_AT_ONCE)throw new Refusal(`Check stops: a list of at most ${STOPS_AT_ONCE}`)
  const now=Date.now(),{stops,unreadable}=readStops(input.stops,now)
  // An approved call commits only if its first statement changes exactly one row. This one says when stops last came in.
  const round=store.db.prepare("INSERT INTO studio_locks VALUES('stops-taken',?,?) ON CONFLICT(id) DO UPDATE SET holder=excluded.holder,until_at=excluded.until_at").bind(store.actor,now)
- const [,erased,named]=await store.commit([round,...await keep(store.db,stops,store.actor,'carried',relay)])
+ const [,erased,named]=await store.commit([round,...await keep(store.db,stops,store.actor,'carried')])
  const taken=erased.meta.changes+named.meta.changes
  return {taken,already:stops.length-taken,newer_yes:[],unreadable,...(input.since!==undefined&&await since(store.db,input.since,stops))}
 }

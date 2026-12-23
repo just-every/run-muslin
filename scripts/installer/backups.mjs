@@ -34,7 +34,7 @@ export function wholeRestores(portability) {
   // The restore itself says what is wrong with a file that cannot be read.
   catch (error) { if (!(error instanceof PortabilityError || error instanceof Unreadable) && error.message !== 'archive_json') throw error; }
   if (changed) throw new RerError('restore_refused', `Restore refused ${changed} between these two backups. Nothing was changed. `
-   + 'Import the later backup alone, with --input and without --journal: it holds everything up to its own date, also what customers took back and what was stopped. '
+   + 'Import the later backup alone, with --input and without --journal: it holds everything up to its own date, also what customers took back, what was stopped and who wants no more mail. '
    + 'If it must be the older one, import that alone and put every stop list saved since into force before anything else. OPERATIONS.md says how, under Restore.', 4);
   return portability.import(context);
  } };

@@ -64,6 +64,11 @@ test('an owner without a Business or mail lets an agent look or work, answers it
   for (const { token } of [look, work]) assert.equal((await read(f, token, 'asset.search')).result.structuredContent.items[0].id, assetId)
   const publish = { payload: { cutId: original.id, destination: 'Home page', controller: 'Web desk' }, idempotency_key: 'first' }
   assert.equal(code(await call(f, look.token, 'placement.publish', publish)), 'insufficient_scope')
+  // Both read who wants no more mail. Only the one that works can take it from another tool.
+  const stop = { stops: [{ email: 'ada@customer.example', at: '2026-11-02', said_to: 'The shop' }], idempotency_key: 'round' }
+  assert.equal(code(await call(f, look.token, 'stops.take', stop)), 'insufficient_scope')
+  assert.equal((await call(f, work.token, 'stops.take', stop)).result.structuredContent.taken, 1)
+  for (const { token } of [look, work]) assert.deepEqual((await call(f, token, 'stops.read', {})).result.structuredContent.stops.map(row => row.email), ['ada@customer.example'])
 
   // The owner wants to see what goes live. The agent waits for them and goes on with the same call.
   const document = autonomousPolicy()
@@ -73,7 +78,10 @@ test('an owner without a Business or mail lets an agent look or work, answers it
   const waiting = await call(f, work.token, 'placement.publish', publish)
   assert.equal(code(waiting), 'approval_required')
   const { id } = waiting.result._meta['com.runeditrun/error'].approval
-  assert.match(await owner.page('/agents/approvals/' + id), /data-approval-action="approve"/)
+  const decision = await owner.page('/agents/approvals/' + id)
+  assert.match(decision, /data-approval-action="approve"/)
+  // What a no does stands above its button, and the button names it.
+  assert.match(decision, /<p id="decline-means"[^>]*>Decline ends this one request, and nothing in it happens\.[^<]*<\/p><p><button [^>]*data-approval-action="reject"[^>]*aria-describedby="decline-means"/)
   assert.equal((await owner.answer(id)).approval.state, 'executed')
   const placed = (await call(f, work.token, 'placement.publish', publish)).result.structuredContent
   assert.equal((await f.request(placed.url)).status, 200)
@@ -150,7 +158,7 @@ async function customer(f, key, answer = {}) {
     assert.ok(response.ok, path + ' ' + response.status)
   }
   await post('answer', { outcome: 'returned', recordingAccepted: true, choices: ['website'], text: `It went out on time, says ${key}.`, ...answer })
-  return { requestId, withdraw: (choice, more = { type: 'withdraw' }) => post('withdraw', { key: 'stop-' + choice, choice, ...more }) }
+  return { requestId, noMail: () => post('stop', {}), withdraw: (choice, more = { type: 'withdraw' }) => post('withdraw', { key: 'stop-' + choice, choice, ...more }) }
 }
 
 test('outside.list says by id what customers answered or took back, and what still waits', async t => {
@@ -211,6 +219,14 @@ test('outside.list says by id what customers answered or took back, and what sti
 
   // Another administrator's customers are theirs, and Pause ends this read like any other.
   await f.storage().prepare("UPDATE proof_requests SET owner='somebody-else'").run()
+  assert.deepEqual(await list(), [])
+  // Whoever wants no more mail wants none from the company. What came with another tool or was erased is no news here.
+  await third.noMail()
+  await f.rpc((await owner.make('work')).token, 'tools/call', { name: 'muslin.stops.take', arguments: { stops: [{ email: 'ada@customer.example', at: '2026-11-02', said_to: 'The shop' }], idempotency_key: 'round' } })
+  const [ended, ...more] = await list()
+  assert.deepEqual([ended.kind, ended.waits, ended.open, more], ['asked_to_stop', false, { tool: 'muslin.stops.read', args: {} }, []])
+  assert.deepEqual((await f.rpc(look.token, 'tools/call', { name: ended.open.tool, arguments: ended.open.args })).result.structuredContent.stops.map(stop => stop.email), ['third@customer.example', 'ada@customer.example'])
+  await f.native('proof.erase', { email: 'third@customer.example', recordIds: [] })
   assert.deepEqual(await list(), [])
   await owner.person('pause', { paused: true })
   assert.equal(code(await call(f, look.token, 'outside.list', { since })), 'agents_paused')

@@ -74,7 +74,7 @@ test('an older backup is not put together with a later one once somebody was era
 })
 
 test('a later backup joins an older one only when nobody took anything back and nothing was stopped in between', async t => {
-  const f = await fixture(t, ['studio:proof', 'studio:transfer', 'studio:evidence:status', 'studio:evidence:response', 'studio:evidence:rights', 'studio:evidence:source'])
+  const f = await fixture(t, ['studio:proof', 'studio:transfer', 'studio:evidence:status', 'studio:evidence:response', 'studio:evidence:rights', 'studio:evidence:source', 'stops:write'])
   await f.upgradeSchema()
   const { save, refused } = await backups(t)
   const use = channel => ({ publisher: origin, purpose: 'Launch', channel, territory: 'Worldwide', audience: 'Public' })
@@ -155,7 +155,11 @@ test('a later backup joins an older one only when nobody took anything back and 
   assert.equal(await count(db, 'proof_requests'), 13)
   assert.equal(await count(f.storage(), 'proof_requests'), 17)
 
-  // Each of these is about something the backup before it still holds open.
+  const noMail = async at => {
+    const { result } = await f.rpc(f.token, 'tools/call', { name: 'muslin.stops.take', arguments: { stops: [{ email: 'unknown@customer.example', at, said_to: 'The shop' }], idempotency_key: 'no-mail-' + at } })
+    assert.equal(result.structuredContent.taken, 1)
+  }
+  // Each of these is about something the backup before it still holds open, or about mail to a person.
   const stops = {
     withdrawal: () => people.withdraws.post('withdraw', { key: 'site', choice: 'website', type: 'withdraw' }),
     'a smaller use': () => people.quiet.post('withdraw', { key: 'site', choice: 'website', type: 'narrow', note: 'First name only.' }),
@@ -174,6 +178,9 @@ test('a later backup joins an older one only when nobody took anything back and 
     'a replaced link': () => f.native('proof.request.reissue', { requestId: people.renews.requestId, linkId: people.renews.linkId }),
     'an import that turned to no': () => wall('imported', 3, 'allowed', 'withdrawn'),
     'a lasting yes taken back from agents': () => takeBack('first'),
+    'a wish for no more mail on the page': () => people.agrees.post('stop', {}),
+    'a wish for no more mail told to another tool, by somebody new here': () => noMail('2026-11-02'),
+    'the same wish on a later day': () => noMail('2026-12-01'),
   }
   for (const [name, change] of Object.entries(stops)) {
     const before = latest

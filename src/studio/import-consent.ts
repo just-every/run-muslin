@@ -1,6 +1,6 @@
 import type {ImportState} from './move/apply.ts'
 import type {PermissionEvidence,SourceAsset} from './move/model.ts'
-import {tookAllBack} from './proof/data.ts'
+import {backWords,onlyLess,tookAllBack} from './proof/data.ts'
 import {hash,Refusal,type Input,type Store} from './store.ts'
 
 export const isNo=({decision}:PermissionEvidence)=>decision==='declined'||decision==='withdrawn'
@@ -74,14 +74,13 @@ export const giverAddresses=({kind,contributor}:SourceAsset,permissions:readonly
  (contributor?[contributor.email,contributor.name]:kind==='proof'?permissions.map(entry=>entry.authority):[]).flatMap(spellings))]
 /** Kept when a person is erased, so that nothing of theirs is brought back. The address itself is not kept. */
 export const addressMarker=async(address:string)=>'address_'+await hash(new TextEncoder().encode('muslin-erased-address/1\n'+address))
-export async function erasedAddress(store:Store,found:string[]){
- if(!found.length)return false
- const markers=await Promise.all(found.map(addressMarker))
- return !!await store.db.prepare('SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(markers)).first()
+/** Kept when an older archive is put back that knows nothing of this person's stop, their no to everything, or that they were asked.
+ *  `erased` stays when a request is erased: Muslin writes to that person no more, and an import can still name them. */
+export const personMark=async(kind:'stopped'|'refused'|'asked'|'erased',address:string)=>kind+'_'+await hash(new TextEncoder().encode(`muslin-${kind}-address/1\n${address}`))
+export const erasedMarks=async(found:string[])=>Promise.all(found.flatMap(address=>[addressMarker(address),personMark('erased',address)]))
+export async function erasedAddress(db:Pick<D1Database,'prepare'>,found:string[]){
+ return !!found.length&&!!await db.prepare('SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(await erasedMarks(found))).first()
 }
-
-/** Kept when an older archive is put back that knows nothing of this person's stop, their no to everything, or that they were asked. */
-export const personMark=async(kind:'stopped'|'refused'|'asked',address:string)=>kind+'_'+await hash(new TextEncoder().encode(`muslin-${kind}-address/1\n${address}`))
 async function marked(store:Store,kind:'stopped'|'asked',found:string[]){
  const marks=await Promise.all(found.map(address=>personMark(kind,address)))
  return !!marks.length&&!!await store.db.prepare('SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(marks)).first()
@@ -98,7 +97,7 @@ export function noByAddress(states:ImportState[]){
 /** Imported records in which this person said no: surely, by address, or possibly, by name alone. An erased person is not asked again either. */
 export async function importedNo(store:Store,{name,contact}:{name?:unknown;contact?:unknown}){
  const states=(await importStates(store)).filter(saysNo),known=noByAddress(states)
- const contacts=spellings(String(contact??'')),erased=await erasedAddress(store,contacts)
+ const contacts=spellings(String(contact??'')),erased=await erasedAddress(store.db,contacts)
  const sure=new Set(contacts.flatMap(address=>known.get(address)??[]))
  const called=plain(String(name??''))
  const possible=states.filter(state=>!sure.has(state.source.id)&&!!called&&people(state).some(value=>plain(value)===called))
@@ -106,19 +105,18 @@ export async function importedNo(store:Store,{name,contact}:{name?:unknown;conta
  return {sure:[...sure],possible:possible.map(state=>state.source.id),erased,stopped,asked}
 }
 
-export const wasErased='Everything imported about this person was erased here.',saidStop='This person said no or stop here before an older backup was put back.',leaveOut='Leave them out. Only a person signed in to the studio can decide to ask again'
+export const wasErased='This person was erased here, and Muslin writes to nobody who was.',saidStop='This person said no or stop here before an older backup was put back.',leaveOut='Leave them out. Only a person signed in to the studio can decide to ask again'
 // The no can arrive after the request was prepared. An answer given here since, or an attempt already made, stands.
 export async function refuseAfterNo(store:Store,input:Input){
- if(await store.db.prepare(`SELECT 1 FROM proof_requests r WHERE id=? AND owner=? AND ${tookAllBack('r.id')}
+ const back=await store.db.prepare(`SELECT ${onlyLess('r.id')} AS less FROM proof_requests r WHERE id=? AND owner=? AND ${tookAllBack('r.id')}
   AND NOT EXISTS(SELECT 1 FROM proof_transport WHERE request_id=r.id AND client_key=?)`)
-  .bind(String(input.requestId),store.actor,String(input.key)).first())
-  throw new Refusal('This person took back everything they gave for this request. Nothing was sent. Leave them out')
+  .bind(String(input.requestId),store.actor,String(input.key)).first<{less:number}>()
+ if(back)throw new Refusal(backWords(back.less))
  const row=await store.db.prepare(`SELECT json_extract(specification,'$.participant.contact') AS contact FROM proof_requests r WHERE id=? AND owner=?
   AND NOT EXISTS(SELECT 1 FROM proof_answers WHERE request_id=r.id AND outcome='returned')
   AND NOT EXISTS(SELECT 1 FROM proof_transport WHERE request_id=r.id AND client_key=?)`)
   .bind(String(input.requestId),store.actor,String(input.key)).first<{contact:string}>()
- const {sure,erased,stopped}=row?await importedNo(store,row):{sure:[],erased:false,stopped:false}
- if(erased)throw new Refusal(`${wasErased} Nothing was sent. ${leaveOut}`)
+ const {sure,stopped}=row?await importedNo(store,row):{sure:[],stopped:false}
  if(stopped&&!sure.length)throw new Refusal(`${saidStop} Nothing was sent. ${leaveOut}`)
  if(sure.length)throw new Refusal(`This person said no, in imported ${sure.join(', ')}. Nothing was sent. Leave them out. Only a person signed in to the studio can decide to ask again`)
 }

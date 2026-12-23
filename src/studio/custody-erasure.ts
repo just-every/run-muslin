@@ -1,5 +1,6 @@
 import {eraseCopies} from './agent/erase.ts'
-import {forgetStops} from './letters/stops.ts'
+import {addresses,personMark} from './import-consent.ts'
+import {forgetStops,letterAddresses} from './letters/stops.ts'
 import {piecesOf} from './parts.ts'
 import {digest,key} from './proof/data.ts'
 import {Refusal,Store,type Input} from './store.ts'
@@ -155,7 +156,8 @@ export async function eraseParticipant(store:Store,input:Input,secret?:string){
  if(!request.results.length&&!existing)throw new Refusal('Participant request is unavailable',404)
  if(existing?.completed_at)return {erased:true,unconfirmedCopies:existing.unconfirmed_copies,pendingRemoval:[]}
 
- const letters=await forgetStops(db,request.results[0]?.contact??'')
+ const contact=request.results[0]?.contact??'',letters=await forgetStops(db,contact)
+ const marks=JSON.stringify(await Promise.all([...new Set([...addresses(contact),...letterAddresses(contact)])].map(address=>personMark('erased',address))))
  const readText=async()=>(await db.prepare(originalText).bind(id,id).all<{text:string|null}>()).results
   .flatMap(row=>row.text?[row.text]:[])
  const owner=db.prepare(`SELECT CASE WHEN EXISTS(
@@ -170,7 +172,8 @@ export async function eraseParticipant(store:Store,input:Input,secret?:string){
   ) THEN json_extract('[]','intake changed') ELSE 1 END`).bind(id,id,JSON.stringify(text))
   const at=new Date().toISOString()
   const [claim,...digests]=fence(db,id,at,texts)
-  const guards=[owner,unchanged,...await eraseCopies(store,input,secret,at,[id],true,letters),...letters.statements]
+  const guards=[owner,unchanged,...await eraseCopies(store,input,secret,at,[id],true,letters),...letters.statements,
+   db.prepare('INSERT OR IGNORE INTO studio_erased SELECT value,? FROM json_each(?)').bind(at,marks)]
   const deletes=[...digests,...removeProof(db,id),...removeStudio(db,id,at)]
   if(store.writeBatch)await store.writeBatch(claim,[...guards,...deletes])
   else await db.batch([...guards,claim,...deletes])

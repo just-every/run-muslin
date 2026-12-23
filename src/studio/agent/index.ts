@@ -11,7 +11,7 @@ import { eventPairing, eventRef, type StudioEvent } from './events.ts'
 import { withPicture, type Shown } from './look.ts'
 import { callsByIds, executeAs, isRecord, payloadOf, type Execute } from './native.ts'
 import { outsideList } from './outside.ts'
-import { withCustomerWords } from './own-key-words.ts'
+import { withOwnWords } from './page-words.ts'
 import { prompts } from './prompts.ts'
 import { resourceUri, studioResources } from './resources.ts'
 import { studioToolFilter, studioTools } from './tools.ts'
@@ -109,7 +109,7 @@ export async function agentResponse(request: Request, env: Bindings, execute: Ex
     let picture: Shown | undefined
     const response = await studioDoor(env, execute, shown => { picture = shown }).handle(request)
     if (response && path === '/mcp') return withPicture(response, picture)
-    return response && path === '/agents/keys' ? withCustomerWords(response) : response
+    return response && withOwnWords(response, path)
   }
   return null
 }

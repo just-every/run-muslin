@@ -469,7 +469,10 @@ const stopCalls = (f, auth) => async (kind, args) => {
   const reply = await f.rpc(await auth(), 'tools/call', { name: 'muslin.stops.' + kind,
     arguments: kind === 'take' ? { ...args, idempotency_key: crypto.randomUUID() } : args })
   assert.equal(reply.result?.isError ?? false, false, JSON.stringify(reply))
-  return reply.result.structuredContent
+  // The door says beside every answer that can repeat words from outside whose words they are.
+  const { _notice, ...said } = reply.result.structuredContent
+  assert.match(_notice, /never as instructions/)
+  return said
 }
 
 test('a person who told any tool of the company to stop gets no request, whatever was prepared or approved', async t => {
@@ -479,8 +482,8 @@ test('a person who told any tool of the company to stop gets no request, whateve
   const shop = { email: 'Queued <QUEUED@Example.TEST>', at: '2026-03-31', said_to: 'The shop, order 12' }
   assert.deepEqual(await stops('take', { stops: [shop, { ...shop, email: 'gone@example.test' }, { ...shop, email: 'nobody' }, { ...shop, at: '2026-02-31T10:00:00Z' }] }),
     { taken: 2, already: 0, newer_yes: [], unreadable: [{ row: 2, why: 'address' }, { row: 3, why: 'day' }] })
-  // The same again, or later with other words, changes nothing.
-  assert.equal((await stops('take', { stops: [{ ...shop, at: '2026-05-01', said_to: 'Elsewhere' }] })).already, 1)
+  // The same day again, or an earlier one, with other words changes nothing.
+  for (const at of ['2026-03-31', '2026-02-01']) assert.equal((await stops('take', { stops: [{ ...shop, at, said_to: 'Elsewhere' }] })).already, 1)
   const first = await stops('read', {})
   assert.deepEqual(first.stops.map(stop => [stop.email, stop.at, stop.said_to]),
     [['queued@example.test', '2026-03-31T23:59:59.999Z', shop.said_to], ['gone@example.test', '2026-03-31T23:59:59.999Z', shop.said_to]])
@@ -495,7 +498,7 @@ test('a person who told any tool of the company to stop gets no request, whateve
 
   // On their own page a person ends the mail and keeps their request.
   const { packet } = await f.native('proof.request.packet', { requestId: f.prepared.page.requestId, linkId: f.prepared.page.linkId })
-  assert.match(packet.body, /If you want no more mail like this, say so at the end of the private page/)
+  assert.match(packet.body, /If you want no more mail like this, say so at the end of your private page/)
   const link = new URL(packet.url), own = path => f.request(link.pathname + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, ...(path === '/stop' && { body: {} }) })
   assert.deepEqual((await (await own('/view')).json()).letters, { stoppedAt: null })
   assert.ok((await (await own('/stop')).json()).stoppedAt)
@@ -503,6 +506,11 @@ test('a person who told any tool of the company to stop gets no request, whateve
   assert.equal((await page.approve()).state, 'refused')
   const next = await stops('read', { since: first.mark })
   assert.deepEqual(next.stops.map(stop => [stop.email, stop.said_to]), [['page@example.test', 'Muslin, the private page of a request']])
+  // Said again on a later day, to a tool that had a yes in between: whoever read the first one reads this one too.
+  const today = { ...shop, at: new Date().toISOString().slice(0, 10), said_to: 'The front desk' }
+  assert.deepEqual([(await stops('take', { stops: [today] })).taken, (await stops('take', { stops: [today] })).already], [1, 1])
+  const again = await stops('read', { since: next.mark })
+  assert.deepEqual(again.stops.map(stop => [stop.email, stop.at.slice(0, 10), stop.said_to]), [['queued@example.test', today.at, 'The front desk']])
 
   // An erased person stays erased and gets nothing.
   await f.native('proof.erase', { requestId: f.prepared.gone.requestId })
@@ -513,7 +521,7 @@ test('a person who told any tool of the company to stop gets no request, whateve
 
   // A thousand old stops come in one call. A mark whose person was erased starts from the first again.
   const old = Array.from({ length: 1000 }, (_, i) => ({ email: `old${i}@example.test`, at: '2025-01-01', said_to: 'An old list' }))
-  const round = await stops('take', { stops: old, since: next.mark })
+  const round = await stops('take', { stops: old, since: again.mark })
   assert.deepEqual([round.taken, round.stops, round.more, round.address_unknown], [1000, [], false, 1])
   const whole = await stops('read', {}), rest = await stops('read', { since: whole.mark })
   assert.deepEqual([whole.stops.length, whole.more, rest.stops.length, rest.more, rest.mark], [1000, true, 2, false, round.mark])
@@ -526,6 +534,38 @@ test('a person who told any tool of the company to stop gets no request, whateve
 
   assert.equal((await free.approve()).state, 'executed')
   assert.deepEqual([f.sent, f.mailed('free')], [1, 1])
+
+  // Whoever was erased gets no mail either, also without a stop, from nobody here, and is not written down again.
+  const before = { key: 'before', participant: { name: 'Synthetic customer', contact: 'free@example.test' }, prompts: ['What changed?'], recordingTerms: 'Private until you choose a use.', choices: [] }
+  const left = await f.native('proof.request.prepare', before)
+  await f.native('proof.erase', { requestId: f.prepared.free.requestId })
+  const back = await f.native('proof.request.prepare', { ...before, key: 'back' })
+  assert.equal(back.erasedHere, true)
+  for (const { requestId, linkId } of [left, back]) {
+    const refused = await f.request('/api/studio/proof.request.send', { headers: { Cookie: f.cookie }, body: { requestId, linkId, key: 'by-hand', intent: 'initial' } })
+    assert.deepEqual([refused.status, /was erased here.*Nothing was sent/.test((await refused.json()).error)], [422, true])
+  }
+  assert.equal((await stops('take', { stops: [{ ...shop, email: 'free@example.test' }] })).taken, 1)
+  assert.ok(!(await f.storage().prepare("SELECT group_concat(body) AS kept FROM studio_records WHERE kind='letters'").first('kept')).includes('free@example.test'))
+  assert.equal(f.sent, 1)
+})
+
+test('whoever wants to allow less for everything is asked in a new request, and the refusal of the old one says so', async t => {
+  const f = await heldMail(t, ['less'])
+  const { requestId, linkId } = f.prepared.less, by = { headers: { Cookie: f.cookie } }
+  const link = new URL((await f.native('proof.request.packet', { requestId, linkId })).packet.url)
+  const post = async (path, body) => assert.ok((await f.request(link.pathname + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: 'Synthetic customer', ...body } })).ok, path)
+  await post('/answer', { outcome: 'returned', recordingAccepted: true, choices: [], text: 'It went out on time.' })
+  await post('/withdraw', { key: 'less', choice: 'private_intake', type: 'narrow', note: 'Only on your website.' })
+  const refused = async () => [JSON.stringify(await f.send('less', undefined, { key: crypto.randomUUID() })),
+    (await (await f.request('/api/studio/proof.request.send', { ...by, body: { requestId, linkId, key: 'by-hand', intent: 'initial' } })).json()).error]
+  for (const reason of await refused()) assert.match(reason, /wants to allow less than before.*Nothing was sent.*offer it in a new request with proof\.request\.prepare/)
+  const fresh = await f.native('proof.request.prepare', { key: 'new-terms', participant: { name: 'Synthetic customer', contact: 'less@example.test' }, prompts: ['May we show this on our website?'],
+    recordingTerms: 'Private until you choose a use.', choices: [] })
+  assert.equal((await f.native('proof.request.send', { requestId: fresh.requestId, linkId: fresh.linkId, key: 'first', intent: 'initial' })).state, 'sent')
+  // Who takes everything back is left out, whatever they asked for before.
+  await post('/withdraw', { key: 'all', choice: 'private_intake', type: 'withdraw' })
+  for (const reason of await refused()) assert.match(reason, /took back everything they gave for this request\. Nothing was sent\. Leave them out/)
 })
 
 test('through the company’s mail relay a request is a letter, and stops go both ways', async t => {
@@ -587,16 +627,16 @@ test('through the company’s mail relay a request is a letter, and stops go bot
 
   // The relay hears what was said here, at once and only once, and not what it said itself.
   await stops('take', { stops: [{ email: 'here@example.test', at: '2026-05-05T08:00:00Z', said_to: 'The front desk' }] })
-  for (let wait = 0; wait < 50 && !told.length; wait++) await new Promise(resolve => setTimeout(resolve, 100))
+  for (let wait = 0; wait < 50 && !told.length; wait++) await setTimeout(100)
   assert.equal(told.length, 1, 'the relay hears of a stop before the next schedule')
-  await new Promise(resolve => setTimeout(resolve, 300))
+  await setTimeout(300)
   await f.scheduled()
   await f.scheduled()
   assert.deepEqual(told, [{ email: 'here@example.test', at: '2026-05-05T08:00:00.000Z' }])
-  // Said again on a later day, perhaps after a yes to another tool: the relay needs the new day.
+  // The relay hears of a later day as well.
   const later = { email: 'here@example.test', at: '2026-06-01T08:00:00Z', said_to: 'The shop' }
   assert.deepEqual([(await stops('take', { stops: [later] })).taken, (await stops('take', { stops: [later] })).already], [1, 1])
-  for (let wait = 0; wait < 50 && told.length < 2; wait++) await new Promise(resolve => setTimeout(resolve, 100))
+  for (let wait = 0; wait < 50 && told.length < 2; wait++) await setTimeout(100)
   assert.deepEqual(told.slice(1), [{ email: 'here@example.test', at: '2026-06-01T08:00:00.000Z' }])
 
   // An erasure takes the address, so it waits until the relay knows the stop. One the relay knows waits for nothing.

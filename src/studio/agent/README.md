@@ -10,13 +10,13 @@ An owner lets the agent on their own computer in without a Business account, a m
 
 | Key | Opens |
 | --- | --- |
-| Look only | Every read of the studio, with briefs, versions, placements, permissions and what customers wrote. Nothing that writes. |
-| Look and work | The same, and originals, briefs, versions, captures, generation, publishing, removals and customer requests. The owner's policy says which calls wait for a yes. |
+| Look only | Every read of the studio, with briefs, versions, placements, permissions, what customers wrote and who [wants no more mail](#when-somebody-wants-no-more-mail). Nothing that writes. |
+| Look and work | The same, and originals, briefs, versions, captures, generation, publishing, removals, customer requests and stops from other tools. The owner's policy says which calls wait for a yes. |
 | Neither | `studio:rights`, `studio:erasure`, `studio:archive` and `studio:transfer`. The owner records a permission in the studio under **Rights → ⋯ → Record permission**, and an ended one with **Restrict use**. For an agent that moves, saves or erases records, use [an installer grant](#connect-an-agent-to-a-local-studio). |
 
 The key is the owner's agent, not the owner: it never answers an approval. A refused write says which scope is missing; ask the owner for a **Look and work** key rather than trying again. A call that waits answers with a link for the owner. When they said yes, send the same call again with the same `idempotency_key`.
 
-**Stop** on the same page ends one key at once, with everything it still had waiting. The others go on. **Pause** at `/agents` holds every agent until the owner resumes. A stopped, ended or made-up key gets HTTP 401. Keys do not come back with a backup, and a version before this one does not know them.
+**Stop** on the same page ends one key at once, with everything it still had waiting. The others go on. **Pause** at `/agents` holds every agent until the owner resumes. A stopped, ended or made-up key gets HTTP 401. Keys do not come back with a backup, and a version before 0.1.29 does not know them. A key keeps the scopes it was made with: one made on 0.1.29 opens no stops, so the owner makes a new one for that.
 
 ## Serve the door
 
@@ -238,12 +238,13 @@ Call it with `since`, a UTC time. It answers by id and time only, never with a w
 | --- | --- | --- |
 | `wrote`, `confirmed`, `asked_for_changes`, `declined` | A customer answered on their page | `studio:evidence:response` |
 | `asked_to_stop` | They took back a use or everything, or asked for a narrower use | `studio:evidence:response` |
+| `asked_to_stop`, with `muslin.stops.read` in `open` | They [want no more mail](#when-somebody-wants-no-more-mail), said on their page. Add your last mark as `since` | `stops:read` |
 | `no_by_letter` | Somebody recorded a no that came by mail, letter or call | `studio:evidence:rights`, or `studio:evidence:status` where a stop list brought the no back without its letter |
 | `no_in_import` | An imported record says no for the first time. Imports from before `0042` are not listed | `studio:read` |
 | `yes_by_mail` | Somebody recorded a yes that did not come from the page | `studio:evidence:rights` |
 | `use_ended` | A permission ended here, by a recorded withdrawal or on the end date of a yes that came by mail or was shortened later | `studio:evidence:rights` or `studio:evidence:grant` |
 
-`waits` is true while something is left to do: words to read, a copy still up, or a mailed yes that no person has confirmed. A mailed yes waits for the owner, not for you. What nobody has to act on is listed for seven days. An end date that stood in the terms on the customer's page, or in a permission for the company's own picture, is not listed: `muslin.placement.find` with `horizon` shows what ends soon. Call `open` as it stands to read more. A **Look only** key opens all of them.
+`waits` is true while something is left to do: words to read, a copy still up, or a mailed yes that no person has confirmed. A mailed yes waits for the owner, not for you. What nobody has to act on is listed for seven days. An end date that stood in the terms on the customer's page, or in a permission for the company's own picture, is not listed: `muslin.placement.find` with `horizon` shows what ends soon. Call `open` as it stands to read more. A **Look only** key opens all of them. One made before 0.1.30 cannot read stops: the owner makes a new one.
 
 A key from `/agents/keys` cannot record [a yes or a no that came by mail](#when-a-customer-says-yes-by-mail). That takes `studio:rights`, which no key opens.
 
@@ -278,12 +279,13 @@ A person who tells any tool of the company not to write to them gets no request 
 ```
 
 - **What Muslin hears itself.** The private page of each request ends with **Do not write to me again**, and the mail says so. Declining a request, or withdrawing or narrowing a permission, is about that one thing. It is never handed on as a stop.
-- **What it takes.** A stop is only ever added. The first record of a person keeps its day and words, except with a mail relay (below). Muslin takes no yes to letters, so `newer_yes` is always empty. A permission or an answer never ends a stop.
-- **With the company's mail relay** (`MAIL_PROVIDER=rer`), Muslin tells it each stop, asks it before each send and keeps what it answers. While the relay does not answer, asks to wait or refuses the key, nothing is sent and the refusal says so. A stop said on a later day than the one kept replaces it, so that the relay hears of it. The relay hears of a stop from the private page at once and of the others within 15 minutes.
-- **Without it**, stops travel with the agent. Do the round before requests go out and once a day.
-- **After an erasure** only a one-way mark is left. The relay needs the address, so the erasure is refused for as long as the relay cannot be reached and does not know this person's stop. Erase again a few minutes later. It still stops every request, and `address_unknown` counts it. The [stop list](#keep-stops-after-an-older-backup) carries the same marks over an older backup.
+- **What it is not.** A no in an imported record, in a letter or on the page of a request is about that permission. If a letter, a mail or a list of an old product also says that somebody wants no more mail, take that over with `muslin.stops.take`. A permission or an answer never ends a stop, and a signed-in person cannot send against one.
+- **What it takes.** A stop is only ever added. The same one again, or one from an earlier day, changes nothing. One said on a later day takes the place of the one kept, and `muslin.stops.read` lists it again: the person can have said yes to another tool in between. Muslin takes no yes to letters, so `newer_yes` is always empty.
+- **With the company's mail relay** (`MAIL_PROVIDER=rer`), Muslin tells it each stop, asks it before each send and keeps what it answers. While the relay does not answer, asks to wait or refuses the key, nothing is sent and the refusal says so. The relay hears of a stop from the private page or from an agent at once, and otherwise within 15 minutes.
+- **Without it**, stops travel with the agent. Do the round before requests go out and once a day. `muslin.outside.list` names a stop said on a private page here.
+- **After an erasure** only a one-way mark is left. It still stops every request, and `address_unknown` counts it. The address is not written down again, so if that person says stop once more, take it to the other tools yourself. The relay needs the address, so the erasure is refused for as long as the relay cannot be reached and does not know this person's stop. Erase again a few minutes later. The [stop list](#keep-stops-after-an-older-backup) carries the same marks over an older backup.
 
-A signed-in person can still prepare a link and hand it over themselves. The studio tells them that the person said stop.
+Muslin also writes to nobody who was erased here, whether they said stop or not. A signed-in person can still prepare a link and hand it over themselves. The studio tells them why Muslin sends nothing.
 
 ## Save exact policy limits
 
@@ -555,7 +557,7 @@ To erase everything imported about one person, send their address alone first. I
 
 Never put a name into an `idempotency_key` or `key`: the activity log keeps them. Backups made before still hold the person, so [save a new stop list](#keep-stops-after-an-older-backup) right away.
 
-They go together or not at all, up to 25 at once. If the list has changed, the call says so and erases nothing. An approval shows the record IDs without the address, so tell the person who approves it whose they are. A waiting call that names the address is closed. That also closes one naming a longer address that contains it, such as `joann@` for `ann@`: send that one again. Muslin keeps a one-way mark of the address, so no later import from that address brings the person back and no agent can ask them again. A signed-in person can still decide to.
+They go together or not at all, up to 25 at once. If the list has changed, the call says so and erases nothing. An approval shows the record IDs without the address, so tell the person who approves it whose they are. A waiting call that names the address is closed. That also closes one naming a longer address that contains it, such as `joann@` for `ann@`: send that one again. Muslin keeps a one-way mark of the address, so no later import from that address brings the person back and Muslin sends them no mail again. Erasing a request keeps such a mark for mail alone, from version 0.1.30 on. A signed-in person can still prepare a link and hand it over.
 
 For anything else choose **one** of these `tools/call` examples. Replace the synthetic ID and keep the same operation key for that call. MCP requires `studio:erasure` (installer job `muslin-erasure`), the current sponsor and policy approval where required. Pause and Stop still apply. A signed-in studio operator can submit the same payload alone to `POST /api/studio/proof.erase` as same-origin JSON.
 

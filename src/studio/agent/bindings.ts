@@ -1,6 +1,7 @@
 import { authConfig, operatorAuth, type Bindings } from '../../auth.server.ts'
 import { operatorAuthPeople, type Trust } from '../../modules/agent-door/index.ts'
 import { businessOpenProof } from '../../modules/owner-claim/business-open.mjs'
+import { STOP_SCOPES } from '../letters/company-stops.ts'
 
 type AgentBindings = Bindings & {
   RER_OWNER_CLAIM_ISSUER?: string
@@ -50,11 +51,11 @@ export function agentPeople(env: Bindings) {
  */
 export const ownKeys = {
   look: [
-    'studio:read', 'events:read',
+    'studio:read', 'events:read', STOP_SCOPES.read,
     ...['cut', 'grant', 'response', 'revision', 'rights', 'source', 'status', 'claim'].map(kind => 'studio:evidence:' + kind),
     ...['brief', 'source', 'capture', 'delivery', 'job', 'placement'].map(kind => 'studio:resource:' + kind),
   ],
-  work: ['studio:edit', 'studio:capture', 'studio:render', 'studio:delivery', 'studio:removal', 'studio:proof', 'studio:contact'],
+  work: ['studio:edit', 'studio:capture', 'studio:render', 'studio:delivery', 'studio:removal', 'studio:proof', 'studio:contact', STOP_SCOPES.take],
 }
 
 export function installerRing(env: AgentBindings): Trust['publicKeys'] | null {

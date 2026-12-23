@@ -1,4 +1,5 @@
 import { outsideTool, type OutsideEvent, type ToolDefinition } from '../../modules/agent-door/index.ts'
+import { pageStops } from '../letters/stops.ts'
 import type { Store } from '../store.ts'
 import { leftByNo, NEWS, repeated, withdrawals } from '../withdrawals.ts'
 import { executeAs, type Execute } from './native.ts'
@@ -23,7 +24,7 @@ export async function outside(store: Store, { since, limit }: Query): Promise<Ou
   const from = Date.parse(since)
   // Where a copy stands now needs the whole ledger, so it is read only when a withdrawal can have ended one.
   const placed = once(async () => new Map((await withdrawals(store, { owner: store.actor })).map(row => [row.id, row])))
-  const [stopped, given, recorded] = await Promise.all([
+  const [stopped, given, recorded, noMail] = await Promise.all([
     first(limit, async (count, skip) => (await store.db.prepare(`SELECT w.id, a.request_id AS requestId, a.review_id AS reviewId, w.created_at AS at, json_extract(w.request,'$.type') AS type,
         w.choice='private_intake' OR EXISTS (SELECT 1 FROM studio_custody_assets c JOIN studio_ingredients i ON i.asset_id=c.asset_id
           JOIN studio_records p ON p.id=i.record_id AND p.kind='placement' WHERE c.request_id=a.request_id) AS used,
@@ -54,12 +55,15 @@ export async function outside(store: Store, { since, limit }: Query): Promise<Ou
           ELSE 1 END
       ORDER BY a.created_at, a.rowid LIMIT ?`).bind(from, store.actor, limit).all<Answer>(),
     outsideRecords(store, from, limit),
+    pageStops(store.db, new Date(Math.max(from, Date.now() - NEWS)).toISOString(), limit),
   ])
   // Who declines says no to every yes they gave by mail before, also for another request. Its copies wait to be taken down.
   const left = given.results.some(row => row.outcome === 'declined') ? await leftByNo(store) : null
   // The door sorts by time and keeps this order within one moment: a withdrawal comes before any answer.
   return [...stopped, ...given.results.map(row => event(row, kinds[row.outcome], row.outcome !== 'declined' || !!left?.(row.requestId, row.at))),
-    ...recorded.map(row => ({ ...row, at: new Date(row.at).toISOString() }))]
+    ...recorded.map(row => ({ ...row, at: new Date(row.at).toISOString() })),
+    // Muslin holds its own mail back at once, so this waits for nobody. The round of stops takes it to the other tools.
+    ...noMail.map(({ seq, at }) => ({ id: `no_mail_${Date.parse(at)}_${seq}`, kind: 'asked_to_stop', at, waits: false, open: { tool: 'muslin.stops.read', args: {} } }))]
 }
 
 /** `muslin.outside.list`. The studio admits it like any other read: an active owner or administrator, and no Pause. */
