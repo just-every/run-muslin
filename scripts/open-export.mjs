@@ -13,6 +13,11 @@ if (stores.length !== 1) stop('Run rer setup in this checkout first, then this c
 const target = join(folder, stores[0]), quoted = name => '"' + name.replaceAll('"', '""') + '"'
 const count = (db, table) => db.prepare(`SELECT count(*) AS n FROM ${quoted(table)}`).get().n
 
+const text = readFileSync(file, 'utf8')
+// An export only makes tables and fills them. These two reach other files, so look for them outside quoted text.
+if (/\b(attach|vacuum)\b/i.test(text.replace(/'[^']*'|"[^"]*"|`[^`]*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')))
+  stop('This file does more than an export of a Muslin database. Nothing was changed.')
+
 const fresh = new DatabaseSync(target)
 if (count(fresh, 'studio_records') || count(fresh, 'studio_library_assets') || count(fresh, 'proof_requests'))
   stop('This installation already holds work. Nothing was changed. Use a new checkout.')
@@ -22,7 +27,7 @@ fresh.close()
 
 const saved = new DatabaseSync(':memory:')
 saved.exec('PRAGMA foreign_keys=OFF')
-saved.exec(readFileSync(file, 'utf8'))
+saved.exec(text)
 const tables = saved.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map(row => row.name)
 if (!tables.includes('studio_records')) stop('This file is not an export of a Muslin database. Nothing was changed.')
 const broken = saved.prepare('PRAGMA foreign_key_check').all()
