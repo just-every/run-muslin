@@ -44,11 +44,13 @@ function trace(p,cut){
   drawer.showModal()
  },'trace-open')
 }
-export function showUses(uses,placements,cuts,cut,refresh){
+export function showUses(uses,placements,cuts,{asset,cut,data},refresh){
  const byId=new Map(cuts.map(c=>[c.id,c]))
  const here=cut?placements.filter(p=>p.cutId===cut.id):placements
  uses.replaceChildren(el('h2',(cut?'Where this version went':'Everywhere it went')+' · '+here.length))
- if(!here.length)uses.append(el('p',cut?'No place is on record for this version.':'No place is on record for this source.'))
+ if(!here.length)uses.append(el('p',cut?'No place is on record for this version.':asset?'No place is on record for this source.':'Nothing made here is on record in any place yet.'))
+ if(!cut&&(asset?[asset]:data.assets).some(({source})=>source.startsWith('import:')))
+  uses.append(el('p','Places from before you moved here are kept with what you imported. Ask your agent for the list.','sub'))
  for(const p of here){
   const row=el('div','','placement'),info=el('div'),version=byId.get(p.cutId)
   info.append(el('strong',p.destination.replace(/ · [a-f0-9-]{36} · /,' · Step ')),el('p',p.controller+' · '+p.channel,'sub'))
