@@ -265,7 +265,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
     },
   },
   'proof.erase': {
-    description: 'Exactly one of assetId, recordId, requestId or email. Permanent. Take down and reconcile outside copies first.',
+    description: 'Exactly one of assetId, recordId, requestId or email. Permanent. Take down and reconcile outside copies first. Backups made before still hold the person: save a new list from archive.export with stops:true right after.',
     fields: { assetId: about('Text. A company original and everything made from it, with its imported record.'),
       recordId: about('Text. An imported record from asset.search, for a quote that has no file. Importing the same export again does not bring it back.'), email: about('Text. The address of a person who asks for everything to go. Alone it erases nothing and lists every imported record of that address under records, others that may be the same person under possible, and requests to erase by requestId.'),
       recordIds: about('List of text, with email. Up to 25. Every recordId from records, and from possible only those you know are the same person. Erases them all together or none. Later imports of that address are then refused, and no agent can ask that person again.'), requestId: about('Text. A participant\'s whole record. Only the installation owner\'s agent can do this.') },
