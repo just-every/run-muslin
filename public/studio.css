@@ -33,6 +33,8 @@ dialog{overscroll-behavior:contain}
 dialog pre{white-space:pre-wrap;overflow-wrap:anywhere}
 html:has(dialog[open]){overflow:hidden}
 dialog video{width:100%;max-height:28vh}
+.recording{display:grid;gap:12px}.tick{display:flex;align-items:center;gap:10px}.tick input{width:19px;height:19px;flex:none;accent-color:var(--ink)}
+.clock{font-size:1.15rem;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}.fields [role=status]:empty,.fields .tools:empty{display:none}.fields label small{font-weight:400;color:#72626a}
 #stories:not(:empty){margin-top:26px}#stories .tools{padding:10px 0;border-top:1px solid var(--line)}#stories button{margin-left:auto}dialog a{color:var(--ink)}.fields{overflow-wrap:anywhere}
 .briefs{display:grid;gap:16px;margin-top:28px}
 .briefs details{min-width:0;background:white;border:1px solid var(--line);border-radius:16px}

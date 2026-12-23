@@ -39,7 +39,8 @@ export function payloadFields(origin: string): Record<string, Payload> {
       assetId: text('Original from asset.ingest or asset.search.'),
       briefId: optional(text('Brief from brief.save. Its audience, colour and call to action are used.')),
       ...use,
-      format: text('landscape (1920×1080), square (1080×1080) or portrait (1080×1920). One call makes one shape, so call three times for all of them. text_overflow names the shape and about how many characters have room.'),
+      format: text('For a picture: landscape (1920×1080), square (1080×1080) or portrait (1080×1920). One call makes one shape, so call three times for all of them. text_overflow names the shape and about how many characters have room. recording for a WebM or MP4 video the company made: a page that plays it whole, with the hook as its title and alt as the text below. That needs the edit text alone.'),
+      href: optional(text('With format recording. An https address. The page then has a button with the brief\'s call to action that leads there.')),
       alt: optional(text('Description for people who cannot see the image, up to 1000 characters.')),
       hook: optional(text('Headline for this version, up to 108 characters. Defaults to the brief\'s hook.')),
       crop,
@@ -50,7 +51,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
       description: 'Required: name, mime, origin, source, rightsRef, bytesBase64.',
       fields: {
         name: text('File name.'),
-        mime: text('image/png or image/jpeg for a still creative.'),
+        mime: text('image/png or image/jpeg for a still creative. video/webm or video/mp4 for a page that plays it.'),
         origin: text('company for a file the company made, including a screenshot of its own product. third-party and unverified files are stored but cannot carry a permission. A customer\'s answer given with requestId, sourceId and receiptId reads unverified and still carries the uses they allowed. product needs capture.prepare and a recorded take.'),
         source: text('What it shows and where it came from, for example the screen and build captured.'),
         rightsRef: text('The document or statement that allows its use.'),

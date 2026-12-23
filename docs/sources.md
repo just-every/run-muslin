@@ -4,9 +4,14 @@ Choose **+** to record, collect, add or import material. **Sources** lists priva
 
 ## Record a demo
 
-Choose **Record a demo** in a browser with WebM window capture. Enter the environment, build and source reference, plus the recording permission. Select a single tab or window, keep private content out of view and review the take before saving. Audio stays off. The recording stops by itself at about 7 MB.
+Choose **Record a demo** in Chrome, Edge, Firefox or Safari on a computer. You record one tab or one window, never the whole screen, and not its own sound. Tick **Record my voice with the microphone** if you want to talk over it. It is off until you do. If your browser refuses the microphone, nothing is recorded until you choose to go on without sound.
 
-A browser recording stays private in your studio. You can’t share it or make variants from it, because Muslin can’t verify where it came from. To publish a picture of your product, add a PNG or JPEG screenshot. For timed steps and verified capture, including a permitted Mac window, use the [capture runner](https://github.com/just-every/run-muslin/blob/main/scripts/capture/README.md).
+A recording can last two minutes and hold 8 MB. You see the time and size left while it runs, and it stops by itself. Then watch it for anything private and say whose recording it is:
+
+- **Our company made it.** It can carry a permission, and you can [publish it as a page that plays it](/docs/variants#publish-a-recording).
+- **I am not sure.** It stays private. You can’t change this later, so record again once you know.
+
+Either way it stays private in your studio until you publish it. For timed steps and verified capture, including a permitted Mac window, use the [capture runner](https://github.com/just-every/run-muslin/blob/main/scripts/capture/README.md).
 
 ## Collect a story
 

@@ -15,7 +15,7 @@ export type NamedCut = Cut & { custody?: unknown }
 export function piece(cut?: NamedCut) {
   if (!cut) return 'A version made from it'
   const words = cut.custody && cut.format !== 'contribution' ? cut.alt.replace(cut.disclosure ? ' · ' + cut.disclosure : '', '') : cut.hook
-  return `${cut.manifest ? 'Film' : cut.format === 'contribution' ? 'Page' : cut.custody ? 'Quote card' : 'Picture'} “${short(line(words))}”`
+  return `${cut.manifest ? 'Film' : ['contribution', 'recording'].includes(cut.format) ? 'Page' : cut.custody ? 'Quote card' : 'Picture'} “${short(line(words))}”`
 }
 
 /** The customer's name, unless it is their address or no plain name. */

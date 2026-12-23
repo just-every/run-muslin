@@ -22,7 +22,7 @@ function vint(bytes: Uint8Array, start: number, end: number, id = false) {
   return { value, length, unknown };
 }
 
-function element(bytes: Uint8Array, offset: number, end: number): Element | undefined {
+export function element(bytes: Uint8Array, offset: number, end: number): Element | undefined {
   const id = vint(bytes, offset, end, true);
   if (!id) return;
   const size = vint(bytes, offset + id.length, end);
@@ -43,7 +43,7 @@ function children(bytes: Uint8Array, start: number, end: number): Element[] | un
   return entries;
 }
 
-function uint(bytes: Uint8Array, item: Element | undefined): number {
+export function uint(bytes: Uint8Array, item: Element | undefined): number {
   if (!item || item.end === item.start || item.end - item.start > 6) return 0;
   let value = 0;
   for (let i = item.start; i < item.end; i++) value = value * 256 + bytes[i];

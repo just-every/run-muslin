@@ -20,6 +20,12 @@ There is no button when the customer did not allow their words to be fitted in s
 
 When the customer takes the permission back, cards on Muslin links close at once. Ask for copies elsewhere to be taken down, as with any [placement](/docs/placements).
 
+## Publish a recording
+
+A WebM or MP4 video that your company made becomes a plain page with a player. This works for a [tab or window you recorded](/docs/sources#record-a-demo) and for a video of up to 8 MB that you add with origin **company**. Record its permission under **Rights** first. The edit `text` is enough, because the video is shown whole.
+
+Choose **Versions → Create version**. Enter a title and what the video shows and says, so people who can’t see or hear it can follow. A button below the player is optional and needs its words and an HTTPS address. Watch the page, then share, download, replace or remove it like any other version. When its permission ends, the link closes. The published copy leaves out where and with what the video was made.
+
 ## Build a walkthrough
 
 In **Versions**, choose **Walkthrough** for a permitted version. Enter the step numbers in order, separated by commas. Check the title, call to action, HTTPS destination, placement and custodian before **Create link**. Only use steps cleared for that same use.

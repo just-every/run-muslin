@@ -10,6 +10,7 @@ import {saveBrief,makeCut,place,trace,current,copied,locateCopy,readResult,recor
 import {attachParticipantAsset,custodyAsset} from './custody-source.ts'
 import type {CustodyReference} from './custody-rights.ts'
 import {renderParticipant} from './custody-release.ts'
+import {isFilm,pageEdits,renderRecording} from './recording-release.ts'
 import {eraseEvidence} from './erasure.ts'
 import {CHUNK_CHARS,decodeBase64} from './library/input.ts'
 import {containWithdrawn} from './handoff.ts'
@@ -86,6 +87,13 @@ async function ingestSource(store:Store,input:Input):Promise<Asset|{waiting:Wait
  }
 }
 
+async function makeVersion(store:Store,input:Input){
+ if(input.format==='contribution')return renderParticipant(store,input)
+ if(input.format==='recording')return renderRecording(store,input)
+ if(await isFilm(store,field(input,'assetId')))throw new Refusal('This is a video. Use format recording, which makes a page that plays it')
+ return makeCut(store,input)
+}
+
 export async function studioView(store:Store,managed?:(use:Cut['use'])=>string|null){
  const [assets,briefs,cuts,grants,placements]=await Promise.all([
   search(store.db),store.all<Brief>('brief'),store.all<Cut>('cut'),permissions(store),placementsWithCustody(store)
@@ -126,7 +134,8 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
    }
    const id=field(input,'assetId')
    const asset=await custodyAsset(store,id)
-   const edits=asset?[asset.revision_id?'excerpt':'verbatim',...input.cardFormat?['technical']:[]]:['crop','text']
+   const edits=asset?[asset.revision_id?'excerpt':'verbatim',...input.cardFormat?['technical']:[]]
+    :await isFilm(store,id)?pageEdits:['crop','text']
    const use=useFor(input,[id],'prospective',edits)
    return {...decision(await permissions(store,id),use),managedIssue:managed?.(use)}
   }
@@ -142,14 +151,14 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
    const pending=affected.filter(p=>p.kind!=='managed'&&p.status!=='removed').map(p=>p.id)
    return {event,affected,queued,pending,placements}
   }
-  case 'render.start':return input.format==='contribution'?renderParticipant(store,input):input.editId?attachRender(store,input):makeCut(store,input)
-  case 'variant.make':return input.format==='contribution'?renderParticipant(store,input):makeCut(store,input)
+  case 'render.start':return input.format!=='contribution'&&input.editId?attachRender(store,input):makeVersion(store,input)
+  case 'variant.make':return makeVersion(store,input)
   case 'project.edit':{
    if(input.timeline)return edit(store,input)
    const old=await store.get<Cut>('cut',field(input,'cutId'))
    // A field sent as null is left out, so the version keeps what it says.
    const changed=Object.fromEntries(Object.entries(input).filter(([,value])=>value!==null))
-   return makeCut(store,{...old.use,briefId:old.briefId,assetId:old.use.assetIds[0],format:old.format,hook:old.hook,alt:old.alt,crop:old.crop,...changed})
+   return ((changed.format??old.format)==='recording'?renderRecording:makeCut)(store,{...old.use,briefId:old.briefId,assetId:old.use.assetIds[0],format:old.format,hook:old.hook,alt:old.alt,crop:old.crop,href:old.href,...changed})
   }
   case 'placement.publish':return placeForUse(store,input,'managed')
   case 'placement.record':{

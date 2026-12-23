@@ -190,6 +190,21 @@ To go on after the last day, ask the customer in a new request before it comes, 
 
 Run `node tests/creative-week.mjs` after a build to play [a full week](../../../tests/creative-week.mjs) of this for an invented company, with the trace and the report to its owner.
 
+### Publish a company video
+
+A WebM or MP4 of up to 8 MiB that the company made can go out as a plain page that plays it. Add it with `muslin.asset.ingest` and `origin: "company"`, or use a tab or window a person recorded in the studio and said was the company's own. Record the permission as for a picture. The edit `text` is enough, because the video is shown whole. Then make the page:
+
+```json
+{"name":"muslin.variant.make","arguments":{"payload":{"assetId":"<video>","briefId":"<brief>","channel":"website","publisher":"<origin>","purpose":"Launch","territory":"Worldwide","format":"recording","alt":"A planner moves a shift from Dana to Omar and the crew sees it.","href":"https://www.tidewater.com/planner"},"idempotency_key":"planner-film"}}
+```
+
+- The page shows the brief's `brand`, the `hook` as its title, the player, `alt` as text below it, and the credit and disclosure of the permission. With `href` it has a button with the brief's `cta`. Without it there is no button. That button is part of the page and is not counted.
+- `alt` is what people read who cannot see or hear the recording. Write what happens and what is said.
+- Where and with what the video was made is taken out of the published copy. Picture and sound stay as they are.
+- `muslin.placement.publish`, `project.edit`, a download, an end date, a withdrawal and removal work as for a picture. Give people the link to the page. It is no picture, so an `<img>` cannot show it.
+- A video whose origin is `unverified` is refused. Only the person who saved a recording could say whose it is.
+- `look:true` cannot show a page. Ask a person to watch it before it goes live.
+
 ### Look at a version
 
 `muslin.job.status` with a version's ID as `jobId` and `look:true` returns the rendered image as an MCP `image` block (base64 with its `mimeType`) beside the usual text. Open the block. Check that the subject is inside the frame, that no text covers what matters, and that the headline, credit and disclosure read correctly.
@@ -198,7 +213,7 @@ Run `node tests/creative-week.mjs` after a build to play [a full week](../../../
 - `structuredContent.look` gives `mimeType`, `bytes` and `exact`. A file up to 1 MiB arrives exactly, and its SHA-256 equals `digest`. A larger one arrives as a full-size JPEG copy with `exact: false`. Published bytes are always the original. A film still over both 1 MiB and 1920×1080 pixels is refused with its size, so render a smaller one to look at.
 - The authority is the one that reads the version: `studio:read`, and `studio:evidence:cut` until it is published, for your own sponsor's versions. A version made from a participant's answer shows their words, so it also needs `studio:evidence:source`.
 - A version whose permission was withdrawn or has ended, or whose source was erased, returns `studio_refused`. Pause and Stop close looking with every other call.
-- Only still images can be looked at. A film or contribution page is refused.
+- Only still images can be looked at. A film, a contribution page or the page of a recording is refused.
 - The door limits requests, not replies. Some clients cap what a tool may return, so raise that limit if the image is missing.
 - Under company approval the image comes with the approved call when you repeat it with `requestState`. The saved approval never holds it.
 

@@ -6,28 +6,15 @@ import {custodyAsset} from './custody-source.ts'
 import type {CardFormat} from './creative/index.ts'
 import {renderQuote} from './creative/quote.ts'
 import {holdsPrivateLink} from './proof/data.ts'
-import {withoutDetails} from './proof/media-formats.ts'
+import {escape,pageHead,pageWithPlayer} from './player-page.ts'
 import {field,hash,Refusal,Store,type Input} from './store.ts'
 
-const entities:Record<string,string>={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}
-const escape=(value:string)=>value.replace(/[&<>"']/g,character=>entities[character])
-const encoder=new TextEncoder()
-
 function document(bytes:Uint8Array,mime:string,notice:string){
- let material
- if(mime==='text/plain'){
-  material='<blockquote style="white-space:pre-wrap">'+escape(new TextDecoder().decode(bytes))+'</blockquote>'
- }else{
-  const tag=mime.startsWith('video/')?'video':'audio'
-  const shown=withoutDetails(bytes,mime)
-  let binary=''
-  for(let at=0;at<shown.length;at+=16384)binary+=String.fromCharCode(...shown.subarray(at,at+16384))
-  material='<'+tag+' controls preload="metadata" src="data:'+escape(mime)+';base64,'+btoa(binary)+'"></'+tag+'>'
- }
- return encoder.encode('<!doctype html><html lang="en"><meta charset="utf-8">'+
-  '<meta name="viewport" content="width=device-width, initial-scale=1">'+
-  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; media-src data:; style-src \'unsafe-inline\'">'+
-  '<title>Customer contribution</title><style>body{font:1.1rem/1.55 system-ui;color:#391b2c;margin:0;padding:clamp(1rem,6vw,4rem);overflow-wrap:anywhere}blockquote{font-size:1.2em;margin:0}p{color:#702046;font-size:.9em}video,audio{max-width:100%}</style><main>'+material+'<p>'+escape(notice)+'</p></main></html>')
+ const before=pageHead('Customer contribution','body{font:1.1rem/1.55 system-ui;color:#391b2c;margin:0;padding:clamp(1rem,6vw,4rem);overflow-wrap:anywhere}blockquote{font-size:1.2em;margin:0}p{color:#702046;font-size:.9em}video,audio{max-width:100%}')+'<main>'
+ const after='<p>'+escape(notice)+'</p></main></html>'
+ return mime==='text/plain'
+  ?new TextEncoder().encode(before+'<blockquote style="white-space:pre-wrap">'+escape(new TextDecoder().decode(bytes))+'</blockquote>'+after)
+  :pageWithPlayer(before,bytes,mime,'',after)
 }
 
 export async function renderParticipant(store:Store,input:Input){
