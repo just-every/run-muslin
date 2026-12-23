@@ -169,7 +169,11 @@ export const responseScript = String.raw`
         paragraph(all ? "Taking back everything here ends this too. To take back one of these alone, or if you did not say this, write to " + data.requester + "."
           : "To take this back, open the page where you first answered, or write to " + data.requester + "."));
     }
-    if (data.places !== undefined && (all || r.outcome === "confirmed" || written.length)) section.append(...whereWordsStand(data));
+    if (data.past.length) section.append(node("h3", "Past its last day"), ...data.past.map(use => term(node("h3", called(use, data.past)), use.language, [
+      ["Ended", "By itself. Its last day was " + lastDay(use.scope.endsAt)],
+      ["What for", use.scope.purpose + ", " + use.scope.audience + ", " + use.scope.territory],
+    ])), paragraph("You need not take this back. " + data.requester + " may not show your words there any more. Below you see what still stands."));
+    if (data.places !== undefined && (all || r.outcome === "confirmed" || written.length || data.past.length)) section.append(...whereWordsStand(data));
     for (const entry of data.withdrawals) {
       const use = r.choices.find(choice => choice.id === entry.choice);
       const about = entry.choice === "private_intake" ? "everything" : use ? called(use, r.choices) : entry.choice;
@@ -211,11 +215,13 @@ export const responseScript = String.raw`
   }
   function withdraw(data, allowed) {
     const fields = node("fieldset");
-    fields.append(node("legend", "Take back or change what you allowed"));
+    // Nothing runs any more once every use has passed its last day. Their words are still kept, so they can take those back.
+    const done = over(data);
+    fields.append(node("legend", done ? "Take back everything you sent" : "Take back or change what you allowed"));
     const terms = allowed.map(choice => [choice.id, "Only this use: " + called(choice, allowed)]);
-    if (takesAll(data)) terms.unshift(["private_intake", "Everything I sent, in every use"]);
+    if (takesAll(data)) terms.unshift(["private_intake", done ? "Everything I sent" : "Everything I sent, in every use"]);
     const choice = options(terms);
-    const type = options([["withdraw", "Take it back"], ["narrow", "Allow less than before"]]);
+    const type = options([["withdraw", "Take it back"], ...(done ? [] : [["narrow", "Allow less than before"]])]);
     const note = node("textarea");
     note.maxLength = 2000;
     let key = crypto.randomUUID();
@@ -229,7 +235,8 @@ export const responseScript = String.raw`
       say(type.value === "withdraw" ? "Taken back. It is in effect now." : "Changed. It is in effect now.");
       content.querySelector("[data-taken-back]")?.focus();
     }));
-    fields.append(label("What it is about", choice), label("What you want", type), label("What you still allow, or anything else we should know (needed when you allow less)", note), control);
+    fields.append(label("What it is about", choice), label("What you want", type), label(done ? "Anything we should know (optional)"
+      : "What you still allow, or anything else we should know (needed when you allow less)", note), control);
     return fields;
   }
 `

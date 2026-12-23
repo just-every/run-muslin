@@ -1,6 +1,6 @@
 import { rows, unpack, type Db } from "./data.ts"
-import { noesByLetter, recordsOf } from "./records.ts"
-import { sameUse, type Choice, type Noes, type Scope, type Use } from "./terms.ts"
+import { noesByLetter, pageTerms, recordsOf, type Words } from "./records.ts"
+import { isOver, sameUse, type Choice, type Noes, type Scope, type Use } from "./terms.ts"
 
 interface Yes {
   answerId: string
@@ -15,10 +15,10 @@ interface Refused { scope: Use; at: number }
 
 /** The uses the customer said no to in a letter or a call, or took back there. Only what holds for everything they gave: a no
  *  kept with one of several sources of the answer on their page, or for one exact piece, leaves the use standing for the rest. */
-async function noByLetter(db: Db, requestId: string, known: Noes): Promise<Refused[]> {
-  const [given, words, closed] = await Promise.all([
+async function noByLetter(db: Db, requestId: string, words: Words[], known: Noes): Promise<Refused[]> {
+  const [given, closed] = await Promise.all([
     rows<{ id: string }>(db, "SELECT id FROM proof_sources WHERE request_id = ? AND answer_id IS NOT NULL", requestId),
-    recordsOf(db, [requestId]).then(of => of(requestId)), known.closed([requestId]).then(of => of(requestId)),
+    known.closed([requestId]).then(of => of(requestId)),
   ])
   const noes = given.map(({ id }) => words.find(({ sourceId }) => sourceId === id)?.records
     .filter(no => no.outcome === "declined" && no.current && !no.revision) ?? [])
@@ -38,7 +38,7 @@ function closes(ended: Scope, scope: Scope, at: string): boolean {
 
 /** What a customer still allows under one request. They say yes on the first page and again on each review. What they
  *  take back on the first page counts for every piece, and on a review for the piece it showed. `known` holds what they
- *  took back in a mail or a call. */
+ *  took back in a mail or a call. `past` holds the uses nobody took back whose own end date has come. */
 export async function allowedUses(db: Db, requestId: string, known: Noes) {
   const found = await rows<Yes>(db, `SELECT a.id AS answerId, a.review_id AS reviewId, a.created_at AS at,
       json_extract(a.evidence, '$.choices') AS choices,
@@ -49,8 +49,8 @@ export async function allowedUses(db: Db, requestId: string, known: Noes) {
     choices: unpack<Choice[]>(row.choices), ended: new Set(unpack<string[]>(row.ended)),
   }))
   const everythingEnded = answers.some(answer => answer.first && answer.ended.has("private_intake"))
-  const at = new Date().toISOString()
-  const refused = await noByLetter(db, requestId, known)
+  const at = new Date().toISOString(), words = (await recordsOf(db, [requestId]))(requestId), dated = pageTerms(words)
+  const refused = await noByLetter(db, requestId, words, known)
   const over = answers.flatMap(({ answerId, first, choices, ended }) => choices
     .filter(choice => ended.has(choice.id)).map(({ scope }) => ({ answerId, first, scope })))
   const given = answers.flatMap(answer => answer.choices.map(choice => {
@@ -58,9 +58,10 @@ export async function allowedUses(db: Db, requestId: string, known: Noes) {
     return { answerId: answer.answerId, choice, byLetter, ended: byLetter || answer.ended.has(choice.id)
       || over.some(other => (other.first || other.answerId === answer.answerId) && closes(other.scope, choice.scope, at)) }
   }))
-  const allowed = everythingEnded ? [] : given.filter(use => !use.ended).map(({ answerId, choice }) => ({ answerId, choice }))
-  const endedUses: "none" | "some" | "all" = !everythingEnded && !given.some(use => use.ended) ? "none" : allowed.length ? "some" : "all"
-  // Asking for a narrower use invites new terms. A letter that leaves nothing allowed does not.
-  const refusedByLetter = !allowed.length && (given.length ? given.some(use => use.byLetter) : refused.length > 0)
-  return { everythingEnded, allowed, endedUses, refusedByLetter }
+  const kept = everythingEnded ? [] : given.filter(use => !use.ended).map(({ answerId, choice }) => ({ answerId, choice: dated(choice) }))
+  const allowed = kept.filter(({ choice }) => !isOver(choice.scope, at)), past = kept.filter(({ choice }) => isOver(choice.scope, at))
+  const endedUses: "none" | "some" | "all" = !everythingEnded && !past.length && !given.some(use => use.ended) ? "none" : allowed.length ? "some" : "all"
+  // Asking for a narrower use invites new terms, and so does a last day. A letter that leaves nothing allowed does not.
+  const refusedByLetter = !kept.length && (given.length ? given.some(use => use.byLetter) : refused.length > 0)
+  return { everythingEnded, allowed, past, endedUses, refusedByLetter }
 }

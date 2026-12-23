@@ -107,11 +107,10 @@ export const now = (): number => Date.now()
 export const sqlNow = "CAST(unixepoch('subsec') * 1000 AS INTEGER)"
 
 /** When link `l` opens. Expiry ends the time to answer. After an answer the same link stays open to read it
- *  and withdraw: a returned contribution has no end, and a confirmed use runs until its own end. */
+ *  and withdraw. Once a use has passed its last day, the page still says so and where the copies stand. */
 export const linkOpen = `l.revoked_at IS NULL AND (l.expires_at > ${sqlNow} OR EXISTS (
   SELECT 1 FROM proof_answers a WHERE a.request_id = l.request_id AND a.review_id IS l.review_id
-    AND (a.outcome = 'returned' OR EXISTS (SELECT 1 FROM json_each(a.evidence, '$.choices') c
-      WHERE COALESCE(unixepoch(json_extract(c.value, '$.scope.endsAt'), 'subsec') * 1000 > ${sqlNow}, 1)))))`
+    AND (a.outcome = 'returned' OR json_array_length(a.evidence, '$.choices') > 0)))`
 
 /** Whether the customer took back everything they gave for a request. Nothing about it is sent to them after that. */
 export const tookAllBack = (request: string) => `EXISTS (SELECT 1 FROM proof_answers a JOIN proof_withdrawals w ON w.answer_id = a.id
