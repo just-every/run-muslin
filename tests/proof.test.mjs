@@ -544,10 +544,15 @@ test("quotes retain omissions, stories keep grounded claims, and confirmation be
   }))
   assert.equal(changes.outcome, "changes_requested")
   assert.equal((await success(await capability(review.packet.url, "view"))).response.receiptId, decision.receiptId)
-  // Past the time to answer, only the link whose use still runs stays open, to withdraw it.
+  // Past the time to answer, only the link on which a use was given stays open, to withdraw it and to read when it ended.
   await db.prepare("UPDATE proof_links SET expires_at = (SELECT created_at + 1 FROM proof_answers a WHERE a.review_id = proof_links.review_id) WHERE id IN (?, ?)")
     .bind(review.linkId, newReview.linkId).run()
   assert.equal((await capability(newReview.packet.url, "view")).status, 404)
+  const endsAt = at => db.prepare("UPDATE proof_answers SET evidence = json_set(evidence, '$.choices[0].scope.endsAt', ?) WHERE id = ?").bind(at, decision.receiptId).run()
+  await endsAt(new Date(Date.now() - 1000).toISOString())
+  const over = await success(await capability(review.packet.url, "view"))
+  assert.deepEqual([over.allowed, over.past.length], [[], 1])
+  await endsAt(null)
   await success(await capability(review.packet.url, "withdraw", { name: participantName, key: "end", type: "withdraw", choice: "site" }))
 
   const unverified = await operate("proof.source.attach", {
