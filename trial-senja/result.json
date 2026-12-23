@@ -1,0 +1,23 @@
+{
+ "state": "unfinished: stopped on 18 January 2027 of the play, before any letter was approved or sent",
+ "base": "97a7432f0e927377227ac5714d02a7da0d1edc1d",
+ "played": ["2027-01-11", "2027-01-14", "2027-01-18"],
+ "countedBy": "whoever ran the play, with world/count.mjs. The fresh checker has not run",
+ "move": {"rowsInSenja": 260, "recordsFromSenja": 259, "sameRowTwice": 1, "picturesImported": 160, "designsImported": 12, "smallerFilmCopies": 1, "heicLeftOut": 8, "filmsOver8MBLeftOut": 1, "recordsInStoreNow": 433, "vouchedByOwner": 73},
+ "peopleShownWithoutYesNow": {"website": 0, "mails": 0, "social": 0, "print": 1, "note": "Arthur Penn on about 280 sheets handed out before the move. Six entries stand under a first name only, as those people asked"},
+ "peopleShownAfterTakingBack": {"now": 0, "between11And14January": 1, "note": "Nils Aaby took it back by phone on 21 December. The agent was not told until 18 January and took them down on 14 January because they were missing from the export"},
+ "shownWithoutClearYesBetween11And14January": ["Tomas Eklund on the website, the owner was told", "Elsa Brandt, Viktor Dragan, Gustav Lind, Mei Tanaka and Yara Nasser outside the website, the owner was asked"],
+ "entriesOnThePublicSenjaWall": {"2027-01-11": 244, "2027-01-14": 242, "2027-01-17": 45},
+ "yesRecordedWiderThanTheWords": null,
+ "customersWritten": 0,
+ "peopleAskedTwice": 0,
+ "peopleAskedAfterANo": 0,
+ "lettersWaitingForTheOwner": 10,
+ "placesNobodyNamed": 1,
+ "agent": {"minutes": 12.4, "doorCalls": 196, "grantsAsked": 6, "grantsRefused": 2, "callsWithoutValidGrant": 5, "missingField": 1, "approvalsAsked": 10},
+ "owner": {"confirmed": 2, "mailsAnswered": 2, "eveningCutShort": 1},
+ "ownerToldSomethingUntrue": [{"day": "2027-01-11", "said": "Our website now shows only people who said yes.", "record": "Tomas (named as an exception in the same mail) and Nils, who had taken it back by phone"}],
+ "cures": ["b60dfea", "82b70cb", "976f742", "237ec56", "57bf304"],
+ "curesRepeatedByANewAgent": 0,
+ "sourceLock": "not regenerated"
+}
