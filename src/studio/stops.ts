@@ -11,7 +11,9 @@ import {Refusal,Store,type Input} from './store.ts'
 // across a restore. It holds IDs, times, one-way marks and the company's own sender, and no name, words or note of a person.
 const schema='muslin-stops/1'
 const lists={
- erased:`SELECT asset_id AS id,erased_at AS at FROM studio_erased`,
+ // Who said stop is carried as the same mark that an erasure leaves of it.
+ erased:`SELECT asset_id AS id,erased_at AS at FROM studio_erased
+  UNION SELECT id,json_extract(body,'$.at') FROM studio_records WHERE kind='letters' AND id NOT IN (SELECT asset_id FROM studio_erased)`,
  erasedRequests:`SELECT request_id AS id,erased_at AS at,completed_at AS completedAt,unconfirmed_copies AS unconfirmedCopies FROM proof_erased_requests`,
  erasedDigests:`SELECT digest AS id FROM proof_erased_digests`,
  withdrawals:`SELECT w.id,w.created_at AS at,json_extract(w.body,'$.grantId') AS grantId,json_extract(w.body,'$.channel') AS channel,json_extract(w.body,'$.at') AS since,

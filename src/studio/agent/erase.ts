@@ -50,7 +50,7 @@ const map: AgentArtifactMap = {artifacts:[
   { table: 'agent_door_standing_approvals', columns: ['id','business','installation','owner','native_owner','surface','rule','classes','granted_at','granted_by_approval','revoked_at','revoked_by'], unrelated: 'The owner’s lasting yes to a kind of customer message, and its take-back. It names no customer. It travels in archives and exports.' },
 ]}
 
-export async function eraseCopies(store:Store, input:Input, secret:string|undefined, at:string, ids:string[], participant=false) {
+export async function eraseCopies(store:Store, input:Input, secret:string|undefined, at:string, ids:string[], participant=false, letters:{ids:string[];written:string[]}={ids:[],written:[]}) {
  if(!secret || secret.length<32)throw new Refusal('Installation erasure binding unavailable',503)
  const db=store.db
  const assets=participant
@@ -69,12 +69,13 @@ export async function eraseCopies(store:Store, input:Input, secret:string|undefi
  const portability=await createPortability({db,policy})
  const imported=participant?[]:refs.results.map(row=>row.ref).filter(ref=>ref.startsWith('move_'))
  const statements=await agentErasureStatements({
-  db,map,secret,subject:{refs:JSON.stringify([...ids,...refs.results.map(row=>row.ref)]),operation:agentAdmission(input)?.operationId??null},
+  db,map,secret,subject:{refs:JSON.stringify([...ids,...letters.written,...refs.results.map(row=>row.ref)]),operation:agentAdmission(input)?.operationId??null},
   tombstone:{erasure_id:crypto.randomUUID(),at},
   checkpoint:()=>portability.redactionStatements(),
  })
  return [...statements,...await portability.invalidateTransfersStatements(),...(await Promise.all(ids.map(id=>portability.erasureStatements(
   participant?'proof_requests':'studio_library_assets',{id})))).flat(),
   // An installation archive made before this must not bring the imported record back either.
-  ...(await Promise.all(imported.map(record=>portability.erasureStatements('studio_import',{id:record})))).flat()]
+  ...(await Promise.all(imported.map(record=>portability.erasureStatements('studio_import',{id:record})))).flat(),
+  ...(await Promise.all(letters.ids.map(id=>portability.erasureStatements('studio_records',{id})))).flat()]
 }

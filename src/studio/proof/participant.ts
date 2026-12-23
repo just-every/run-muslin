@@ -1,3 +1,4 @@
+import type { PageLetters } from "../letters/page.ts"
 import { answerView, getAnswer, requestWithdrawal, submitAnswer, withdrawalList } from "./answers.ts"
 import {
   digest, id, invalid, linkOpen, missing, now, ProofError, secureOrigin, unpack,
@@ -101,16 +102,18 @@ async function getOriginal(db: Db, binding: D1Database, link: LinkRow) {
   return readOriginal(binding, unpack<Original>(answer.original))
 }
 
-/** `withdrawn` runs once a withdrawal is on record. The customer's answer never depends on it. */
-export async function participant(request: Request, db: D1Database, origin: string, withdrawn?: () => unknown): Promise<Response | null> {
+/** `withdrawn` runs once a withdrawal is on record. The customer's answer never depends on it.
+ *  `letters` lets the person end all mail, which is apart from what they answer here. */
+export async function participant(request: Request, db: D1Database, origin: string,
+  page: { withdrawn?: () => unknown; letters?: PageLetters } = {}): Promise<Response | null> {
   const url = new URL(request.url)
   if (!url.pathname.startsWith("/contribute/")) return null
   try {
     if (url.origin !== secureOrigin(origin) || url.search) return missing()
-    const match = /^\/contribute\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(view|answer|withdraw|original|excerpt))?$/.exec(url.pathname)
+    const match = /^\/contribute\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(view|answer|withdraw|stop|original|excerpt))?$/.exec(url.pathname)
     if (!match) return missing()
     const [, linkId, endpoint] = match
-    const method = endpoint === "answer" || endpoint === "withdraw" ? "POST" : "GET"
+    const method = endpoint === "answer" || endpoint === "withdraw" || endpoint === "stop" ? "POST" : "GET"
     if (request.method !== method) return response(
       { code: "method_not_allowed", message: "This method is unavailable." }, 405, { Allow: method },
     )
@@ -151,13 +154,21 @@ export async function participant(request: Request, db: D1Database, origin: stri
     }
     if (endpoint === "view") {
       if (isClipReview) await readReviewClip(session, review)
-      return response(await view(session, link, owner, review))
+      const seen = await view(session, link, owner, review)
+      return response({ ...seen, letters: await page.letters?.said(unpack<Specification>(owner.specification).participant.contact) })
     }
     if (endpoint === "withdraw") {
       const { payload } = await readBody(request, false)
       const receipt = await requestWithdrawal(session, owner, link, payload)
-      await withdrawn?.()
+      await page.withdrawn?.()
       return response(receipt)
+    }
+    if (endpoint === "stop") {
+      const { contact } = unpack<Specification>(owner.specification).participant
+      if (!page.letters) return missing()
+      await readBody(request, false)
+      await page.letters.stop(contact)
+      return response(await page.letters.said(contact))
     }
     const { payload, file } = await readBody(request, !review)
     if (isClipReview) await readReviewClip(session, review)

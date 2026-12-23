@@ -42,7 +42,7 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
     greeting(spec.participant.name), intro, ...invitation,
     terms.length ? "Optional uses\n" + terms.map(printedChoice).join("\n\n") : "The contribution stays private.",
     ...(spec.disclosure ? ["Material connection\n" + spec.disclosure.wording] : []),
-    "You can decline. A positive response is never required.",
+    "You can decline. A positive response is never required. If you want no more mail like this, say so at the end of the private page.",
     "Private link (answer by " + new Date(expires).toISOString() + ")\n" + url,
     ...(terms.length || !review ? ["Keep this link. After you answer, it stays open for as long as you can withdraw."] : []),
   ].join("\n\n")

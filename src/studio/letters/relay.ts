@@ -1,0 +1,66 @@
+// The company's mail relay: it is told who said stop here, asked before a letter leaves, and knows each letter as one.
+import type {Bindings} from '../../auth.server.ts'
+import {createMailSender} from '../../modules/mail/index.mjs'
+import type {outgoing} from '../outgoing.ts'
+import {hash} from '../store.ts'
+import {RELAY_STOPS,relayStops,stopTime,STOPS_AT_ONCE} from './company-stops.ts'
+import {hearStops,letterAddresses} from './stops.ts'
+
+const relaySaid='The company’s mail relay'
+const companyRelay=(env:Bindings)=>env.AUTH_LOCAL==='true'?undefined:relayStops(env)
+export const throughRelay=(env:Bindings)=>!!companyRelay(env)
+
+/** Tells the relay each stop it does not know from Muslin yet. A Business that is stopped has ended the connection. */
+export async function tellStops(env:Bindings){
+ const relay=companyRelay(env),{DB:db}=env
+ if(!relay||await db.prepare('SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=1').first())return
+ // Another relay or key starts from the first stop again. The relay takes a repeat without a change.
+ const to=await hash(new TextEncoder().encode(`muslin-letters-told/1\n${env.MAIL_RELAY_URL}\n${env.MAIL_API_KEY}`))
+ for(;;){
+  const {results}=await db.prepare(`SELECT json_extract(body,'$.email') AS email,json_extract(body,'$.at') AS at,json_extract(body,'$.seq') AS seq FROM studio_records
+   WHERE kind='letters' AND json_extract(body,'$.source')<>'relay'
+    AND json_extract(body,'$.seq')>coalesce((SELECT json_extract(body,'$.seq') FROM studio_records WHERE id='letters-told' AND json_extract(body,'$.to')=?),0)
+   ORDER BY json_extract(body,'$.seq') LIMIT ?`).bind(to,STOPS_AT_ONCE).all<{email:string;at:string;seq:number}>()
+  if(!results.length)return
+  const answer=await relay.tell(results)
+  if('problem' in answer)return console.warn('The mail relay was not told of every stop yet. Muslin tries again with the next schedule.',answer.problem)
+  await db.prepare(`INSERT INTO studio_records(id,kind,actor,created_at,body) VALUES('letters-told','letters-told','relay',?,?)
+   ON CONFLICT(id) DO UPDATE SET created_at=excluded.created_at,body=excluded.body`).bind(new Date().toISOString(),JSON.stringify({to,seq:results.at(-1)!.seq})).run()
+ }
+}
+
+/** Keeps what the relay knows of this person. Without an answer the relay still refuses the letter itself. */
+export async function askRelay(env:Bindings,contact:string){
+ const relay=companyRelay(env),emails=letterAddresses(contact)
+ if(!relay||!emails.length)return
+ const answer=await relay.ask(emails)
+ if('problem' in answer)return
+ const now=Date.now()
+ await hearStops(env.DB,[...answer.stopped].map(([email,at])=>({email,at:stopTime(at,now)??new Date(now).toISOString(),said_to:relaySaid})),'relay')
+}
+
+const unsent=(code:unknown,reason:unknown)=>
+ code==='business_mail_recipient_forbidden'&&reason==='outside_mail_off'?'Nothing left. Mail to people outside your company is off. The owner turns it on once in Run Edit Run: Business > Settings > Domain, "Mail to customers and prospects". No agent can turn it on.'
+ :code==='business_mail_domain_unsigned'?'Nothing left. The company domain is not set up to send yet. The owner finds the next step in Run Edit Run: Business > Settings > Domain.':undefined
+
+type Outgoing=NonNullable<ReturnType<typeof outgoing>>
+/** Sends one letter. `unsent` says why nothing left where the relay says so, `stopped` that the person told the company to stop. */
+export async function sendLetter(env:Bindings,mail:Outgoing,letter:{deliveryId:string;to:string;subject:string;text:string}):Promise<{report:Awaited<ReturnType<Outgoing['sender']['send']>>;unsent?:string;stopped?:boolean}>{
+ const message={...letter,from:mail.from,to:[letter.to]}
+ if(env.MAIL_PROVIDER!=='rer')return {report:await mail.sender.send(message)}
+ let refusal:{code?:unknown;reason?:unknown}|null=null
+ const sender=createMailSender({provider:'rer',mode:'production',apiKey:env.MAIL_API_KEY,relayUrl:env.MAIL_RELAY_URL},{async fetch(...request:Parameters<typeof fetch>){
+  const response=await fetch(...request)
+  if(response.status>=400)refusal=await response.clone().json<{code?:unknown;reason?:unknown}|null>().catch(()=>null)
+  return response
+ }})
+ // Only the relay takes a message key. Without List-Unsubscribe it counts a mail as sign-in mail, which also reaches
+ // people who said stop. It puts its own one-click link and footer in its place.
+ const report=await sender.send({...message,messageKey:letter.deliveryId,headers:{'List-Unsubscribe':`<${env.AUTH_ORIGIN}/>`}})
+ const {code,reason}=(refusal??{}) as {code?:unknown;reason?:unknown}
+ if(!RELAY_STOPS.includes(String(code)))return {report,unsent:unsent(code,reason)}
+ await askRelay(env,letter.to)
+ // It names the day only of some. The refusal itself is a stop too.
+ await hearStops(env.DB,letterAddresses(letter.to).map(email=>({email,at:new Date().toISOString(),said_to:relaySaid})),'relay')
+ return {report,stopped:true}
+}

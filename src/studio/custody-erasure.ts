@@ -1,4 +1,5 @@
 import {eraseCopies} from './agent/erase.ts'
+import {forgetStops} from './letters/stops.ts'
 import {piecesOf} from './parts.ts'
 import {digest,key} from './proof/data.ts'
 import {Refusal,Store,type Input} from './store.ts'
@@ -146,14 +147,15 @@ export async function eraseParticipant(store:Store,input:Input,secret?:string){
  if(!await db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(store.actor).first()){
   throw new Refusal('Participant erasure requires the installation owner',403)
  }
- const [request,status]=await db.batch<{completed_at?:string|null;unconfirmed_copies?:number}>([
-  db.prepare('SELECT 1 FROM proof_requests WHERE id=?').bind(id),
+ const [request,status]=await db.batch<{contact?:string;completed_at?:string|null;unconfirmed_copies?:number}>([
+  db.prepare("SELECT json_extract(specification,'$.participant.contact') AS contact FROM proof_requests WHERE id=?").bind(id),
   db.prepare('SELECT completed_at,unconfirmed_copies FROM proof_erased_requests WHERE request_id=?').bind(id),
  ])
  const existing=status.results[0]
  if(!request.results.length&&!existing)throw new Refusal('Participant request is unavailable',404)
  if(existing?.completed_at)return {erased:true,unconfirmedCopies:existing.unconfirmed_copies,pendingRemoval:[]}
 
+ const letters=await forgetStops(db,request.results[0]?.contact??'')
  const readText=async()=>(await db.prepare(originalText).bind(id,id).all<{text:string|null}>()).results
   .flatMap(row=>row.text?[row.text]:[])
  const owner=db.prepare(`SELECT CASE WHEN EXISTS(
@@ -168,7 +170,7 @@ export async function eraseParticipant(store:Store,input:Input,secret?:string){
   ) THEN json_extract('[]','intake changed') ELSE 1 END`).bind(id,id,JSON.stringify(text))
   const at=new Date().toISOString()
   const [claim,...digests]=fence(db,id,at,texts)
-  const guards=[owner,unchanged,...await eraseCopies(store,input,secret,at,[id],true)]
+  const guards=[owner,unchanged,...await eraseCopies(store,input,secret,at,[id],true,letters),...letters.statements]
   const deletes=[...digests,...removeProof(db,id),...removeStudio(db,id,at)]
   if(store.writeBatch)await store.writeBatch(claim,[...guards,...deletes])
   else await db.batch([...guards,claim,...deletes])

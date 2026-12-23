@@ -1,3 +1,5 @@
+import {pageLetters} from './letters/page.ts'
+import {letterStops} from './letters/stops.ts'
 import {generationSpend} from './generation/spend.ts'
 import {publisher,requireManagedScope,viewer} from './viewer.ts'
 import {saveSequence,publishSequence,tourResponse} from './tours.ts'
@@ -31,6 +33,7 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
  const ai=()=>generator(store,env)
  return admit(store,action,input,async()=>{
   if(input.promotion==='prohibited'||input.termsPermitPromotion===false)throw new Refusal('Prohibited promotion',403)
+  if(action==='stops.read'||action==='stops.take')return letterStops(store,action,input)
   if(action.startsWith('import.')||action.startsWith('archive.'))return transfer(store,action,input,env.SESSION_SECRET)
   if(action.startsWith('capture.')||action.startsWith('job.')&&input.captureId)return capture(store,action,input,observedTake(store,env,input))
   if(action==='job.status'&&input.planId)return renderStatus(store,field(input,'planId'))
@@ -95,10 +98,9 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
   if(shared&&!shared[2]&&['GET','HEAD'].includes(request.method))return await share(new Store(env.DB,'public'),shared[1],await viewer(env,request),request)
   if(path.startsWith('/contribute/')){
    if(new URL(request.url).origin!==env.AUTH_ORIGIN)return json({error:'Invalid participant origin'},403)
-   return await participant(request,env.DB,env.AUTH_ORIGIN,()=>{
-    const work=tellOwner(env).catch(error=>console.error('A withdrawal is recorded and its mail to the owner is not sent yet',error))
-    return later?later(work):work
-   })
+   const after=(work:Promise<unknown>)=>later?later(work):work
+   return await participant(request,env.DB,env.AUTH_ORIGIN,{letters:pageLetters(env,after),
+    withdrawn:()=>after(tellOwner(env).catch(error=>console.error('A withdrawal is recorded and its mail to the owner is not sent yet',error)))})
   }
   const agent=await agentResponse(request,env,(actor,action,input)=>execute(env,actor,action,input))
   if(agent)return agent

@@ -1,3 +1,4 @@
+import { lettersScript } from "./browser-letters.ts"
 import { recorderScript } from "./browser-recorder.ts"
 import { responseScript } from "./browser-response.ts"
 
@@ -164,9 +165,10 @@ ${recorderScript}
       : data.response.outcome === "returned" || data.response.choices.length ? "Keep this link. It stays open for as long as you can withdraw."
         : "Link expires " + by + ".", "detail"));
     grid.append(briefing, data.response ? readback(data) : compose(data));
-    content.replaceChildren(grid);
+    content.replaceChildren(grid, ...(data.letters ? [letters(data)] : []));
   }
 ${responseScript}
+${lettersScript}
 
   open.addEventListener("click", () => busy(open, async () => {
     render(await api("view"));
