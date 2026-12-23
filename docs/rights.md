@@ -16,7 +16,7 @@ A refused download names the permission, the field in **Record permission** that
 2. Restrict the old one. Links made under it close.
 3. Make a new version and download that.
 
-For a customer’s permission only the customer can add it, so ask them in a new request.
+For a customer’s permission only the customer can add it. In **Stories**, open their request, choose **Copy into a new request** and add what is missing, for example under [**Who else may get the file**](/docs/sources). Make a new version once they said yes.
 
 For a restricted customer story, **Prepare new permission request** opens **Collect a story** with the participant’s name. Review the new terms before preparing the private packet. The original grant stays unchanged.
 

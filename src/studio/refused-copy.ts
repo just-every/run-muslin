@@ -8,11 +8,16 @@ import {Refusal,type Input,type Store} from './store.ts'
 const labels={channels:'Channels',publishers:'Publisher',audiences:'Audience',purposes:'Purpose',territories:'Territory',edits:'Permitted edits',
  handoffs:'Allow copies for destination/recipient pairs',endsAt:'Expires at 00:00 UTC'} as const
 type Field=keyof typeof labels
+/** The same fields as Collect a story labels them. Only a new request to the customer can change theirs. */
+const asked:Record<Field,string>={channels:'Where',publishers:'Shown by',audiences:'To whom',purposes:'What for',territories:'In which countries',edits:'You may',
+ handoffs:'Who else may get the file',endsAt:'Last day'}
+const labelled=(grant:Grant|CustodyGrant)=>'custody' in grant?asked:labels
 const scopes=[['channel','channels'],['publisher','publishers'],['audience','audiences'],['purpose','purposes'],['territory','territories']] as const
 const quoted=(values:string[]|undefined)=>values?.length?values.map(value=>`"${value}"`).join(', '):'nothing'
 
 /** What stands between one permission and this copy: the field, what it says and what it would have to say. */
-function gap(grant:Grant|CustodyGrant,cut:Cut,asked:Input,pair:string):{says:string;field?:string;needs?:string;label?:string}|null{
+function gap(grant:Grant|CustodyGrant,cut:Cut,input:Input,pair:string):{says:string;field?:string;needs?:string;label?:string}|null{
+ const labels=labelled(grant)
  const lists=(field:Exclude<Field,'endsAt'>,needs:string)=>({field,says:`lists ${quoted(grant[field])} under "${labels[field]}"`,needs:`"${needs}"`,label:labels[field]})
  const now=Date.now(),stopped=grant.withdrawals?.find(item=>(item.channel==='*'||item.channel===cut.use.channel)&&Date.parse(item.at)<=now)
  if(stopped)return {says:`was taken back at ${stopped.at} (${stopped.reason})`}
@@ -20,7 +25,7 @@ function gap(grant:Grant|CustodyGrant,cut:Cut,asked:Input,pair:string):{says:str
  if(grant.startsAt&&Date.parse(grant.startsAt)>now)return {field:'startsAt',says:`starts only at ${grant.startsAt}`}
  for(const [key,field] of scopes){
   // Only a customer's permission is held against what the call asks for. Any other copy follows the version's own use.
-  const value='custody' in grant&&typeof asked[key]==='string'?asked[key]:cut.use[key]
+  const value='custody' in grant&&typeof input[key]==='string'?input[key]:cut.use[key]
   if(!grant[field].includes('*')&&!grant[field].includes(value))return lists(field,value)
  }
  const edit=cut.use.edits.find(edit=>!grant.edits.includes('*')&&!grant.edits.includes(edit))
@@ -31,7 +36,7 @@ function gap(grant:Grant|CustodyGrant,cut:Cut,asked:Input,pair:string):{says:str
 /** For a connected delivery. The one who prepares it may not read the evidence, so the permission goes by its ID alone. */
 export async function missingPair(store:Store,cut:Cut,pair:string):Promise<{field:string;reason:string}|null>{
  const grant=(await permissions(store,cut.use.assetIds)).find(grant=>cut.grantIds.includes(grant.id)&&!grant.handoffs?.includes(pair))
- return grant?{field:'handoffs',reason:`Permission ${grant.id} does not list "${pair}" in handoffs, "${labels.handoffs}" in the studio. `+('custody' in grant
+ return grant?{field:'handoffs',reason:`Permission ${grant.id} does not list "${pair}" in handoffs, "${labelled(grant).handoffs}" in the studio. `+('custody' in grant
   ?'Only the customer can allow that: ask in a new request with this pair in scope.handoffs, then make the version again from their new yes.'
   :'If the holder agreed to that, record a new permission with it, restrict the old one and make the version again. Links made under the old permission close when it is restricted.')}:null
 }
@@ -51,8 +56,8 @@ export async function refusedCopy(store:Store,input:Input,error:Refusal):Promise
   // An agreement can end in a full stop of its own.
   const which=`The permission from ${grant.holder} (${(customer?grant.terms:grant.evidence).replace(/\.$/,'')}) ${says}.`
   const wants=` This copy needs ${needs}${field==='endsAt'?customer?'':` under "${label}"`:' there'}.`
-  const next=!needs?field?'':' Ask for a new permission before you use this again.'
-   :customer?`${wants} Only ${grant.holder} can allow that: ask them in a new request, then make the version again from their new yes.`
+  const next=!needs?field?'':customer?` Do not use this again unless ${grant.holder} says yes in a new request.`:' Ask for a new permission before you use this again.'
+   :customer?`${wants} Only ${grant.holder} can allow that. In Stories, open their request, choose Copy into a new request, add this and ask them. Then make the version again from their new yes.`
    :`${wants} If ${grant.holder} agreed to that, open Rights, record a new permission with it, restrict the old one and make the version again. Links made under the old permission close when you restrict it.`
   return new Refusal(which+next,status,field)
  }
