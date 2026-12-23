@@ -1,4 +1,5 @@
 import { dispatchable } from "../src/studio/proof/requests.ts"
+import { carriedChoice, carriedIntake } from "../src/studio/proof/terms.ts"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -168,7 +169,7 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   assert.match(packet.body, /Face the light/)
   assert.match(packet.body, /Sample Company has invited you/)
   // A person reads the question and where to answer before any terms.
-  const order = ["What", packet.url, "Private intake terms"].map(part => packet.body.indexOf(part))
+  const order = ["What", packet.url, "What happens with your answer", "(shown by: Synthetic Studio"].map(part => packet.body.indexOf(part))
   assert.deepEqual(order, order.toSorted((a, b) => a - b))
   assert.equal(packet.requester, "Sample Company")
   assert.equal(createHash("sha256").update(JSON.stringify(packet)).digest("hex"), packetSha256)
@@ -539,4 +540,27 @@ test("decline records no terms, and expiry is checked on the current link", asyn
     assert.equal((await capability(packet.url, "view")).status, 404)
   }
   assert.equal((await capability(waiting.packet.url, "answer", { name: participantName, outcome: "declined" })).status, 404)
+})
+
+test("a yes stays proven by the mail it answered, as Muslin 0.1.27 worded it", () => {
+  const sent = `Private intake terms
+Private until you choose a use.
+
+Optional uses
+You may use this on the website.
+Publisher: Sample Company
+Purpose: Launch
+Channel: website
+Territory: Worldwide
+Audience: Public
+Edits: verbatim, technical
+Attribution: Synthetic participant
+Disclosure: None specified
+Starts: On permission
+Ends: 2027-03-31T22:59:59.000Z`
+  const terms = { publisher: "Sample Company", purpose: "Launch", channel: "website", territory: "Worldwide", audience: "Public",
+    edits: ["verbatim", "technical"], attribution: "Synthetic participant", disclosure: "", startsAt: null, endsAt: "2027-03-31T22:59:59.000Z" }
+  const carried = changes => carriedChoice(sent, { id: "site", language: "You may use this on the website.", scope: { ...terms, ...changes } })
+  assert.ok(carriedIntake(sent, "Private until you choose a use.") && carried({}))
+  assert.ok(!carriedIntake(sent, "Public at once.") && !carried({ channel: "paid" }) && !carried({ endsAt: null }))
 })

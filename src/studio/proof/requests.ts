@@ -5,7 +5,7 @@ import {
   conflict, digest, id, integer, invalid, json, key, linkOpen, missing, now, owned, plainName, rows, sqlNow, text, unpack,
   type Db, type LinkRow, type RequestRow, type ReviewRow,
 } from "./data.ts"
-import { printedChoice, specification, type Choice, type Specification } from "./terms.ts"
+import { intakeHeading, printedChoice, specification, type Choice, type Specification } from "./terms.ts"
 
 export interface Packet {
   to: string
@@ -42,7 +42,7 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
     ...(terms.length || !review ? ["Keep this link. After you answer, it stays open for as long as you can withdraw."] : []),
     "The page shows the same terms as this mail does below.",
     ...(!review && spec.filmingNotes ? ["Filming notes\n" + spec.filmingNotes] : []),
-    ...(review ? [] : ["Private intake terms\n" + spec.recordingTerms]),
+    ...(review ? [] : [intakeHeading + "\n" + spec.recordingTerms]),
     terms.length ? "Optional uses\n" + terms.map(printedChoice).join("\n\n") : "The contribution stays private.",
     ...(spec.disclosure ? ["Material connection\n" + spec.disclosure.wording] : []),
   ].join("\n\n")

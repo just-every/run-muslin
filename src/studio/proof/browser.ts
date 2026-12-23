@@ -1,5 +1,6 @@
 import { recorderScript } from "./browser-recorder.ts"
 import { responseScript } from "./browser-response.ts"
+import { editWords } from "./terms.ts"
 
 export const browser = String.raw`(() => {
   "use strict";
@@ -68,6 +69,7 @@ export const browser = String.raw`(() => {
     finally { control.disabled = false; }
   }
 
+  const editWords = ${JSON.stringify(editWords)};
   function term(option, control) {
     const item = node("div", "", "term");
     item.append(control ? label(option.scope.channel, control) : node("h3", option.scope.channel));
@@ -75,11 +77,12 @@ export const browser = String.raw`(() => {
     const definition = node("dl");
     const s = option.scope;
     for (const [field, value] of [
-      ["Publisher", s.publisher], ["Purpose", s.purpose], ["Territory", s.territory], ["Audience", s.audience],
+      ["Shown by", s.publisher], ["Where", s.channel + ", " + s.territory], ["To whom", s.audience], ["What for", s.purpose],
+      ["How", s.edits.map(edit => editWords[edit]).join(", ")],
       ...(s.handoffs ? [["Copies for", s.handoffs.join(", ")]] : []),
-      ["Edits", s.edits.map(edit => edit.replaceAll("_", " ")).join(", ")], ["Attribution", s.attribution],
-      ["Disclosure", s.disclosure || "None specified"], ["Starts", s.startsAt || "On permission"],
-      ["Ends", s.endsAt || "No end date specified"],
+      ["Named as", s.attribution], ...(s.disclosure ? [["Said beside it", s.disclosure]] : []),
+      ["From", s.startsAt ? new Date(s.startsAt).toLocaleString() : "Your yes"],
+      ["Until", (s.endsAt ? new Date(s.endsAt).toLocaleString() + ", or until you" : "You") + " take it back"],
     ]) definition.append(node("dt", field), node("dd", value));
     item.append(definition);
     return item;

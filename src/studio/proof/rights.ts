@@ -6,7 +6,7 @@ import {
 import { citations, getRevision, type Material } from "./revisions.ts"
 import type { ReviewMaterial } from "./reviews.ts"
 import { findSource, sourceGaps, type SourceEvidence } from "./sources.ts"
-import { edits, printedChoice, scope, type Choice, type Scope } from "./terms.ts"
+import { carriedChoice, edits, scope, type Choice, type Scope } from "./terms.ts"
 
 interface Evidence {
   outcome: "granted" | "declined"
@@ -315,7 +315,7 @@ async function studioReviews(db: Db, requestId: string, participant: string, rev
       row.created_at < row.issued_at || row.created_at >= row.expires_at ||
       await digest(row.packet) !== row.packet_digest ||
       await digest(json({ outcome: row.outcome, evidence: answer, original: null })) !== row.fingerprint ||
-      offered.some(choice => !packet.body.includes(printedChoice(choice))) ||
+      offered.some(choice => !carriedChoice(packet.body, choice)) ||
       answer.choices.some(choice => !offered.some(term => json(term) === json(choice)))) return null
     return {row, choices:answer.choices, offered, withdrawn:unpack<[string,number][]>(row.withdrawals)}
   }))

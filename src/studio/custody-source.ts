@@ -6,7 +6,7 @@ import type {AnswerEvidence} from './proof/answers.ts'
 import {originalInfo, type Original} from './proof/media.ts'
 import {privateFiles} from './proof/private-files.ts'
 import type {SourceEvidence} from './proof/sources.ts'
-import {printedChoice, type Specification} from './proof/terms.ts'
+import {carriedChoice, carriedIntake, type Specification} from './proof/terms.ts'
 import {hash, Refusal, Store, type Input} from './store.ts'
 import {custodyMaterial} from './custody-material.ts'
 
@@ -43,9 +43,9 @@ export async function participantEvidence(db:D1Database, requestId:string, sourc
     source.originalText!==answer.originalText||!answer.recordingTerms||answer.recordingTerms!==spec.recordingTerms||
     source.recordingPermission!==answer.recordingTerms||row.source_original!==row.answer_original||
     row.recorded_at<row.issued_at||row.recorded_at>=row.expires_at||
-    packet.to!==spec.participant.contact||!packet.body.includes('Private intake terms\n'+answer.recordingTerms)||
+    packet.to!==spec.participant.contact||!carriedIntake(packet.body,answer.recordingTerms)||
     answer.choices.some(choice=>!spec.choices.some(offered=>JSON.stringify(offered)===JSON.stringify(choice))||
-      !packet.body.includes(printedChoice(choice)))||
+      !carriedChoice(packet.body,choice))||
     await digest(row.packet)!==row.packet_digest||
     await digest(JSON.stringify({outcome:'returned',evidence:answer,original:originalInfo(original)}))!==row.fingerprint)return null
  const seal=await digest(JSON.stringify([requestId,sourceId,answerId,row.owner,row.specification,row.source_evidence,

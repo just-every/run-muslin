@@ -108,7 +108,26 @@ export function selected(value: unknown, offered: Choice[]): Choice[] {
   return accepted
 }
 
+export const editWords: Record<Scope["edits"][number], string> = {
+  verbatim: "word for word", excerpt: "in parts", technical: "fitted in size, sound or format, for example as a picture",
+  exact_confirmation: "only after you confirm the finished piece",
+}
+// The evidence of a yes is checked against these lines, so a date never depends on a locale.
+const minute = (at: string) => at.replace("T", " ").replace(/(:00)?\.000Z$/, " UTC")
+
 export function printedChoice(choice: Choice): string {
+  const s = choice.scope
+  return choice.language + "\n(" + [
+    "shown by: " + s.publisher, "where: " + s.channel + ", " + s.territory, "to whom: " + s.audience, "what for: " + s.purpose,
+    "how: " + s.edits.map(edit => editWords[edit]).join(", "),
+    ...(s.handoffs ? ["copies for: " + s.handoffs.join(", ")] : []),
+    "named as: " + s.attribution, ...(s.disclosure ? ["said beside it: " + s.disclosure] : []),
+    "from " + (s.startsAt ? minute(s.startsAt) : "your yes") + " until " + (s.endsAt ? minute(s.endsAt) + ", or until you take it back" : "you take it back"),
+  ].join("; ") + ")"
+}
+
+/** What a mail sent by Muslin 0.1.27 or earlier said for the same terms. */
+function printedBefore(choice: Choice): string {
   const s = choice.scope
   return [
     choice.language, "Publisher: " + s.publisher, "Purpose: " + s.purpose, "Channel: " + s.channel,
@@ -118,3 +137,9 @@ export function printedChoice(choice: Choice): string {
     "Starts: " + (s.startsAt ?? "On permission"), "Ends: " + (s.endsAt ?? "No end date specified"),
   ].join("\n")
 }
+
+export const intakeHeading = "What happens with your answer"
+
+/** Whether the mail a customer answered carried exactly these terms. */
+export const carriedChoice = (body: string, choice: Choice) => body.includes(printedChoice(choice)) || body.includes(printedBefore(choice))
+export const carriedIntake = (body: string, terms: string) => [intakeHeading, "Private intake terms"].some(heading => body.includes(heading + "\n" + terms))

@@ -58,7 +58,7 @@ export const responseScript = String.raw`
         active => { recording = active; });
       block.append(previewArea, cameraLabel);
       const intake = node("fieldset");
-      intake.append(node("legend", "Private intake terms"), paragraph(data.recordingTerms), label("I accept these private intake terms", consent));
+      intake.append(node("legend", "What happens with your answer"), paragraph(data.recordingTerms), label("I agree to this", consent));
       block.append(intake);
       section.append(block);
     }
@@ -136,7 +136,7 @@ export const responseScript = String.raw`
     if (r.original && data.mediaAvailable) originalButton(section, r.original);
     if (r.cameraOperator) section.append(paragraph("Camera operator: " + r.cameraOperator));
     if (r.comment) section.append(paragraph(r.comment));
-    if (r.recordingTerms) section.append(node("h3", "Private intake terms you accepted"), paragraph(r.recordingTerms));
+    if (r.recordingTerms) section.append(node("h3", "What happens with your answer"), paragraph(r.recordingTerms));
     if (r.choices.length) {
       section.append(node("h3", "Publication uses you allowed"));
       for (const choice of r.choices) section.append(term(choice));
