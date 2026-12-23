@@ -187,6 +187,15 @@ async function attemptReceipt(db: Db, attempt: TransportRow) {
   return transportView(attempt, link.packet_digest, evidence)
 }
 
+/** The ten newest answers to any request of this operator, so nobody has to ask for each request to find a new one. */
+export async function latestAnswers(db: Db, actor: string) {
+  const found = await rows<{ requestId: string; participant: string; reviewId: string | null; outcome: string; at: number }>(db,
+    `SELECT r.id AS requestId, json_extract(r.specification, '$.participant.name') AS participant, a.review_id AS reviewId, a.outcome, a.created_at AS at
+    FROM proof_answers a JOIN proof_requests r ON r.id = a.request_id
+    WHERE r.owner = ? ORDER BY a.created_at DESC, a.rowid DESC LIMIT 10`, actor)
+  return found.map(({ reviewId, at, ...answer }) => ({ ...answer, ...(reviewId && { reviewId }), at: new Date(at).toISOString() }))
+}
+
 export async function requestStatus(db: Db, actor: string, input: Record<string, unknown>) {
   const row = await owned(db, actor, input.requestId)
   const [links, transport, answers, withdrawals, unattached] = await Promise.all([

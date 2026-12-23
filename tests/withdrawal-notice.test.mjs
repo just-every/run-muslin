@@ -233,6 +233,18 @@ test('a narrower use, erasure and a database without the new table each keep the
   await old.settled(1)
 })
 
+test('the status of any request names the newest answers to all of them', async t => {
+  const f = await studio(t)
+  const nadia = await f.customer('nadia'), omar = await f.customer('omar', { name: 'Omar Example', text: 'It held through the winter.' })
+  const { latestAnswers } = await f.tool('proof.request.status', { requestId: nadia.requestId })
+  assert.deepEqual(latestAnswers.map(({ at, ...answer }) => [answer, new Date(at).toISOString() === at]), [
+    [{ requestId: omar.requestId, participant: 'Omar Example', outcome: 'returned' }, true],
+    [{ requestId: nadia.requestId, participant: 'Nadia Example', outcome: 'returned' }, true],
+  ])
+  assert.equal((await f.native('proof.erase', { requestId: omar.requestId })).erased, true)
+  assert.deepEqual((await f.tool('proof.request.status', { requestId: nadia.requestId })).latestAnswers.map(answer => answer.requestId), [nadia.requestId])
+})
+
 test('where no mail is set up, agents and the owner\'s screen say so and show what is still open', async t => {
   const f = await studio(t, { bindings: { MAIL_PROVIDER: 'none' } })
   const nadia = await f.customer('nadia')

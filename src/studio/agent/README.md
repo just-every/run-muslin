@@ -95,7 +95,7 @@ The managed link closes at once. The code around it on a website stays, with its
 
 **The owner gets one mail**, right after the customer withdraws on their private page. It says which words or picture it is about, what is still up and where, what Muslin closed, what the customer still allows, and links to Muslin. It never holds the customer's address. A mail the provider refuses is tried again for seven days. One with an unclear answer is not sent twice. The mail also goes out during Pause and Stop, because it writes to the owner and not to customers. It stays in the owner's mailbox if you erase the customer later.
 
-**You read it first.** `muslin.placement.find`, `muslin.asset.search` and `muslin.proof.request.status` start with `openWithdrawals` until every copy on record is down. A withdrawal that nothing on record shows is listed for seven days. Each entry has:
+**You read it first.** `muslin.placement.find`, `muslin.asset.search` and `muslin.proof.request.status` start with `openWithdrawals` until every copy on record is down. `muslin.proof.request.status` also names the ten newest answers to any of your requests in `latestAnswers`, so you need not ask for each request to find a new one. A withdrawal that nothing on record shows is listed for seven days. Each entry has:
 
 - `ownerMail.state`: `sent` means the owner has the mail. With `not_sent` or `unknown`, tell the owner yourself. `whenWithdrawn` in the request's status says beforehand whether this Muslin has mail at all. Without it the owner sees an open withdrawal only at the top of the studio, so check each day and tell them.
 - `left`: every copy still to deal with, with its place, who looks after it and the `next` step.

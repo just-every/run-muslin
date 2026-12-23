@@ -9,7 +9,7 @@ import {MoveError} from './move/index.ts'
 import {resourceRef} from './agent/resources.ts'
 import {Store,Refusal,field,hash,type Input,type Row} from './store.ts'
 import {ProofError} from './proof/data.ts'
-import {requestStatus} from './proof/requests.ts'
+import {latestAnswers,requestStatus} from './proof/requests.ts'
 import {describeSend} from './proof/sending.ts'
 import {refuseAfterNo} from './import-consent.ts'
 import {permissions} from './permissions.ts'
@@ -190,7 +190,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    const named=may('status')||may('rights')
    const open=(await openWithdrawals(store,mail,store.actor)).filter(({left})=>named||left.length)
    done.result={...(open.length&&{openWithdrawals:open.map(({requestId,...item})=>({...(named&&input.horizon==null&&{requestId}),...item}))}),
-    ...done.result,...(action==='proof.request.status'&&{whenWithdrawn:mail?mailed:noMail})}
+    ...done.result,...(action==='proof.request.status'&&{latestAnswers:await latestAnswers(store.db.withSession('first-primary'),store.actor),whenWithdrawn:mail?mailed:noMail})}
   }
   if(original){
    if((done.result.items as unknown[]).length!==1)throw new Refusal('No original you may read has that assetId')
