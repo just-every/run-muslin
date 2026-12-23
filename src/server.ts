@@ -38,18 +38,29 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async scheduled(controller,bindings) {
     const env=runtimeBindings(bindings)
     const store=new Store(env.DB,'scheduler')
+    // Every part runs, whatever happens to the one before it. A run with a part that failed ends as failed.
+    const failed:unknown[]=[]
+    const part=async(trouble:string,work:()=>Promise<unknown>)=>{
+      try{await work()}
+      catch(error){
+        console.error(trouble,error)
+        failed.push(error)
+      }
+    }
     // Forgetting what is over goes on while agents are paused.
-    await expireReplayCalls({options:{db:env.DB},now:Date.now})
-    await expirePieces(env.DB,Date.now())
-    // Every address that ever tried to sign in keeps a row until this. A setting that stops it must not stop the rest.
-    try{await operatorAuth(env).expireLimits()}
-    catch(error){console.error('Finished sign-in limits were kept.',error)}
+    await part('Finished agent calls were kept.',()=>expireReplayCalls({options:{db:env.DB},now:Date.now}))
+    await part('Parts of files nobody finished were kept.',()=>expirePieces(env.DB,Date.now()))
+    // Every address that ever tried to sign in keeps a row until this.
+    await part('Finished sign-in limits were kept.',()=>operatorAuth(env).expireLimits())
     // The owner hears of a withdrawal while agents are paused too.
-    await tellOwner(env).catch(error=>console.error('The owner is not told of a withdrawal yet',error))
+    await part('The owner is not told of a withdrawal yet.',()=>tellOwner(env))
     const now=controller.scheduledTime
-    if(!await paused(store)){
-      await containWithdrawn(store)
-      if(env.RER_OWNER_CLAIM_ISSUER){
+    // Without a clear answer agents count as paused.
+    let running=false
+    await part('Whether agents are paused is unknown.',async()=>{running=!await paused(store)})
+    if(running){
+      await part('Deliveries of a withdrawn piece were not all stopped.',()=>containWithdrawn(store))
+      if(env.RER_OWNER_CLAIM_ISSUER)await part('Other tools were not told of every permission that ended.',async()=>{
         // Permissions that ended while this did not run, or while agents were paused, are told now.
         const since=Math.min(await lastFinished(env.DB,'scheduled-rights')??now,now)-3600_000
         const due=await env.DB.prepare(`SELECT id,json_extract(body,'$.endsAt') AS ends FROM studio_records
@@ -60,9 +71,10 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
           if(statement)await statement.run()
         }
         await finished(env.DB,'scheduled-rights',now).run()
-        await sendDueStudioEvent(env)
-      }
+      })
+      if(env.RER_OWNER_CLAIM_ISSUER)await part('The next event for other tools was not sent.',()=>sendDueStudioEvent(env))
     }
+    if(failed.length)throw new AggregateError(failed,'The scheduled job did not finish every part')
     await finished(env.DB,'scheduled-job',now).run()
   },
   async fetch(request, env, execution) {

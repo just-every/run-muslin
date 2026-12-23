@@ -158,7 +158,8 @@ The door and revocation copies are Base's at `rer-v0.2.278`
 file. The pinned CLI is 0.2.278. Apply migration `0035` before this Worker runs:
 without its table, sends, `tools/list` and `/agents` fail. Apply `0036` too:
 without it, visits read `unavailable`. And `0037`: without it a withdrawal is
-kept and shown, but the owner gets no mail about it.
+kept and shown, but the owner gets no mail about it. And `0038`: without it a
+second customer who gives the same words or file as another cannot be published.
 
 ### The first message to customers
 
@@ -870,7 +871,7 @@ Return `NativeReceipt` with `result` as the native JSON object, and optional `re
 
 Use the recorded `agent-door` with [batched erasure](#erase-a-busy-source) and the Muslin event projection, `agent-access-revocation`, `operator-auth`, `specialist-events`, `owner-claim` and their transitive imports in `src/modules`. Use Foundation's `Bindings`, `authConfig(env)` and `operatorAuth(env).getSession(request)`. The same operator allow list and native session rules apply here. Business subjects resolve through the durable owner and team mappings.
 
-- Use the numbered Muslin migrations, including 0019, 0024 and 0033 to 0037. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
+- Use the numbered Muslin migrations, including 0019, 0024 and 0033 to 0038. Never layer the fresh Base schema over them. Use the Base adoption guide for existing schemas and native erasure. Integrate `agentErasureStatements` into the existing erasure transaction using Muslin's artifact map, checkpoint and `SESSION_SECRET`. Exclude installation-only authority, outbox and replay-alias rows from portable archives.
 - Apply operator-auth's native schemas, Business settings migrations `0001` through `0003`, and the import door's revoked key ledger. Adopt signed Business settings through the existing settings handler before admitting Business tokens.
 - Supply the canonical `AUTH_ORIGIN`, `DB`, `OWNER_EMAIL` and the existing `SESSION_SECRET` used by Foundation. Paired installs use `RER_OWNER_CLAIM_ISSUER`, `RER_OWNER_CLAIM_INSTALLATION_ID`, `RER_OWNER_CLAIM_PUBLIC_KEYS` and optional matching `RER_OWNER_CLAIM_APP_ORIGIN`.
 - Supply `RER_AGENT_INSTALLER_KEYS` only where the deployer issues installer grants. For a Business-managed installer, use `muslin-studio` as the studio job in deployment configuration. Archive and erasure have separate jobs and scopes. Request the subset needed for the job. In this Base release, retained event polling uses a Business token with `events:read` and the relevant resource scopes because installer job validation covers native tool and resource scopes.

@@ -110,7 +110,17 @@ test('walkthrough publication reconciles lost replies and emits one change per m
   ])
   const late = await (await request('/health')).json()
   assert.deepEqual([late.ok, late.scheduledJob.late, late.needs.length], [true, true, 1])
-  await scheduled()
+  // One part that fails leaves the others their work. The run still counts as failed, and /health goes on saying so.
+  await storage().batch([
+    storage().prepare("INSERT INTO studio_files VALUES('part:unfinished',?,'')").bind(-(Date.now() - 2 * day)),
+    storage().prepare("CREATE TRIGGER stuck BEFORE DELETE ON studio_files BEGIN SELECT RAISE(ABORT,'stuck'); END"),
+  ])
+  assert.equal((await scheduled()).outcome, 'exception')
+  assert.equal((await storage().prepare("SELECT count(*) AS n FROM rer_specialist_events WHERE event_id='expiry:ended'").first()).n, 1)
+  assert.equal((await (await request('/health')).json()).scheduledJob.late, true)
+  await storage().prepare('DROP TRIGGER stuck').run()
+  assert.equal((await scheduled()).outcome, 'ok')
+  assert.equal((await storage().prepare("SELECT count(*) AS n FROM studio_files WHERE digest='part:unfinished'").first()).n, 0)
   await scheduled()
   const told = await storage().prepare("SELECT count(*) AS n,min(body) AS body FROM rer_specialist_events WHERE event_id='expiry:ended'").first()
   assert.deepEqual([told.n, JSON.parse(told.body).occurredAt], [1, ended])

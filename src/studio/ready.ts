@@ -35,5 +35,5 @@ export async function readiness({DB:db,...settings}:Settings){
  }
  const missing=(['AUTH_ORIGIN','OWNER_EMAIL','SESSION_SECRET','INSTALLATION_KEY'] as const).filter(name=>!settings[name])
  if(missing.length)needs.unshift(`Settings missing: ${missing.join(', ')}. Put back the same values from the private settings file. Do not make new ones.`)
- return {ok:!needs.length,needs:[...needs,...scheduledJob?.late?[`The scheduled job last ran at ${scheduledJob.lastRun}. Check the cron trigger. It catches up by itself on its next run.`]:[]],...(scheduledJob&&{scheduledJob})}
+ return {ok:!needs.length,needs:[...needs,...scheduledJob?.late?[`The scheduled job last finished at ${scheduledJob.lastRun}. Check the cron trigger, and the log for a part that fails. It catches up by itself on its next run.`]:[]],...(scheduledJob&&{scheduledJob})}
 }

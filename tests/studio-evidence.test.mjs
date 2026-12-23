@@ -302,7 +302,10 @@ test('restored history never matches private comments or notes in agent search',
     assert.ok((await f.native('archive.search', { historyId, query })).total)
     assert.equal((await f.tool('archive.search', { historyId, query }, reader)).total, 0)
   }
-  assert.ok((await f.tool('archive.search', { historyId, query: f.receiptId }, reader)).total)
+  const found = await f.invoke('archive.search', { historyId, query: f.receiptId }, reader)
+  assert.ok(found.result.structuredContent.total)
+  // What somebody else wrote reaches an agent marked as such, from an archive too.
+  assert.equal(found.result._meta['com.runeditrun/untrusted'], true)
 })
 
 test('sequence discovery preserves participant custody boundaries through renewal and withdrawal', async t => {
