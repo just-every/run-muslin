@@ -425,6 +425,7 @@ test('a customer says on their page how to name them, and only that name stands 
   await tab.goto(link.href)
   await tab.getByRole('button', { name: 'Open private request' }).click()
   await tab.getByLabel(/^Type your full name/).fill(NAME)
+  assert.match(await tab.locator('#content').innerText(), /Answer by [A-Z][a-z]+ \d/)
   await tab.getByLabel(/^Write in your own words/).fill(WORDS)
   await tab.getByLabel('I agree to this').check()
   await tab.getByLabel('website', { exact: true }).check()

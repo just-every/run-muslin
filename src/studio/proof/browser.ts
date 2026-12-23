@@ -44,6 +44,9 @@ export const browser = String.raw`(() => {
     return select;
   };
   const paragraph = value => node("p", value, "block");
+  // The month is a word, because 2/10 is October to one reader and February to another.
+  const day = at => new Date(at).toLocaleDateString([], { dateStyle: "long" });
+  const when = at => new Date(at).toLocaleString([], { dateStyle: "long", timeStyle: "short" });
   const tell = error => say(error instanceof Error ? error.message : "The request could not be completed.");
   async function api(path, data) {
     if (!/^[a-f0-9]{64}$/.test(token)) throw new Error("Open the complete private link from your invitation.");
@@ -77,8 +80,8 @@ export const browser = String.raw`(() => {
     ["How", s.edits.map(edit => editWords[edit]).join(", ")],
     ...(s.handoffs ? [["Copies for", s.handoffs.join(", ")]] : []),
     ["Named as", s.attribution], ...(s.disclosure ? [["Said beside it", s.disclosure]] : []),
-    ["From", s.startsAt ? new Date(s.startsAt).toLocaleString() : "Your yes"],
-    ["Until", (s.endsAt ? new Date(s.endsAt).toLocaleString() + ", or until you" : "You") + " take it back"],
+    ["From", s.startsAt ? when(s.startsAt) : "Your yes"],
+    ["Until", (s.endsAt ? when(s.endsAt) + ", or until you" : "You") + " take it back"],
   ];
   function term(heading, language, entries) {
     const item = node("div", "", "term"), definition = node("dl");
@@ -189,7 +192,7 @@ ${recorderScript}
       if (data.disclosure) briefing.append(node("h3", "Disclosure"), paragraph(data.disclosure));
       briefing.append(node("p", "You can decline. A positive response is never required.", "detail"));
     }
-    const by = new Date(data.expiresAt).toLocaleString();
+    const by = when(data.expiresAt);
     const left = data.response && standing(data), all = data.response && takesAll(data);
     briefing.append(node("p", !data.response ? "Answer by " + by + "." + (data.review && !data.choices.length ? ""
       : " Keep this link. You can send one answer, and later take back what you allowed on the same page.")

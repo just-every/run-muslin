@@ -143,7 +143,7 @@ export const responseScript = String.raw`
     heading.dataset.receipt = "";
     const r = data.response;
     const outcomes = { returned: "Contribution received", confirmed: "Revision confirmed", declined: "Declined", changes_requested: "Changes requested" };
-    section.append(node("h3", outcomes[r.outcome]), paragraph("Receipt " + r.receiptId + "\n" + new Date(r.at).toLocaleString()));
+    section.append(node("h3", outcomes[r.outcome]), paragraph("Receipt " + r.receiptId + "\n" + when(r.at)));
     if (r.originalText) section.append(node("blockquote", r.originalText, "block"));
     if (r.original && data.mediaAvailable) originalButton(section, r.original);
     if (r.cameraOperator) section.append(paragraph("Camera operator: " + r.cameraOperator));
@@ -174,7 +174,7 @@ export const responseScript = String.raw`
       const use = r.choices.find(choice => choice.id === entry.choice);
       const about = entry.choice === "private_intake" ? "everything" : use ? called(use, r.choices) : entry.choice;
       const back = entry.request.type === "withdraw";
-      section.append(node("h3", (back ? "Taken back: " : "Change asked for: ") + about), paragraph(new Date(entry.created_at).toLocaleString() +
+      section.append(node("h3", (back ? "Taken back: " : "Change asked for: ") + about), paragraph(when(entry.created_at) +
         ". It counts from this moment, and nobody has to agree." + (back ? "" : " This use has ended until you say yes to new terms.") +
         (entry.request.note ? "\n" + entry.request.note : "") + "\nReceipt " + entry.id));
     }
@@ -197,7 +197,7 @@ export const responseScript = String.raw`
     };
     const list = node("ul");
     for (const place of data.places) {
-      const item = node("li", place.where + " (" + place.channel + "), since " + new Date(place.since).toLocaleDateString() + ". " + (says[place.state] || says.unknown));
+      const item = node("li", place.where + " (" + place.channel + "), since " + day(place.since) + ". " + (says[place.state] || says.unknown));
       if (place.url && !["closed", "removed"].includes(place.state)) {
         const link = node("a", "Look at it");
         link.href = place.url;
