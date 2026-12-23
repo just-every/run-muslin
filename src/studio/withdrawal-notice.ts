@@ -1,7 +1,6 @@
 import type { Bindings } from '../auth.server.ts'
-import type { Cut } from './cuts.ts'
+import { called, day, line, ownerAddress, part, piece, short, without, type NamedCut } from './notice-words.ts'
 import { attempt, outgoing } from './outgoing.ts'
-import { plainName } from './proof/data.ts'
 import { Store } from './store.ts'
 import { NEWS, nextStep, open, repeated, withdrawals, type Withdrawal } from './withdrawals.ts'
 
@@ -9,28 +8,16 @@ type State = 'due' | 'sending' | 'sent' | 'uncertain'
 type Notice = { withdrawal_id: string; state: State; at: number; reason: string | null; gathered: number }
 
 const MINUTE = 60_000, DAY = 86_400_000
-const line = (text: string) => text.replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim()
-const short = (text: string, max = 140) => text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text
-const day = (at: number) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(at) + ' UTC'
-
-function piece(cut?: Cut & { custody?: unknown }) {
-  if (!cut) return 'A version made from it'
-  const words = cut.custody && cut.format !== 'contribution' ? cut.alt.replace(cut.disclosure ? ' · ' + cut.disclosure : '', '') : cut.hook
-  return `${cut.manifest ? 'Film' : cut.format === 'contribution' ? 'Page' : cut.custody ? 'Quote card' : 'Picture'} “${short(line(words))}”`
-}
-
 /** What the owner reads: which picture or words, where they stand and what still shows them. Never the customer's address.
  *  `asked` holds when they asked for each narrower use this mail tells of. */
 async function compose(env: Bindings, w: Withdrawal, asked: number[]) {
   const store = new Store(env.DB, 'withdrawal-notice')
-  const cuts = new Map((await store.all<Cut & { custody?: unknown }>('cut')).map(cut => [cut.id, cut]))
-  const contact = line(w.participant.contact), named = line(w.participant.name)
-  const name = named.toLowerCase() === contact.toLowerCase() || !plainName(w.participant.name.trim()) ? 'A customer' : named
+  const cuts = new Map((await store.all<NamedCut>('cut')).map(cut => [cut.id, cut]))
+  const name = called(w.participant), hide = without(w.participant.contact)
   const uses = (list: Withdrawal['left'], tell: (use: Withdrawal['left'][number]) => string) =>
     list.map(use => `- ${piece(cuts.get(use.cutId))}\n  ${line(use.destination)}. ${tell(use)}`)
   const address = (use: Withdrawal['left'][number]) => use.url ? new URL(use.url, env.AUTH_ORIGIN).href : 'No address is recorded.'
   const closed = w.left.filter(use => use.kind === 'managed'), outside = w.left.filter(use => use.kind !== 'managed')
-  const part = (title: string, rows: string[]) => rows.length ? [[title, ...rows].join('\n')] : []
   const narrower = `asked ${asked.length > 1 ? asked.length + ' times ' : ''}for a narrower use${asked.length > 1 ? ', the last time' : ''} on ${day(asked.at(-1) ?? w.at)}`
   const text = [
     w.type === 'narrow' ? `${name} ${narrower}. Until you agree on new terms, Muslin treats the old permission as ended. What they ask for is in Muslin, under Stories.`
@@ -48,15 +35,7 @@ async function compose(env: Bindings, w: Withdrawal, asked: number[]) {
     'Muslin knows only the copies that were recorded in it. If you remember another one, have it taken down too.',
     `See it in Muslin: ${env.AUTH_ORIGIN}/app?view=all`,
   ].join('\n\n')
-  // An agent or the customer may have written the address into a place, a name or the words themselves.
-  const forms = [contact, encodeURIComponent(contact)].map(form => form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
-  const hide = (value: string) => contact ? value.replace(new RegExp(forms, 'gi'), '[their address]') : value
   return { subject: short(hide(`${name} ${w.type === 'narrow' ? 'asked for a narrower use' : 'withdrew their permission'}`), 200), text: hide(text) }
-}
-
-/** The address of the installation's own owner, as they sign in with it. */
-async function ownerAddress(env: Bindings) {
-  return (await env.DB.prepare('SELECT email FROM oa_mail_proof_owner').first<{ email: string }>())?.email ?? env.OWNER_EMAIL
 }
 
 /** SQL for a notice `n` about another change to a use the customer already narrowed. The use ended with the first one, and
