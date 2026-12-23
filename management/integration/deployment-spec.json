@@ -234,6 +234,30 @@
       "name": "0038_same_contribution.sql",
       "sha256": "9b7e66b3f26e491f4acdc0df094e242bfa142abbf97a03d86238ceb46e0b67c3",
       "sql": "-- Two people can give the same sentence or send the same file. Each contribution is bound to its own request, and\n-- erasing one leaves the other. Only what was erased stays refused.\nDROP TRIGGER studio_custody_binding;\nCREATE TRIGGER studio_custody_binding BEFORE INSERT ON studio_custody_assets\nWHEN EXISTS(SELECT 1 FROM proof_erased_requests WHERE request_id = NEW.request_id)\n  OR EXISTS(SELECT 1 FROM proof_erased_digests WHERE digest = NEW.digest)\n  OR NOT EXISTS(SELECT 1 FROM proof_sources s JOIN proof_answers a ON a.id = s.answer_id\n    WHERE s.id = NEW.source_id AND s.request_id = NEW.request_id AND a.id = NEW.answer_id\n      AND a.request_id = s.request_id AND a.review_id IS NULL AND a.outcome = 'returned')\nBEGIN SELECT RAISE(ABORT,'Participant evidence is unavailable'); END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0039_recorded_yes.sql",
+      "sha256": "c446f6268420f7cd95957f498ce6e2b51d3919f3c7f6d750611a70b6c06e6295",
+      "sql": "-- A permission somebody recorded from a mail, a letter or a call can carry a card once a person stands behind it.\n-- Without a row here the record stays evidence and opens no use.\nCREATE TABLE proof_grant_confirmations (\n  grant_id TEXT PRIMARY KEY NOT NULL REFERENCES proof_grants(id) ON DELETE CASCADE,\n  confirmed_by TEXT NOT NULL,\n  confirmed_at INTEGER NOT NULL\n) STRICT;\n\n-- A no in an imported record counts against a yes that came by mail. Only the records that hold one are read for it.\nCREATE INDEX studio_import_refusals ON studio_import(id) WHERE\n  instr(body,'\"decision\":\"declined\"')>0 OR instr(body,'\"decision\":\"withdrawn\"')>0\n  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*no*'\n  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*false*'\n  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*decline*'\n  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*denied*'\n  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*refuse*'\n  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*reject*'\n  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*withdrawn*'\n  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*revoked*'\n  OR lower(json_extract(body,'$.source.legacyConsent.choice')) GLOB '*opt*';\n\n-- Words that did not come through the customer's page have no answer. Their own source ID stands in its place,\n-- so a version of Muslin that does not know this finds no answer and keeps the use closed.\nDROP TRIGGER studio_custody_binding;\nCREATE TRIGGER studio_custody_binding BEFORE INSERT ON studio_custody_assets\nWHEN EXISTS(SELECT 1 FROM proof_erased_requests WHERE request_id = NEW.request_id)\n  OR EXISTS(SELECT 1 FROM proof_erased_digests WHERE digest = NEW.digest)\n  OR NOT EXISTS(SELECT 1 FROM proof_sources s JOIN proof_answers a ON a.id = s.answer_id\n    WHERE s.id = NEW.source_id AND s.request_id = NEW.request_id AND a.id = NEW.answer_id\n      AND a.request_id = s.request_id AND a.review_id IS NULL AND a.outcome = 'returned')\n  AND NOT EXISTS(SELECT 1 FROM proof_sources s\n    WHERE s.id = NEW.source_id AND s.request_id = NEW.request_id AND s.answer_id IS NULL AND NEW.answer_id = NEW.source_id)\nBEGIN SELECT RAISE(ABORT,'Participant evidence is unavailable'); END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0040_agent_notices.sql",
+      "sha256": "ccdf127434507b1139e8e118a7d07c4498e43159a3df87d35794427671cac0d8",
+      "sql": "-- Whether the agent's mailbox was told that a customer answered or withdrew. One row for each keeps it to one mail.\n-- It names no customer and goes with the answer or withdrawal when a person is erased. An earlier Worker leaves it alone.\nCREATE TABLE studio_agent_notices (\n  answer_id TEXT UNIQUE REFERENCES proof_answers(id) ON DELETE CASCADE,\n  withdrawal_id TEXT UNIQUE REFERENCES proof_withdrawals(id) ON DELETE CASCADE,\n  since INTEGER NOT NULL,\n  state TEXT NOT NULL DEFAULT 'due' CHECK (state IN ('due', 'sending', 'sent', 'uncertain')),\n  attempts INTEGER NOT NULL DEFAULT 0,\n  at INTEGER NOT NULL,\n  reason TEXT,\n  CHECK ((answer_id IS NULL) <> (withdrawal_id IS NULL))\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0041_business_open.sql",
+      "sha256": "e29badeca151e4680e8613a6c7838f0064b1db3bff8085209fae579249fdc161",
+      "sql": "-- Installation-local, short-lived authorizations, never owner sign-in links.\n-- Older erasure plans reject new FK dependents even when empty. Check the\n-- owner in the redemption transaction and forget grants on owner deletion.\nCREATE TABLE IF NOT EXISTS oa_business_opens (\n id TEXT PRIMARY KEY NOT NULL, token_hash TEXT NOT NULL UNIQUE,\n operator_id TEXT NOT NULL, operator_version INTEGER NOT NULL,\n created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER,\n issuer_origin TEXT NOT NULL, tool_origin TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS oa_business_opens_operator ON oa_business_opens(operator_id);\nCREATE TRIGGER IF NOT EXISTS oa_forget_business_opens AFTER DELETE ON oa_operators\n BEGIN DELETE FROM oa_business_opens WHERE operator_id=OLD.id; END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0042_outside_since.sql",
+      "sha256": "ec60866201b06332b235349d6fb684987b9dc9de86ab7c95ca760d4c9c71d9b5",
+      "sql": "-- muslin.outside.list asks every few minutes what customers did since a time.\nCREATE INDEX proof_answers_since ON proof_answers(created_at);\nCREATE INDEX proof_withdrawals_since ON proof_withdrawals(created_at);\nCREATE INDEX proof_grants_since ON proof_grants(created_at);\nCREATE INDEX proof_grants_ends ON proof_grants(json_extract(evidence,'$.scope.endsAt')) WHERE json_extract(evidence,'$.outcome')='granted';\nCREATE INDEX studio_library_source ON studio_library_assets(source);\n\n-- When this studio learned that an imported record says no. An import from before has no row: its time is not known.\n-- No foreign key: an older version refuses to erase a record whose table has a dependent it does not know.\nCREATE TABLE studio_import_noes (\n  record_id TEXT PRIMARY KEY NOT NULL,\n  id TEXT NOT NULL,\n  at INTEGER NOT NULL\n) STRICT;\nCREATE INDEX studio_import_noes_since ON studio_import_noes(at);\nCREATE TRIGGER studio_import_noes_forget AFTER DELETE ON studio_import\nBEGIN DELETE FROM studio_import_noes WHERE record_id=OLD.id; END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
@@ -249,7 +273,8 @@
     "MAIL_PROVIDER": "none",
     "MAIL_FROM": "",
     "MAIL_RELAY_URL": "",
-    "MAIL_ACCOUNT_ID": ""
+    "MAIL_ACCOUNT_ID": "",
+    "AGENT_NOTICE_EMAIL": ""
   },
   "secretNames": [
     "SESSION_SECRET",
