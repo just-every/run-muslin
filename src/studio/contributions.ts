@@ -65,7 +65,7 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
   if(saved.evidence.outcome!=='granted')return saved
   if(person)await confirmRecord(env.DB.withSession('first-primary'),store.actor,{requestId:input.requestId,recordId:saved.id},person)
   return {...saved,confirmed:!!person,next:person?'With proof.source.attach\'s sourceId and no receiptId, asset.ingest takes these words for a card. Words from the customer\'s own page keep their receiptId'
-   :'This is on record and opens no use yet. Ask the owner to read it: in the studio under Customer stories, Inspect request, This is their yes'}
+   :'This is on record and opens no use yet. Ask the owner to read it: they open '+env.AUTH_ORIGIN+'/app?view=stories&request='+input.requestId+' and press This is their yes'}
  }
  if(action==='proof.story.edit'&&(input.kind==='clip'||input.kind==='quote'))return perform('proof.excerpt.edit',input)
  if(action==='proof.request.reconcile'){

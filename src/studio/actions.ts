@@ -15,7 +15,8 @@ import {CHUNK_CHARS,decodeBase64} from './library/input.ts'
 import {containWithdrawn} from './handoff.ts'
 import {key} from './proof/data.ts'
 import {publicLink} from './campaign.ts'
-import {filtered,searchSources} from './imported.ts'
+import {filtered,requestStage,searchSources} from './imported.ts'
+import {writtenYes} from './proof/rights.ts'
 import {importStates} from './import-consent.ts'
 import {ownFile} from './vouch.ts'
 import {checkPiece,clearPiece,inParts,takePiece,type Waiting} from './parts.ts'
@@ -87,10 +88,11 @@ export async function studioView(store:Store,managed?:(use:Cut['use'])=>string|n
  const [assets,briefs,cuts,grants,placements]=await Promise.all([
   search(store.db),store.all<Brief>('brief'),store.all<Cut>('cut'),permissions(store),placementsWithCustody(store)
  ])
- const requests=await store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,
-  (SELECT outcome FROM proof_answers a WHERE a.request_id=r.id AND review_id IS NULL) AS outcome
-  FROM proof_requests r WHERE owner=? ORDER BY created_at DESC`).bind(store.actor).all()
- return {requests:requests.results,assets,briefs,grants,placements,cuts:cuts.map(c=>({...c,recordedGrants:c.grantIds,managedIssue:managed?.(c.use),...availability(grants,c)}))}
+ const [requests,written]=await Promise.all([store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,
+  (SELECT outcome FROM proof_answers a WHERE a.request_id=r.id AND review_id IS NULL) AS outcome,
+  CASE WHEN ${requestStage}='prepared' AND EXISTS(SELECT 1 FROM proof_transport t WHERE t.request_id=r.id AND t.state<>'not_sent') THEN 'unclear' ELSE ${requestStage} END AS state
+  FROM proof_requests r WHERE owner=? ORDER BY created_at DESC`).bind(store.actor).all<{id:string}>(),writtenYes(store.db,store.actor)])
+ return {requests:requests.results.map(r=>({...r,writtenYes:written.get(r.id)??null})),assets,briefs,grants,placements,cuts:cuts.map(c=>({...c,recordedGrants:c.grantIds,managedIssue:managed?.(c.use),...availability(grants,c)}))}
 }
 
 export async function run(store:Store,action:string,input:Input,secret?:string,managed?:(use:Cut['use'])=>string|null){

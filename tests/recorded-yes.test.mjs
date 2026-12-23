@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { extname, join } from 'node:path'
 import test from 'node:test'
 import { chromium } from '@playwright/test'
 import { heldPolicy } from './agent-crypto.mjs'
@@ -53,8 +55,25 @@ test('a yes given by mail carries a card for exactly what it states once a perso
   // The policy of this studio lets agents act freely. What an agent wrote down still opens nothing by itself.
   const saved = await f.record(requestId, sourceId)
   assert.equal(saved.confirmed, false)
-  assert.match(saved.next, /This is their yes/)
+  assert.ok(saved.next.includes(`${origin}/app?view=stories&request=${requestId} and press This is their yes`), saved.next)
   await f.refusal('asset.ingest', { requestId, sourceId }, /waits for a person/)
+  // The owner sees in the list who waits for them, and the address opens that one.
+  const listed = async () => (await f.native('studio', {})).requests.map(({ name, state, writtenYes }) => ({ name, state, writtenYes }))
+  assert.deepEqual(await listed(), [{ name: NAME, state: 'prepared', writtenYes: 'waits' }])
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const tab = await browser.newPage()
+  await tab.route('**/*', async route => {
+    const asked = route.request(), url = new URL(asked.url()), path = join('dist/client', url.pathname)
+    if (url.origin !== origin) return route.abort()
+    if (extname(path) && existsSync(path)) return route.fulfill({ path })
+    const response = await f.request(url.pathname + url.search, { method: asked.method(), raw: asked.postDataBuffer() ?? undefined, headers: { Cookie: f.cookie } })
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
+  })
+  await tab.goto(`${origin}/app?view=stories&request=${requestId}`)
+  await tab.getByRole('button', { name: 'This is their yes' }).waitFor()
+  assert.match(await tab.locator('#stories').innerText(), /A yes waits for you to read it/)
+  await browser.close()
   const { records } = await f.native('rights.recorded', { requestId })
   const waiting = records.find(row => row.recordId === saved.id)
   assert.deepEqual([waiting.words, waiting.language, waiting.authority.evidence, waiting.scope.attribution, waiting.confirmed],

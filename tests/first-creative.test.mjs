@@ -271,6 +271,9 @@ test('the first mail of a kind waits on the owner\'s Today, and a lasting yes le
   // A no sends nothing. A lasting yes sends this one, and the next customer's goes without asking.
   const state = async name => (await f.tool('proof.request.status', { requestId: f.prepared[name].requestId })).state
   assert.equal(await state('no'), 'prepared')
+  // It is not as if nobody had tried: the status names the page where the owner answers.
+  const waits = (await f.native('proof.request.status', { requestId: f.prepared.no.requestId })).waitsForOwner
+  assert.deepEqual([waits.open, Date.parse(waits.until) > Date.now()], ['/agents/approvals/' + no.id, true])
   assert.equal((await no.reject()).state, 'rejected')
   assert.deepEqual([await state('no'), await state('one')], ['refused', 'prepared'])
   const told = await f.native('proof.request.status', { requestId: f.prepared.no.requestId })

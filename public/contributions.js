@@ -33,16 +33,22 @@ export function collect(refresh,participant=''){
   return showPacket(result)
  },{subject:'Private packet',steps:[['Participant','name'],['Private review','recordingTerms'],['Proposed use','publisher']]})
 }
-export function stories(rows,refresh){
+const stages={prepared:'Not mailed',cancelled:'Cancelled, never mailed',refused:'You said no to the mail',unclear:'Unknown whether the mail left',sent:'Mailed, no answer yet',opened:'Opened, no answer yet',returned:'Answered',declined:'Said no'}
+const stage=row=>row.writtenYes==='waits'?'A yes waits for you to read it':row.writtenYes==='confirmed'&&row.state==='prepared'?'Their yes is written down':stages[row.state]||row.state
+// `open` names the request a link from the agent points at.
+export function stories(rows,refresh,open){
  const section=document.querySelector('#stories')
  section.replaceChildren()
  if(!rows.length)return
  section.append(el('h2','Customer stories'))
  for(const row of rows){
-  const item=el('div','','tools')
-  item.append(el('strong',row.name),el('span',row.outcome||'Private packet','sub'),button('Inspect request',()=>inspect(row,refresh)))
+  const item=el('div','','tools'),look=button('Inspect request',()=>inspect(row,refresh))
+  look.setAttribute('aria-label','Inspect request: '+row.name)
+  item.append(el('strong',row.name),el('span',stage(row),row.writtenYes==='waits'?'':'sub'),look)
   section.append(item)
  }
+ const asked=rows.find(row=>row.id===open)
+ if(asked)inspect(asked,refresh)
 }
 const when=at=>new Date(at).toLocaleString([],{dateStyle:'long',timeStyle:'short'})
 // A yes that came by mail, on paper or in a call. It carries a card once a person signed in here says that it is real.
@@ -66,6 +72,7 @@ function recorded(record,row,response,refresh){
  for(const at of record.withdrawnAt)box.append(el('strong','They took this back on their page on '+when(at)+'.'+(later.length?'':' Only a yes from after that counts.')))
  if(!granted)return box
  if(record.replaced||later.length){box.append(el('p','This yes no longer counts. Something later ended it.'));return box}
+ if(!record.own){box.append(el('p','This yes is not from '+row.name+', so no card can use it.'));return box}
  const prepare=()=>button('Prepare a card for '+scope.channel,async()=>{
   try{
    const asset=await call('asset.ingest',{requestId:row.id,sourceId:record.sourceId,...record.onPage?{receiptId:response.receiptId}:{},...record.words?{medium:'text'}:{}})
@@ -92,7 +99,7 @@ function inspect(row,refresh){
   const {records}=await call('rights.recorded',{requestId})
   const list=area()
   const everything=status.withdrawals.find(w=>w.choice==='private_intake')
-  list.append(el('h3',row.name+' · '+(everything?'everything taken back':status.state)))
+  list.append(el('h3',row.name+' · '+(everything?'everything taken back':stage({...row,state:status.state==='prepared'?row.state:status.state}))))
   for(const w of status.withdrawals){
    // A review has terms of its own, which can carry the same ID as one of the first answer.
    const term=w.reviewId?null:response?.choices.find(term=>term.id===w.choice)

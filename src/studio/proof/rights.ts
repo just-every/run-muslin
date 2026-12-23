@@ -397,6 +397,7 @@ export async function recordedPermissions(db: Db, actor: string, input: Record<s
       const evidence = unpack<SourceEvidence>(source.evidence), records = await yesRecords(db, request.id, source.id)
       return records.map(record => ({
         recordId: record.id, sourceId: source.id, words: evidence.originalText, recording: !!source.original,
+        own: isHolder(record, unpack<Specification>(request.specification).participant.name),
         speaker: evidence.speaker, identityEvidence: evidence.identityEvidence, sourceRef: evidence.sourceRef,
         capturedAt: evidence.capturedAt, onPage: !!source.answer_id, outcome: record.outcome, authority: record.authority,
         language: record.language, scope: record.scope, revision: record.revision,
@@ -406,6 +407,17 @@ export async function recordedPermissions(db: Db, actor: string, input: Record<s
       }))
     }))).flat(),
   }
+}
+
+/** The requests that hold a yes somebody wrote down, and whether one of them still waits for a person to read it. */
+export async function writtenYes(db: Db, actor: string) {
+  const held = await rows<{ request_id: string }>(db, `SELECT DISTINCT g.request_id FROM proof_grants g JOIN proof_requests r ON r.id=g.request_id
+    WHERE r.owner=? AND g.subject LIKE 'source:%' AND json_extract(g.evidence,'$.outcome')='granted'`, actor)
+  return new Map(await Promise.all(held.map(async ({ request_id }): Promise<[string, "waits" | "confirmed" | "ended"]> => {
+    const standing = (await recordedPermissions(db, actor, { requestId: request_id })).records.filter(record =>
+      record.own && record.outcome === "granted" && !record.replaced && !record.withdrawnAt.some(at => at > record.recordedAt))
+    return [request_id, standing.some(record => !record.confirmed) ? "waits" : standing.length ? "confirmed" : "ended"]
+  })))
 }
 
 /** What stops words somebody sent from standing in for an answer on the page. */
@@ -427,7 +439,7 @@ export async function recordIssue(db: Db, requestId: string, sourceId: string, p
   const own = granted.filter(record => isHolder(record, participant))
   if (!own.length) return `The recorded yes is not from the person who said the words. authority.holder must be ${participant}`
   if (own.every(record => record.confirmedAt === null))
-    return "A recorded yes waits for a person. They open Muslin, find the customer under Customer stories, press Inspect request, read the yes and its evidence, and press This is their yes"
+    return `A recorded yes waits for a person. They open /app?view=stories&request=${requestId} in Muslin, read the yes and its evidence, and press This is their yes`
   return null
 }
 

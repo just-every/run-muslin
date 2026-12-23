@@ -105,7 +105,9 @@ function render(ctx){
   desk.append(line,({edit,variants,placements:ledger,rights})[view](ctx))
  }else if(view==='all')desk.append(ledger(ctx))
  else if(view==='stories'){
-  stories(data.requests,refresh)
+  const open=query.get('request')
+  query.delete('request')
+  stories(data.requests,refresh,open)
   desk.append(el('p',data.withdrawals.says))
   if(!data.requests.length)desk.append(el('p','No customer stories yet. Choose Collect a story from + to prepare a private packet.'))
  }else if(view==='briefs'){
