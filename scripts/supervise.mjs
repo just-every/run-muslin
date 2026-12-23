@@ -6,6 +6,7 @@ import { resolve, join } from 'node:path'
 import { recordTake } from './capture/take.mjs'
 import { replayRender } from './render/replay.ts'
 import { observationBytes } from '../src/studio/runner-receipt.ts'
+import { capturePlanFacts } from '../src/studio/media/capture.ts'
 import { fingerprint } from '../src/studio/provenance.ts'
 import { hash } from '../src/studio/store.ts'
 
@@ -29,7 +30,8 @@ export async function supervise({origin,installationKey,readStatus},task,folder,
   return capture?task.plan??plan.plan:plan
  }
  const initial=await check()
- if(await fingerprint(initial)!==planSha256)throw Error('Plan integrity failure')
+ // The path of the signed-in session belongs to this host. The authorized plan never holds it.
+ if(await fingerprint(capture?capturePlanFacts(initial):initial)!==planSha256)throw Error('Plan integrity failure')
  const timer=setInterval(()=>check().catch(()=>controller.abort()),10000)
  const deadline=setTimeout(()=>controller.abort(),900000)
  try{

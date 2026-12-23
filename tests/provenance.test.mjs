@@ -64,7 +64,9 @@ async function scratch(t) {
 test('binds a browser capture to its invocation, original screenshots, step and output bytes', { timeout: 35000 }, async t => {
   const root = await scratch(t)
   const store = setup(t)
-  const server = createServer(({ url }, response) => {
+  const server = createServer(({ url, headers }, response) => {
+    // The product is behind a sign-in. Only the executor holds the session.
+    if (headers.cookie !== 'demo=signed-in') return response.writeHead(401).end()
     if (url === '/session') return response.end(JSON.stringify({ workspaceId: 'demo-workspace', sessionId: 'demo-session' }))
     response.setHeader('Content-Type', 'text/html')
     response.end('<html><body style="background:red"><p id="ready">Synthetic product</p></body></html>')
@@ -80,6 +82,9 @@ test('binds a browser capture to its invocation, original screenshots, step and 
   }
   const prepared = await capture(store, 'capture.prepare', { runner: 'browser', plan })
   const started = await capture(store, 'capture.start', { captureId: prepared.id })
+  await writeFile(join(root, 'session.json'), JSON.stringify({ origins: [], cookies: [{ name: 'demo', value: 'signed-in',
+    domain: '127.0.0.1', path: '/', expires: -1, httpOnly: true, secure: false, sameSite: 'Lax' }] }), { mode: 0o600 })
+  started.plan.target.storageState = 'session.json'
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(new Error('Capture test deadline')), 24000)
   t.after(() => clearTimeout(timer))
