@@ -1,5 +1,5 @@
 import type {Cut,Placement} from './cuts.ts'
-import {read,type Asset} from './library/index.ts'
+import {describe,type Asset} from './library/index.ts'
 import {field,Refusal,type Input,type Row,type Store} from './store.ts'
 
 /** What somebody wrote down: the version one source or one cut shows, or with neither the one that is out now. Null takes it back. */
@@ -26,7 +26,7 @@ export async function noteVersion(store:Store,input:Input){
   return store.save<Note>('product-version',{version,cutId:cut.id},cut.use.assetIds)
  }
  if(assetId!=null){
-  const {asset}=await read(store.db,field(input,'assetId'))
+  const asset=await describe(store.db,field(input,'assetId'))
   return store.save<Note>('product-version',{version,assetId:asset.id},[asset.id])
  }
  return store.save<Note>('product-version',{version})
@@ -82,15 +82,16 @@ export async function shownVersions(store:Store){
 /** A new original keeps the version it shows with its other facts. One that is already here gets a note, if it says something else. */
 export async function withVersion(store:Store,input:Input,sha:()=>Promise<string>,save:(input:Input)=>Promise<Asset>){
  const {productVersion:_,...rest}=input,version=readVersion(input,'productVersion')
- const digest=version&&typeof input.source==='string'?await sha().catch(()=>null):null
- // A file that cannot be read is refused in the library's own words.
- if(!digest)return save(rest)
+ const given=(input.evidence??{}) as Input&{environment?:Input}
+ const digest=version&&typeof input.source==='string'&&typeof given==='object'?await sha().catch(()=>null):null
+ // A file or a fact that cannot be read is refused in the library's own words.
+ if(!version||!digest)return save(rest)
  const held=await store.db.prepare('SELECT id FROM studio_library_assets WHERE source=? AND digest=?').bind(input.source,digest).first<{id:string}>()
- if(!held){
-  const given=(input.evidence??{}) as Input
-  return save({...rest,evidence:{...given,environment:{...given.environment as Input|undefined,build:version}}})
- }
- const asset=await save(rest)
+ const dated=(build:unknown)=>({...rest,evidence:{...given,environment:{...given.environment,build}}})
+ if(!held)return save(dated(version))
+ // Evidence sent again lacks the version that was kept inside it the first time.
+ const kept=input.evidence==null||given.environment?.build?null:((await describe(store.db,held.id)).evidence?.environment as Input|undefined)?.build
+ const asset=await save(kept?dated(kept):rest)
  if((await sources(store,await store.all<Note>('product-version'))).get(asset.id)?.version!==version)await noteVersion(store,{version,assetId:asset.id})
  return asset
 }
