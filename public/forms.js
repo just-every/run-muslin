@@ -45,6 +45,7 @@ export function ask(title,definitions,verb,handle,context){
   modal.setAttribute('aria-describedby',reference.id)
  }else modal.removeAttribute('aria-describedby')
  inputs(fields,definitions)
+ if(context?.part)fields.append(context.part)
  submit.textContent=verb
  submit.hidden=false
  error.textContent=''
@@ -79,6 +80,7 @@ export function ask(title,definitions,verb,handle,context){
  if(steps)steps.show()
  else fields.querySelector('input,textarea,select')?.focus()
  modal.scrollTop=0
+ return steps
 }
 export const channels=['website','organic','paid']
 const sourceFields=[

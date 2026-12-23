@@ -14,6 +14,13 @@ dialog[open]:has(.guided){width:min(920px,96vw);max-width:none;padding:0;overflo
 .guided label{align-content:start}
 .guided label:has(textarea,[name=holder],[name=evidence],[name=hook],[name=cta],[name=question],[name=alt],[name=placements],[name=handoffs]){grid-column:1/-1}
 .guided textarea{min-height:6em}
+.guided .uses{grid-column:1/-1;display:grid;gap:20px;justify-items:start}
+.uses fieldset{width:100%;min-width:0;margin:0;border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.uses legend{font-weight:650;color:var(--ink);padding:0 6px}
+.uses .tick{grid-column:1/-1;display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:10px}
+.uses .tick input{width:auto;flex:none;margin:0;min-height:0;height:20px;width:20px;accent-color:var(--ink)}
+.uses fieldset>.sub{align-self:end}
+.uses fieldset>button{justify-self:start;grid-column:1/-1}
 .guided [role=alert]{max-height:12dvh;overflow:auto}
 .navigation{border-top:1px solid var(--line);padding-top:14px;display:flex;gap:12px}
 .navigation button{min-width:100px}
@@ -29,7 +36,7 @@ dialog[open]:has(.guided){width:min(920px,96vw);max-width:none;padding:0;overflo
  dialog[open]:has(.guided){width:100%;height:100dvh;max-height:none;border-radius:0}
  .guided{height:100%;padding:30px 20px 16px}
  .guided .task-head h2{font-size:1.55rem}
- .guided .fields{grid-template-columns:minmax(0,1fr);gap:16px}
+ .guided .fields,.uses fieldset{grid-template-columns:minmax(0,1fr);gap:16px}
  .path{margin:14px 0;gap:6px;position:relative;min-height:44px}
  .path li{font-size:0}
  .path li::before{content:none}

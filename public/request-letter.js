@@ -1,7 +1,7 @@
 import {el,button,call,modal} from './forms.js'
+import {when} from './dates.js'
 
 const area=()=>modal.querySelector('.fields')
-const when=at=>new Date(at).toLocaleString([],{dateStyle:'long',timeStyle:'short'})
 const fail=error=>{modal.querySelector('[role=alert]').textContent=error.message}
 const left={sent:'Mailed',not_sent:'Not sent',uncertain:'Unknown whether it left',pending:'Being sent'}
 

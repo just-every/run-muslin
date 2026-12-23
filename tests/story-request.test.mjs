@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import test from 'node:test'
+import { chromium } from '@playwright/test'
+import { fixture, origin } from './studio-worker.mjs'
+
+// Run after pnpm run build. The owner asks a customer for several uses in one request, in the emitted studio.
+const day = 86_400_000, on = (days, at = Date.now()) => new Date(at + days * day).toISOString().slice(0, 10)
+const shot = async (tab, name) => process.env.USES_SHOTS && tab.screenshot({ path: join(process.env.USES_SHOTS, name + '.png') })
+
+async function studio(t, viewport = { width: 1280, height: 900 }) {
+  const f = await fixture(t, ['studio:proof', 'studio:evidence:status'])
+  await f.upgradeSchema()
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const tab = await browser.newPage({ viewport }), prepared = []
+  // The built files and the Worker both answer at the synthetic origin.
+  await tab.route('**/*', async route => {
+    const asked = route.request(), url = new URL(asked.url()), path = join('dist/client', url.pathname)
+    if (url.origin !== origin) return route.abort()
+    if (extname(path) && existsSync(path)) return route.fulfill({ path })
+    if (url.pathname.endsWith('/proof.request.prepare')) prepared.push(asked.postDataJSON())
+    const response = await f.request(url.pathname + url.search, { method: asked.method(), raw: asked.postDataBuffer() ?? undefined, headers: { Cookie: f.cookie } })
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
+  })
+  await tab.goto(origin + '/app')
+  const field = (label, at = 0) => tab.locator('dialog').getByLabel(label).nth(at)
+  const press = name => tab.locator('dialog').getByRole('button', { name, exact: true }).click()
+  const begin = async () => {
+    await tab.getByText('+', { exact: true }).click()
+    await tab.getByRole('button', { name: 'Collect a story' }).click()
+    await field('Participant name').fill('Dana Okafor')
+    await field('Participant email').fill('dana@customer.example')
+    await field('Name to show beside their words').fill('Dana Okafor, Brightline HVAC')
+    await press('Continue')
+    await field('Terms for recording').fill('Private until you choose a use.')
+    await press('Continue')
+  }
+  return { tab, field, press, begin, prepared }
+}
+
+test('one request asks for several uses, each with its own terms and last day', async t => {
+  const { tab, field, press, begin, prepared } = await studio(t)
+  await begin()
+  await field('What they read').fill('You may show my words on your website.')
+  await field('Shown by').fill('Tidewater')
+  await field('What for').fill('Launch')
+  await field('To whom').fill('Public')
+  await field('In which countries').fill('Worldwide')
+  assert.match(await tab.locator('dialog').innerText(), /Without a last day it runs until they take it back/)
+  assert.equal(await tab.getByRole('button', { name: /Remove use/ }).count(), 0)
+  await shot(tab, 'form-wide')
+  await press('Add another use')
+  // What two uses usually share is there already. What they read and the last day are not.
+  assert.deepEqual([await field('Shown by', 1).inputValue(), await field('In which countries', 1).inputValue(), await field('What they read', 1).inputValue()], ['Tidewater', 'Worldwide', ''])
+  await field('Where', 1).selectOption('paid')
+  await field('What they read', 1).fill('You may show my words in ads.')
+  await field('You may fit', 1).uncheck()
+  await field('You may show short parts', 1).check()
+  const last = on(40)
+  await field('Last day', 1).fill(last)
+  assert.match(await tab.locator('dialog').innerText(), /when that day ends in UTC, the same moment for everybody\. Where you are, that is/)
+  await shot(tab, 'form-two')
+  await press('Add another use')
+  await tab.getByRole('button', { name: 'Remove use 3' }).click()
+  await press('Review')
+  const review = await tab.locator('dialog .review').innerText()
+  for (const line of [/Use 1: Last day \(optional\)[\s\S]*?No end date/, /Use 2: Where[\s\S]*?Paid ads/, new RegExp('Use 2: Last day[\\s\\S]*?' + last), /Use 1: You may fit[\s\S]*?Yes/, /Use 2: You may fit[\s\S]*?No/]) assert.match(review, line)
+  await shot(tab, 'form-review')
+  await press('Prepare private packet')
+  await tab.getByText('Prepared for dana@customer.example').waitFor()
+  const scope = { publisher: 'Tidewater', purpose: 'Launch', audience: 'Public', territory: 'Worldwide', attribution: 'Dana Okafor, Brightline HVAC', disclosure: '' }
+  assert.deepEqual(prepared[0].choices, [
+    { id: 'website', language: 'You may show my words on your website.', scope: { ...scope, channel: 'website', edits: ['verbatim', 'technical'] } },
+    // The day after the last day, so that all of the last day counts.
+    { id: 'paid', language: 'You may show my words in ads.', scope: { ...scope, channel: 'paid', edits: ['verbatim', 'excerpt'], endsAt: on(1, Date.parse(last)) + 'T00:00:00.000Z' } },
+  ])
+})
+
+test('the first of two uses can go, a day that has passed is refused, and eight uses are the most', async t => {
+  const { tab, field, press, begin, prepared } = await studio(t, { width: 390, height: 844 })
+  await begin()
+  await shot(tab, 'form-phone')
+  await field('What they read').fill('First.')
+  await press('Add another use')
+  await tab.getByRole('button', { name: 'Remove use 1' }).click()
+  assert.equal(await field('What they read').inputValue(), '')
+  await press('Back')
+  await press('Continue')
+  for (const [label, value] of [['What they read', 'You may show this.'], ['Shown by', 'Tidewater'], ['What for', 'Launch'], ['To whom', 'Public'], ['In which countries', 'Germany'], ['Last day', on(-2)]]) await field(label).fill(value)
+  await press('Review')
+  assert.equal(await tab.getByRole('button', { name: 'Prepare private packet' }).isDisabled(), true)
+  await tab.getByRole('button', { name: /^Edit Use 1: Last day/ }).click()
+  await field('Last day').fill(on(0))
+  for (let i = 2; i <= 8; i++) {
+    await press('Add another use')
+    await field('What they read', i - 1).fill('You may show this too.')
+  }
+  assert.equal(await tab.getByRole('button', { name: 'Add another use' }).isVisible(), false)
+  await press('Review')
+  await press('Prepare private packet')
+  await tab.getByText('Prepared for dana@customer.example').waitFor()
+  assert.deepEqual(prepared[0].choices.map(choice => choice.id), ['website', ...[2, 3, 4, 5, 6, 7, 8].map(n => 'website-' + n)])
+})

@@ -1,7 +1,7 @@
 import {el,ask,call,button,modal} from './forms.js'
 import {box,menu,count,status,go} from './controls.js'
 import {cutTitle,format,link} from './placements.js'
-import {collect} from './contributions.js'
+import {collect} from './story-request.js'
 
 export function deliveryMenu({asset,cuts,refresh},cut){
  const actions=[['Share link','placement.publish'],['Download','download'],['Log external copy','placement.record']]

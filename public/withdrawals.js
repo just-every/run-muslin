@@ -1,14 +1,14 @@
 import {el,ask,call,button} from './forms.js'
 import {box,go,status} from './controls.js'
 import {link} from './placements.js'
+import {when} from './dates.js'
 
-const when=iso=>new Date(iso).toLocaleString([],{dateStyle:'long',timeStyle:'short'})
-const mail={
+export const mail={
  sent:({at})=>'Muslin wrote to the owner on '+when(at)+'.',
  sending:()=>'Muslin is writing to the owner.',
  unknown:()=>'The mail to the owner may not have arrived. Tell them yourself.',
 }
-function copy(use,{data,refresh}){
+export function copy(use,{data,refresh}){
  const row=box('placement'),info=el('div')
  const managed=use.kind==='managed',cut=data.cuts.find(c=>c.id===data.placements.find(p=>p.id===use.placementId)?.cutId)
  info.append(el('strong',use.destination),el('p',managed

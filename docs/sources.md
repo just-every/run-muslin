@@ -12,7 +12,16 @@ A browser recording stays private in your studio. You can’t share it or make v
 
 A customer can only open their link when your studio is [online](/docs/hosting). On your own computer you can prepare a request and look at the page yourself.
 
-Choose **Collect a story**. Enter the participant, an open question, the private review terms and the exact proposed use. Each request in the studio asks for one use, with no end date. Review the request before **Prepare private packet**. Preparation sends nothing.
+Choose **Collect a story**. Enter the participant, the name to show beside their words, an open question and the private review terms. Then say what you would like to do with their words. One request can ask for up to eight uses, for example your website and a paid ad: choose **Add another use**. The participant ticks each use on its own, and can say yes to one and no to another.
+
+Every use says where the words appear, who shows them, what for, to whom and in which countries. Two ticks say what you may do with the words:
+
+- **You may fit their words, for example into a picture or a card** is on. Without it only their unchanged text or recording can be shown, and no quote card can be made.
+- **You may show short parts of what they say** is off. Tick it if you want to quote a sentence out of a longer answer.
+
+**Last day** is optional. A use with a last day runs until that day ends in UTC, the same moment for everybody, and then [closes by itself](/docs/rights). The form shows what time that is where you are. Without a last day the use runs until the participant takes it back.
+
+Review the request before **Prepare private packet**. Preparation sends nothing.
 
 The first time, Muslin asks for your company’s name. Customers read it in the mail and on their private page. **Stories** shows it, and you can change it there.
 
@@ -25,8 +34,9 @@ The same stops hold for you and for your agent:
 - Muslin sends nothing to somebody who said no or stop in a record you moved in, was erased here, or took back everything they gave for this request.
 - If they said no the last time they were asked here, you have to say that you want to ask them again.
 - While agents are paused, no mail to a customer leaves.
-- A reminder can go three days after the last mail. After three mails about one request Muslin sends no more. Fifty mails to customers can leave in 24 hours.
 - If it is unknown whether a mail left, Muslin never sends it again by itself. Look in your mail service, then choose what you found in **Inspect request**.
+
+For mails you send yourself, a reminder can go three days after the last one, three mails about one request are the most, and fifty mails to customers can leave in 24 hours. Your agent keeps to the limits you set under **Agents**.
 
 A private link takes an answer for seven days. If it has run out, **Inspect request** makes a new one.
 
