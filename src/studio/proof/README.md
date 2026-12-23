@@ -28,6 +28,8 @@ Browser capture uses MediaRecorder with a local preview, retakes and an optional
 
 Operator IDs and retry keys accept letters, digits, underscores and hyphens. Timestamps in term and measurement input are UTC ISO 8601 with milliseconds. Link lifetimes use seconds from 60 to 2,592,000 and default to seven days. Operator rows include UTC epoch milliseconds for recorded events.
 
+An agent has `muslin.proof.request.prepare`, `send`, `status` and `reconcile`, `muslin.proof.response.read` and what else its tool list shows. Reading a packet, expiring or reissuing a link, and recording a transport receipt belong to a person signed in to the studio. A request an agent prepared and never sent needs no clean-up: nothing leaves until it is sent.
+
 ### Request and dispatch
 
 | Action | Input and result |
