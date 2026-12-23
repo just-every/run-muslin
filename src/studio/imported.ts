@@ -10,7 +10,7 @@ import {noesHere} from './closed-uses.ts'
 import {allowedUses} from './proof/allowed-uses.ts'
 import {isHolder,recordsOf} from './proof/records.ts'
 import {recordedPermissions,writtenUses} from './proof/rights.ts'
-import {tookAllBack} from './proof/data.ts'
+import {onlyLess,tookAllBack} from './proof/data.ts'
 import {ownFile} from './vouch.ts'
 import {cancelled} from './proof/requests.ts'
 import {field,Refusal,type Input,type Store} from './store.ts'
@@ -47,9 +47,9 @@ export async function requestsOfOthers(store:Store,address:string){
  return results.filter(({contact})=>contactKeys(contact).some(key=>wanted.includes(key))).map(({id,declined})=>({id,declined}))
 }
 
-type Heard={id:string;owner:string;name:string;contact:string;at:number|null;declined:number;back:number|null}
+type Heard={id:string;owner:string;name:string;contact:string;at:number|null;declined:number;back:number|null;less:number}
 /** What one request says of its customer: when they last answered, said yes or said no, and whether they left a no. Null when nobody heard from them. */
-async function heardIn(db:D1Database,{id,owner,name,at,declined,back}:Heard){
+async function heardIn(db:D1Database,{id,owner,name,at,declined,back,less}:Heard){
  const known=noesHere(db),[closed,{records},words]=await Promise.all([known.closed([id]).then(of=>of(id)),recordedPermissions(db,owner,{requestId:id},known),recordsOf(db,[id]).then(of=>of(id))])
  // A no counts from the day it was written down: the mail it is kept with can be the older one that said yes. One that a
  // stop list brought back can be about a mail that is not here.
@@ -60,18 +60,21 @@ async function heardIn(db:D1Database,{id,owner,name,at,declined,back}:Heard){
  const {allowed,past,refusedByLetter}=await allowedUses(db,id,known)
  // A yes that ran until its last day is no no.
  const left=allowed.length+past.length>0||writtenUses(records).length>0
- return {at:Math.max(at??0,...heard),no:!!back||!left&&(!!declined||refusedByLetter||closed.length>0||at===null&&(noes.length>0||records.some(record=>record.refusedSince)))}
+ const no=!left&&(!!declined||refusedByLetter||closed.length>0||at===null&&(noes.length>0||records.some(record=>record.refusedSince)))
+ return {at:Math.max(at??0,...heard),no:back?less?'less':'no':no?'no':null}
 }
 /** Whether this address last said no to anybody here: it declined the request it was last heard in, took back everything it
  *  gave for it, or refused the last of its uses in a mail or a call. A story or a yes given since counts for more. */
-export async function lastSaidNo(store:Store,address:string){
+export const lastSaidNo=async(store:Store,address:string)=>!!await lastNo(store,address)
+/** The same, apart from a wish to allow less for everything: that is no no, and asks for new terms in a new request. */
+export async function lastNo(store:Store,address:string){
  const {results}=await store.db.prepare(`SELECT r.id,r.owner,json_extract(r.specification,'$.participant.name') AS name,json_extract(r.specification,'$.participant.contact') AS contact,a.created_at AS at,
-   coalesce(a.outcome='declined',0) AS declined,(SELECT MAX(created_at) FROM proof_withdrawals w WHERE w.answer_id=a.id AND w.choice='private_intake') AS back
+   coalesce(a.outcome='declined',0) AS declined,(SELECT MAX(created_at) FROM proof_withdrawals w WHERE w.answer_id=a.id AND w.choice='private_intake') AS back,${onlyLess('r.id')} AS less
   FROM proof_requests r LEFT JOIN proof_answers a ON a.request_id=r.id AND a.review_id IS NULL
   WHERE a.id IS NOT NULL OR EXISTS(SELECT 1 FROM proof_grants g WHERE g.request_id=r.id) ORDER BY a.created_at DESC,a.rowid DESC`).all<Heard>()
  const wanted=contactKeys(address),theirs=results.filter(({contact})=>contactKeys(contact).some(key=>wanted.includes(key)))
  const heard=(await Promise.all(theirs.map(row=>heardIn(store.db,row)))).filter(row=>row!==null)
- return heard.reduce<typeof heard[number]|null>((last,row)=>!last||row.at>last.at?row:last,null)?.no??false
+ return heard.reduce<typeof heard[number]|null>((last,row)=>!last||row.at>last.at?row:last,null)?.no??null
 }
 
 type Request={requestId:string;name:string;state:string}

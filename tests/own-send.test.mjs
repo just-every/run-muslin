@@ -15,6 +15,7 @@ async function studio(t, bindings = MAIL) {
     bindings, now: () => Date.now() + ahead, clock: () => new Response(String(ahead)),
     async fetch(call) {
       const message = await call.json()
+      if (provider.relay) return provider.relay(call.url, message)
       if (provider.status === 200 || provider.status >= 500) mail.push(message)
       return provider.status === 200 ? Response.json({ id: 'message-' + mail.length }) : new Response('{}', { status: provider.status })
     },
@@ -105,7 +106,9 @@ test('one yes sends one mail, a reminder waits three days and the third mail is 
   assert.equal(f.mail.length, 1)
   const early = await f.letter(asked)
   assert.deepEqual([early.stop.code, early.intent], ['soon', 'follow_up'])
-  assert.equal((await f.press(early)).status, 422)
+  assert.equal((await f.press(early)).status, 409)
+  // A call that names no kind is held for the same three days.
+  assert.equal((await f.call('proof.request.send', { ...asked, key: 'raw', intent: 'follow_up' })).status, 409)
   for (const count of [2, 3]) {
     await f.later(3 * DAY)
     const next = await f.letter(asked)
@@ -118,7 +121,7 @@ test('one yes sends one mail, a reminder waits three days and the third mail is 
   assert.equal((await f.letter(asked)).stop.code, 'link')
   const { linkId } = await f.call('proof.request.reissue', asked), over = await f.letter({ ...asked, linkId })
   assert.equal(over.stop.code, 'enough')
-  assert.equal((await f.press(over)).status, 422)
+  assert.equal((await f.press(over)).status, 409)
   assert.equal(f.mail.length, 3)
 })
 
@@ -129,7 +132,7 @@ test('a mail with no clear answer waits until a person says what became of it', 
   assert.equal((await f.press(read)).state, 'uncertain')
   f.provider.status = 200
   await f.press(read)
-  assert.equal((await f.press(await f.letter(asked))).status, 422)
+  assert.deepEqual([(await f.letter(asked)).stop.code, (await f.press(await f.letter(asked))).disposition], ['unclear', 'recheck'])
   assert.equal(f.mail.length, 1)
 
   const page = await open('/app?view=stories', { cookie: f.cookie })
@@ -178,6 +181,53 @@ test('a no, a pause and a changed letter stop the owner\'s mail as they stop an 
   await f.request(link.pathname + '/withdraw', { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: 'Dana Okafor', key: 'stop', choice: 'private_intake', type: 'withdraw' } })
   assert.equal((await f.letter(eva)).stop.code, 'took_back')
   assert.deepEqual(f.mail.filter(({ to }) => to[0] !== 'owner@example.test').map(({ to }) => to[0]), ['Dana@customer.example'])
+})
+
+test('whoever wants no more mail gets none by the button either, in any spelling, after an erasure and after a restore', async t => {
+  const f = await studio(t, { ...MAIL, MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: 'https://relay.example.test/api/managed-mail/send' }), open = await pages(t, f)
+  let down = true
+  f.provider.relay = (url, body) => {
+    if (url.endsWith('/send')) return Response.json({ messageId: `<${f.mail.push(body)}@example.test>` }, { status: 202 })
+    if (down) return new Response(null, { status: 503 })
+    return Response.json(url.endsWith('/status') ? { opted_out: body.emails.filter(email => email.startsWith('elsewhere')), opt_outs: [] } : { invalid: [] })
+  }
+  // While the relay cannot say whether they stopped, the mail waits and the owner reads why.
+  const dana = await f.prepare('dana'), page = await open('/app?view=stories&request=' + dana.requestId, { cookie: f.cookie })
+  await page.getByRole('button', { name: 'Send this mail' }).click()
+  await page.getByText(/mail relay did not answer.+the request can be sent later/).waitFor()
+  assert.equal(f.mail.length, 0)
+  down = false
+  await page.getByRole('button', { name: 'Send this mail' }).click()
+  await page.getByText('Mailed ·').waitFor()
+  assert.equal(f.mail.length, 1)
+
+  const held = async (asked, code) => {
+    const read = await f.letter(asked)
+    assert.equal(read.stop?.code, code)
+    for (const sent of [await f.press(read), await f.call('proof.request.send', { requestId: read.requestId, linkId: read.linkId, key: 'by-hand', intent: read.intent })]) {
+      assert.equal(sent.status, 422)
+      assert.match(sent.error, /Nothing was sent/)
+    }
+  }
+  // What they say on their page ends the reminder, and every other request to them.
+  const link = new URL(dana.packet.url)
+  await f.request(link.pathname + '/stop', { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: {} })
+  await f.later(3 * DAY)
+  await held(dana, 'no_mail_wanted')
+  await held(await f.prepare('dana-2', 'Dana <DANA@Customer.Example>'), 'no_mail_wanted')
+  // The relay heard it in another tool, and Muslin keeps it.
+  const elsewhere = await f.prepare('elsewhere')
+  assert.equal((await f.press(await f.letter(elsewhere))).status, 422)
+  await held(elsewhere, 'no_mail_wanted')
+  const gone = await f.prepare('gone')
+  assert.equal((await f.call('proof.erase', { email: 'gone@customer.example', recordIds: [] })).erased, true)
+  await held(gone, 'erased')
+  // An older backup knows nothing of the stop. The stop list brings it back.
+  const { stops } = await f.call('archive.export', { stops: true })
+  await f.storage().prepare("DELETE FROM studio_records WHERE kind='letters'").run()
+  assert.equal((await f.call('archive.restore', { stops })).inForce, true)
+  await held(dana, 'no_mail_wanted')
+  assert.equal(f.mail.length, 1)
 })
 
 test('a use past its last day is not offered any more, and a request with nothing else is not mailed', async t => {

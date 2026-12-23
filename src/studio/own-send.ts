@@ -2,7 +2,7 @@ import type { Bindings } from '../auth.server.ts'
 import { paused } from './access.ts'
 import { requester } from './company-name.ts'
 import { noBefore } from './import-consent.ts'
-import { lastSaidNo } from './imported.ts'
+import { lastNo } from './imported.ts'
 import { heldLetter } from './letters/stops.ts'
 import { outgoing } from './outgoing.ts'
 import { currentLink, type Packet } from './proof/requests.ts'
@@ -44,7 +44,8 @@ export async function refuseSpent(store: Store, input: Input) {
 }
 
 /** What stands in the way of this mail, most lasting first. The noes, a spent request, an unclear send and the pause also hold an agent's mail.
- *  How often and how late a person may write is set here. An agent keeps to the policy the owner gave it. */
+ *  How often and how late a person may write is set here. An agent keeps to the policy the owner gave it.
+ *  A call without `kind` did not come from the button. Uses that are over and the number of mails in a day hold back only the button. */
 async function inTheWay(store: Store, env: Bindings, link: LinkRow, uses: Choice[], attempts: Attempt[], input: Input): Promise<Stop | null> {
   const held = await heldLetter(store, input)
   if (held) return held
@@ -53,7 +54,7 @@ async function inTheWay(store: Store, env: Bindings, link: LinkRow, uses: Choice
   if (await store.db.prepare('SELECT 1 FROM proof_answers WHERE request_id=? AND review_id IS ?').bind(link.request_id, link.review_id).first())
     return { code: 'answered', says: 'They answered. There is nothing left to ask in this mail.' }
   if (link.revoked_at !== null || link.expires_at <= Date.now()) return { code: 'link', says: 'Their private link has run out, so a mail with it would lead nowhere. Make a new link first.' }
-  if (nothingLeft(uses)) return { code: 'over', says: spent + ' Collect a story again, with a later day.' }
+  if (input.kind !== undefined && nothingLeft(uses)) return { code: 'over', says: spent + ' Collect a story again, with a later day.' }
   const open = attempts.find(({ state }) => state === 'pending' || state === 'uncertain')
   if (open) return { code: 'unclear', attemptId: open.id, says: 'Nobody knows whether the last mail left. Muslin does not send it again by itself. Look in your mail service, then say here what you found.' }
   if (!outgoing(env)) return { code: 'no_mail', says: 'No mail service is set up, so Muslin cannot send this. Copy the link and send it yourself.' }
@@ -62,6 +63,7 @@ async function inTheWay(store: Store, env: Bindings, link: LinkRow, uses: Choice
   if (left.length >= limits.mails) return { code: 'enough', says: `They were written to ${left.length} times about this. Muslin leaves it at that.` }
   const next = (left.at(-1)?.created_at ?? 0) + limits.daysBetween * DAY
   if (next > Date.now()) return { code: 'soon', until: new Date(next).toISOString(), says: `The mail has left. A reminder can go ${limits.daysBetween} days after it.` }
+  if (input.kind === undefined) return null
   const today = await store.db.prepare("SELECT count(*) AS n FROM proof_transport WHERE created_at>? AND state<>'not_sent'").bind(Date.now() - DAY).first<{ n: number }>()
   if ((today?.n ?? 0) >= limits.perDay) return { code: 'day', says: `${limits.perDay} mails to customers left in the last 24 hours. Send the rest tomorrow.` }
   return null
@@ -69,7 +71,7 @@ async function inTheWay(store: Store, env: Bindings, link: LinkRow, uses: Choice
 
 /** One request's mail as a person reads it before they press Send: every word, whom it goes to, and what stops it.
  *  `key` belongs to this one yes. Pressed twice, or in two windows, it still sends once. */
-export async function ownLetter(store: Store, env: Bindings, input: Input) {
+export async function ownLetter(store: Store, env: Bindings, input: Input, direct = false) {
   const request = await owned(store.db, store.actor, input.requestId)
   const link = input.linkId === undefined ? await currentLink(store.db, request.id, null)
     : await store.db.prepare('SELECT * FROM proof_links WHERE id=? AND request_id=?').bind(String(input.linkId), request.id).first<LinkRow>()
@@ -81,9 +83,9 @@ export async function ownLetter(store: Store, env: Bindings, input: Input) {
   const intent = await store.db.prepare("SELECT 1 FROM proof_transport WHERE link_id=? AND state='sent'").bind(link.id).first() ? 'follow_up' : 'initial'
   const about = { requestId: request.id, linkId: link.id, intent }
   const key = 'own-' + (await digest([link.id, intent, attempts.length].join('/'))).slice(0, 40)
-  const mail = await describeSend(store.db, store.actor, { ...about, key }, address => lastSaidNo(store, address))
+  const mail = await describeSend(store.db, store.actor, { ...about, key }, async address => await lastNo(store, address) === 'no')
   const uses = await asked(store, link, request.specification)
-  const stop = await inTheWay(store, env, link, uses, attempts, { ...about, key }), packet = unpack<Packet>(link.packet), asks = await requester(store, env)
+  const stop = await inTheWay(store, env, link, uses, attempts, { ...about, key, ...!direct && { kind: mail?.kind ?? null } }), packet = unpack<Packet>(link.packet), asks = await requester(store, env)
   return {
     ...about, key, packetSha256: link.packet_digest, kind: mail?.kind ?? null, label: mail?.label, again: mail?.again ?? null,
     // A letter keeps the name it was written with. While no mail left and nobody opened it, it can be written anew under today's.
@@ -93,11 +95,15 @@ export async function ownLetter(store: Store, env: Bindings, input: Input) {
   }
 }
 
+/** What only a person's own send is refused for here. Every other stop is refused where an agent's mail is refused for it too. */
+const refusedHere = ['imported', 'stopped', 'over', 'enough', 'soon', 'day']
 /** A person's own send keeps to what holds for an agent's. An attempt already made is read back and never made again. */
 export async function mayWrite(store: Store, env: Bindings, input: Input) {
   if (await store.db.prepare('SELECT 1 FROM proof_transport WHERE request_id=? AND client_key=?').bind(String(input.requestId), String(input.key)).first()) return
-  const now = await ownLetter(store, env, input)
-  if (now.stop) throw new Refusal(now.stop.says.includes('Nothing was sent') ? now.stop.says : now.stop.says + ' Nothing was sent.')
+  const now = await ownLetter(store, env, input, input.kind === undefined)
+  if (now.stop && refusedHere.includes(now.stop.code)) throw new Refusal(now.stop.says + ' Nothing was sent.', 409)
+  // These can be over by the time it is sent, so the letter is compared all the same.
+  if (now.stop && !['unclear', 'no_mail', 'paused'].includes(now.stop.code)) return
   // The yes was given to one letter, sent for one reason. A no that came in between makes it another one.
   if (input.packetSha256 !== undefined && input.packetSha256 !== now.packetSha256 || (input.kind !== undefined || now.kind === 'muslin.request.after-no') && input.kind !== now.kind)
     throw new Refusal('Something changed since you read this mail. Nothing was sent. Read it again before you send it.', 409)
