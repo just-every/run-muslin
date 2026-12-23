@@ -1,7 +1,9 @@
 import {eraseParticipant} from './custody-erasure.ts'
+import {custodyGrants} from './custody-rights.ts'
 import {removeSources} from './erasure.ts'
 import {containWithdrawn} from './handoff.ts'
 import {addresses,addressMarker,giverAddresses,importStates,noByAddress,personMark,spellings} from './import-consent.ts'
+import {permissions} from './permissions.ts'
 import type {AnswerEvidence} from './proof/answers.ts'
 import {digest,json,unpack} from './proof/data.ts'
 import type {Specification} from './proof/terms.ts'
@@ -30,7 +32,8 @@ const newer={
  ownerMail:`SELECT withdrawal_id AS id,CASE state WHEN 'sent' THEN 'sent' ELSE 'uncertain' END AS state,at FROM studio_withdrawal_notices WHERE state<>'due'`,
 } as const
 type Name=keyof typeof lists
-type Later=keyof typeof newer
+type Later=keyof typeof newer|'closed'
+const later=[...Object.keys(newer),'closed'] as Later[]
 type Row=Record<string,string|number|null>&{id:string}
 type Stops=Record<Name,Row[]>&Partial<Record<Later,Row[]>>&{schema:string;madeAt:string}
 
@@ -38,7 +41,7 @@ const isOwner=(store:Store)=>store.db.prepare("SELECT 1 FROM oa_operators WHERE 
 
 /** Everything that must still hold when an older archive is put back. */
 export async function readStops(store:Store):Promise<Stops>{
- const every={...lists,...newer},names=Object.keys(every) as (Name|Later)[]
+ const every={...lists,...newer},names=Object.keys(every) as (keyof typeof every)[]
  const [people,...results]=await store.db.batch<Row>([
   store.db.prepare(`SELECT id,json_extract(specification,'$.participant.contact') AS contact,
    EXISTS(SELECT 1 FROM proof_answers a WHERE a.request_id=r.id AND (outcome='declined' OR EXISTS(SELECT 1 FROM proof_withdrawals WHERE answer_id=a.id))) AS stopped,
@@ -46,7 +49,9 @@ export async function readStops(store:Store):Promise<Stops>{
   ...names.map(name=>store.db.prepare(every[name])),
  ])
  const madeAt=new Date().toISOString()
- const found=Object.fromEntries(names.map((name,at)=>[name,results[at].results])) as Record<Name|Later,Row[]>
+ const found=Object.fromEntries(names.map((name,at)=>[name,results[at].results])) as Record<keyof typeof every,Row[]>
+ // A review sent back, or a no from a letter, ends a use without a withdrawal, and an older archive may not even hold the question.
+ const closed=(await custodyGrants(store)).flatMap(({id,assetId,channels:[channel],withdrawals=[]})=>withdrawals.map(({at})=>({id,at,assetId,channel})))
  // Somebody asked after the archive was made has no record in it. A mark still says that they were asked, or said stop.
  const marks=new Map(found.erased.map(row=>[row.id,row]))
  const mark=async(kind:'stopped'|'asked',address:string)=>{
@@ -58,14 +63,14 @@ export async function readStops(store:Store):Promise<Stops>{
   if(asked)await mark('asked',address)
  }
  for(const address of noByAddress(await importStates(store)).keys())await mark('stopped',address)
- return {schema,madeAt,...found,erased:[...marks.values()]}
+ return {schema,madeAt,...found,closed,erased:[...marks.values()]}
 }
 
 function checked(value:unknown):Stops{
  const list=value as Stops
  const whole=(rows?:Row[])=>Array.isArray(rows)&&rows.every(row=>row&&typeof row==='object'&&typeof row.id==='string')
  if(!list||typeof list!=='object'||list.schema!==schema||Number.isNaN(Date.parse(list.madeAt))
-  ||!(Object.keys(lists) as Name[]).every(name=>whole(list[name]))||!(Object.keys(newer) as Later[]).every(name=>list[name]===undefined||whole(list[name])))
+  ||!(Object.keys(lists) as Name[]).every(name=>whole(list[name]))||!later.every(name=>list[name]===undefined||whole(list[name])))
   throw new Refusal('Check stops: send the whole list that archive.export with stops:true returned. Nothing was changed')
  return list
 }
@@ -120,6 +125,14 @@ export async function applyStops(store:Store,input:Input,secret?:string){
    FROM s JOIN proof_withdrawals w ON w.id=${v('id')} WHERE true ON CONFLICT(withdrawal_id) DO UPDATE SET state=excluded.state,at=excluded.at WHERE state='due'`)).bind(rows('ownerMail')),
   ...answers,
  ])
+ // What the lists above did not close is still open here, so it ends with a withdrawal of its own.
+ const open=new Set((await permissions(store)).filter(grant=>!grant.withdrawals.length).map(grant=>grant.id))
+ const uses=(list.closed??[]).filter(row=>open.has(row.id)).map(row=>({...row,id:'closed_'+row.id,grantId:row.id}))
+ const [ended]=await db.batch([
+  db.prepare(each(`INSERT OR IGNORE INTO studio_records SELECT ${v('id')},'withdrawal',?,${v('at')},
+   json_patch(json_object('grantId',${v('grantId')},'assetId',${v('assetId')},'channel',${v('channel')},'at',${v('at')}),?) FROM s`)).bind(JSON.stringify(uses),store.actor,reasons),
+  db.prepare(each(`INSERT OR IGNORE INTO studio_ingredients SELECT ${v('id')},${v('assetId')} FROM s WHERE true`)).bind(JSON.stringify(uses)),
+ ])
  const queued=await containWithdrawn(store)
  const notHere=await missing(store,list)
  const forgotten=await forgetAgain(store,input,list,secret)
@@ -129,7 +142,7 @@ export async function applyStops(store:Store,input:Input,secret?:string){
   :' notHere counts what this backup does not hold. That is right for things made after it. Keep this list too: a later backup may hold them.'
  return {
   inForce:left.requests+left.records===0,madeAt:list.madeAt,notHere,stillHere,
-  added:{withdrawals:withdrawn.meta.changes,removals:removed.meta.changes,participantStops:stopped.meta.changes,declined:answers.length,closedLinks:closed.meta.changes,sentMail:sent.meta.changes,takenBack:takenBack.meta.changes},
+  added:{withdrawals:withdrawn.meta.changes,removals:removed.meta.changes,participantStops:stopped.meta.changes,declined:answers.length,closedLinks:closed.meta.changes,sentMail:sent.meta.changes,takenBack:takenBack.meta.changes,closedUses:ended.meta.changes},
   erased:forgotten.erased,pendingRemoval:forgotten.pendingRemoval,left,queued,
   next:left.requests+left.records?'People erased since are still here. Send the same list again until inForce is true, and open nothing before.'
    :'What was stopped and erased by madeAt and is in this backup holds here again.'+unknown

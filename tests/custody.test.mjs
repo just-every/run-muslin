@@ -396,9 +396,9 @@ test('an owner can still take the whole studio out after a contributor withdrew 
 
 test('an older backup put back stays closed to everyone erased, stopped or already written to since',async t=>{
  const f=await fixture(t),secret=crypto.randomUUID()
- const [gone,stopped]=[await contribute(f,'gone',wav(11)),await contribute(f,'stopped',wav(12))]
+ const [gone,stopped,letter]=[await contribute(f,'gone',wav(11)),await contribute(f,'stopped',wav(12)),await contribute(f,'letter',wav(13))]
  const links=[]
- for(const person of [gone,stopped])links.push(await release(f,await render(f,await f.studio('asset.ingest',assetRefs(person)))))
+ for(const person of [gone,stopped,letter])links.push(await release(f,await render(f,await f.studio('asset.ingest',assetRefs(person)))))
  const declines=await prepare(f,'declines'),mailed=await prepare(f,'mailed')
  const send={requestId:mailed.requestId,linkId:mailed.packet.linkId??mailed.linkId,key:'first',intent:'initial',transport:'synthetic'}
  // Two lasting yeses to agents. One is taken back after the backup.
@@ -412,6 +412,9 @@ test('an older backup put back stays closed to everyone erased, stopped or alrea
  const later=await prepare(f,'asked-later')
  assert.equal((await f.studio('proof.erase',{requestId:gone.requestId})).erased,true)
  assert.equal((await submit(f,stopped.url,'withdraw',{key:'stop',name,choice:'site',type:'withdraw',note:'Private reason'})).status,200)
+ // This one wrote a letter, and an operator recorded what it says.
+ await f.operate('rights.record_evidence',{requestId:letter.requestId,subject:{kind:'source',id:letter.sourceId},key:'letter',expectedVersion:0,
+  authority:{holder:name,capacity:'Speaker',evidence:'Synthetic letter'},outcome:'declined',language:'Please do not use it any more.',scope:site})
  for(const request of [declines,later])
   assert.equal((await submit(f,request.packet.url,'answer',{name,outcome:'declined',choices:[],recordingAccepted:false})).status,200)
  const {attemptId}=await f.operate('proof.request.send',send)
