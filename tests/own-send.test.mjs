@@ -25,8 +25,8 @@ async function studio(t, bindings = MAIL) {
     const response = await f.request('/api/studio/' + action, { body, headers: { Cookie: cookie } })
     return { status: response.status, ...await response.json() }
   }
-  const prepare = async (key, contact = key + '@customer.example') => call('proof.request.prepare', { key, participant: { name: 'Dana Okafor', contact },
-    prompts: ['What changed?'], recordingTerms: 'Private until you choose a use.', choices: [{ id: 'site', language: 'On our website.', scope }] })
+  const prepare = async (key, contact = key + '@customer.example', choices = [{ id: 'site', language: 'On our website.', scope }]) => call('proof.request.prepare', { key, participant: { name: 'Dana Okafor', contact },
+    prompts: ['What changed?'], recordingTerms: 'Private until you choose a use.', choices })
   const letter = ({ requestId, linkId }) => call('proof.request.letter', { requestId, linkId })
   /** Presses Send on the letter as it was read. */
   const press = async (read, more) => call('proof.request.send', { requestId: read.requestId, linkId: read.linkId, key: read.key, intent: read.intent,
@@ -171,7 +171,28 @@ test('a no, a pause and a changed letter stop the owner\'s mail as they stop an 
   assert.deepEqual(f.mail.filter(({ to }) => to[0] !== 'owner@example.test').map(({ to }) => to[0]), ['Dana@customer.example'])
 })
 
-test('without a mail service the owner copies the link and reads why', async t => {
+test('a use past its last day is not offered any more, and a request with nothing else is not mailed', async t => {
+  const f = await studio(t), open = await pages(t, f)
+  const gone = { id: 'ads', language: 'In our ads.', scope: { ...scope, channel: 'paid', endsAt: '2026-01-01T00:00:00.000Z' } }
+  const { stop } = await f.letter(await f.prepare('eli', undefined, [gone]))
+  assert.deepEqual([stop.code, stop.says.includes('passed its last day')], ['over', true])
+  const both = await f.prepare('fay', undefined, [{ id: 'site', language: 'On our website.', scope }, gone])
+  assert.equal((await f.letter(both)).stop, null)
+  const link = new URL(both.packet.url), page = await open(link.pathname + link.hash)
+  await page.getByRole('button', { name: 'Open private request' }).click()
+  await page.getByRole('heading', { name: 'paid: its last day has passed, so you cannot allow it any more' }).waitFor()
+  await page.getByLabel('website', { exact: true }).check()
+  assert.equal(await page.getByLabel(/^paid/).count(), 0)
+  await page.getByLabel(/Type your full name/).fill('Dana Okafor')
+  await page.getByLabel(/Write in your own words/).fill('It works.')
+  await page.getByLabel('I agree to this').check()
+  await page.getByRole('button', { name: 'Send my contribution' }).click()
+  await page.getByText('Contribution received').waitFor()
+  const { response } = await (await f.request(link.pathname + '/view', { headers: { Authorization: 'Bearer ' + link.hash.slice(1) } })).json()
+  assert.deepEqual(response.choices.map(({ id }) => id), ['site'])
+})
+
+test('without a mail service the owner copies the link and reads why',async t => {
   const f = await studio(t, {}), open = await pages(t, f), asked = await f.prepare('dana')
   const page = await open('/app?view=stories&request=' + asked.requestId, { cookie: f.cookie, permissions: ['clipboard-read', 'clipboard-write'] })
   await page.getByText('No mail service is set up, so Muslin cannot send this. Copy the link and send it yourself.').waitFor()

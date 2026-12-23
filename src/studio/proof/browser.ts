@@ -102,7 +102,7 @@ export const browser = String.raw`(() => {
     const shared = new Set(common.map(([field]) => field));
     return [
       ...(common.length ? [term(node("h3", "The same for every use"), "", common)] : []),
-      ...options.map((option, i) => term(controls ? label(option.scope.channel, controls[i]) : node("h3", option.scope.channel),
+      ...options.map((option, i) => term(controls?.[i] ? label(option.scope.channel, controls[i]) : node("h3", option.scope.channel + (controls ? ": its last day has passed, so you cannot allow it any more" : "")),
         option.language, lists[i].filter(([field]) => !shared.has(field)))),
     ];
   }
@@ -117,7 +117,7 @@ export const browser = String.raw`(() => {
   }
   // The page of the first answer takes everything back, also from somebody who declined there and said yes in a mail later.
   function takesAll(data) {
-    return data.response.outcome === "returned" || !data.review && data.response.outcome === "declined" && (data.allowedByLetter.length > 0 || data.everythingEnded);
+    return data.response.outcome === "returned" || !data.review && data.response.outcome === "declined" && (data.allowedByLetter.length > 0 || data.past.length > 0 || data.everythingEnded);
   }
   // Two uses on one channel differ in something. Name the first condition that the other does not share.
   function called(option, options) {

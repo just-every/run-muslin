@@ -8,6 +8,7 @@ import { outgoing } from './outgoing.ts'
 import { currentLink, type Packet } from './proof/requests.ts'
 import { digest, owned, unpack, type LinkRow } from './proof/data.ts'
 import { describeSend } from './proof/sending.ts'
+import { isOver, type Choice, type Specification } from './proof/terms.ts'
 import { Refusal, type Input, type Store } from './store.ts'
 
 const DAY = 86_400_000
@@ -25,7 +26,7 @@ const noes = {
 }
 
 /** What stands in the way of this mail, most lasting first. The same stops hold for an agent's mail. */
-async function inTheWay(store: Store, env: Bindings, link: LinkRow, attempts: Attempt[], input: Input): Promise<Stop | null> {
+async function inTheWay(store: Store, env: Bindings, link: LinkRow, uses: Choice[], attempts: Attempt[], input: Input): Promise<Stop | null> {
   const held = await heldLetter(store, input)
   if (held) return held
   const no = await noBefore(store, input)
@@ -33,6 +34,7 @@ async function inTheWay(store: Store, env: Bindings, link: LinkRow, attempts: At
   if (await store.db.prepare('SELECT 1 FROM proof_answers WHERE request_id=? AND review_id IS ?').bind(link.request_id, link.review_id).first())
     return { code: 'answered', says: 'They answered. There is nothing left to ask in this mail.' }
   if (link.revoked_at !== null || link.expires_at <= Date.now()) return { code: 'link', says: 'Their private link has run out, so a mail with it would lead nowhere. Make a new link first.' }
+  if (uses.length && uses.every(use => isOver(use.scope))) return { code: 'over', says: 'Every use in this request has passed its last day, so a yes would allow nothing. Collect a story again, with a later day.' }
   const open = attempts.find(({ state }) => state === 'pending' || state === 'uncertain')
   if (open) return { code: 'unclear', attemptId: open.id, says: 'Nobody knows whether the last mail left. Muslin does not send it again by itself. Look in your mail service, then say here what you found.' }
   if (!outgoing(env)) return { code: 'no_mail', says: 'No mail service is set up, so Muslin cannot send this. Copy the link and send it yourself.' }
@@ -61,10 +63,12 @@ export async function ownLetter(store: Store, env: Bindings, input: Input) {
   const about = { requestId: request.id, linkId: link.id, intent }
   const key = 'own-' + (await digest([link.id, intent, attempts.length].join('/'))).slice(0, 40)
   const mail = await describeSend(store.db, store.actor, { ...about, key }, address => lastSaidNo(store, address))
-  const stop = await inTheWay(store, env, link, attempts, { ...about, key }), packet = unpack<Packet>(link.packet), asks = await requester(store, env)
+  const review = link.review_id ? await store.db.prepare('SELECT terms FROM proof_reviews WHERE id=?').bind(link.review_id).first<{ terms: string }>() : null
+  const uses = review ? unpack<Choice[]>(review.terms) : unpack<Specification>(request.specification).choices
+  const stop = await inTheWay(store, env, link, uses, attempts, { ...about, key }), packet = unpack<Packet>(link.packet), asks = await requester(store, env)
   return {
     ...about, key, packetSha256: link.packet_digest, kind: mail?.kind ?? null, label: mail?.label, again: mail?.again ?? null,
-    // A letter keeps the name it was written with. While nobody has it, it can be written anew under today's.
+    // A letter keeps the name it was written with. While no mail left and nobody opened it, it can be written anew under today's.
     ...packet.requester !== asks && link.opened_at === null && !attempts.some(({ state }) => state !== 'not_sent') && { anew: asks },
     from: outgoing(env)?.from ?? null, to: packet.to, text: mail?.text, stop,
     sent: attempts.map(({ id, state, created_at, evidence }) => ({ attemptId: id, state, at: new Date(created_at).toISOString(), evidence })),

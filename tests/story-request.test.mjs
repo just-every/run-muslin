@@ -103,5 +103,7 @@ test('the first of two uses can go, a day that has passed is refused, and eight 
   await press('Review')
   await press('Prepare private packet')
   await tab.getByText('For dana@customer.example alone').waitFor()
+  // The owner hears of a country that no link can check while the request can still be cancelled, once for all uses.
+  assert.equal(await tab.getByText(/Even after a yes, no link of Muslin could show “website”, “website-2”.+two-letter country code/).count(), 1)
   assert.deepEqual(prepared[0].choices.map(choice => choice.id), ['website', ...[2, 3, 4, 5, 6, 7, 8].map(n => 'website-' + n)])
 })

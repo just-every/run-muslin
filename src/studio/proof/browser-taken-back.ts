@@ -2,11 +2,13 @@
 export const takenBackScript = String.raw`
   function takenBack(data) {
     const latest = [...data.withdrawals].sort((a, b) => b.created_at - a.created_at);
-    const everything = latest.find(entry => entry.choice === "private_intake"), entry = everything || latest[0];
+    const everything = latest.find(entry => entry.choice === "private_intake");
+    // Everything can have ended on another page they were sent. The newest entry here is then about one use, with a date of its own.
+    const entry = everything || (data.everythingEnded ? undefined : latest[0]);
     if (!entry && !data.everythingEnded) return [];
     const uses = data.response.choices, use = entry && uses.find(choice => choice.id === entry.choice);
     const back = !entry || entry.request.type === "withdraw", all = !!everything || data.everythingEnded;
-    const box = card(all ? "Everything you sent is taken back" : (back ? "Taken back: " : "Ended until you agree again: ") + (use ? called(use, uses) : entry.choice));
+    const box = card(all ? (back ? "Everything you sent is taken back" : "Everything you allowed has ended until you agree again") : (back ? "Taken back: " : "Ended until you agree again: ") + (use ? called(use, uses) : entry.choice));
     box.classList.add("taken-back");
     box.dataset.takenBack = "";
     box.tabIndex = -1;

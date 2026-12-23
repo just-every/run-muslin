@@ -105,7 +105,7 @@ export async function importedNo(store:Store,{name,contact}:{name?:unknown;conta
  return {sure:[...sure],possible:possible.map(state=>state.source.id),erased,stopped,asked}
 }
 
-export const wasErased='This person was erased here, and Muslin writes to nobody who was.',saidStop='This person said no or stop here before an older backup was put back.',leaveOut='Leave them out. Only a person signed in to the studio can decide to ask again'
+export const wasErased='This person was erased here, and Muslin writes to nobody who was.',saidStop='This person said no or stop here before an older backup was put back.',leaveOut='Leave them out. Only a person signed in to the studio can decide to ask again, and gives them the link by hand'
 // The no can arrive after the request was prepared. An answer given here since, or an attempt already made, stands.
 export async function noBefore(store:Store,input:Input):Promise<{code:'took_back'|'less'|'stopped'}|{code:'imported';records:string[]}|null>{
  const back=await store.db.prepare(`SELECT ${onlyLess('r.id')} AS less FROM proof_requests r WHERE id=? AND owner=? AND ${tookAllBack('r.id')}

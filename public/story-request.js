@@ -41,6 +41,7 @@ function uses(changed){
   field('purpose','What for',el('input'))
   field('audience','To whom',el('input'))
   field('territory','In which countries',el('input'))
+  inputs.territory.placeholder='Worldwide, or one country code such as DE'
   inputs.publisher.value=companyName()
   if(before)for(const name of kept)inputs[name].value=before.inputs[name].value
   tick('technical','You may fit their words, for example into a picture or a card',true)
