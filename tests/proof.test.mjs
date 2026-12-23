@@ -198,6 +198,10 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   assert.match(packet.body, /Face the light/)
   assert.match(packet.body, /Sample Company has invited you/)
   assert.match(packet.body, /\n\nKind regards,\nSample Company\n\n/)
+  // The letter names a day on which the link surely still works, and says that they can choose their name.
+  const day = new Date(Date.parse(prepared.expiresAt) - 86_400_000).toLocaleDateString("en-GB", { dateStyle: "long", timeZone: "UTC" })
+  assert.ok(packet.body.includes(`It takes an answer until ${day}:\n${packet.url}`))
+  assert.match(packet.body, /you can say on the page how to name you/)
   // A person reads the question and where to answer before any terms.
   const order = ["What", packet.url, "What happens with your answer", "(shown by: Synthetic Studio"].map(part => packet.body.indexOf(part))
   assert.deepEqual(order, order.toSorted((a, b) => a - b))

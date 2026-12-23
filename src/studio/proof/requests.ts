@@ -33,12 +33,16 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
   const intro = review
     ? requester + " has asked you to review the exact material and proposed terms on your private page."
     : requester + " has invited you to answer in your own words on your private page."
-  const by = new Date(expires).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" })
+  // A customer reads a day, not a clock in UTC. It is the day before the link ends, so it holds wherever they live.
+  const by = ttl >= 2 * 86_400
+    ? new Date(expires - 86_400_000).toLocaleDateString("en-GB", { dateStyle: "long", timeZone: "UTC" })
+    : new Date(expires).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" }) + " UTC"
   // The company's own words open the letter, then where to answer. The exact terms follow.
   const body = [
     greeting(spec.participant.name), ...(review ? [] : [spec.prompts.join("\n\n")]),
-    intro + " It takes an answer until " + by + " UTC:\n" + url,
+    intro + " It takes an answer until " + by + ":\n" + url,
     "You can decline. A positive response is never required.",
+    ...(terms.length && !review ? ["If you allow a use, you can say on the page how to name you, for example with your first name only."] : []),
     ...(terms.length || !review ? ["Keep this link. You can send one answer, and later take back what you allowed on the same page."] : []),
     "The page shows the same terms as this mail does below.",
     "Kind regards,\n" + requester,
