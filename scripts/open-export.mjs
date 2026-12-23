@@ -14,8 +14,9 @@ const target = join(folder, stores[0]), quoted = name => '"' + name.replaceAll('
 const count = (db, table) => db.prepare(`SELECT count(*) AS n FROM ${quoted(table)}`).get().n
 
 const text = readFileSync(file, 'utf8')
-// An export only makes tables and fills them. These two reach other files, so look for them outside quoted text.
-if (/\b(attach|vacuum)\b/i.test(text.replace(/'[^']*'|"[^"]*"|`[^`]*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')))
+// An export only makes tables and fills them. These two words reach other files, so look for them outside quoted text.
+// A variable can hold a quote mark in its name, which would hide what follows. No export has one.
+if (/\b(attach|vacuum)\b|[$@#:?]/i.test(text.replace(/'[^']*'|"[^"]*"|`[^`]*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')))
   stop('This file does more than an export of a Muslin database. Nothing was changed.')
 
 const fresh = new DatabaseSync(target)
