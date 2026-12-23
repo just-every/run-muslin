@@ -60,6 +60,12 @@ function latestUses(old: SourceAsset["uses"], incoming: SourceAsset["uses"]): So
   return union(old.filter((use) => !replaced.has(use.id)), newer, (use) => use.id, "source.use");
 }
 
+// Ratings and tags change in the old product. The later export wins, and the same values keep their first date.
+function latestColumns(before: SourceAsset["otherColumns"], next: SourceAsset["otherColumns"]) {
+  if (!before || !next) return before ?? next;
+  return canonical(before.values) === canonical(next.values) || next.asOf < before.asOf ? before : next;
+}
+
 function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
   same(before.source, next.source, "source.identity");
   if (before.id !== next.id || before.kind !== next.kind || before.visibility !== "private") invalid("source.identity");
@@ -96,6 +102,7 @@ function mergeSource(before: SourceAsset, next: SourceAsset): SourceAsset {
     sourceDate: same(before.sourceDate, next.sourceDate, "source.date"),
     stepPosition: same(before.stepPosition, next.stepPosition, "source.step-position"),
     legacyLinks: unique([...before.legacyLinks, ...next.legacyLinks]),
+    otherColumns: latestColumns(before.otherColumns, next.otherColumns),
     uses: latestUses(before.uses, next.uses),
     attachmentPaths: unique([...before.attachmentPaths, ...next.attachmentPaths]),
     attachments: union(before.attachments, next.attachments, (file) => file.path, "source.attachment"),

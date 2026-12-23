@@ -41,6 +41,8 @@ export const asset = shape({
   id, source: sourceKey, kind: oneOf("creative", "proof"), visibility: oneOf("private"),
   title: optional(str(4096)), text: optional(str(128_000)), contributor: optional(contributor),
   sourceDate: optional(str(256)), legacyConsent: optional(legacyConsent), stepPosition: optional(integer(1)),
+  // What the old product exported and nothing here has a field for, such as a rating or tags.
+  otherColumns: optional(shape({ asOf: timestamp, values: list(shape({ column: str(256_000), value: str(256_000) }), 128) })),
   legacyLinks: list(str(4096), 100), uses: list(knownUse, 100), attachmentPaths: list(path, 100), attachments: list(fileRef, 100),
   media: optional(shape({
     paths: list(path, 100), links: list(str(4096), 100), expectedSha256: optional(digest),

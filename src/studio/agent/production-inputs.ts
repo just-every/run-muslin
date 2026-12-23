@@ -222,7 +222,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
       limit: about('Optional whole number from 1 to 50. Defaults to 20.'), cursor: about('Optional. nextCursor from the last page.'),
     },
   },
-  'import.preview': { description: `${importRequired} Saves nothing. Read rejected entries: each names the field to fix. unreadColumns lists CSV columns nothing was read from: map one with columns if it matters. A mistake in the batch as a whole is refused and names the field. Correct it and send it again with a new idempotency_key.`, fields: { ...importFields, ...vouched } },
+  'import.preview': { description: `${importRequired} Saves nothing. Read rejected entries: each names the field to fix. unreadColumns lists CSV columns this studio has no field for, such as a rating or tags. Their values are kept with each record as otherColumns, where asset.search finds and returns them. Map one with columns if it has a field here. A mistake in the batch as a whole is refused and names the field. Correct it and send it again with a new idempotency_key.`, fields: { ...importFields, ...vouched } },
   'import.apply': { description: `${importRequired} Send a batch that previewed without error. Everything stays private. Sending it again changes nothing. attached names each library original, or why a file is not one. waiting names a file whose parts are not all here. Read the records back with asset.search. ${vouching}`, fields: importFields },
   'import.reconcile': { description: `${importRequired} Send the same batch again after a lost or uncertain apply.`, fields: importFields },
   'import.undo': {
