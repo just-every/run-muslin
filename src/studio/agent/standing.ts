@@ -1,3 +1,4 @@
+import { undoSelection } from '../imported.ts'
 import { hash, type Input, type Store } from '../store.ts'
 
 // Records that change what may be done with something, as against records that only use it.
@@ -5,7 +6,8 @@ const changes = ['grant', 'withdrawal', 'removal', 'removal-request', 'managed-r
 
 function strings(value: unknown, into = new Set<string>()): Set<string> {
   if (typeof value === 'string') {
-    if (/^[A-Za-z0-9_.:-]{1,160}$/.test(value)) into.add(value)
+    // The studio trims what it is sent, so an ID between spaces names the same record.
+    if (/^[A-Za-z0-9_.:-]{1,160}$/.test(value.trim())) into.add(value.trim())
   } else if (value && typeof value === 'object') for (const item of Object.values(value)) strings(item, into)
   return into
 }
@@ -30,5 +32,7 @@ export async function standing(store: Store, action: string, input: Input) {
     UNION ALL SELECT 'import', id, revision FROM studio_import WHERE id IN named
     ORDER BY source, id`)
     .bind(JSON.stringify([...strings(input)]), JSON.stringify(takesAway.includes(action) ? [] : changes)).all()
-  return hash(new TextEncoder().encode(JSON.stringify(results)))
+  // An undo names a set, not its records. A yes covers the ones that were in it when it was asked.
+  const set = action === 'import.undo' ? (await undoSelection(store, input)).map(({ source, revision }) => [source.id, revision]).sort() : []
+  return hash(new TextEncoder().encode(JSON.stringify(set.length ? [results, set] : results)))
 }
