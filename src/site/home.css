@@ -55,7 +55,8 @@
 .ledger :is(summary,.place) b{background:#b41b52;color:white;border-radius:2em;padding:.05em .6em;font-size:.8em;margin-left:auto;white-space:nowrap}
 .place small{display:block;font-size:max(14px,.62em);font-weight:450;line-height:1.35}
 .place small span{white-space:nowrap}
-.record h2~p+p{font-weight:600;margin-top:1em}
+.record h2~p+p{margin-top:1em}
+.record h2~p:last-child{font-weight:600}
 .needs{background:var(--blush);color:var(--plum);padding:2vw 6% 11vw}
 .needs h2{font-size:7.5vw}
 .needs dl{margin:3vw 0 0;border-top:1px solid}

@@ -12,6 +12,6 @@ A customer who answered through a private link can withdraw on that same page. M
 
 ## A new release is ready
 
-Muslin doesn’t watch your product, so you decide when a picture is out of date. [Add a new screenshot](/docs/sources) and make [new versions](/docs/variants) from it. Each new version gets its own links. The old links keep showing the old version until you remove them or restrict their use.
+Muslin doesn’t watch your product. Tell it which version is out now, and [**Where it went**](/docs/placements) shows the places that still show another one. [Add a new screenshot](/docs/sources) and make [new versions](/docs/variants) from it. Each new version gets its own links. The old links keep showing the old version until you remove them or restrict their use.
 
 See the [roadmap](/contract) for what’s available today and what’s planned.
