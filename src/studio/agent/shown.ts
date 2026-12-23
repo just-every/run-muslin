@@ -2,7 +2,7 @@ import type { ApprovalSummary } from '../../modules/agent-door/index.ts'
 import type { describeSend } from '../proof/sending.ts'
 import type { Input, Store } from '../store.ts'
 import { giverAddresses, importStates } from '../import-consent.ts'
-import { undoSelection } from '../imported.ts'
+import { requestsOfOthers, undoSelection } from '../imported.ts'
 import { hereAgain } from '../stops.ts'
 import { payloadFields } from './inputs.ts'
 
@@ -80,6 +80,7 @@ export async function approvalSummary(store: Store, action: string, input: Input
   if (action === 'import.undo') items.push(`${(await undoSelection(store, input)).length} imported records today`)
   for (const field of extra.slice(0, others)) items.push(`The agent also sent a field this action does not list, ${field}`)
   if (extra.length > others) items.push(`${extra.length - others} more such fields: ${shown(unlisted.slice(others).map(name => JSON.stringify(visible(name).slice(0, 60))))}`)
+  if (mail && (await requestsOfOthers(store, mail.to.trim().toLowerCase())).some(({ declined }) => declined)) items.push('This address declined a request from a colleague here')
   // The owner also reads this on Today in their Business, so what it is and every word of the mail come first.
   if (mail) return { text: mail.text.split(/\r?\n/).map(visible).join('\n'), target: { id: subject.id, name: shown(mail.name) }, recipients: [shown(mail.to)], items: [mail.label, ...items] }
   if (action === 'proof.request.send' || action === 'rights.request') {

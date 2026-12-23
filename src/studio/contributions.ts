@@ -3,7 +3,7 @@ import {proof} from './proof/index.ts'
 import {active,paused} from './admission.ts'
 import {agentAdmission} from './agent/native.ts'
 import {importedNo,leaveOut,refuseAfterNo,saidStop,wasErased} from './import-consent.ts'
-import {requestsByContact} from './imported.ts'
+import {requestsByContact,requestsOfOthers} from './imported.ts'
 import {publisher} from './viewer.ts'
 import type {Use} from './rights/index.ts'
 import {neverLeft,outgoing} from './outgoing.ts'
@@ -30,7 +30,8 @@ async function heardBefore(store:Store,input:Input){
  const contact=String((input.participant as Input|undefined)?.contact??'').trim().toLowerCase()
  const {results:known}=await store.db.prepare('SELECT id FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).all<{id:string}>()
  const earlier=((await requestsByContact(store)).get(contact)??[]).flatMap(({requestId,state})=>requestId===known[0]?.id?[]:[{requestId,state}])
- return {...(earlier.length&&{earlierRequests:earlier}),...(sure.length&&{saidNo:sure}),...(erased&&{erasedHere:true}),...(stopped&&{stoppedHere:true}),
+ const declinedElsewhere=contact&&(await requestsOfOthers(store,contact)).some(({declined})=>declined)
+ return {...(earlier.length&&{earlierRequests:earlier}),...(declinedElsewhere&&{declinedHere:'This address declined a request from a colleague here. Check with the owner before you send'}),...(sure.length&&{saidNo:sure}),...(erased&&{erasedHere:true}),...(stopped&&{stoppedHere:true}),
   ...(asked&&{askedHere:'This person was already asked here, before an older backup was put back. Check with the owner before you send'}),
   ...(possible.length&&{possibleNo:{recordIds:possible,reason:'Somebody of the same name said no in these imported records. Check that this is another person before you send it'}})}
 }
