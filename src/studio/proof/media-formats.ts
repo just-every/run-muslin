@@ -101,10 +101,10 @@ function vint(view: DataView, at: number, end: number, size: boolean) {
   return { value, next: at + width, unknown }
 }
 
-function* ebml(view: DataView, start: number, end: number) {
+function* ebml(view: DataView, start: number, end: number, limit = 8_192) {
   let elements = 0
   for (let at = start; at < end;) {
-    if (++elements > 8_192) throw new RangeError("Too many WebM elements")
+    if (++elements > limit) throw new RangeError("Too many WebM elements")
     const tag = vint(view, at, end, false)
     const size = tag && vint(view, tag.next, end, true)
     if (!tag || !size || (!size.unknown && size.value > end - size.next)) throw new RangeError("Invalid WebM element")
@@ -162,79 +162,204 @@ export function webm(view: DataView, video: boolean) {
   return { valid: fileType && cluster && (video ? picture : sound && !picture), durationMs }
 }
 
-/** Where the samples of an MP4 track are stored in the file. */
-function* sampleRanges(view: DataView, track: { start: number; end: number }) {
-  const find = (box: { start: number; end: number } | undefined, ...types: string[]) =>
+type Part = { type: string; at: number; start: number; end: number }
+
+// What a player needs. Every other box is something a phone, camera or editor added.
+const mp4Kept: Record<string, string[]> = {
+  file: ["ftyp", "styp", "moov", "moof", "mdat", "sidx", "mfra"],
+  moov: ["mvhd", "trak", "mvex", "iods"],
+  trak: ["tkhd", "mdia", "edts", "tref"],
+  mdia: ["mdhd", "hdlr", "minf", "elng"],
+  minf: ["vmhd", "smhd", "hdlr", "dinf", "stbl"],
+  stbl: ["stsd", "stts", "ctts", "cslg", "stsc", "stsz", "stz2", "stco", "co64", "stss", "stsh", "stps", "sdtp", "sgpd", "sbgp", "subs", "saiz", "saio"],
+  moof: ["mfhd", "traf"],
+  traf: ["tfhd", "tfdt", "trun", "sdtp", "sgpd", "sbgp", "subs", "saiz", "saio", "senc"],
+}
+
+/** Where the samples of an MP4 track are stored in the file, apart from those in fragments. */
+function* sampleRanges(view: DataView, track: Part) {
+  const find = (box: Part | undefined, ...types: string[]) =>
     box && [...mp4Boxes(view, box.start, box.end)].find(child => types.includes(child.type))
   const table = find(find(find(track, "mdia"), "minf"), "stbl")
-  const [sizes, groups, offsets] = [find(table, "stsz"), find(table, "stsc"), find(table, "stco", "co64")]
+  const [sizes, groups, offsets] = [find(table, "stsz", "stz2"), find(table, "stsc"), find(table, "stco", "co64")]
   if (!sizes || !groups || !offsets) return
-  const fixed = view.getUint32(sizes.start + 4), width = offsets.type === "co64" ? 8 : 4
+  const fixed = sizes.type === "stsz" ? view.getUint32(sizes.start + 4) : 0, bits = sizes.type === "stsz" ? 32 : view.getUint8(sizes.start + 7)
+  const width = offsets.type === "co64" ? 8 : 4
+  const sizeOf = (sample: number) => {
+    const at = sizes.start + 12 + Math.floor(sample * bits / 8)
+    return bits === 32 ? view.getUint32(at) : bits === 16 ? view.getUint16(at) : bits === 8 ? view.getUint8(at)
+      : view.getUint8(at) >>> (sample % 2 ? 0 : 4) & 15
+  }
   // Samples do not overlap, so together they cannot be longer than the file.
-  let row = groups.start + 8, size = sizes.start + 12, left = view.byteLength
+  let row = groups.start + 8, sample = 0, left = view.byteLength
+  const count = view.getUint32(sizes.start + 8)
   for (let at = offsets.start + 8, chunk = 1; at + width <= offsets.end && left > 0; at += width, chunk += 1) {
     while (row + 24 <= groups.end && view.getUint32(row + 12) <= chunk) row += 12
     if (row + 12 > groups.end) return
     const samples = view.getUint32(row + 4)
     let length = fixed * samples
-    if (!fixed) for (let n = 0; n < samples && size + 4 <= sizes.end; n += 1, size += 4) length += view.getUint32(size)
+    if (!fixed) for (const last = Math.min(count, sample + samples); sample < last; sample += 1) length += sizeOf(sample)
     const start = width === 8 ? Number(view.getBigUint64(at)) : view.getUint32(at)
     yield { start, end: start + Math.min(length, left) }
     left -= length
   }
 }
 
-/** A copy for publication. Phones and cameras write where and with what a recording was made beside the picture and
- *  sound. Those fields become empty space of the same size, so what plays is unchanged byte for byte. */
+/** Where the samples of these tracks are in the fragments that a recorder writes one after another. */
+function* fragmentRanges(view: DataView, fragments: Part[], tracks: Set<number>, sizes: Map<number, number>) {
+  for (const fragment of fragments) {
+    let previous = fragment.at
+    for (const track of mp4Boxes(view, fragment.start, fragment.end)) {
+      if (track.type !== "traf") continue
+      const parts = [...mp4Boxes(view, track.start, track.end)], header = parts.find(part => part.type === "tfhd")
+      if (!header) throw new RangeError("Invalid MP4 fragment")
+      const flags = view.getUint32(header.start), id = view.getUint32(header.start + 4)
+      const base = flags & 1 ? Number(view.getBigUint64(header.start + 8)) : flags & 0x20000 ? fragment.at : previous
+      const usual = header.start + 8 + (flags & 1 ? 8 : 0) + (flags & 2 ? 4 : 0) + (flags & 8 ? 4 : 0)
+      const size = flags & 0x10 ? view.getUint32(usual) : sizes.get(id) ?? 0
+      let position = base
+      for (const run of parts) {
+        if (run.type !== "trun") continue
+        const has = view.getUint32(run.start), samples = view.getUint32(run.start + 4)
+        const first = run.start + 8 + (has & 1 ? 4 : 0) + (has & 4 ? 4 : 0), before = has & 0x100 ? 4 : 0
+        const stride = before + (has & 0x200 ? 4 : 0) + (has & 0x400 ? 4 : 0) + (has & 0x800 ? 4 : 0)
+        if (has & 1) position = base + view.getInt32(run.start + 8)
+        let length = has & 0x200 ? 0 : samples * size
+        if (has & 0x200) for (let n = 0; n < samples; n += 1) length += view.getUint32(first + n * stride + before)
+        if (tracks.has(id)) yield { start: position, end: position + length }
+        position += length
+      }
+      previous = position
+    }
+  }
+}
+
+function clearMp4(bytes: Uint8Array, view: DataView) {
+  const root = [...mp4Boxes(view, 0, bytes.length)], other = new Set<number>(), sizes = new Map<number, number>()
+  const remove: Part[] = [], empty: { start: number; end: number }[] = []
+  const read = (box: Part, within: string) => {
+    if (!mp4Kept[within].includes(box.type)) return remove.push(box)
+    if (["mvhd", "tkhd", "mdhd"].includes(box.type)) empty.push({ start: box.start + 4, end: box.start + (view.getUint8(box.start) === 1 ? 20 : 12) })
+    // The names of the track and of the encoder. Cameras write their own there.
+    if (box.type === "hdlr") empty.push({ start: Math.min(box.start + 24, box.end), end: box.end })
+    if (!Object.hasOwn(mp4Kept, box.type)) return
+    const inside = [...mp4Boxes(view, box.start, box.end)]
+    if (box.type === "trak") {
+      const media = inside.find(item => item.type === "mdia"), header = inside.find(item => item.type === "tkhd")
+      const parts = media ? [...mp4Boxes(view, media.start, media.end)] : [], handler = parts.find(item => item.type === "hdlr")
+      const kind = handler ? ascii(view, handler.start + 8, 4) : ""
+      // Cameras keep a position for every second in a track of its own, as data, text or subtitles.
+      if (kind !== "vide" && kind !== "soun") {
+        if (header) other.add(view.getUint32(header.start + (view.getUint8(header.start) === 1 ? 20 : 12)))
+        empty.push(...sampleRanges(view, box))
+        return remove.push(box)
+      }
+      const info = parts.find(item => item.type === "minf"), table = info && [...mp4Boxes(view, info.start, info.end)].find(item => item.type === "stbl")
+      const formats = table && [...mp4Boxes(view, table.start, table.end)].find(item => item.type === "stsd")
+      if (kind === "vide" && formats) for (const format of mp4Boxes(view, formats.start + 8, formats.end))
+        if (format.end - format.start >= 78) empty.push({ start: format.start + 42, end: format.start + 74 })
+    }
+    for (const item of inside) {
+      if (box.type === "moov" && item.type === "mvex") for (const extension of mp4Boxes(view, item.start, item.end))
+        if (extension.type === "trex") sizes.set(view.getUint32(extension.start + 4), view.getUint32(extension.start + 16))
+      read(item, box.type)
+    }
+  }
+  for (const box of root) read(box, "file")
+  if (other.size) {
+    const fragments = root.filter(box => box.type === "moof")
+    empty.push(...fragmentRanges(view, fragments, other, sizes))
+    for (const fragment of fragments) {
+      const tracks = [...mp4Boxes(view, fragment.start, fragment.end)].filter(box => box.type === "traf").map(box => {
+        const { start } = [...mp4Boxes(view, box.start, box.end)].find(part => part.type === "tfhd")!
+        return { box, flags: view.getUint32(start), id: view.getUint32(start + 4) }
+      })
+      // Without a base of its own, a track starts where the one before it ended, so that one has to stay.
+      if (tracks.every(track => track.flags & 0x20001)) remove.push(...tracks.filter(track => other.has(track.id)).map(track => track.box))
+    }
+  }
+  for (const { start, end } of empty) bytes.fill(0, start, end)
+  for (const box of remove) {
+    bytes.set(new TextEncoder().encode("free"), box.at + 4)
+    bytes.fill(0, box.start, box.end)
+  }
+}
+
+const webmCluster = 0x1f43b675, webmSegment = [0x114d9b74, 0x1549a966, 0x1654ae6b, webmCluster, 0x1c53bb6b, 0x1941a469, 0x1043a770, 0x1254c367]
+
+function clearWebm(bytes: Uint8Array, view: DataView) {
+  const other = new Set<number>()
+  // An element of the same size that every player skips.
+  const remove = (entry: { at: number; start: number; end: number }) => {
+    bytes.fill(0, entry.at, entry.end)
+    const width = Math.min(8, entry.start - entry.at - 1)
+    bytes[entry.at] = 0xec
+    let size = entry.end - entry.at - 1 - width
+    for (let at = entry.at + width; at > entry.at; at -= 1, size = Math.floor(size / 256)) bytes[at] = size % 256
+    bytes[entry.at + 1] |= 0x80 >>> (width - 1)
+  }
+  const number = (entry: { start: number; end: number } | undefined) => {
+    let value = 0
+    for (let at = entry?.start ?? 0; at < (entry?.end ?? 0); at += 1) value = value * 256 + bytes[at]
+    return value
+  }
+  for (const root of ebml(view, 0, bytes.length)) {
+    if (root.tag !== 0x18538067) {
+      if (root.tag !== 0x1a45dfa3) remove(root)
+      continue
+    }
+    for (let next = root.start; next < root.end;) {
+      const [entry] = ebml(view, next, root.end)
+      next = entry.end
+      if (entry.tag === 0x1549a966) {
+        for (const field of ebml(view, entry.start, entry.end)) {
+          // Players expect the two names of the programs that made the file, so those stay and are empty.
+          if (field.tag === 0x4d80 || field.tag === 0x5741) bytes.fill(0, field.start, field.end)
+          else if (field.tag !== 0x2ad7b1 && field.tag !== 0x4489) remove(field)
+        }
+      } else if (entry.tag === 0x1654ae6b) {
+        for (const track of ebml(view, entry.start, entry.end)) {
+          const fields = [...ebml(view, track.start, track.end)], kind = number(fields.find(field => field.tag === 0x83))
+          if (track.tag !== 0xae) remove(track)
+          else if (kind !== 1 && kind !== 2) {
+            other.add(number(fields.find(field => field.tag === 0xd7)))
+            remove(track)
+          } else for (const field of fields) {
+            // Its name, what is said about its codec and attachments, and a checksum over them.
+            if ([0x536e, 0x258688, 0x3a9697, 0x3b4040, 0x26b240, 0x7446, 0xbf].includes(field.tag)) remove(field)
+          }
+        }
+      } else if (entry.tag === webmCluster) {
+        for (const item of ebml(view, entry.start, entry.end, Infinity)) {
+          // A live recorder leaves the length open. Such a cluster ends where the next part of the file begins.
+          if (webmSegment.includes(item.tag)) {
+            next = item.at
+            break
+          }
+          const block = item.tag === 0xa0 ? [...ebml(view, item.start, item.end)].find(field => field.tag === 0xa1) : item.tag === 0xa3 ? item : null
+          const track = block && vint(view, block.start, block.end, true)
+          if (track ? other.has(track.value) : ![0xe7, 0xab, 0xa7].includes(item.tag)) remove(item)
+        }
+      // Only the index of the file and of its pictures stay beside these. Titles, chapters, tags and attachments go.
+      } else if (entry.tag !== 0x114d9b74 && entry.tag !== 0x1c53bb6b) remove(entry)
+    }
+  }
+}
+
+/** A copy for publication. Phones and cameras write where, when and with what a recording was made beside the picture
+ *  and sound. Whatever a player does not need becomes empty space of the same size, so what plays is unchanged byte for byte. */
 export function withoutDetails(original: Uint8Array, type: string): Uint8Array {
   const bytes = original.slice(), view = new DataView(bytes.buffer)
-  const name = (at: number, value: string) => bytes.set(new TextEncoder().encode(value), at)
-  if (type === "audio/wav") {
+  if (type.endsWith("/mp4")) clearMp4(bytes, view)
+  else if (type.endsWith("/webm")) clearWebm(bytes, view)
+  else if (type === "audio/wav") {
     for (let at = 12; at + 8 <= bytes.length;) {
       const length = view.getUint32(at + 4, true), end = Math.min(at + 8 + length, bytes.length)
       if (!["fmt ", "fact", "data"].includes(ascii(view, at, 4))) {
-        name(at, "JUNK")
+        bytes.set(new TextEncoder().encode("JUNK"), at)
         bytes.fill(0, at + 8, end)
       }
       at += 8 + length + length % 2
-    }
-  } else if (type.endsWith("/mp4")) {
-    const boxes: { at: number; type: string; start: number; end: number }[] = []
-    const samples: { start: number; end: number }[] = []
-    for (const box of mp4Boxes(view, 0, bytes.length)) {
-      boxes.push(box)
-      if (box.type !== "moov") continue
-      for (const part of mp4Boxes(view, box.start, box.end)) {
-        boxes.push(part)
-        if (part.type !== "trak") continue
-        const inside = [...mp4Boxes(view, part.start, part.end)], media = inside.find(item => item.type === "mdia")
-        const handler = media && [...mp4Boxes(view, media.start, media.end)].find(item => item.type === "hdlr")
-        boxes.push(...inside)
-        if (!handler || ascii(view, handler.start + 8, 4) !== "meta") continue
-        // Some cameras keep a position for every second in a track of its own.
-        samples.push(...sampleRanges(view, part))
-        boxes.push({ ...part, type: "meta" })
-      }
-    }
-    for (const { start, end } of samples) bytes.fill(0, start, end)
-    for (const box of boxes) {
-      if (!["udta", "meta", "uuid"].includes(box.type)) continue
-      name(box.at + 4, "free")
-      bytes.fill(0, box.start, box.end)
-    }
-  } else if (type.endsWith("/webm")) {
-    for (const root of ebml(view, 0, bytes.length)) {
-      if (root.tag !== 0x18538067) continue
-      for (const entry of ebml(view, root.start, root.end)) {
-        // Tags and attachments.
-        if (entry.tag !== 0x1254c367 && entry.tag !== 0x1941a469) continue
-        bytes.fill(0, entry.at, entry.end)
-        const width = Math.min(8, entry.start - entry.at - 1)
-        bytes[entry.at] = 0xec
-        let size = entry.end - entry.at - 1 - width
-        for (let at = entry.at + width; at > entry.at; at -= 1, size = Math.floor(size / 256)) bytes[at] = size % 256
-        bytes[entry.at + 1] |= 0x80 >>> (width - 1)
-      }
     }
   }
   return bytes

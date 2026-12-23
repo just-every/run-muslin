@@ -12,6 +12,7 @@ import {transfer} from '../src/studio/transfer.ts'
 import {current,share} from '../src/studio/cuts.ts'
 import {privateStudioSource} from '../src/studio/permissions.ts'
 import {proof,participant,bindProofMedia} from '../src/studio/proof/index.ts'
+import {withoutDetails} from '../src/studio/proof/media-formats.ts'
 import {privateFiles} from '../src/studio/proof/private-files.ts'
 import {Store} from '../src/studio/store.ts'
 
@@ -256,6 +257,13 @@ test('changed terms, expiry, changed hashes and missing proof close current read
  const shown=Buffer.from(/base64,([^"]+)/.exec(await (await publicRead(f,p.id)).text())[1],'base64')
  assert.ok(!shown.includes(place))
  assert.deepEqual([shown.length,shown.subarray(8,-details.length)],[recording.length,recording.subarray(8,-details.length)])
+ // A browser records without saying how long the last part is. What follows the sound still goes.
+ const part=(id,...body)=>Buffer.concat([Buffer.from(id,'hex'),Buffer.from([128+Buffer.concat(body).length]),...body]),open=id=>Buffer.from(id+'01ffffffffffffff','hex')
+ const sound=Buffer.concat([part('1a45dfa3',part('4282',Buffer.from('webm'))),open('18538067'),part('1654ae6b',part('ae',part('d7',Buffer.of(1)),part('83',Buffer.of(2)))),
+  open('1f43b675'),part('e7',Buffer.of(0)),part('a3',Buffer.of(129,0,0,0,7))])
+ const live=Buffer.from(withoutDetails(new Uint8Array(Buffer.concat([sound,part('1254c367',Buffer.from(place))])),'audio/webm'))
+ assert.ok(!live.includes(place))
+ assert.deepEqual(live.subarray(0,sound.length),sound)
  // A page made by an earlier version is made again and keeps its address.
  const again=await render(f,asset)
  assert.equal((await f.studio('placement.publish',{cutId:again.id,placementId:p.id,expectedRevision:1})).revision,2)
