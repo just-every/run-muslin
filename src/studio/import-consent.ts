@@ -29,11 +29,12 @@ export function moment(value=''){
  return at<=Date.now()?at:NaN
 }
 
-/** Whether the person's own last word on this record is no or stop. A yes from before the collector's no does not undo it. */
+/** Whether the person's own last word on this record is no or stop. Only a yes known to be later undoes the collector's
+ *  no. Without a clear date on both, the no stands. */
 export function saysNo({source,permissions}:ImportState){
  const now=standing(permissions)
  return now.some(isNo)||collectorSaysNo(source)&&!now.some(entry=>entry.action==='publication'&&entry.decision==='allowed'&&
-  !(moment(entry.recordedAt)<moment(source.legacyConsent?.date)))
+  moment(entry.recordedAt)>moment(source.legacyConsent?.date))
 }
 /** Whether a no was ever recorded, even if a later yes replaced it. */
 export const everNo=({source,permissions}:ImportState)=>permissions.some(isNo)||collectorSaysNo(source)

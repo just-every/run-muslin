@@ -251,14 +251,15 @@ test('a narrower use, erasure and a database without the new table each keep the
   // A narrower use asked for on the page of a review waits as well. Taking everything back on the first page says it all.
   const omar = await f.customer('omar', { name: 'Omar Example' })
   const review = await omar.review('website')
-  for (const [n, note] of ['Without A', 'Without B'].entries()) await review('withdraw', { key: 'less-' + n, choice: 'website', type: 'narrow', note })
+  // Back to what they asked for first is a change too.
+  for (const [n, note] of ['Without A', 'Without B', 'Without A'].entries()) await review('withdraw', { key: 'less-' + n, choice: 'website', type: 'narrow', note })
   await f.settled(4)
   await omar.withdraw('private_intake')
   assert.equal((await f.settled(5)).subject, 'Omar Example withdrew their permission')
   await f.storage().prepare("UPDATE studio_withdrawal_notices SET at=at-86400000 WHERE state='sent'").run()
   await f.scheduled()
   await f.settled(5)
-  assert.deepEqual((await f.notices()).map(row => row.state), ['sent', 'sent', 'sent'])
+  assert.deepEqual((await f.notices()).map(row => row.state), ['sent', 'sent', 'sent', 'sent'])
 
   // The new Worker runs before its migration: nobody is mailed, nothing is lost, and the mail goes out once it is applied.
   const old = await studio(t, { migrated: false })

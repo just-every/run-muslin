@@ -27,12 +27,12 @@ async function heardBefore(store:Store,input:Input){
  const {sure,possible,erased,stopped,asked}=await importedNo(store,(input.participant??{}) as Input)
  // The same key reads back a request that is already here.
  if((sure.length||erased||stopped)&&agentAdmission(input)&&!await store.db.prepare('SELECT 1 FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).first())
-  throw new Refusal(erased?`${wasErased} Nothing was prepared. ${leaveOut}`:!sure.length?`${saidStop} Nothing was prepared. ${leaveOut}`:`This person already said no, in imported ${sure.join(', ')}. Nothing was prepared. Leave them out. If they said yes since, import that as a later version of the same evidence. Only a person signed in to the studio can decide to ask again`)
+  throw new Refusal(erased?`${wasErased} Nothing was prepared. ${leaveOut}`:!sure.length?`${saidStop} Nothing was prepared. ${leaveOut}`:`This person already said no, in imported ${sure.join(', ')}. Nothing was prepared. Leave them out. If they said yes since, import that with its date, as a later version of the same evidence. Only a person signed in to the studio can decide to ask again`)
  const contact=String((input.participant as Input|undefined)?.contact??'')
  const {results:known}=await store.db.prepare('SELECT id FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).all<{id:string}>()
  const earlier=(await requestsByContact(store))(contact).flatMap(({requestId,state})=>requestId===known[0]?.id?[]:[{requestId,state}])
  const declinedElsewhere=contact.trim()&&(await requestsOfOthers(store,contact)).some(({declined})=>declined)
- return {...(earlier.length&&{earlierRequests:earlier}),...(declinedElsewhere&&{declinedHere:'This address declined a request from a colleague here. Check with the owner before you send'}),...(sure.length&&{saidNo:sure}),...(erased&&{erasedHere:true}),...(stopped&&{stoppedHere:true}),
+ return {...(earlier.length&&{earlierRequests:earlier}),...(declinedElsewhere&&{declinedHere:'This address declined a request from a colleague here, or took back everything they gave for it. Check with the owner before you send'}),...(sure.length&&{saidNo:sure}),...(erased&&{erasedHere:true}),...(stopped&&{stoppedHere:true}),
   ...(asked&&{askedHere:'This person was already asked here, before an older backup was put back. Check with the owner before you send'}),
   ...(possible.length&&{possibleNo:{recordIds:possible,reason:'Somebody of the same name said no in these imported records. Check that this is another person before you send it'}})}
 }

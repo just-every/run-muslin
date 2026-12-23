@@ -7,7 +7,8 @@ import {DatabaseSync} from 'node:sqlite'
 import test from 'node:test'
 import {placeForUse,run} from '../src/studio/actions.ts'
 import {approvalSummary} from '../src/studio/agent/shown.ts'
-import {addressMarker,importedNo} from '../src/studio/import-consent.ts'
+import {addressMarker,importedNo,saysNo} from '../src/studio/import-consent.ts'
+import {lastSaidNo} from '../src/studio/imported.ts'
 import {transfer} from '../src/studio/transfer.ts'
 import {current,share} from '../src/studio/cuts.ts'
 import {privateStudioSource} from '../src/studio/permissions.ts'
@@ -483,7 +484,12 @@ test('everything a customer took back stays closed when an older backup returns,
  assert.equal((await submit(f,packet.url,'answer',{name,outcome:'confirmed',choices:['site']})).status,200)
  const whole=await release(f,await render(f,await f.studio('asset.ingest',assetRefs(person))))
  const clip=await f.studio('asset.ingest',{...assetRefs(person),proofRevision:{id:excerpt.id,version:excerpt.version}})
- const letter={...site,channel:'newsletter'},cut=await render(f,clip,letter),part=await release(f,cut)
+ const letter={...site,channel:'newsletter'},cut=await render(f,clip,letter)
+ // Whoever approves it reads that this is a part, and which.
+ const page=cutId=>approvalSummary(f.store,'placement.publish',{cutId,destination:'Newsletter',controller:'Desk'},{kind:'cut',id:cutId})
+ assert.ok((await page(cut.id)).items.some(item=>item.includes('chosen here and checked by them')&&item.includes(excerpt.id)))
+ assert.ok((await page(whole.cutId)).items.includes('Version headline: a contribution exactly as the customer gave it'))
+ const part=await release(f,cut)
  const file=join(await mkdtemp(join(tmpdir(),'muslin-whole-')),'backup.sqlite')
  t.after(()=>rm(dirname(file),{recursive:true}))
  f.sqlite.prepare('VACUUM INTO ?').run(file)
@@ -497,6 +503,55 @@ test('everything a customer took back stays closed when an older backup returns,
  assert.equal((await transfer(restored.store,'archive.restore',{stops},crypto.randomUUID())).inForce,true)
  for(const link of [whole,part])await assert.rejects(publicRead(restored,link.id))
  for(const id of [whole.cutId,cut.id])await assert.rejects(current(restored.store,id),{status:410})
+})
+
+test('a no by letter holds for its source after an older backup, until a newer letter allows the use again',async t=>{
+ const f=await fixture(t),person=await contribute(f,'writes',wav(16))
+ // This one answered, and nothing was attached yet when the backup was made.
+ const {packet,requestId}=await prepare(f,'early')
+ const {receiptId}=await (await submit(f,packet.url,'answer',response)).json()
+ const file=join(await mkdtemp(join(tmpdir(),'muslin-letter-')),'backup.sqlite')
+ t.after(()=>rm(dirname(file),{recursive:true}))
+ f.sqlite.prepare('VACUUM INTO ?').run(file)
+ const attach=(on,key)=>on.operate('proof.source.attach',{requestId,key,receiptId})
+ const early={requestId,receiptId,...await attach(f,'source')}
+ const letter=(on,{requestId,sourceId},outcome='declined',expectedVersion=0)=>on.operate('rights.record_evidence',{requestId,subject:{kind:'source',id:sourceId},key:outcome,expectedVersion,
+  authority:{holder:name,capacity:'Speaker',evidence:'Private letter'},outcome,language:'Please do not use it.',scope:site})
+ for(const giver of [person,early])await letter(f,giver)
+ // Every use refused by letter is a no to being asked again.
+ assert.deepEqual([await lastSaidNo(f.store,'Writes@example.test'),await lastSaidNo(f.store,'other@example.test')],[true,false])
+ const {stops}=await transfer(f.store,'archive.export',{stops:true})
+ assert.equal(stops.letters.length,2)
+ for(const word of [name,'Private letter','Please do not',site.attribution,site.disclosure])assert.ok(!JSON.stringify(stops).includes(word),word)
+
+ const restored=fixtureOn(new DatabaseSync(file,{enableForeignKeyConstraints:true}))
+ t.after(()=>restored.sqlite.close())
+ const allowed=async asset=>(await restored.studio('rights.check',{...site,assetId:asset.id})).allowed
+ const put=()=>transfer(restored.store,'archive.restore',{stops},crypto.randomUUID())
+ // The person who approves reads how much the list closes here.
+ assert.match((await approvalSummary(restored.store,'archive.restore',{stops},{kind:'archive',id:'stops'})).items.join(),/uses refused by letter 1/)
+ const first=await put()
+ assert.deepEqual([first.added.letters,first.notHere.letters],[1,1])
+ // The pieces are only made after the restore, and their use is closed all the same.
+ assert.equal(await allowed(await restored.studio('asset.ingest',assetRefs(person))),false)
+ const again={requestId,receiptId,...await attach(restored,'attached-again')}
+ assert.equal((await put()).added.letters,1)
+ assert.equal(await allowed(await restored.studio('asset.ingest',assetRefs(again))),false)
+ assert.equal((await put()).added.letters,0)
+ await letter(restored,person,'granted',1)
+ assert.equal((await put()).added.letters,0)
+ assert.equal((await restored.operate('rights.inspect',{requestId:person.requestId,subject:{kind:'source',id:person.sourceId}})).records[0].evidence.outcome,'granted')
+ // Lists saved before this version do not name letters.
+ const {letters:_letters,...earlier}=stops
+ assert.equal((await transfer(restored.store,'archive.restore',{stops:earlier},crypto.randomUUID())).inForce,true)
+ await assert.rejects(transfer(restored.store,'archive.restore',{stops:{...stops,letters:[{id:'x',scope:'no'}]}},crypto.randomUUID()),/Nothing was changed/)
+})
+
+test('an imported no without a clear date stands until a yes that is known to be later',()=>{
+ const says=(date,recordedAt)=>saysNo({source:{legacyConsent:{choice:'No',date}},permissions:[{id:'mail',version:1,action:'publication',decision:'allowed',recordedAt}]})
+ for(const date of ['2026-04-03','3/4/2026',undefined])assert.equal(says(date,'2024-01-05T00:00:00.000Z'),true,String(date))
+ assert.equal(says('2026-04-03',undefined),true)
+ assert.equal(says('2024-01-05','2026-04-03T00:00:00.000Z'),false)
 })
 
 test('a published recording in HEVC leaves out what the camera and the encoder wrote, and keeps every picture',()=>{
@@ -513,7 +568,8 @@ test('a published recording in HEVC leaves out what the camera and the encoder w
  const shape=Buffer.of(32<<1,1,12,1,255),picture=Buffer.of(19<<1,1,175,8,64)
  const list=(type,...units)=>Buffer.concat([Buffer.of(type),short(units.length),...units.flatMap(unit=>[short(unit.length),unit])])
  const setup=box('hvcC',Buffer.alloc(21),Buffer.of(3,2),list(32,shape),list(39,note,note))
- const sample=Buffer.concat([uint(note.length),note,uint(picture.length),picture])
+ // An empty unit in front hides nothing behind it.
+ const sample=Buffer.concat([uint(0),uint(note.length),note,uint(picture.length),picture])
  const film=at=>Buffer.concat([box('ftyp',Buffer.from('isom'),uint(0)),box('moov',box('trak',box('tkhd',uint(0,0,0,1)),box('mdia',
   box('hdlr',uint(0,0),Buffer.from('vide'),uint(0,0,0),Buffer.from('Synthetic camera\0')),
   box('minf',box('stbl',box('stsd',uint(0,1),box('hvc1',Buffer.alloc(78),setup)),box('stsc',uint(0,1,1,1,1)),box('stsz',uint(0,sample.length,1)),box('stco',uint(0,1,at))))))),

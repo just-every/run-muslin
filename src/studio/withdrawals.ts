@@ -8,10 +8,11 @@ import type { Store } from './store.ts'
 /** How long a withdrawal is news: the owner's mail is tried that long, and one that nothing shows is listed that long. */
 export const NEWS = 7 * 86_400_000
 
-/** SQL for a withdrawal `w` that says again what the customer already withdrew. */
+/** SQL for a withdrawal `w` that says again what the customer already withdrew, or asked for last. */
 export const repeated = `EXISTS (SELECT 1 FROM proof_withdrawals e
   WHERE e.answer_id=w.answer_id AND (e.created_at,e.rowid)<(w.created_at,w.rowid) AND e.choice IN ('private_intake',w.choice)
-    AND (json_extract(e.request,'$.type')='withdraw' OR e.request=w.request AND e.choice=w.choice))`
+    AND (json_extract(e.request,'$.type')='withdraw' OR e.request=w.request AND e.choice=w.choice AND NOT EXISTS (SELECT 1 FROM proof_withdrawals m
+      WHERE m.answer_id=w.answer_id AND m.choice=w.choice AND (m.created_at,m.rowid)>(e.created_at,e.rowid) AND (m.created_at,m.rowid)<(w.created_at,w.rowid))))`
 
 type Row = {
   id: string; choice: string; type: 'withdraw' | 'narrow'; at: number; evidence: string

@@ -244,7 +244,8 @@ function clearNotes(bytes: Uint8Array, view: DataView, { start, end }: { start: 
     for (let n = 0; n < width; n += 1) length = length * 256 + view.getUint8(at + n)
     const first = view.getUint8(at + width)
     next = at + width + length
-    if (!length || next > end || next > bytes.length) return
+    if (!length) continue
+    if (next > end || next > bytes.length) return
     if (hevc ? ![39, 40].includes(first >>> 1 & 63) : (first & 31) !== 6) continue
     // After two zeros a 3 is only there to keep them apart from the start of a picture. It is not counted.
     let from = at + width + (hevc ? 2 : 1), zeros = 0

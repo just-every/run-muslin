@@ -44,7 +44,8 @@ async function answered(store: Store, requestId: string) {
   return row?.outcomes ? [`The participant answered: ${row.outcomes}`, `Pages, posts and downloads made from it: ${row.places}`] : []
 }
 
-const stopped = { withdrawals: 'withdrawn permissions', answersWithdrawn: 'withdrawals by customers', declined: 'requests declined', closedLinks: 'private links to close', removals: 'placements taken down', sent: 'earlier mails to put on record' }
+const stopped = { withdrawals: 'withdrawn permissions', answersWithdrawn: 'withdrawals by customers', declined: 'requests declined', letters: 'uses refused by letter',
+  closed: 'uses of customers\' pieces to close', closedLinks: 'private links to close', removals: 'placements taken down', sent: 'earlier mails to put on record', takenBack: 'lasting yeses to agents to end' }
 /** A stop list also ends permissions and links for good, so the page says how much it would change here. */
 async function stopsAgain(store: Store, list: Input) {
   const found = await newHere(store, list)
@@ -65,12 +66,14 @@ async function erasedAgain(store: Store, list: Input) {
 
 /** What versions say, in the order given. A customer's own words stay out, because the decided record outlives the person. */
 async function versions(store: Store, ids: unknown) {
-  const { results } = await store.db.prepare(`SELECT json_extract(r.body,'$.custody') IS NOT NULL AS customer, json_extract(r.body,'$.hook') AS headline,
+  const { results } = await store.db.prepare(`SELECT json_extract(r.body,'$.custody') IS NOT NULL AS customer, json_extract(r.body,'$.custody.revision.id') AS part,
+      json_extract(r.body,'$.custody.reviewReceiptId') IS NOT NULL AS checked, json_extract(r.body,'$.hook') AS headline,
       json_extract(r.body,'$.alt') AS description, json_extract(r.body,'$.cta') AS button
     FROM json_each(?) j JOIN studio_records r ON r.id=j.value AND r.kind='cut' ORDER BY j.key`)
-    .bind(JSON.stringify((Array.isArray(ids) ? ids : [ids]).map(id => String(id).trim()))).all<{ customer: number; headline: string; description: string; button: string }>()
-  return results.map(({ customer, headline, description, button }) => customer
-    ? { headline: 'a contribution exactly as the customer gave it' } : { headline, description, button })
+    .bind(JSON.stringify((Array.isArray(ids) ? ids : [ids]).map(id => String(id).trim()))).all<{ customer: number; part: string | null; checked: number; headline: string; description: string; button: string }>()
+  return results.map(({ customer, part, checked, headline, description, button }) => !customer ? { headline, description, button }
+    : { headline: !part ? 'a contribution exactly as the customer gave it'
+      : `a part of what the customer gave, chosen here${checked ? ' and checked by them' : ''}. Read it before you say yes: excerpt ${part}` })
 }
 
 /** Tells the person who decides what the call carries. Every value stands behind the name of its field, so nothing
@@ -100,7 +103,7 @@ export async function approvalSummary(store: Store, action: string, input: Input
   if (action === 'import.undo') items.push(`${(await undoSelection(store, input)).length} imported records today`)
   for (const field of extra.slice(0, others)) items.push(`The agent also sent a field this action does not list, ${field}`)
   if (extra.length > others) items.push(`${extra.length - others} more such fields: ${shown(unlisted.slice(others).map(name => JSON.stringify(visible(name).slice(0, 60))))}`)
-  if (mail && (await requestsOfOthers(store, mail.to.trim().toLowerCase())).some(({ declined }) => declined)) items.push('This address declined a request from a colleague here')
+  if (mail && (await requestsOfOthers(store, mail.to.trim().toLowerCase())).some(({ declined }) => declined)) items.push('This address declined a request from a colleague here, or took back everything they gave for it')
   // The owner also reads this on Today in their Business, so what it is and every word of the mail come first.
   if (mail) return { text: mail.text.split(/\r?\n/).map(visible).join('\n'), target: { id: subject.id, name: shown(mail.name) }, recipients: [shown(mail.to)], items: [mail.label, ...mail.again ? [mail.again] : [], ...items] }
   if (action === 'proof.request.send' || action === 'rights.request') {

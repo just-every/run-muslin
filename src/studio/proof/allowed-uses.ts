@@ -47,10 +47,13 @@ export async function allowedUses(db: Db, requestId: string) {
   const refused = await noByLetter(db, requestId)
   const over = answers.flatMap(({ answerId, first, choices, ended }) => choices
     .filter(choice => ended.has(choice.id)).map(({ scope }) => ({ answerId, first, scope })))
+  const byLetter = (choice: Choice) => refused.some(scope => sameUse(scope, choice.scope))
   const given = answers.flatMap(({ answerId, choices, ended }) => choices.map(choice => ({ answerId, choice,
-    ended: ended.has(choice.id) || refused.some(scope => sameUse(scope, choice.scope))
+    ended: ended.has(choice.id) || byLetter(choice)
       || over.some(other => (other.first || other.answerId === answerId) && closes(other.scope, choice.scope, at)) })))
   const allowed = everythingEnded ? [] : given.filter(use => !use.ended).map(({ answerId, choice }) => ({ answerId, choice }))
   const endedUses: "none" | "some" | "all" = !everythingEnded && !given.some(use => use.ended) ? "none" : allowed.length ? "some" : "all"
-  return { everythingEnded, allowed, endedUses }
+  // Asking for a narrower use invites new terms. A letter that leaves nothing allowed does not.
+  const refusedByLetter = !allowed.length && given.some(use => byLetter(use.choice))
+  return { everythingEnded, allowed, endedUses, refusedByLetter }
 }
