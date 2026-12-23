@@ -8,6 +8,14 @@ Check holder, exact terms, channels, publisher, purpose, audience, territory and
 
 A channel name alone never authorizes a use. Ask the holder for any missing permission. A prepared request, an agent policy or permission from a different grant cannot fill a gap.
 
+A refused download names the permission, the field in **Record permission** that stops it and the exact entry it needs, such as `Partner newsletter/Kim Partner` under **Allow copies for destination/recipient pairs**. A recorded permission never changes. If the holder agreed to the missing part:
+
+1. Record a new permission with everything they allow, including that entry.
+2. Restrict the old one. Links made under it close.
+3. Make a new version and download that.
+
+For a customer’s permission only the customer can add it, so ask them in a new request.
+
 For a restricted customer story, **Prepare new permission request** opens **Collect a story** with the participant’s name. Review the new terms before preparing the private packet. The original grant stays unchanged.
 
 When a customer takes something back on their private page, the page says at the top what was taken back, since when, which links are closed and what you still have to take down. They read the same when they open the link again.

@@ -1,7 +1,9 @@
 export type Input = Record<string, unknown>
 export class Refusal extends Error {
  readonly status:number
- constructor(message: string,status=422) { super(message);this.status=status }
+ /** The input or permission field to correct, where one field is the reason. */
+ readonly field?:string
+ constructor(message: string,status=422,field?:string) { super(message);this.status=status;this.field=field }
 }
 export function field(input: Input, key: string, max=512) {
  const value = input[key]

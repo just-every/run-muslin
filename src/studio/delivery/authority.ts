@@ -27,11 +27,13 @@ const reasons: Partial<Record<DeliveryErrorCode, string>> = {
 
 export class DeliveryError extends Error {
   readonly code: DeliveryErrorCode
+  readonly field?: string
 
-  constructor(code: DeliveryErrorCode) {
-    super(reasons[code] ?? code)
+  constructor(code: DeliveryErrorCode, reason?: string, field?: string) {
+    super(reason ?? reasons[code] ?? code)
     this.name = "DeliveryError"
     this.code = code
+    this.field = field
   }
 }
 

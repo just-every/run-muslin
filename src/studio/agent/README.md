@@ -767,7 +767,7 @@ On the retained store, the paused .11 Worker refused the agent with `agents_paus
 
 ## Reopen a campaign placement
 
-For each authorized cut, call `muslin.delivery.prepare` with its own delivery ID and the exact permitted destination and recipient. For example, the following payload identifies a paid portrait.
+For each authorized cut, call `muslin.delivery.prepare` with its own delivery ID and the exact permitted destination and recipient. If the permission lacks that pair, `delivery_rights` has `field: "handoffs"`, and its `reason` names the permission ID and the exact `destination/recipient` to add. For example, the following payload identifies a paid portrait.
 
 ```json
 {

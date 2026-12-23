@@ -216,7 +216,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   if(e instanceof ToolRefusal)throw e
   if(e instanceof LinkConflict)throw new ToolRefusal('revision_conflict',e.message,{current_revision:e.revision})
   if(e instanceof DeliveryError&&e.code!=='persistence_unavailable')
-   throw new ToolRefusal('delivery_'+e.code,e.message,{reason:e.message})
+   throw new ToolRefusal('delivery_'+e.code,e.message,{reason:e.message,...e.field&&{field:e.field}})
   if(e instanceof ProofError)throw new ToolRefusal(e.code,e.message,{reason:e.message})
   // The whole batch was refused before anything was saved. Name the part to correct.
   if(e instanceof MoveError){
@@ -234,7 +234,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   // A native report may describe rows the caller cannot currently read.
   if(e instanceof Refusal&&['generation.spend','placement.find'].includes(action))
    throw new ToolRefusal('studio_refused','The report is unavailable.',{next:'Check access and the requested period, then restart without a cursor.'})
-  if(e instanceof Refusal)throw new ToolRefusal('studio_refused',e.message,{reason:e.message})
+  if(e instanceof Refusal)throw new ToolRefusal('studio_refused',e.message,{reason:e.message,...e.field&&{field:e.field}})
   throw e
  }
 }
