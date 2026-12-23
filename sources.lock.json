@@ -998,7 +998,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "eab808c81584ae343cd8d9f31286f8f5ffb977f6a284178aa558e74ae9363206",
+      "sha256": "feb6036f996020927f89d4ae4eb063df82a309f8823856cfb340cb97c2b827b3",
       "executable": false
     },
     "package.json": {
@@ -1349,8 +1349,12 @@
       "sha256": "ce9c6eb4f127e88b32d538655a3fb3a2dc9fc3e83e48782fd56ffd3377da16fd",
       "executable": false
     },
+    "scripts/installer/backups.mjs": {
+      "sha256": "ac591e810bf323e42a0b790f6fdd193e8e8ed3a8c1a86dfd3c9d2e92e82f93ae",
+      "executable": false
+    },
     "scripts/installer/local.mjs": {
-      "sha256": "a8f2f8d21f3464d39bf85ce25d21d8bea2333d1327084d0ae6aef17a49475256",
+      "sha256": "2117c0fed2e09005c1c6c3f447dc96784ad4872083e50a9e23e298ba639e7ec5",
       "executable": false
     },
     "scripts/installer/seed.mjs": {
@@ -4099,6 +4103,10 @@
     },
     "tests/provenance.test.mjs": {
       "sha256": "497d1f2bd721af5ad3c2057f8319326b1adfaa62917212b613660945ea3b8873",
+      "executable": false
+    },
+    "tests/restore.test.mjs": {
+      "sha256": "f85fe9531f4a676832fd279278af445a49841a70e473fd058312b72b4a5d09ba",
       "executable": false
     },
     "tests/rights.test.mjs": {
