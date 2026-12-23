@@ -138,19 +138,38 @@ export const editWords: Record<Scope["edits"][number], string> = {
   verbatim: "word for word", excerpt: "in parts", technical: "fitted in size, sound or format, for example as a picture",
   exact_confirmation: "only after you confirm the finished piece",
 }
-// The evidence of a yes is checked against these lines, so a date never depends on a locale.
-const minute = (at: string) => at.replace("T", " ").replace(/(:00)?\.000Z$/, " UTC")
+/** What a customer reads for a channel, on the page and in the mail. The terms themselves keep the ID.
+ *  Every name but the first has spaces, so no other ID reads like one of them. */
+export const channelWords: Record<string, string> = { website: "website", organic: "posts that are not ads", paid: "paid ads" }
+const channelWord = (channel: string) => Object.hasOwn(channelWords, channel) ? channelWords[channel] : channel
 
-export function printedChoice(choice: Choice): string {
+// The evidence of a yes is checked against these lines, so a date never depends on a locale.
+const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const minute = (at: string) => at.replace("T", " ").replace(/(:00)?\.000Z$/, " UTC")
+const midnight = (at: string) => at.endsWith("T00:00:00.000Z")
+const day = (at: number) => {
+  const date = new Date(at)
+  return months[date.getUTCMonth()] + " " + date.getUTCDate() + ", " + date.getUTCFullYear() + " (UTC)"
+}
+// A use stops at the moment in `endsAt`. At midnight UTC that is the end of the day before, as the page says too.
+const runs = ({ startsAt, endsAt }: Scope) => "from " + (!startsAt ? "your yes" : midnight(startsAt) ? day(Date.parse(startsAt)) : minute(startsAt))
+  + (!endsAt ? " until you take it back" : (midnight(endsAt) ? ", last day " + day(Date.parse(endsAt) - 1) : " until " + minute(endsAt)) + ", or until you take it back")
+
+const printed = (choice: Choice, where: string, when: string) => {
   const s = choice.scope
   return choice.language + "\n(" + [
-    "shown by: " + s.publisher, "where: " + s.channel + ", " + s.territory, "to whom: " + s.audience, "what for: " + s.purpose,
+    "shown by: " + s.publisher, "where: " + where + ", " + s.territory, "to whom: " + s.audience, "what for: " + s.purpose,
     "how: " + s.edits.map(edit => editWords[edit]).join(", "),
     ...(s.handoffs ? ["copies for: " + s.handoffs.join(", ")] : []),
     "named as: " + s.attribution, ...(s.disclosure ? ["said beside it: " + s.disclosure] : []),
-    "from " + (s.startsAt ? minute(s.startsAt) : "your yes") + " until " + (s.endsAt ? minute(s.endsAt) + ", or until you take it back" : "you take it back"),
+    when,
   ].join("; ") + ")"
 }
+export const printedChoice = (choice: Choice) => printed(choice, channelWord(choice.scope.channel), runs(choice.scope))
+
+/** What a mail prepared by Muslin 0.1.29 said for the same terms. */
+const printedIn29 = (choice: Choice) => printed(choice, choice.scope.channel, "from " + (choice.scope.startsAt ? minute(choice.scope.startsAt) : "your yes")
+  + " until " + (choice.scope.endsAt ? minute(choice.scope.endsAt) + ", or until you take it back" : "you take it back"))
 
 /** What a mail sent by Muslin 0.1.28 or earlier said for the same terms. */
 function printedBefore(choice: Choice): string {
@@ -167,5 +186,5 @@ function printedBefore(choice: Choice): string {
 export const intakeHeading = "What happens with your answer"
 
 /** Whether the mail a customer answered carried exactly these terms. */
-export const carriedChoice = (body: string, choice: Choice) => body.includes(printedChoice(choice)) || body.includes(printedBefore(choice))
+export const carriedChoice = (body: string, choice: Choice) => [printedChoice, printedIn29, printedBefore].some(words => body.includes(words(choice)))
 export const carriedIntake = (body: string, terms: string) => [intakeHeading, "Private intake terms"].some(heading => body.includes(heading + "\n" + terms))

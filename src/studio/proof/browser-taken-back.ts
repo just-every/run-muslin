@@ -17,7 +17,7 @@ export const takenBackScript = String.raw`
       + " Nobody has to agree."));
     if (data.places === null) box.append(paragraph("Which places are closed cannot be shown right now. That changes nothing about what you took back. Open this page again later."));
     else if (data.places) {
-      const at = (...states) => data.places.filter(place => states.includes(place.state)).map(place => place.where + " (" + place.channel + ")");
+      const at = (...states) => data.places.filter(place => states.includes(place.state)).map(place => place.where + " (" + channelWord(place.channel) + ")");
       const list = node("ul"), tell = (words, places) => { if (places.length) list.append(node("li", words + places.join(", ") + ".")); };
       tell("Closed, it no longer loads: ", at("closed"));
       tell("Taken down: ", at("removed"));

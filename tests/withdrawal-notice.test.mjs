@@ -171,7 +171,7 @@ test('a customer takes everything back in one step on their page and reads that 
   for (const come of ['pressed', 'opened again']) {
     const said = await confirmed.innerText()
     assert.match(said, /Everything you sent is taken back\s+In effect since .+ may not use your words, your recording or your name any more\. Nobody has to agree\./, come)
-    assert.match(said, /Closed, it no longer loads: Customer page \(website\)\.\s+Still to be taken down by .+: Bluesky \(organic\)\./, come)
+    assert.match(said, /Closed, it no longer loads: Customer page \(website\)\.\s+Still to be taken down by .+: Bluesky \(posts that are not ads\)\./, come)
     if (come === 'pressed') {
       assert.ok(await confirmed.evaluate(box => box === document.activeElement))
       await tab.reload()
@@ -239,7 +239,7 @@ test('a customer reads on their own page where their words stand, and nothing ab
     return tab.locator('#content').innerText()
   }
   const text = await read()
-  assert.match(text, /Bluesky \(organic\), since .+\. Taken down\./)
+  assert.match(text, /Bluesky \(posts that are not ads\), since .+\. Taken down\./)
   assert.match(text, /Customer page \(website\), since .+ Closed\. The picture no longer loads/)
   assert.match(text, /Our newsletter .+ still has to be taken down there\. No address was written down/)
   // A list that cannot be read is said to be missing and never looks empty.

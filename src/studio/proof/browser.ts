@@ -2,7 +2,7 @@ import { lettersScript } from "./browser-letters.ts"
 import { recorderScript } from "./browser-recorder.ts"
 import { responseScript } from "./browser-response.ts"
 import { takenBackScript } from "./browser-taken-back.ts"
-import { editWords } from "./terms.ts"
+import { channelWords, editWords } from "./terms.ts"
 
 export const browser = String.raw`(() => {
   "use strict";
@@ -80,8 +80,10 @@ export const browser = String.raw`(() => {
       : new Date(at).toLocaleString([], { dateStyle: "long", timeStyle: "short" });
   };
   const editWords = ${JSON.stringify(editWords)};
+  const channelWords = ${JSON.stringify(channelWords)};
+  const channelWord = channel => Object.hasOwn(channelWords, channel) ? channelWords[channel] : channel;
   const conditions = s => [
-    ["Shown by", s.publisher], ["Where", s.channel + ", " + s.territory], ["To whom", s.audience], ["What for", s.purpose],
+    ["Shown by", s.publisher], ["Where", channelWord(s.channel) + ", " + s.territory], ["To whom", s.audience], ["What for", s.purpose],
     ["How", s.edits.map(edit => editWords[edit]).join(", ")],
     ...(s.handoffs ? [["Copies for", s.handoffs.join(", ")]] : []),
     ["Named as", s.attribution], ...(s.disclosure ? [["Said beside it", s.disclosure]] : []),
@@ -102,7 +104,7 @@ export const browser = String.raw`(() => {
     const shared = new Set(common.map(([field]) => field));
     return [
       ...(common.length ? [term(node("h3", "The same for every use"), "", common)] : []),
-      ...options.map((option, i) => term(controls?.[i] ? label(option.scope.channel, controls[i]) : node("h3", option.scope.channel + (controls ? ": its last day has passed, so you cannot allow it any more" : "")),
+      ...options.map((option, i) => term(controls?.[i] ? label(channelWord(option.scope.channel), controls[i]) : node("h3", channelWord(option.scope.channel) + (controls ? ": its last day has passed, so you cannot allow it any more" : "")),
         option.language, lists[i].filter(([field]) => !shared.has(field)))),
     ];
   }
@@ -122,10 +124,10 @@ export const browser = String.raw`(() => {
   // Two uses on one channel differ in something. Name the first condition that the other does not share.
   function called(option, options) {
     const others = options.filter(other => other !== option && other.scope.channel === option.scope.channel);
-    if (!others.length) return option.scope.channel;
+    if (!others.length) return channelWord(option.scope.channel);
     const own = conditions(option.scope).find(([field, value]) => others.every(other =>
       !conditions(other.scope).some(entry => entry[0] === field && entry[1] === value)));
-    return option.scope.channel + ", " + (!own ? option.language : own[0] === "Where" ? option.scope.territory : own[1]);
+    return channelWord(option.scope.channel) + ", " + (!own ? option.language : own[0] === "Where" ? option.scope.territory : own[1]);
   }
   const clips = new Set();
   function clearPreviews() {

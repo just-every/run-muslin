@@ -203,7 +203,7 @@ export const responseScript = String.raw`
     };
     const list = node("ul");
     for (const place of data.places) {
-      const item = node("li", place.where + " (" + place.channel + "), since " + new Date(place.since).toLocaleDateString() + ". " + (says[place.state] || says.unknown));
+      const item = node("li", place.where + " (" + channelWord(place.channel) + "), since " + new Date(place.since).toLocaleDateString() + ". " + (says[place.state] || says.unknown));
       if (place.url && !["closed", "removed"].includes(place.state)) {
         const link = node("a", "Look at it");
         link.href = place.url;
