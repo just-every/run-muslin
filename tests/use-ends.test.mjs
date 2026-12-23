@@ -149,7 +149,7 @@ test('the customer reads which use has ended and takes back only what still runs
     return section.innerText()
   }
   const before = await ending(wide, 'studio-soon')
-  assert.match(before, /Dana Okafor: permission for posts you do not pay for ends on.+ \(UTC\)[\s\S]+No mail is set up in this Muslin[\s\S]+Bluesky[\s\S]+Looked after by Social desk, who has to take it down when the last day is over[\s\S]+Also allowed: Your website \(no end date\)/)
+  assert.match(before, /^No mail is set up in this Muslin[\s\S]+Dana Okafor: permission for posts you do not pay for ends on.+ \(UTC\)[\s\S]+Bluesky[\s\S]+Looked after by Social desk, who has to take it down when the last day is over[\s\S]+Also allowed: Your website \(no end date\)/)
 
   await f.on(8)
   const after = await ending(phone, 'studio-over')

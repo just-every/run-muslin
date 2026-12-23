@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { said, stops, studio } from './ending-studio.mjs'
+import { said, shot, stops, studio } from './ending-studio.mjs'
 import { origin, swatch } from './studio-worker.mjs'
 
 // Run after pnpm run build. Which ends the owner and their agent hear of, when many come together or something changes in between.
@@ -82,6 +82,37 @@ test('a last day that moves after the mail left is told of once more', async t =
   assert.equal((await f.daily())[0].ownerMail.state, 'sent')
   await f.scheduled()
   await f.settled(2)
+})
+
+test('a permission for everything is told of in words, by the name of who gave it', async t => {
+  const f = await studio(t), end = stops(5)
+  const { original } = await swatch(f.tool, { endsAt: end, holder: 'Tidewater / Media dept.', channels: ['*'], territories: ['*'] })
+  await f.share(original)
+  await f.scheduled()
+  const { subject, text } = await f.settled(1)
+  assert.equal(subject, `Tidewater / Media dept.: permission for any use ends on ${said(end)} (UTC)`)
+  assert.match(text, /^Tidewater \/ Media dept\. gave you a permission with an end date\.[\s\S]+Where: any use, anywhere\. What for: Launch\./)
+  const tab = await f.open({ width: 1280, height: 900 }, origin + '/app?view=all'), section = tab.locator('#ending')
+  await section.locator('.card').first().waitFor()
+  assert.match(await section.innerText(), /^Tidewater \/ Media dept\.: permission for any use ends on/)
+})
+
+test('the studio says once that no mail is set up, above every use that ends', async t => {
+  const f = await studio(t, { MAIL_PROVIDER: 'none' }), end = stops(5)
+  const dana = await f.customer('dana', { organic: end, website: end })
+  await f.customer('omar', { organic: end })
+  await f.post(await dana.make('organic'))
+  const read = async (viewport, name) => {
+    const tab = await f.open(viewport, origin + '/app?view=all'), section = tab.locator('#ending')
+    await section.locator('.card').first().waitFor()
+    await shot(tab, name)
+    return section.innerText()
+  }
+  const text = await read({ width: 1280, height: 900 }, 'ending-many')
+  assert.deepEqual([text.match(/No mail is set up/g).length, text.match(/ends on/g).length], [1, 3])
+  assert.ok(text.startsWith('No mail is set up'))
+  await f.on(8)
+  await read({ width: 390, height: 844 }, 'ending-many-phone')
 })
 
 test('a longer permission recorded since hides no copy that still ends, and a link renewed under it is told of on its own day', async t => {

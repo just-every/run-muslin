@@ -17,16 +17,18 @@ const same = (use: Ending) => (row: Pick<Notice, 'given_by' | 'choice'>) => row.
 /** Whether the mail named another last day than the one that holds now. */
 const outdated = (use: Ending, row: Notice) => row.state !== 'due' && row.ends_at !== null && row.ends_at !== use.endsAt
 const places: Record<string, string> = { website: 'your website', organic: 'posts you do not pay for', paid: 'paid ads' }
-const place = (channel: string) => channel.split(', ').map(one => places[one] ?? line(one)).join(', ')
+/** A permission of the company's own can be for everything. */
+const any = (list: string, all: string, tell = line) => list.split(', ').includes('*') ? all : list.split(', ').map(tell).join(', ')
+const place = (channel: string) => any(channel, 'any use', one => places[one] ?? line(one))
 
 /** What the owner reads: which use, its last day, where it is still up and who looks after that copy. Never the customer's address. */
 function compose(env: Bindings, use: Ending, copies: Copies, cuts: Map<string, NamedCut>) {
-  const name = called(use.participant), over = isOver(use), last = lastDay(use.endsAt), hide = without(use.participant.contact)
+  const name = use.requestId ? called(use.participant) : short(line(use.participant.name), 80) || 'Your company', over = isOver(use), last = lastDay(use.endsAt), hide = without(use.participant.contact)
   const list = (found: Copies, tell: (copy: Copies[number]) => string) =>
     found.map(copy => `- ${piece(cuts.get(copy.cutId))}\n  ${line(copy.destination)}. ${copy.url ? new URL(copy.url, env.AUTH_ORIGIN).href : 'No address is recorded.'}\n  ${tell(copy)}`)
   const text = [
     `${name} gave you a permission with an end date. Its last day ${over ? 'was' : 'is'} ${last}. ${over ? 'It has ended by itself.' : 'After that it ends by itself.'}`,
-    `What it is about\n“${short(line(use.language), 600)}”\nWhere: ${place(use.channel)}, ${line(use.territory)}. What for: ${line(use.purpose)}.`,
+    `What it is about\n“${short(line(use.language), 600)}”\nWhere: ${place(use.channel)}, ${any(use.territory, 'anywhere')}. What for: ${any(use.purpose, 'any purpose')}.`,
     'Muslin is the studio where you and your agent keep what customers gave you and what they allow.',
     ...part(over ? 'Still up, and to be taken down now' : 'Still up. Somebody has to take these down when that day is over', list(copies.filter(copy => copy.kind !== 'managed'),
       copy => `Looked after by ${line(copy.controller)}.` + (copy.status === 'removal requested' ? ' They were asked and have not confirmed.' : ''))),
