@@ -1,16 +1,17 @@
 import { escape } from '../base/run-site'
 import { brand, header, page } from './shell'
-import { frame, placements, take } from './fernway'
+import { card, frame, placements, recording } from './fernway'
+import { needs } from './needs'
 import './home.css'
 import './frames.css'
 
 const run='<a class="cta" href="/run">Run Muslin →</a>'
 const docs='<a href="/docs">Read the docs</a>'
-const credit='Open source alternative to <b>Screen Studio</b>, <b>Canva</b> and <b>Senja</b>.'
+const credit='Open source. Does part of the work of <b>Screen Studio</b>, <b>Canva</b> and <b>Senja</b>.'
 
 export function homeHtml(repository: string, styles: string[]): string {
-  return page('Muslin · Demos that match what you shipped.',
-    'Film the product, collect customer stories and track where each version is used and what the holder allowed.',styles,`
+  return page('Muslin · Your real product. Your customers’ words.',
+    'Turn a screenshot into finished pictures and a customer’s answer into a page you can link to. Keep a record of what you may use and where you put it. Open source.',styles,`
   ${header(true)}
   <main>
     <section class="hero">
@@ -19,42 +20,46 @@ export function homeHtml(repository: string, styles: string[]): string {
         <span class="sign">Dana Okafor <span>· Brightline HVAC</span></span>
       </div>
       <div class="billing">
-        <h1>Demos that match<br>what you shipped.</h1>
-        <p>Film the real product and your customers’ own words, then update every place you’ve used them.</p>
-        <div class="links">${run}<a href="/docs/exercise">Try the demo</a>${docs}<span>${credit}</span></div>
+        <h1>Your real product.<br>Your customers’ words.</h1>
+        <p>Turn a screenshot into finished pictures, and a customer’s answer into a page you can link to. Muslin keeps what you may use and where you put it.</p>
+        <div class="links">${run}<a href="/docs/exercise">Your first two pictures</a>${docs}<span>${credit}</span></div>
       </div>
     </section>
     <section class="film">
-      <h2>Film the real build.</h2>
-      <p>Record your product in the browser or on a Mac. Every take keeps its build.</p>
-      ${take()}
+      <h2>Start with the real screen.</h2>
+      <p>Add a screenshot, or record a browser tab or window. The build you note stays with it.</p>
+      ${recording()}
+      <p class="fine">Files up to 8 MB. Recordings have no sound and stay private in your studio. To publish, start from a screenshot.</p>
     </section>
     <section class="story">
-      <div class="phone"><div><strong>REC</strong></div></div>
+      <div class="phone"><div><strong>Recording is on</strong><span>Stop recording</span></div></div>
       <div><h2>In her own words.</h2>
         <blockquote>“We stopped losing Mondays to the schedule.”</blockquote>
         <p><b>Dana Okafor</b> · Ops Director, Brightline HVAC</p>
-        <p class="permission">Website and LinkedIn · Name and title <span>· Until Dec 31, 2027</span></p>
-        <p>Customers record from a private link. What they allowed stays with the clip.</p>
+        <p class="fine">Invented example</p>
+        <p class="permission">Allowed: website · Worldwide · No end date</p>
+        <p>Your customer opens a private link, writes or records, and ticks what you may use. They can take it back on the same page, and Muslin’s own link to it closes.</p>
+        <p class="fine">You publish a written answer as a plain page with their words and name, or a recording of up to 8 MB as a simple player. Customers can open their link once your Muslin is online.</p>
       </div>
     </section>
     <section class="sizes">
       <div class="projection">
         <div class="outputs">
-         <figure>${frame('wide')}<figcaption>16:9 Homepage</figcaption></figure>
-         <figure>${frame('square')}<figcaption>1:1 LinkedIn ad</figcaption></figure>
-         <figure>${frame('portrait')}<figcaption>9:16 Reels</figcaption></figure>
+         <figure>${card('landscape','Bulk reschedule')}<figcaption>Wide</figcaption></figure>
+         <figure>${card('square','Move a whole day at once')}<figcaption>Square</figcaption></figure>
+         <figure>${card('portrait','Move a whole day at once')}<figcaption>Tall</figcaption></figure>
         </div>
       </div>
-      <div><h2>One cut. Every size.</h2>
-      <p>Homepage, LinkedIn ad and Reels, all from Take 3.</p></div>
+      <div><h2>One screenshot. Three shapes.</h2>
+      <p>First note who owns the screenshot and what they allow. Then add a headline, a call to action and your brand colour. Muslin makes one finished PNG at a time: 1920×1080, 1080×1080 or 1080×1920.</p></div>
     </section>
     ${placements()}
+    ${needs()}
     <section class="close">
       <div class="lamp"><i>Take 1</i></div>
-      <div class="invite"><h2>Film the next<br>release.</h2>
+      <div class="invite"><h2>Start with one<br>screenshot.</h2>
       <div class="links">${run}${docs}</div>
-      <p>Free and open source. One line runs it on your computer.</p></div>
+      <p>Free and open source. One line in a terminal starts it on macOS, Linux or Windows with WSL2. You need Git.</p></div>
     </section>
   </main>
   <footer>${brand(true)}<span>${credit}</span><a href="/docs">Docs</a><a href="${escape(repository)}">Source</a></footer>`,'home')
