@@ -21,6 +21,8 @@ async function requester(store:Store,env:Bindings){
 
 /** What the imported records say this person already answered. An agent does not ask somebody again who said no. */
 async function heardBefore(store:Store,input:Input){
+ // No address is this long, and the request below refuses it in its own words.
+ if(String((input.participant as Input|undefined)?.contact??'').length>320)return {}
  const {sure,possible,erased,stopped,asked}=await importedNo(store,(input.participant??{}) as Input)
  // The same key reads back a request that is already here.
  if((sure.length||erased||stopped)&&agentAdmission(input)&&!await store.db.prepare('SELECT 1 FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).first())

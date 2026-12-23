@@ -112,7 +112,7 @@ export function readCsv(csv: string, product: Product, overrides?: Record<string
 }
 
 // A signed link stops working and can carry a key, so its query is left out here as everywhere else.
-const withoutSecrets = (value: string) => value.replace(/(https?:\/\/[^\s,?#]+)[?#][^\s,]*/g, "$1");
+const withoutSecrets = (value: string) => value.replace(/(https?:\/\/[^\s,?#]+)(?:[?#][^\s,]*)?/g, "$1");
 
 export type CsvRow = ((key: Column) => string | undefined) & { others: { column: string; value: string }[]; attached: string[] };
 export function csvItem(cell: CsvRow, supplement?: Item): Item {
