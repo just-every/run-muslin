@@ -256,6 +256,10 @@ test('changed terms, expiry, changed hashes and missing proof close current read
  const shown=Buffer.from(/base64,([^"]+)/.exec(await (await publicRead(f,p.id)).text())[1],'base64')
  assert.ok(!shown.includes(place))
  assert.deepEqual([shown.length,shown.subarray(8,-details.length)],[recording.length,recording.subarray(8,-details.length)])
+ // A page made by an earlier version is made again and keeps its address.
+ const again=await render(f,asset)
+ assert.equal((await f.studio('placement.publish',{cutId:again.id,placementId:p.id,expectedRevision:1})).revision,2)
+ assert.equal((await publicRead(f,p.id)).status,200)
  await f.operate('rights.record_evidence',{
   requestId:changed.requestId,subject:{kind:'source',id:changed.sourceId},key:'revised',expectedVersion:0,
   authority:{holder:name,capacity:'Speaker',evidence:'Documented synthetic change'},outcome:'granted',

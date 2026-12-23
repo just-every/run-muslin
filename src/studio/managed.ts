@@ -125,8 +125,10 @@ export async function changeLink(store: Store, target: Awaited<ReturnType<typeof
       AND json_extract(body,'$.grantId') IN (SELECT value FROM json_each(?)))`)
     .bind(id, store.actor, at, JSON.stringify(change), p.id, p.id, revision - 1, p.id, p.channel, JSON.stringify(active))
   const event = store.transition?.('managed-revision', id, change, at)
+  // A contribution adds its request to the index by itself, so the request goes in first, as in Store.save.
   const ingredients = store.db.prepare(`INSERT INTO studio_ingredients(record_id,asset_id)
-    SELECT ?,asset_id FROM studio_ingredients WHERE record_id=? AND EXISTS(SELECT 1 FROM studio_records WHERE id=?)`)
+    SELECT ?,asset_id FROM studio_ingredients WHERE record_id=? AND EXISTS(SELECT 1 FROM studio_records WHERE id=?)
+    ORDER BY asset_id LIKE 'proof:%' DESC`)
     .bind(id, p.id, id)
   const [written] = await store.commit([insert, ...(event ? [event] : []), ingredients])
   if (!written.meta.changes) {
