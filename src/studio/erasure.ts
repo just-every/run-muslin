@@ -5,6 +5,8 @@ import {custodyAsset} from './custody-source.ts'
 import {eraseParticipant} from './custody-erasure.ts'
 import {trace} from './cuts.ts'
 import {addressMarker,addresses,giverAddresses,importStates,plain,saysNo,spellings} from './import-consent.ts'
+import {stopAddress} from './letters/company-stops.ts'
+import {forgetStops,stopOf} from './letters/stops.ts'
 import {forgetImports,importedNames,requestsByContact,requestsOfOthers} from './imported.ts'
 import {erase,read} from './library/index.ts'
 import type {ImportState} from './move/index.ts'
@@ -28,14 +30,16 @@ const libraryCopy=async(store:Store,record:string)=>
 export async function removeSources(store:Store,input:Input,secret:string|undefined,targets:Target[],person?:Person){
  const {db}=store,at=new Date().toISOString()
  const ids=targets.map(target=>target.id),imported=targets.flatMap(target=>target.imported??[])
- const names=new Set([...person?[await addressMarker(person.address)]:[],...ids,...(await Promise.all(imported.map(record=>importedNames(db,record)))).flat()])
+ const names=new Set([...person?await Promise.all([person.address,stopAddress(person.address)??person.address].map(addressMarker)):[],...ids,...(await Promise.all(imported.map(record=>importedNames(db,record)))).flat()])
  const [first,...others]=names
  // An approved call commits only if its first statement changes exactly one row.
  const fence=db.prepare('INSERT INTO studio_erased VALUES(?,?) ON CONFLICT(asset_id) DO UPDATE SET erased_at=erased_at').bind(first,at)
  const fences=others.length?[db.prepare('INSERT OR IGNORE INTO studio_erased SELECT value,? FROM json_each(?)').bind(at,JSON.stringify(others))]:[]
  // The import keeps its own copy of the words and bytes. Erasing the original has to take that too.
  const forget=forgetImports(db,imported),digests=imported.length?await forget.digests():[],forgotten=imported.length?[forget.records,forget.files(digests)]:[]
- const copies=ids.length?await eraseCopies(store,input,secret,at,ids):[]
+ const letters=person?await forgetStops(db,person.address):undefined
+ const copies=ids.length||letters?.ids.length?await eraseCopies(store,input,secret,at,ids,false,letters):[]
+ copies.push(...letters?.statements??[])
  // A call still waiting for a yes can name the person by address alone.
  if(person)copies.push(person.unchanged,...heldCallErasure(db,person.typed===person.address?[person.address]:[person.address,person.typed]))
  // Parts of the same file can still wait from a send that was cut another way.
@@ -81,8 +85,9 @@ async function erasePerson(store:Store,input:Input,secret?:string){
  if(recordIds===undefined){
   // Erasing is one permission, reading what customers gave is another.
   const agent=agentAdmission(input),may=(scope:string)=>!agent||agent.scopes.includes(scope)
+  const said=await stopOf(store.db,email)
   const named=may('studio:evidence:source'),requests=(await requestsByContact(store))(email)
-  return {erased:false,records:theirs.map(state=>listed(state,named)),possible:possible.map(({state,because})=>({...listed(state,named),because})),
+  return {erased:false,...(said&&{saidStop:{...said,after:'An erasure keeps that they said stop, without their address.'}}),records:theirs.map(state=>listed(state,named)),possible:possible.map(({state,because})=>({...listed(state,named),because})),
    requests:may('studio:evidence:status')?requests:requests.map(({requestId})=>({requestId})),...elsewhere,...(!named&&{namesNeed:'studio:evidence:source'}),
    next:'Nothing is erased yet. Check the list with the person you work for. Then send email and recordIds with every recordId under records. Add one from possible only when you know it is the same person. Each request needs its own call with requestId.'}
  }

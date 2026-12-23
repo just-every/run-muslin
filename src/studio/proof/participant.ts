@@ -1,3 +1,4 @@
+import type { PageLetters } from "../letters/page.ts"
 import { allowedUses } from "./allowed-uses.ts"
 import { answerView, getAnswer, requestWithdrawal, submitAnswer, withdrawalList } from "./answers.ts"
 import {
@@ -74,8 +75,9 @@ async function authorize(db: Db, request: Request, linkId: string) {
 
 const answering = (link: LinkRow) => link.expires_at > now()
 
-/** What the studio knows and this module does not: where the words of one request stand, and the noes from outside the page. */
-export interface Studio extends Noes { places?: (requestId: string) => Promise<unknown[]> }
+/** What the studio knows and this module does not: where the words of one request stand, and the noes from outside the page.
+ *  `letters` lets the person end all mail, which is apart from what they answer and allow here. */
+export interface Studio extends Noes { places?: (requestId: string) => Promise<unknown[]>; letters?: PageLetters }
 
 async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow | null, studio: Studio) {
   if (link.opened_at === null) {
@@ -115,6 +117,7 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
     allowedElsewhere: allowed.filter(use => use.answerId !== answer?.id).map(use => dated(use.choice)),
     // What they allowed in a mail or a call and a person here stands behind.
     allowedByLetter: answer ? writtenUses(records).map(({ language, scope }) => ({ language, scope })) : [],
+    letters: await studio.letters?.said(spec.participant.contact),
   }
 }
 
@@ -132,10 +135,10 @@ export async function participant(request: Request, db: D1Database, origin: stri
   if (!url.pathname.startsWith("/contribute/")) return null
   try {
     if (url.origin !== secureOrigin(origin) || url.search) return missing()
-    const match = /^\/contribute\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(view|answer|withdraw|original|excerpt))?$/.exec(url.pathname)
+    const match = /^\/contribute\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(view|answer|withdraw|stop|original|excerpt))?$/.exec(url.pathname)
     if (!match) return missing()
     const [, linkId, endpoint] = match
-    const method = endpoint === "answer" || endpoint === "withdraw" ? "POST" : "GET"
+    const method = endpoint === "answer" || endpoint === "withdraw" || endpoint === "stop" ? "POST" : "GET"
     if (request.method !== method) return response(
       { code: "method_not_allowed", message: "This method is unavailable." }, 405, { Allow: method },
     )
@@ -183,6 +186,13 @@ export async function participant(request: Request, db: D1Database, origin: stri
       const receipt = await requestWithdrawal(session, owner, link, payload, studio)
       await changed?.("withdrawal")
       return response(receipt)
+    }
+    if (endpoint === "stop") {
+      const { contact } = unpack<Specification>(owner.specification).participant
+      if (!studio.letters) return missing()
+      await readBody(request, false)
+      await studio.letters.stop(contact)
+      return response(await studio.letters.said(contact))
     }
     const { payload, file } = await readBody(request, !review)
     if (isClipReview) await readReviewClip(session, review)

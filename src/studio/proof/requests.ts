@@ -38,7 +38,7 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
   const body = [
     greeting(spec.participant.name), ...(review ? [] : [spec.prompts.join("\n\n")]),
     intro + " It takes an answer until " + by + " UTC:\n" + url,
-    "You can decline. A positive response is never required.",
+    "You can decline. A positive response is never required. If you want no more mail like this, say so at the end of your private page.",
     ...(terms.length || !review ? ["Keep this link. You can send one answer, and later take back what you allowed on the same page."] : []),
     "The page shows the same terms as this mail does below.",
     "Kind regards,\n" + requester,

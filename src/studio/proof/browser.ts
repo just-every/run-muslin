@@ -1,3 +1,4 @@
+import { lettersScript } from "./browser-letters.ts"
 import { recorderScript } from "./browser-recorder.ts"
 import { responseScript } from "./browser-response.ts"
 import { editWords } from "./terms.ts"
@@ -197,9 +198,10 @@ ${recorderScript}
         + (!left.over && (all || left.allowed.length) ? "take back what you allowed." : "read this receipt again.")
         : "Link expires " + by + ".", "detail"));
     grid.append(briefing, data.response ? readback(data) : compose(data));
-    content.replaceChildren(grid);
+    content.replaceChildren(grid, ...(data.letters ? [letters(data)] : []));
   }
 ${responseScript}
+${lettersScript}
 
   open.addEventListener("click", () => busy(open, async () => {
     render(await api("view"));
