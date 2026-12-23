@@ -85,7 +85,7 @@ export async function ownLetter(store: Store, env: Bindings, input: Input) {
     ...about, key, packetSha256: link.packet_digest, kind: mail?.kind ?? null, label: mail?.label, again: mail?.again ?? null,
     // A letter keeps the name it was written with. While no mail left and nobody opened it, it can be written anew under today's.
     ...packet.requester !== asks && link.opened_at === null && !attempts.some(({ state }) => state !== 'not_sent') && { anew: asks },
-    from: outgoing(env)?.from ?? null, to: packet.to, text: mail?.text, stop,
+    from: outgoing(env)?.from ?? null, to: packet.to, text: mail?.text, stop, uses,
     sent: attempts.map(({ id, state, created_at, evidence }) => ({ attemptId: id, state, at: new Date(created_at).toISOString(), evidence })),
   }
 }

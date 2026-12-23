@@ -34,6 +34,10 @@ Review the request before **Prepare private packet**. Preparation sends nothing.
 
 The first time, Muslin asks for your company’s name. Customers read it in the mail and on their private page. **Stories** shows it, and you can change it there.
 
+### Correct a request
+
+What a prepared request asks for never changes. If no link of Muslin could show one of its uses even after a yes, the request says so beside the mail, for as long as they have not answered. Choose **Copy into a new request**: the form opens with the same answers, and you change only what was wrong. **Cancel this request** closes the old one if nobody was mailed and nobody opened it. You can also copy an answered request, to ask for something more.
+
 ### Send the request
 
 With a mail service connected, the prepared request shows the whole mail and **Send this mail**. Read it and press once: that sends one mail, however often you press. Your AI agent can also mail it. Without a mail service Muslin says so. Choose **Copy the link** and send it yourself. Keep the link confidential, because whoever has it can answer.

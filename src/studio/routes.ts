@@ -1,11 +1,10 @@
 import {generationSpend} from './generation/spend.ts'
-import {publishers,requireManagedScope,viewer} from './viewer.ts'
+import {publishers,requireManagedScope,viewer,type Shown} from './viewer.ts'
 import {companyName,readName,saveCompanyName} from './company-name.ts'
 import {saveSequence,publishSequence,tourResponse} from './tours.ts'
 import {operatorAuth,runtimeBindings,type Bindings} from '../auth.server'
 import {Store,json,Refusal,field,type Input} from './store.ts'
 import {run,placeForUse,studioView} from './actions.ts'
-import type {Use} from './rights/index.ts'
 import {privateStudioSource} from './permissions.ts'
 import {current,follow,share,renderJob} from './cuts.ts'
 import {closed} from './closed.ts'
@@ -55,7 +54,7 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
   }
   const managedIssue=async()=>{
    const names=await publishers(env)
-   return (use:Use)=>{
+   return (use:Shown)=>{
     try{requireManagedScope(use,names,env.AUTH_ORIGIN);return null}
     catch(error){if(error instanceof Refusal)return error.message;throw error}
    }
