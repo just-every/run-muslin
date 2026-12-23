@@ -27,12 +27,15 @@ export async function viewer(env: Bindings, request: Request): Promise<Viewer> {
     editor: person?.status === 'active' && ['owner', 'admin'].includes(person.role) }
 }
 
-export function requireManagedScope(use: Use, publisher: string | string[], origin: string) {
+/** What a link of Muslin checks of a use. */
+export type Shown = Pick<Use, 'publisher' | 'audience' | 'territory'>
+
+export function requireManagedScope(use: Shown, publisher: string | string[], origin: string) {
   const names = [publisher].flat()
   if (use.publisher !== origin && !names.includes(use.publisher))
     throw new Refusal(`The publisher must match this installation’s name or origin. Use ${names.map(name => `“${name}”`).join(', ')} or ${origin} in both the permission and the version, if the terms allow it.`)
   if (!['public', 'studio editors'].includes(use.audience.toLowerCase()))
-    throw new Refusal('This link cannot verify the requested audience. Public or Studio editors require matching evidence. Save the brief with one of those as its audience, then make the version again.')
+    throw new Refusal(`Links of Muslin open only for everybody (Public) or for people in this studio (Studio editors), not for “${use.audience}”. If the holder agrees, record a new permission with the audience Public, or ask the customer for it in a new request. Then make the version again with that audience.`)
   if (!/^(worldwide|[a-z]{2})$/i.test(use.territory))
     throw new Refusal('Managed links require Worldwide or a two-letter country code in the evidence.')
 }

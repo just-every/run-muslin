@@ -48,7 +48,8 @@ export function guide(form,subject,steps,make,button){
   if(!issue){
    input.removeAttribute('aria-label')
    input.removeAttribute('aria-invalid')
-   input.removeAttribute('aria-describedby')
+   if(input.dataset.note)input.setAttribute('aria-describedby',input.dataset.note)
+   else input.removeAttribute('aria-describedby')
    return ''
   }
   const note=make('span',issue,'issue')
@@ -56,7 +57,7 @@ export function guide(form,subject,steps,make,button){
   label.append(note)
   input.setAttribute('aria-label',labels[i])
   input.setAttribute('aria-invalid','true')
-  input.setAttribute('aria-describedby',note.id)
+  input.setAttribute('aria-describedby',[note.id,input.dataset.note].filter(Boolean).join(' '))
   return issue
  }
  function summarize(){
@@ -75,6 +76,8 @@ export function guide(form,subject,steps,make,button){
     row.append(note)
    }
    if(input.value||!issue)row.append(make('div',said(input)||input.dataset.empty||'No entry'))
+   // Allowed, but not what most people want. This is the last look before it is saved.
+   if(!issue&&input.dataset.warning)row.append(make('p',input.dataset.warning,'warned'))
    review.append(row)
   }
   submit.disabled=!!firstError
@@ -117,7 +120,13 @@ export function guide(form,subject,steps,make,button){
  }
  const show=()=>display(0)
  /** Fields came or went. `input` is where the person goes on. */
- const changed=input=>{read();display(current,controls.indexOf(input))}
+ const changed=input=>{
+  const top=fields.scrollTop
+  read()
+  display(current,input?controls.indexOf(input):undefined)
+  fields.scrollTop=top
+  input?.labels[0].scrollIntoView({block:'nearest',container:'nearest'})
+ }
  const ready=event=>current===last&&event.submitter===submit&&!controls.some(problem)
  function done(){
   form.classList.remove('guided')

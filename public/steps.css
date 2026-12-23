@@ -30,6 +30,12 @@ dialog[open]:has(.guided){width:min(920px,96vw);max-width:none;padding:0;overflo
 .uses .tick input{width:auto;flex:none;margin:0;min-height:0;height:20px;width:20px;accent-color:var(--ink)}
 .uses fieldset>.sub{align-self:end}
 .uses fieldset>button{justify-self:start;grid-column:1/-1}
+.advised{display:grid;gap:6px;align-content:start;min-width:0}
+.advised p,.copies p{margin:0}
+.advised p:empty{display:none}
+.advised .warned,.review .warned{color:#972446}
+.uses .copies{grid-column:1/-1;display:grid;gap:10px;justify-items:start;border-top:1px solid var(--line);padding-top:14px}
+.copy-pair{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:12px;align-items:end}
 .guided [role=alert]{max-height:12dvh;overflow:auto}
 .navigation{border-top:1px solid var(--line);padding-top:14px;display:flex;gap:12px}
 .navigation button{min-width:100px}
@@ -46,6 +52,8 @@ dialog[open]:has(.guided){width:min(920px,96vw);max-width:none;padding:0;overflo
  .guided{height:100%;padding:30px 20px 16px}
  .guided .task-head h2{font-size:1.55rem}
  .guided .fields,.uses fieldset{grid-template-columns:minmax(0,1fr);gap:16px}
+ .copy-pair{grid-template-columns:minmax(0,1fr);justify-items:start;padding-bottom:8px}
+ .copy-pair label{width:100%}
  .path{margin:14px 0;gap:6px;position:relative;min-height:44px}
  .path li{font-size:0}
  .path li::before{content:none}

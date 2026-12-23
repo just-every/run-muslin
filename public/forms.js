@@ -1,4 +1,5 @@
 import {guide} from './steps.js'
+import {linkField} from './audience.js'
 export function el(tag, text='', cls=''){
  const element=document.createElement(tag)
  if(text)element.textContent=text
@@ -105,7 +106,8 @@ export function sourceDialog(refresh){
 export function grantDialog({id:assetId,name},refresh){
  ask('Record permission',[
   ['holder','Rights holder'],['terms','Exact terms','','textarea'],['evidence','Document or evidence reference'],
-  ['channels','Channels, such as website, organic'],['publishers','Publisher'],['audiences','Audience'],['purposes','Purpose'],['territories','Territory'],
+  ['channels','Channels, such as website, organic'],['publishers','Publisher'],['audiences','','',linkField('audiences','Audience','audience',{list:true}).box],['purposes','Purpose'],
+  ['territories','','',linkField('territories','Territory','territory',{list:true}).box],
   ['edits','Permitted edits, such as crop, text'],
   ['placements','Limit managed placements to these names, comma separated','','text',true],
   ['handoffs','Allow copies for destination/recipient pairs, comma separated','','text',true],
