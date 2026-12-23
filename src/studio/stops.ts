@@ -227,7 +227,7 @@ export async function newHere(store:Store,value:Input){
  const fresh=(name:keyof typeof places)=>`${v('id')} NOT IN (${places[name]})`
  const count=(name:Name|Later,where:string)=>store.db.prepare(each(`SELECT count(*) AS n FROM s WHERE ${where}`)).bind(JSON.stringify(list[name]??[]))
  const closed=(await openUses(store,list)).length
- const [withdrawals,answersWithdrawn,declined,closedLinks,removals,sent,takenBack,letters]=(await store.db.batch<{n:number}>([
+ const [withdrawals,answersWithdrawn,declined,closedLinks,removals,sent,takenBack,noMail,letters]=(await store.db.batch<{n:number}>([
   count('withdrawals',`${fresh('withdrawals')} AND EXISTS(SELECT 1 FROM studio_library_assets WHERE id=${v('assetId')})`),
   count('answersWithdrawn',`${fresh('answersWithdrawn')} AND EXISTS(SELECT 1 FROM proof_answers WHERE id=${v('answerId')})`),
   count('declined',`${fresh('declined')} AND EXISTS(SELECT 1 FROM proof_links l WHERE l.id=${link} AND l.request_id=${v('requestId')}
@@ -236,10 +236,11 @@ export async function newHere(store:Store,value:Input){
   count('removals',`${fresh('removals')} AND EXISTS(SELECT 1 FROM studio_records WHERE id=${v('placementId')} AND kind='placement')`),
   count('sent',`${fresh('sent')} AND EXISTS(SELECT 1 FROM proof_requests WHERE id=${v('requestId')})`),
   count('takenBack',`EXISTS(SELECT 1 FROM agent_door_standing_approvals WHERE id=${v('id')} AND revoked_at IS NULL)`),
+  count('erased',`${v('id')} GLOB 'letters_*' AND ${v('id')} NOT IN (SELECT asset_id FROM studio_erased UNION SELECT id FROM studio_records WHERE kind='letters')`),
   store.db.prepare(missingLetters).bind(await dueLetters(store,list)),
  ])).map(({results})=>results[0].n)
  const dates=(await newDates(store.db,JSON.stringify(list.dates??[]))).length
- return {withdrawals,answersWithdrawn,declined,letters,dates,closed,closedLinks,removals,sent,takenBack}
+ return {withdrawals,answersWithdrawn,declined,letters,dates,closed,closedLinks,removals,sent,takenBack,noMail}
 }
 async function erasedButHere(store:Store,list:Stops){
  const marks=new Set(list.erased.map(row=>row.id)),again=new Set(list.erasedRequests.map(row=>row.id))

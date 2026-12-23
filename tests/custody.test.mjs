@@ -449,6 +449,10 @@ test('an older backup put back stays closed to everyone erased, stopped or alrea
  for(const link of links)assert.equal((await publicRead(restored,link.id)).status,200)
  await assert.rejects(transfer(new Store(restored.db,admin),'archive.restore',{stops},secret),{status:403})
  await assert.rejects(transfer(restored.store,'archive.restore',{stops:{...stops,sent:undefined}},secret),/Nothing was changed/)
+ // Whoever told the company not to write to them stands in the list as a mark, and the page counts them.
+ const quiet={...stops,erased:[...stops.erased,{id:'letters_'+'0'.repeat(64),at:stops.madeAt}]}
+ for(const [list,says] of [[quiet,true],[stops,false]])
+  assert.equal((await approvalSummary(restored.store,'archive.restore',{stops:list},{kind:'archive',id:'stops'})).items.join().includes('people who want no more mail 1'),says)
  const put=await transfer(restored.store,'archive.restore',{stops},secret)
  assert.deepEqual([put.inForce,put.erased.requests,put.added.participantStops,put.added.declined,put.added.sentMail],[true,1,1,1,1])
  for(const link of links)await assert.rejects(publicRead(restored,link.id))
