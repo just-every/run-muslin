@@ -92,7 +92,7 @@ export async function approvalSummary(store: Store, action: string, input: Input
   if (extra.length > others) items.push(`${extra.length - others} more such fields: ${shown(unlisted.slice(others).map(name => JSON.stringify(visible(name).slice(0, 60))))}`)
   if (mail && (await requestsOfOthers(store, mail.to.trim().toLowerCase())).some(({ declined }) => declined)) items.push('This address declined a request from a colleague here')
   // The owner also reads this on Today in their Business, so what it is and every word of the mail come first.
-  if (mail) return { text: mail.text.split(/\r?\n/).map(visible).join('\n'), target: { id: subject.id, name: shown(mail.name) }, recipients: [shown(mail.to)], items: [mail.label, ...items] }
+  if (mail) return { text: mail.text.split(/\r?\n/).map(visible).join('\n'), target: { id: subject.id, name: shown(mail.name) }, recipients: [shown(mail.to)], items: [mail.label, ...mail.again ? [mail.again] : [], ...items] }
   if (action === 'proof.request.send' || action === 'rights.request') {
     const person = await store.db.prepare(`SELECT json_extract(specification,'$.participant.name') AS name,
       json_extract(specification,'$.participant.contact') AS contact FROM proof_requests WHERE id=? AND owner=?`)
