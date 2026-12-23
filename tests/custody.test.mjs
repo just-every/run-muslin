@@ -170,6 +170,9 @@ test('participant evidence gates the exact bytes, declared use and warmed manage
  assert.match(document,/fixed honorarium/)
  assert.ok(document.includes(bytes.toString('base64')))
  assert.ok(!document.includes(person.receiptId))
+ // Somebody else sending the same file does not take this page down.
+ const copier=await contribute(f,'copier',bytes)
+ assert.equal((await publicRead(f,placement.id)).status,200)
  const [trace]=await f.studio('placement.find',{requestId:person.requestId})
  assert.equal(trace.status,'available')
  assert.deepEqual(trace.custody[0],{...assetRefs(person),choiceId:'site',sha256:sha(bytes),originalSha256:sha(bytes),revision:null,reviewReceiptId:null,assetId:asset.id,grantId:cut.grantIds[0]})
