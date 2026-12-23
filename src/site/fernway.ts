@@ -62,10 +62,10 @@ export function placements(){
     <div class="trace"><span>Fernway Web Desk · website</span>
      <strong>Bulk reschedule</strong>
      <span>Cut 77031c4e · website · landscape</span>
-     <span>Placements for this version · 1</span>
+     <span>Where this version went · 1</span>
      <a href="/docs/placements">Trace placement →</a></div>
    </details>
    ${rows.map(([place,desk,version,status])=>`<div class="place"><span>${place}<small>${desk}</small><small>${version}</small></span><b>${status}</b></div>`).join('')}
-   <strong>All placements · 4</strong>
+   <strong>Everywhere it went · 4</strong>
   </div></section>`
 }
