@@ -2,7 +2,7 @@
 
 Ask an agent to do the move. Say what you use now, and that nothing may go out twice or get lost.
 
-It needs a grant with `studio:read studio:edit studio:transfer studio:evidence:source`. Without `studio:transfer` the import tools are not even listed, and no key from `/agents/keys` holds it. Add `studio:proof studio:evidence:status` to prepare permission requests and `studio:contact` to send them. Erasing a person needs a grant of its own, for the job `muslin-erasure`. Whoever installed the studio [issues the grant](https://github.com/just-every/run-muslin/blob/main/src/studio/agent/README.md#connect-an-agent-to-a-local-studio). You see it, and can revoke it, in `/agents`.
+It needs a grant for the job `muslin-studio` with `studio:read studio:edit studio:transfer studio:evidence:source`. Without `studio:transfer` the import tools are not even listed, and no key from `/agents/keys` holds it. Add `studio:proof studio:evidence:status` to prepare permission requests and `studio:contact` to send them. Erasing a person needs a grant of its own, for the job `muslin-erasure`. Whoever installed the studio [issues the grant](https://github.com/just-every/run-muslin/blob/main/src/studio/agent/README.md#connect-an-agent-to-a-local-studio). You see it, and can revoke it, in `/agents`.
 
 It also needs these from you:
 
@@ -16,11 +16,11 @@ It also needs these from you:
 ## Bring it in
 
 1. Preview, then import. Keep one library name per source, such as `drive` or `senja`, for good. Use the path in the folder as each file’s `sourceId`.
-2. Say which files your own people made. Only those can later carry a permission, and only you can say it. The agent writes a small `.json` file with `product`, `sourceSet`, `sourceIds` and, in `rightsRef`, the statement that says so. Choose **+ → Import sources**, add that file, read the list and confirm it. The list leaves everything else out, including a hired photographer’s pictures and what customers sent.
+2. Say which files your own people made. Only those can later carry a permission, and only you can say it. The agent writes a small `.json` file with `product`, `sourceSet`, `sourceIds` and, in `rightsRef`, the statement that says so. Choose **+ → Import sources**, add that file, read the list and confirm it. The list leaves everything else out, including a hired photographer’s pictures and what customers sent. Compare the folders first: a picture that also lies with theirs stays off the list until somebody knows who took it.
 3. Give a picture called IMG_4131 a `title` that says what it shows. That is how you find it next year.
-4. Send the collector’s CSV as it is. Read `unreadColumns`, and map any that matter with `columns`. The collector’s “approved” is not a permission. In a Senja export Muslin takes a column called `Consent` as what the person chose, and `no`, `no thanks`, `declined` or `withdrawn` in it as their no. That is an assumption: it was never checked against a real export. A form of your own has its own column, so map it with `columns: {"consentChoice": "…"}`. The preview then lists every answer in it under `consentWords`, with `countsAsNo`. Read them all: a refusal in other words counts only once you put it in as in step 5.
-5. Put each permission in as its words say. A question already asked by hand and not answered goes in too, with `decision: unknown`. Leave out what they don’t say. Write no name, date or channel that isn’t there.
-6. Open every link in the where-used list. Record what you saw as `live` or `removed` with the time in `observedAt`. Use `unknown` for what nobody can check.
+4. Send the collector’s CSV as it is. Read `unreadColumns`, and map any that matter with `columns`. The collector’s “approved” is not a permission. In a Senja export Muslin takes a column called `Consent` as what the person chose, and `no`, `no thanks`, `declined` or `withdrawn` in it as their no. That is an assumption: it was never checked against a real export. A form of your own has its own column, so map it with `columns: {"consentChoice": "…"}`. The preview then lists every answer in it under `consentWords`, with `countsAsNo`. Read them all: a refusal in other words counts only once you put it in as in step 5. When a row is in the file twice and you send an item with it, send the same item for both, or both are refused.
+5. Put each permission in as its words say. A question already asked by hand and not answered goes in too, with `decision: unknown`. Leave out what they don’t say. Write no name, date or channel that isn’t there. Look at every film and picture for people who did not send it. The sender’s yes does not speak for them. Ask them, or a child’s parents, and show it nowhere until they answer.
+6. Open every link in the where-used list. Record what you saw as `live` or `removed` with the time in `observedAt`. Use `unknown` for what nobody can check, such as printed sheets that were handed out. A film that is only unlisted is still `live`. `asset.search` with `inUse: true` finds these places again. **Where it went** in the studio lists only what was made here.
 7. The agent brings in every original up to 8 MB itself. It sends one over about 6 MB [in parts](https://github.com/just-every/run-muslin/blob/main/src/studio/agent/README.md#send-a-large-file), or one over 1.3 MB if you approve each call. You can still add files yourself under **+ → Import sources**, up to 20 MB at a time.
 
 HEIC, SVG, PSD and Office files, PDFs on their own, and originals over 8 MB don’t become library originals. Convert them, or keep the old folder for them.
@@ -34,7 +34,7 @@ Compare the counts of the preview with the old product. Then import the same fil
 People still write to the old product after the first import. Preview its new export whole, under the same library name and with a later `asOf`. The answer says what an import would do:
 
 - `alreadyHere` counts what stays the same and names what changes. A corrected tagline, title, rating or tag replaces the old one.
-- `sameAnswer` names two records of one person and one moment. Somebody edited the words, or the row is there twice. Decide which one stays, and take the other back with `import.undo`.
+- `sameAnswer` names two records of one person and one moment. Somebody edited the words, or the row is there twice. Decide which one stays, and take the other back with `import.undo`. Leave its row out when you import the file again, or it comes back.
 - `absent` names records that are no longer in the export. Ask why. Somebody may have asked the company to delete them, and then they go here too.
 
 If something came in wrong, `import.undo` takes one library or some of its files back. Records already used here stay, and so does every no.
@@ -43,7 +43,7 @@ When a customer asks for everything to go, the agent lists every imported record
 
 ## Clear up permission
 
-Search for `kind: customer`, `inUse: true`, `permission: uncovered`. These people are shown somewhere today without a permission that covers it. An unknown permission stays unknown until the person answers.
+Search for `kind: customer`, `inUse: true`, `permission: uncovered`. These people are shown somewhere today without a permission that covers it. An unknown permission stays unknown until the person answers. Decide with your agent whether their words come down until then. If you want nobody on your website who did not say yes, they do.
 
 Prepare one request for each person, with the old words in the question and every use you want as a choice. The search shows a request already made to the same address. Leave out anyone who said no or was already asked by hand. An agent cannot prepare or send a request to an address that said no in an imported record. Such a no stands until a yes that is surely later is recorded with its date. Where the old product gives no date for the no, or one like 3/4/2026 that can be read two ways, it stands. When only the name is the same, the answer says so and you decide. Send the requests, or copy each private link from **Stories**. Take down what was withdrawn or has expired, then record the use again as `removed`.
 
