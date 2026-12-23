@@ -31,13 +31,13 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
   const subject = review ? requester + " asks you to check your contribution" : "A question from " + requester
   const terms = review ? unpack<Choice[]>(review.terms) : spec.choices
   const intro = review
-    ? requester + " has asked you to review the exact material and proposed terms on the private page."
-    : requester + " has invited you to contribute in your own words."
+    ? requester + " has asked you to review the exact material and proposed terms on your private page."
+    : requester + " has invited you to answer in your own words on your private page."
   const by = new Date(expires).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" })
-  // What is asked and where to answer come first. The exact terms follow, word for word as the page shows them.
+  // The company's own words open the letter, then where to answer. The exact terms follow.
   const body = [
-    greeting(spec.participant.name), intro, ...(review ? [] : [spec.prompts.join("\n")]),
-    "Your private page, to read everything and answer by " + by + " UTC\n" + url,
+    greeting(spec.participant.name), ...(review ? [] : [spec.prompts.join("\n\n")]),
+    intro + " It takes an answer until " + by + " UTC:\n" + url,
     "You can decline. A positive response is never required.",
     ...(terms.length || !review ? ["Keep this link. After you answer, it stays open for as long as you can withdraw."] : []),
     "The page shows the same terms as this mail does below.",
