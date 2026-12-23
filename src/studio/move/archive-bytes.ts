@@ -28,7 +28,7 @@ export class ArchiveFiles {
     if (this.has(file)) return;
     this.#bytes += base64Size(file.base64);
     if (this.#bytes > MAX_FILE_BATCH || this.#files.size >= MAX_FILES) {
-      throw new Refusal("Archive exceeds the portable file limit", 413);
+      throw new Refusal("This studio holds more than the 1,000 files or 24 MiB one archive can carry, so no archive was made. Nothing is lost. An agent can take every record with asset.search and imported, and each original with assetId and part. For a backup of the whole installation use rer export", 413);
     }
     this.#files.set(blobKey(file), file);
   }
