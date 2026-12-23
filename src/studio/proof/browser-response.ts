@@ -142,17 +142,15 @@ export const responseScript = String.raw`
     if (r.cameraOperator) section.append(paragraph("Camera operator: " + r.cameraOperator));
     if (r.comment) section.append(paragraph(r.comment));
     if (r.recordingTerms) section.append(node("h3", "What happens with your answer"), paragraph(r.recordingTerms));
-    // A yes ends with the first request about it. The one for the private answer ends every use of it.
-    const ended = new Set(data.withdrawals.map(entry => entry.choice));
-    const over = ended.has("private_intake");
-    const allowed = over ? [] : r.choices.filter(choice => !ended.has(choice.id));
+    const { over, allowed } = standing(data);
     if (allowed.length) {
       section.append(node("h3", "Publication uses you allow"), ...uses(allowed));
     } else if (r.outcome === "returned" || r.outcome === "confirmed") {
       section.append(node("p", r.choices.length ? "You allow no use any more." : "You granted no publication permission."));
     }
     for (const entry of data.withdrawals) {
-      const about = entry.choice === "private_intake" ? "everything" : r.choices.find(choice => choice.id === entry.choice)?.scope.channel || entry.choice;
+      const use = r.choices.find(choice => choice.id === entry.choice);
+      const about = entry.choice === "private_intake" ? "everything" : use ? called(use, r.choices) : entry.choice;
       const back = entry.request.type === "withdraw";
       section.append(node("h3", (back ? "Taken back: " : "Change asked for: ") + about), paragraph(new Date(entry.created_at).toLocaleString() +
         ". It counts from this moment, and nobody has to agree." + (back ? "" : " This use has ended until you say yes to new terms.") +
@@ -164,8 +162,8 @@ export const responseScript = String.raw`
   function withdraw(data, allowed) {
     const fields = node("fieldset");
     fields.append(node("legend", "Take back or change what you allowed"));
-    const terms = allowed.map(choice => [choice.id, "Only this use: " + choice.scope.channel]);
-    if (data.response.outcome === "returned") terms.unshift(["private_intake", "Everything I sent, and every use of it"]);
+    const terms = allowed.map(choice => [choice.id, "Only this use: " + called(choice, allowed)]);
+    if (data.response.outcome === "returned") terms.unshift(["private_intake", "Everything I sent, in every use"]);
     const choice = options(terms);
     const type = options([["withdraw", "Take it back"], ["narrow", "Allow less than before"]]);
     const note = node("textarea");

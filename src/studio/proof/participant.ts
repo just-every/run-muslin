@@ -101,9 +101,10 @@ async function getOriginal(db: Db, binding: D1Database, link: LinkRow) {
   return readOriginal(binding, unpack<Original>(answer.original))
 }
 
-/** `company` names whose page it is: a customer knows the company, not this product.
+/** `company` names whose page it is: a customer knows the company, not this product. Before the owner saved a name the
+ *  page names nobody until the private request is open, and then the person who wrote.
  *  `withdrawn` runs once a withdrawal is on record. The customer's answer never depends on it. */
-export async function participant(request: Request, db: D1Database, origin: string, company: () => Promise<string>, withdrawn?: () => unknown): Promise<Response | null> {
+export async function participant(request: Request, db: D1Database, origin: string, company: () => Promise<string | undefined>, withdrawn?: () => unknown): Promise<Response | null> {
   const url = new URL(request.url)
   if (!url.pathname.startsWith("/contribute/")) return null
   try {

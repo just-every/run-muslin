@@ -50,14 +50,19 @@ function inspect(row,refresh){
   const status=await call('proof.request.status',{requestId})
   const {response}=await call('proof.response.read',{requestId})
   const list=area()
-  list.append(el('h3',row.name+' · '+status.state))
-  for(const w of status.withdrawals)list.append(el('strong',w.request.type+' · '+w.choice+' · '+w.request.note))
+  const everything=status.withdrawals.find(w=>w.choice==='private_intake')
+  list.append(el('h3',row.name+' · '+(everything?'everything taken back':status.state)))
+  for(const w of status.withdrawals){
+   const term=response?.choices.find(term=>term.id===w.choice)
+   list.append(el('strong',(w.request.type==='narrow'?'Asked to allow less: ':'Took back: ')+(w.choice==='private_intake'?'everything':term?.scope.channel??w.choice)+' · '+new Date(w.created_at).toLocaleString()))
+   if(w.request.note)list.append(el('p',w.request.note))
+  }
   if(response){
    list.append(el('p',response.originalText||response.comment),el('p',response.receiptId,'sub'))
    for(const term of response.choices){
-    list.append(el('p',term.language))
-    if(response.outcome!=='returned'||!term.scope.edits.includes('verbatim')||
-     status.withdrawals.some(change=>[term.id,'private_intake'].includes(change.choice)))continue
+    const ended=everything??status.withdrawals.find(w=>w.choice===term.id)
+    list.append(el('p',(ended?'No longer allowed: ':'')+term.language))
+    if(response.outcome!=='returned'||!term.scope.edits.includes('verbatim')||ended)continue
     for(const medium of ['text','recording']){
      if(medium==='text'?!response.originalText:!response.original)continue
      const use=button('Prepare '+medium+' for '+term.scope.channel,async()=>{

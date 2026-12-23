@@ -287,4 +287,36 @@ test('where no mail is set up, agents and the owner\'s screen say so and show wh
   await tab.getByRole('heading', { name: 'Placements', exact: true }).waitFor()
   assert.equal(await open.locator('*').count(), 0)
   assert.equal((await f.request(page.url)).status, 410)
+
+  // Her request shows what she once allowed as ended, never as if it still stood.
+  await tab.goto(`${origin}/app?view=stories`)
+  await tab.getByRole('button', { name: 'Inspect request' }).click()
+  await tab.getByRole('heading', { name: 'Nadia Example · everything taken back' }).waitFor()
+  const request = await tab.locator('dialog[open]').innerText()
+  for (const channel of ['website', 'organic']) assert.ok(request.includes(`No longer allowed: You may use this on ${channel}.`), request)
+  assert.ok(request.includes('Took back: everything'))
+})
+
+test('a person who opens a closed link reads a sentence, also once the customer was erased', async t => {
+  const f = await studio(t)
+  const nadia = await f.customer('nadia')
+  const page = await site(f)(await nadia.cut('website'))
+  const post = await f.tool('placement.record', { cutId: await nadia.cut('organic'), destination: 'Bluesky', controller: 'Social desk',
+    url: 'https://bsky.app/profile/tidewater/post/abc', href: 'https://tidewater.com/planner' })
+  await nadia.withdraw('private_intake')
+  const read = async (path, words) => {
+    const answer = await f.request(path, { redirect: 'manual', headers: { Accept: 'text/html' } })
+    assert.equal(answer.status, 410)
+    assert.match(await answer.text(), words)
+  }
+  const both = async () => {
+    await read(page.url, /This link is no longer in use.*What was here has been taken down/)
+    await read(post.visitUrl, /This link is no longer in use.*The picture you pressed has been taken down/)
+  }
+  await both()
+  // Her picture and words go at once. The post stays recorded until somebody says that it is down.
+  assert.equal((await f.native('proof.erase', { requestId: nadia.requestId })).erased, false)
+  await both()
+  // A page that shows the picture gets no page in its place.
+  assert.equal((await (await f.request(page.url)).json()).error, 'Unavailable')
 })

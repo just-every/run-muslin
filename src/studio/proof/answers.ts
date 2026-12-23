@@ -103,22 +103,22 @@ export async function submitAnswer(
   const input = object(value, "Response")
   const spec = unpack<Specification>(request.specification)
   const originalText = text(input.text, "Contribution text", 18_000, true)
-  const returned = !review && input.outcome === "returned"
-  const name = participantName(input, spec, [
-    ...returned && !file && !originalText.trim() ? ["Write your answer or add a recording."] : [],
-    ...returned && !flag(input.recordingAccepted, "Private intake consent")
-      ? ["Tick “I agree to this” under “What happens with your answer”."] : [],
-  ])
   const outcome = review
     ? oneOf(input.outcome, ["confirmed", "declined", "changes_requested"], "Review decision")
     : oneOf(input.outcome, ["returned", "declined"], "Contribution decision")
   const offered = review ? unpack<Choice[]>(review.terms) : spec.choices
   const grants = selected(input.choices ?? [], offered)
+  const comment = text(input.comment, "Response note", 2_000, true)
+  const name = participantName(input, spec, [
+    ...outcome === "returned" && !file && !originalText.trim() ? ["Write your answer or add a recording."] : [],
+    ...outcome === "returned" && !flag(input.recordingAccepted, "Private intake consent")
+      ? ["Tick “I agree to this” under “What happens with your answer”."] : [],
+    ...outcome === "confirmed" && offered.length && !grants.length
+      ? ["Select the proposed terms you confirm or choose to decline."] : [],
+    ...outcome === "changes_requested" && !comment.trim() ? ["Describe the change you want to request."] : [],
+  ])
   if (outcome !== "returned" && outcome !== "confirmed" && grants.length) {
     return invalid("Select terms only when returning or confirming a contribution.")
-  }
-  if (outcome === "confirmed" && offered.length > 0 && grants.length === 0) {
-    return invalid("Select the proposed terms you confirm or choose to decline.")
   }
   if (outcome !== "returned" && file) return invalid("A recording belongs on a returned contribution.")
   const cameraOperator = text(input.cameraOperator, "Camera operator", 200, true)
@@ -127,8 +127,6 @@ export async function submitAnswer(
   if (cameraOperator && !upload?.info.type.startsWith("video/")) {
     return invalid("A camera operator applies to a video contribution.")
   }
-  const comment = text(input.comment, "Response note", 2_000, true)
-  if (outcome === "changes_requested" && !comment.trim()) return invalid("Describe the change you want to request.")
   const evidence: AnswerEvidence = {
     participant: spec.participant.name,
     actor: { method: "scoped_link_self_attestation", name },
@@ -183,7 +181,9 @@ export async function requestWithdrawal(db: Db, request: RequestRow, link: LinkR
   if (!evidence.choices.some(option => option.id === choice) &&
       !(choice === "private_intake" && answer.outcome === "returned")) return missing()
   const type = oneOf(input.type, ["narrow", "withdraw"], "Withdrawal action")
-  const note = text(input.note, "Requested change", 2_000, type === "withdraw")
+  const written = text(input.note, "Requested change", 2_000, true)
+  if (type === "narrow" && !written.trim()) return invalid("Write what you still allow, so that they can ask you for that.")
+  const note = type === "narrow" ? written.trim() : written
   const details = json({ type, note })
   await db.prepare(`INSERT INTO proof_withdrawals (id, answer_id, link_id, client_key, choice, request, actor, created_at)
     SELECT ?, ?, l.id, ?, ?, ?, ?, ? FROM proof_links l

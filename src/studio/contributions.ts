@@ -4,7 +4,7 @@ import {active,paused} from './admission.ts'
 import {agentAdmission} from './agent/native.ts'
 import {importedNo,leaveOut,refuseAfterNo,saidStop,wasErased} from './import-consent.ts'
 import {requestsByContact,requestsOfOthers} from './imported.ts'
-import {publisher} from './viewer.ts'
+import {companyName} from './viewer.ts'
 import type {Use} from './rights/index.ts'
 import {neverLeft,outgoing} from './outgoing.ts'
 import {MailValidationError} from '../modules/mail/index.mjs'
@@ -14,10 +14,10 @@ import {Refusal,Store,type Input} from './store.ts'
 
 // The participant reads who is asking: the company, or the person before it has a name. Never an account ID.
 async function requester(store:Store,env:Bindings){
- const name=await publisher(env)
- if(name!==identity.product)return name
+ const name=await companyName(env)
+ if(name)return name
  const person=await store.db.prepare('SELECT display_name AS name FROM oa_operators WHERE id=?').bind(store.actor).first<{name:string}>()
- return person?.name.trim()||name
+ return person?.name.trim()||identity.product
 }
 
 /** What the imported records say this person already answered. An agent does not ask somebody again who said no. */

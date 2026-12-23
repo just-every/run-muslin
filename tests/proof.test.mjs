@@ -207,6 +207,9 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   // A customer knows the company, not this product.
   assert.ok(html.includes("<header>Thread &#38; Needle</header>") && !html.includes("Muslin"))
   assert.ok(html.includes("Thread &#38; Needle sent you this private link."))
+  // Until the company has a name the page does not claim that the product wrote.
+  const unnamed = await (await participant(new Request(packet.url), db, origin, async () => undefined)).text()
+  assert.ok(unnamed.includes("A question for you") && unnamed.includes("see who asks") && !/Muslin|undefined/.test(unnamed.split("<script")[0]))
   assert.equal((await operate("proof.request.status", base)).state, "sent")
   const firstView = await success(await capability(packet.url, "view"))
   assert.equal(firstView.participant, participantName)
@@ -461,6 +464,12 @@ test("quotes retain omissions, stories keep grounded claims, and confirmation be
   const reviewData = await success(await capability(review.packet.url, "view"))
   assert.equal(reviewData.review.material.sections.length, 3)
   assert.ok(!JSON.stringify(reviewData).includes("73%"))
+  // A review names all that is missing at once, as the first answer does.
+  for (const [outcome, missing] of [["confirmed", /full name.*Select the proposed terms/], ["changes_requested", /full name.*Describe the change/]]) {
+    const refused = await capability(review.packet.url, "answer", { name: "", outcome, choices: [], comment: "" })
+    assert.equal(refused.status, 400)
+    assert.match((await refused.json()).message, missing)
+  }
   const decision = await success(await capability(review.packet.url, "answer", {
     name: participantName, outcome: "confirmed", choices: ["site"],
   }))

@@ -1,5 +1,5 @@
 import {generationSpend} from './generation/spend.ts'
-import {publisher,requireManagedScope,viewer} from './viewer.ts'
+import {companyName,publisher,requireManagedScope,viewer} from './viewer.ts'
 import {saveSequence,publishSequence,tourResponse} from './tours.ts'
 import {operatorAuth,runtimeBindings,type Bindings} from '../auth.server'
 import {Store,json,Refusal,field,type Input} from './store.ts'
@@ -7,6 +7,7 @@ import {run,placeForUse,studioView} from './actions.ts'
 import type {Use} from './rights/index.ts'
 import {privateStudioSource} from './permissions.ts'
 import {current,follow,share,renderJob} from './cuts.ts'
+import {closed} from './closed.ts'
 import {admit} from './admission.ts'
 import {handoff} from './handoff.ts'
 import {observedTake,observedRender} from './runner-receipt.ts'
@@ -95,7 +96,7 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
   if(shared&&!shared[2]&&['GET','HEAD'].includes(request.method))return await share(new Store(env.DB,'public'),shared[1],await viewer(env,request),request)
   if(path.startsWith('/contribute/')){
    if(new URL(request.url).origin!==env.AUTH_ORIGIN)return json({error:'Invalid participant origin'},403)
-   return await participant(request,env.DB,env.AUTH_ORIGIN,()=>publisher(env),()=>{
+   return await participant(request,env.DB,env.AUTH_ORIGIN,()=>companyName(env),()=>{
     const work=tellOwner(env).catch(error=>console.error('A withdrawal is recorded and its mail to the owner is not sent yet',error))
     return later?later(work):work
    })
@@ -141,13 +142,14 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
   return response instanceof Response?response:json(response)
  }catch(error){
   if(path.startsWith('/permission/'))return json({available:false},410)
+  // A link that is over says so for good, also once an erasure took what it showed.
+  if((shared||tour)&&(error instanceof Refusal||error instanceof LibraryError&&error.code==='asset_not_found'))
+   return request.headers.get('Accept')?.includes('text/html')?closed(shared?.[2]?'The picture you pressed':'What was here'):json({error:'Unavailable'},410)
   if(error instanceof DeliveryError&&['conflict','removal_started','in_flight'].includes(error.code))return json({error:error.message,code:error.code},409)
   if(error instanceof LibraryError||error instanceof CardError||error instanceof DeliveryError||error instanceof MoveError)return json({error:error.message,code:error.code},422)
   if(error instanceof ProofError)return json({error:error.message,code:error.code},error.status)
-  // A person pressed a picture whose use has ended. Every closed link reads the same, so it tells nothing about whose words they were.
-  if(shared?.[2]&&error instanceof Refusal&&request.headers.get('Accept')?.includes('text/html'))return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Link closed</title><style>body{font:1.1rem/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.25rem}</style><h1>This link is no longer in use</h1><p>The picture you pressed has been taken down. Go back to the page you came from, or write to whoever sent it to you.</p></html>`,{status:410,headers:privateFile(new ArrayBuffer(0),'text/html; charset=utf-8').headers})
-  // A page that is over says so for good. A fault here says nothing about the page.
-  if(shared||tour)return error instanceof Refusal?json({error:'Unavailable'},410):json({error:'This page cannot be shown right now. Try again later.'},503)
+  // A fault here says nothing about the page.
+  if(shared||tour)return json({error:'This page cannot be shown right now. Try again later.'},503)
   if(error instanceof Refusal)return json({error:error.message},error.status)
   if(error instanceof SyntaxError)return json({error:'Invalid JSON'},400)
   return json({error:'Could not complete this operation.'},500)

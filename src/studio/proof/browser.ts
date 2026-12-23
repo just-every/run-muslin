@@ -24,7 +24,9 @@ export const browser = String.raw`(() => {
   };
   const label = (name, control) => {
     const element = node("label", name);
-    element.append(control);
+    // A box stands before its words, with the room the style leaves between them.
+    if (control.type === "checkbox") element.prepend(control);
+    else element.append(control);
     return element;
   };
   const card = title => {
@@ -95,6 +97,19 @@ export const browser = String.raw`(() => {
       ...options.map((option, i) => term(controls ? label(option.scope.channel, controls[i]) : node("h3", option.scope.channel),
         option.language, lists[i].filter(([field]) => !shared.has(field)))),
     ];
+  }
+  // A yes ends with the first request about it. The one for the private answer ends every use of it.
+  function standing(data) {
+    const ended = new Set(data.withdrawals.map(entry => entry.choice)), over = ended.has("private_intake");
+    return { over, allowed: over ? [] : data.response.choices.filter(choice => !ended.has(choice.id)) };
+  }
+  // Two uses on one channel differ in something. Name the first condition that the other does not share.
+  function called(option, options) {
+    const others = options.filter(other => other !== option && other.scope.channel === option.scope.channel);
+    if (!others.length) return option.scope.channel;
+    const own = conditions(option.scope).find(([field, value]) => others.every(other =>
+      !conditions(other.scope).some(entry => entry[0] === field && entry[1] === value)));
+    return option.scope.channel + ", " + (!own ? option.language : own[0] === "Where" ? option.scope.territory : own[1]);
   }
   const clips = new Set();
   function clearPreviews() {
@@ -171,9 +186,11 @@ ${recorderScript}
       briefing.append(node("p", "You can decline. A positive response is never required.", "detail"));
     }
     const by = new Date(data.expiresAt).toLocaleString();
+    const left = data.response && standing(data);
     briefing.append(node("p", !data.response ? "Answer by " + by + "." + (data.review && !data.choices.length ? ""
       : " Keep this link. You can send one answer, and later take back what you allowed on the same page.")
-      : data.response.outcome === "returned" || data.response.choices.length ? "Your answer cannot be changed here. To say it differently, write to " + data.requester + ". Keep this link: with it you can take back what you allowed."
+      : data.response.outcome === "returned" || data.response.choices.length ? "Your answer cannot be changed here. To say it differently, write to " + data.requester + ". Keep this link: with it you can "
+        + (!left.over && (data.response.outcome === "returned" || left.allowed.length) ? "take back what you allowed." : "read this receipt again.")
         : "Link expires " + by + ".", "detail"));
     grid.append(briefing, data.response ? readback(data) : compose(data));
     content.replaceChildren(grid);

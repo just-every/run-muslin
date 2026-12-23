@@ -46,22 +46,23 @@ dt{font-weight:650}dd{margin:0;overflow-wrap:anywhere}
 @media(min-width:48rem){.grid{grid-template-columns:minmax(14rem,1fr) minmax(0,1.75fr)}}
 `
 
-export function contributionPage(nonce: string, company: string): string {
-  const name = company.replace(/[<>&"']/g, c => "&#" + c.charCodeAt(0) + ";")
+export function contributionPage(nonce: string, company?: string): string {
+  const name = company?.replace(/[<>&"']/g, c => "&#" + c.charCodeAt(0) + ";")
+  const title = name ? "A question from " + name : "A question for you"
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>A question from ${name}</title>
+<title>${title}</title>
 <style nonce="${nonce}">${css}</style>
 </head>
 <body>
-<header>${name}</header>
+<header>${name ?? ""}</header>
 <main>
   <div class="hero">
-    <h1 id="title">A question from ${name}</h1>
-    <p id="intro">${name} sent you this private link. Open it to read the question and answer it, or to see what you answered and take it back.</p>
+    <h1 id="title">${title}</h1>
+    <p id="intro">${name ? name + " sent you this private link." : "This private link was sent to you."} Open it to ${name ? "" : "see who asks, "}read the question and answer it, or to see what you answered and take it back.</p>
     <button id="open" type="button">Open private request</button>
   </div>
   <output id="status" role="status" aria-live="polite"></output>

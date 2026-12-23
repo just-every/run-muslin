@@ -10,8 +10,13 @@ export type Viewer = {
   editor: boolean
 }
 
+/** The name the owner saved for the company, if there is one. */
+export async function companyName(env: Bindings) {
+  return (await company(env).publicBrand()).displayName
+}
+
 export async function publisher(env: Bindings) {
-  return (await company(env).publicBrand()).displayName ?? branding.name
+  return await companyName(env) ?? branding.name
 }
 
 export async function viewer(env: Bindings, request: Request): Promise<Viewer> {
