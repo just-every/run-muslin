@@ -58,10 +58,18 @@ export async function checkSavedReceipt(store: Store, action: string, agent: str
 // returns structured content. Never modify the evidence used for native checks.
 const privateField = /^(token|keyMaterial|secret|privateKey|base64|bytesBase64|bearerToken|invitationUrl|objectKey|packet|contact|filmingNotes|comments?|notes?)$/i
 
+// The key in a participant's link opens their private page. A customer can paste one into their own words, so
+// the rest of the text stays, and at the same length: a quote is cut by its position in the original.
+const participantLink = /(?:https?:\/\/[^\s"'<>/]{1,255})?\/contribute\/[^\s"'<>]+/gi
+function withoutLinks(text: string) {
+  const left = text.replace(participantLink, link => '[private link]'.padEnd(link.length, '·').slice(0, link.length))
+  return left !== text && !text.replace(participantLink, '').trim() ? undefined : left
+}
+
 export function safeResult(value: unknown, requests = new Set<string>()): unknown {
   const permitted = (ref: unknown) => isRecord(ref) && typeof ref.requestId === 'string' && requests.has(ref.requestId)
   function project(row: unknown): unknown {
-    if (typeof row === 'string' && row.includes('/contribute/')) return undefined
+    if (typeof row === 'string') return row.includes('/contribute/') ? withoutLinks(row) : row
     if (Array.isArray(row)) return row.map(project)
     if (!isRecord(row)) return row
     const manifest = row.schema === 'muslin.handoff.v1'
