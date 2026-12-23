@@ -4,9 +4,11 @@ Choose **Cuts** and open a version. The selector below the title lists related v
 
 ## Make a channel asset
 
-Muslin makes a PNG from a permitted company PNG or JPEG: your brand, a headline, the whole picture and a call to action. Shapes are landscape (1920×1080), square (1080×1080) and portrait (1080×1920), one at a time. Choose **Versions → Create version**. Enter the brand, product, headline, call to action, claim source and accessible description. Choose a shape and channel, then review the use before rendering.
+Muslin makes a PNG from a permitted company PNG or JPEG: your brand, a headline, the whole picture and a call to action. Shapes are landscape (1920×1080), square (1080×1080) and portrait (1080×1920). Choose **Versions → Create version**. Enter the brand, product, headline, call to action, claim source and accessible description. All three shapes are ticked: take away the ones you don’t want. Choose the channel, review the use once and press **Make pictures**. Each shape becomes a version of its own.
 
-**Edit as new version** carries the selected image’s message into a new draft. Check the scope again. **Brief** opens its saved claim evidence. For video edits, use the [timeline renderer](https://github.com/just-every/run-muslin/blob/main/scripts/render/README.md).
+If a headline is too long for one shape, Muslin names the shape and about how many characters have room. The finished shapes stay. Shorten the headline and press **Make pictures** again: only the missing shape is made.
+
+**Edit as new version** carries the selected image’s message into a new draft, with its own shape ticked. **All three shapes** ticks the rest. Check the scope again. **Brief** opens its saved claim evidence. For video edits, use the [timeline renderer](https://github.com/just-every/run-muslin/blob/main/scripts/render/README.md).
 
 ## Build a walkthrough
 

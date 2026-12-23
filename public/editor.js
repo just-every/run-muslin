@@ -1,4 +1,5 @@
-import {el,button,cutDialog} from './forms.js'
+import {el,button} from './forms.js'
+import {cutDialog} from './create-version.js'
 import {box,go,menu,status,count} from './controls.js'
 import {showUses,format,cutLabel} from './placements.js'
 import {tour} from './production.js'

@@ -12,7 +12,7 @@ export function guide(form,subject,steps,make,button){
   starts=steps.map(([,name],i)=>{const at=controls.findIndex(input=>input.name===name);return at<0&&starts?starts[i]:at})
  }
  read()
- const said=input=>input.type==='checkbox'?input.checked?'Yes':'No':input.tagName==='SELECT'?input.selectedOptions[0].text:input.value
+ const said=input=>input.type==='checkbox'?input.disabled?'Finished':input.checked?'Yes':'No':input.tagName==='SELECT'?input.selectedOptions[0].text:input.value
  const group=i=>starts.findLastIndex(start=>start<=i)
  const last=steps.length
  let current=0

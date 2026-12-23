@@ -4,7 +4,8 @@ import { encodePng } from './png.ts';
 import { Raster, type RGB } from './raster.ts';
 import { decodeSource } from './source.ts';
 import { CardError, checkedColour, checkedCrop, type Card } from './types.ts';
-import { drawText, planText } from './typography.ts';
+import { planFor } from './fit.ts';
+import { drawText } from './typography.ts';
 import type { CardOriginal, CardScene } from './scene.ts';
 
 export { getCardLayout, type Box, type CardLayout } from './layout.ts';
@@ -33,10 +34,10 @@ export async function renderCard(input: Card): Promise<Uint8Array> {
   const crop = checkedCrop(input.crop);
   const hex = checkedColour(input.colour);
   const colour: RGB = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16)) as [number, number, number];
-  const brand = planText('brand', input.brand, layout.brand);
-  const hook = planText('hook', input.hook, layout.hook);
-  const cta = planText('cta', input.cta, { ...layout.cta, width: layout.cta.width - 56, height: layout.cta.height - 20 });
-  const disclosure = planText('disclosure', input.disclosure, layout.disclosure);
+  const brand = planFor(input.format, 'the brand name', 'brand', input.brand, layout.brand);
+  const hook = planFor(input.format, 'the headline', 'hook', input.hook, layout.hook);
+  const cta = planFor(input.format, 'the call to action', 'cta', input.cta, { ...layout.cta, width: layout.cta.width - 56, height: layout.cta.height - 20 });
+  const disclosure = planFor(input.format, 'the disclosure and credit in the permission', 'disclosure', input.disclosure, layout.disclosure);
   const image = await decodeSource(input.image, input.mime);
 
   const raster = new Raster(layout.width, layout.height, paper);

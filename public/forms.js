@@ -23,6 +23,7 @@ const form=modal.querySelector('form'),fields=form.querySelector('.fields'),subm
 form.querySelector('.close').onclick=()=>modal.close()
 function inputs(fields,definitions){
  for(const [key,label,initial='',type='text',optional=false] of definitions){
+  if(type instanceof Element){fields.append(type);continue}
   const wrap=el('label',label+(optional?' (optional)':''))
   const input=el(Array.isArray(type)?'select':type==='textarea'?'textarea':'input')
   if(input.tagName==='SELECT')for(const item of type)input.add(new Option(item,item))
@@ -117,19 +118,4 @@ export function grantDialog({id:assetId,name},refresh){
   await call('rights.record_evidence',{assetId,...input})
   await refresh(assetId)
  },{subject:name,steps:[['Evidence','holder'],['Allowed use','channels'],['Limits and credit','placements']]})
-}
-export function cutDialog({id:assetId,name},grant,refresh,brief,cut){
- const one=key=>grant[key].find(v=>v!=='*')||''
- ask('Create a channel asset',[
-  ['brand','Brand',brief?.brand||one('publishers')],['product','Product',brief?.product],['colour','Brand colour',brief?.colour||'#691948','color'],
-  ['hook','Headline',cut?.hook||brief?.hook],['cta','Call to action',brief?.cta],['claimEvidence','Claim source',brief?.claimEvidence,'textarea'],
-  ['alt','Accessible description',cut?.alt],['format','Shape',cut?.format||'landscape',['landscape','square','portrait']],
-  ['channel','Channel',cut?.use.channel||one('channels'),[...new Set([...grant.channels.filter(v=>v!=='*'),...channels])]],
-  ['publisher','Publisher',one('publishers')],['purpose','Purpose',one('purposes')],['territory','Territory',one('territories')],['audience','Audience',one('audiences')]
- ],'Render PNG',async values=>{
-  await call('rights.check',{...values,assetId}).then(result=>{if(!result.allowed)throw Error(result.reasons.join(' · '))})
-  const saved=await call('brief.save',values)
-  const made=await call('variant.make',{...values,assetId,briefId:saved.id})
-  await refresh(assetId,made.id,'edit')
- },{subject:name,steps:[['Creative','brand'],['Claim and format','claimEvidence'],['Allowed use','publisher']]})
 }
