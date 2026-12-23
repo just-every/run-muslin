@@ -253,11 +253,11 @@ test('a store of the published version keeps its people, requests and Business g
   const f = await fixture(t, [], published)
   await f.upgradeSchema(undefined, '0039')
   // The published tools answer without the notice this fixture looks for, so the owner makes the picture in the studio.
-  const { original } = await swatch(f.native)
+  const { original } = await swatch(f.native), { original: other } = await swatch(f.native, {}, 60)
   const policy = autonomousPolicy()
   policy.rules.push({ id: 'live', class: 'live', do: 'approval', approver: ['role:owner'], wait: 'P30D' })
   const issue = await f.pair(policy, published), business = () => issue('studio:read studio:delivery')
-  const ask = async key => call(f, await business(), 'placement.publish', { payload: { cutId: original.id, destination: key, controller: 'Web desk' }, idempotency_key: key })
+  const ask = async key => call(f, await business(), 'placement.publish', { payload: { cutId: (key === 'later' ? other : original).id, destination: key, controller: 'Web desk' }, idempotency_key: key })
   const waiting = async key => (await ask(key)).result._meta['com.runeditrun/error'].approval.id
   const [before, later] = [await waiting('before'), await waiting('later')]
   const people = async () => (await f.storage().prepare('SELECT id,email,role,status,version FROM oa_operators ORDER BY id').all()).results
@@ -270,9 +270,16 @@ test('a store of the published version keeps its people, requests and Business g
   // A session from before the update does not say who made it, so it reads on and signs in once more to decide.
   const older = hands(f, await f.sessionFor('owner-native', true))
   assert.equal((await older.answer(before)).code, 'person_proof_required')
-  assert.equal((await owner.answer(before)).approval.state, 'executed')
-  assert.ok((await ask('before')).result.structuredContent.url)
-  assert.equal(code(await ask('after')), 'approval_required')
+  // Its page says more now than when the agent asked. A yes stands for what a person read, so the request ends and nothing goes out.
+  const { approval } = await owner.answer(before)
+  assert.deepEqual([approval.state, approval.code, approval.changed], ['refused', 'approval_evidence_changed', ['the details']])
+  assert.equal(code(await ask('before')), 'approval_evidence_changed')
+  const pages = async () => (await f.storage().prepare("SELECT count(*) AS n FROM studio_records WHERE kind='placement'").first()).n
+  assert.equal(await pages(), 0)
+  // The agent asks again, the owner reads the whole page, and the yes carries it out.
+  assert.equal((await owner.answer(await waiting('after'))).approval.state, 'executed')
+  assert.ok((await ask('after')).result.structuredContent.url)
+  assert.equal(await pages(), 1)
   const key = await owner.make('work')
   assert.equal((await read(f, key.token, 'asset.search')).status, 200)
 
