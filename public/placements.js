@@ -60,7 +60,8 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh){
    info.append(name)
    if(version)info.append(go('Open cut','edit',{id:version.use.assetIds[0]},version))
   }
-  const status=p.status[0].toUpperCase()+p.status.slice(1)
+  // A working link says nothing about the page that should show it.
+  const status=p.status==='available'?'Link works':p.status[0].toUpperCase()+p.status.slice(1)
   row.append(info,el('span',status,'pill'+(['available','delivered','recorded'].includes(p.status)?'':' blocked')))
   for(const reason of p.reasons)row.append(el('p',reason,'sub'))
   if(p.removal)row.append(el('p','Removal · '+p.removal,'sub'))

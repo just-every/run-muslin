@@ -46,7 +46,7 @@ export function recording(){
 
 export function placements(){
  const rows=[
-  ['LinkedIn post','Marketing · organic','Move a whole day at once · <span>Cut 7dc02ffd</span>','Available'],
+  ['LinkedIn post','Marketing · organic','Move a whole day at once · <span>Cut 7dc02ffd</span>','Link works'],
   ['Reels ad','Ad agency · paid','Move a whole day at once · <span>Cut d775162a</span>','Recorded'],
   ['Partner page','Partner team · website','Customer contribution','Removal required'],
  ]
@@ -58,7 +58,7 @@ export function placements(){
   <div class="ledger">
    <div class="stamp">On<br>record</div>
    <p>Invented example</p>
-   <details open><summary><span>fernway.com homepage</span><b>Available</b></summary>
+   <details open><summary><span>fernway.com homepage</span><b>Link works</b></summary>
     <div class="trace"><span>Fernway Web Desk · website</span>
      <strong>Bulk reschedule</strong>
      <span>Cut 77031c4e · website · landscape</span>

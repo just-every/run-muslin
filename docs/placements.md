@@ -8,7 +8,7 @@ Find the destination. The line below it names the recipient or custodian and the
 
 ## Read the status
 
-- **Available** means the managed link is active. **View link** still checks who can open it.
+- **Link works** means the managed link is active. It does not say that your page shows it already. **View link** still checks who can open it.
 - **Delivered** means a file was handed over from Muslin, or a copy was logged with its web address. Inspect the receipt where present.
 - **Recorded** means you logged a copy that is somewhere else. A log alone cannot confirm a publication.
 - **Blocked** means a managed use is restricted. **Removal required** means an outside copy needs follow-up. **Removal requested** means you asked its custodian and are waiting for their confirmation.
