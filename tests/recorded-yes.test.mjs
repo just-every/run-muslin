@@ -464,9 +464,10 @@ test('an owner who approves the call reads the words and the yes first, and then
   const headers = { Cookie: await f.sessionFor('owner-native') }
   const call = (action, payload, key = action) => f.rpc(auth, 'tools/call', { name: 'muslin.' + action, arguments: { payload, idempotency_key: key } })
   // The mail of 9 December is older than what they took back since, and the owner reads that before they decide.
-  const older = (await call('rights.record_evidence', f.terms(requestId, before), 'before')).result._meta['com.runeditrun/error']
+  const older = (await call('rights.record_evidence', f.terms(requestId, before, { scope: { ...scope, handoffs: ['Partner newsletter/Kim Partner'] } }), 'before')).result._meta['com.runeditrun/error']
   const { approval: { summary: { text } } } = await (await f.request('/agents/api/approvals/' + older.approval.id, { headers })).json()
   assert.match(text, /This yes will not count/)
+  assert.match(text, /Who else may get the file: .*Partner newsletter\/Kim Partner/)
   const { approval: { id } } = (await call('rights.record_evidence', f.terms(requestId, sourceId))).result._meta['com.runeditrun/error']
   const { approval } = await (await f.request('/agents/api/approvals/' + id, { headers })).json()
   assert.equal(approval.summary.target.name, NAME)

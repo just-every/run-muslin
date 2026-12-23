@@ -39,6 +39,7 @@ function recorded(record,row,response,refresh){
  fact('Shown by',scope.publisher===location.origin?scope.publisher+' (this Muslin, which serves the card to your pages)':scope.publisher)
  fact('How',scope.edits.map(edit=>uses[edit]||'only the exact version they confirmed').join(', '))
  fact('To whom and what for',scope.audience+', '+scope.purpose)
+ fact('Who else may get the file',scope.handoffs?.join(', '))
  fact('Named as',scope.attribution)
  fact('Said beside it',scope.disclosure)
  fact('Until',granted?scope.endsAt?until(scope.endsAt):'They take it back':'')
@@ -91,7 +92,7 @@ function inspect(row,refresh){
     const {endsAt}=term.scope,over=endsAt&&Date.parse(endsAt)<=Date.now()
     const ended=over||(everything??status.withdrawals.find(w=>!w.reviewId&&w.choice===term.id))
     list.append(el('p',(ended?'No longer allowed: ':'')+term.language),
-     el('p',where(term.scope.channel)+' · '+(!endsAt?'No end date':over?'Ended by itself. Last day: '+lastDay(endsAt):'Last day: '+lastDay(endsAt)),'sub'))
+     el('p',where(term.scope.channel)+' · '+(!endsAt?'No end date':over?'Ended by itself. Last day: '+lastDay(endsAt):'Last day: '+lastDay(endsAt))+(term.scope.handoffs?' · Who else may get the file: '+term.scope.handoffs.join(', '):''),'sub'))
     if(response.outcome==='returned'&&response.originalText&&!ended){
      const {receiptId}=response,source=async()=>({sourceId:(await call('proof.source.attach',{requestId,receiptId,key:'original-'+receiptId})).sourceId,receiptId})
      list.append(quoteCard({requestId,name:row.name,words:response.originalText,scope:term.scope,source},refresh))

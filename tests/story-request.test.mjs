@@ -44,20 +44,23 @@ async function studio(t, viewport = { width: 1280, height: 900 }) {
 test('one request asks for several uses, each with its own terms and last day', async t => {
   const { tab, field, press, begin, prepared } = await studio(t)
   await begin()
-  await field('What they read').fill('You may show my words on your website.')
-  // The company shows them itself, unless the owner writes somebody else.
-  assert.equal(await field('Shown by').inputValue(), 'Tidewater')
+  // The company shows them itself, unless the owner writes somebody else. Links work for everybody everywhere, so that stands there too.
+  assert.deepEqual([await field('Shown by').inputValue(), await field('To whom').inputValue(), await field('In which countries').inputValue()], ['Tidewater', 'Public', 'Worldwide'])
+  assert.equal(await field('What they read').inputValue(), 'You may show my words on your website.')
   await field('What for').fill('Launch')
-  await field('To whom').fill('Public')
-  await field('In which countries').fill('Worldwide')
   assert.match(await tab.locator('dialog').innerText(), /Without a last day it runs until they take it back/)
   assert.equal(await tab.getByRole('button', { name: /Remove use/ }).count(), 0)
   await shot(tab, 'form-wide')
   await press('Add another use')
-  // What two uses usually share is there already. What they read and the last day are not.
-  assert.deepEqual([await field('Shown by', 1).inputValue(), await field('In which countries', 1).inputValue(), await field('What they read', 1).inputValue()], ['Tidewater', 'Worldwide', ''])
+  // What two uses usually share is there already. The last day is not.
+  assert.deepEqual([await field('Shown by', 1).inputValue(), await field('What for', 1).inputValue(), await field('Last day', 1).inputValue()], ['Tidewater', 'Launch', ''])
+  // What they read follows the place until the owner writes it in their own way.
   await field('Where', 1).selectOption('paid')
+  assert.equal(await field('What they read', 1).inputValue(), 'You may show my words in ads you pay for.')
   await field('What they read', 1).fill('You may show my words in ads.')
+  await field('Where', 1).selectOption('organic')
+  assert.equal(await field('What they read', 1).inputValue(), 'You may show my words in ads.')
+  await field('Where', 1).selectOption('paid')
   await field('You may fit', 1).uncheck()
   await field('You may show short parts', 1).check()
   const last = on(40)
@@ -108,10 +111,12 @@ test('the first of two uses can go, a day that has passed is refused, and eight 
   await field('What they read').fill('First.')
   await press('Add another use')
   await tab.getByRole('button', { name: 'Remove use 1' }).click()
-  assert.equal(await field('What they read').inputValue(), '')
+  assert.equal(await field('What they read').inputValue(), 'You may show my words on your website.')
   await press('Back')
   await press('Continue')
-  for (const [label, value] of [['What they read', 'You may show this.'], ['Shown by', 'Tidewater'], ['What for', 'Launch'], ['To whom', 'Public'], ['In which countries', 'Germany'], ['Last day', on(-2)]]) await field(label).fill(value)
+  for (const [label, value] of [['What they read', 'You may show this.'], ['Shown by', 'Tidewater'], ['What for', 'Launch'], ['In which countries', 'Germany'], ['Last day', on(-2)]]) await field(label).fill(value)
+  // Said while it is written, before anything is prepared.
+  await tab.getByText('No link can be made for “Germany”.').waitFor()
   await press('Review')
   assert.equal(await tab.getByRole('button', { name: 'Prepare private packet' }).isDisabled(), true)
   await tab.getByRole('button', { name: /^Edit Use 1: Last day/ }).click()

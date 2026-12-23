@@ -1,0 +1,100 @@
+import {el,button} from './forms.js'
+import {companyName} from './company-name.js'
+import {after,dayOf,places,when} from './dates.js'
+import {audienceChoice,linkField} from './audience.js'
+import {fileCopies} from './file-copies.js'
+
+const most=8,kept=['publisher','purpose']
+/** What the customer reads and says yes to, until the owner writes it in their own way. */
+const words={website:'You may show my words on your website.',organic:'You may show my words in your posts, for example on social media. Ads are not included.',paid:'You may show my words in ads you pay for.'}
+
+/** The uses one request asks for. The customer ticks each of them alone. `from` are the uses of a request to start from. */
+export function uses(changed,from=[]){
+ const list=el('div','','uses'),cards=[]
+ let made=0
+ const add=button('Add another use',()=>{const card=append(cards.at(-1));changed(card.inputs.channel)})
+ function count(){
+  for(const [i,card] of cards.entries()){card.title.textContent='Use '+(i+1);card.remove.hidden=cards.length===1;card.remove.setAttribute('aria-label','Remove use '+(i+1))}
+  add.hidden=cards.length>=most
+ }
+ function append(before,given){
+  const box=el('fieldset'),title=el('legend'),inputs={},id=++made,scope=given?.scope
+  function field(name,label,input,optional){
+   const wrap=el('label',label)
+   input.name=name+'-'+id
+   input.required=!optional
+   wrap.append(input)
+   inputs[name]=input
+   box.append(wrap)
+   return wrap
+  }
+  const tick=(name,label,on)=>{
+   const input=el('input')
+   input.type='checkbox';input.defaultChecked=on
+   field(name,label,input,true).className='tick'
+  }
+  const channel=el('select'),language=el('textarea')
+  for(const [value,label] of Object.entries(places))channel.add(new Option(label,value))
+  // An agent can have asked for a place that is not in the list.
+  if(scope){if(!Object.hasOwn(places,scope.channel))channel.add(new Option(scope.channel,scope.channel));channel.value=scope.channel}
+  language.value=given?.language??words[channel.value]
+  let proposed=words[channel.value]
+  box.append(title)
+  field('channel','Where',channel)
+  field('language','What they read and say yes to',language)
+  field('publisher','Shown by',el('input'))
+  field('purpose','What for',el('input'))
+  inputs.publisher.value=companyName()
+  for(const name of kept)inputs[name].value=scope?.[name]??before?.inputs[name].value??inputs[name].value
+  const audience=audienceChoice(id,changed,scope?.audience??before?.audience.value()),
+   territory=linkField('territory-'+id,'In which countries','territory',{value:scope?.territory??before?.inputs.territory.value??'Worldwide'})
+  inputs.territory=territory.input
+  box.append(audience.box,territory.box)
+  tick('technical','You may fit their words, for example into a picture or a card',scope?.edits.includes('technical')??true)
+  tick('excerpt','You may show short parts of what they say',scope?.edits.includes('excerpt')??false)
+  const day=el('input')
+  day.type='date';day.min=new Date().toISOString().slice(0,10);day.dataset.empty='No end date'
+  field('lastDay','Last day (optional)',day,true)
+  if(scope?.endsAt)day.value=dayOf(scope.endsAt)
+  const note=el('p','','sub')
+  note.id=day.dataset.note='last-day-'+id
+  day.setAttribute('aria-describedby',note.id)
+  const say=()=>{
+   note.textContent=day.value?'This use closes by itself when that day ends in UTC, the same moment for everybody. Where you are, that is '+when(after(day.value))+'.':'Without a last day it runs until they take it back.'
+  }
+  day.addEventListener('input',say)
+  say()
+  const copies=fileCopies(id,changed,scope?.handoffs)
+  copies.about(channel.value)
+  channel.addEventListener('change',()=>{
+   if(language.value===proposed)language.value=words[channel.value]??''
+   proposed=words[channel.value]
+   copies.about(channel.value)
+  })
+  const remove=button('Remove this use',()=>{
+   const at=cards.indexOf(card)
+   cards.splice(at,1)
+   box.remove()
+   count()
+   changed(cards[Math.min(at,cards.length-1)].inputs.channel)
+  })
+  box.append(note,copies.box,remove)
+  const card={box,title,inputs,remove,audience,copies,scope}
+  cards.push(card)
+  add.before(box)
+  count()
+  return card
+ }
+ list.append(add)
+ if(from.length)for(const use of from)append(undefined,use)
+ else append()
+ const choices=shared=>cards.map(({inputs,audience,copies,scope},i)=>{
+  const said={channel:inputs.channel.value,...Object.fromEntries(kept.map(name=>[name,inputs[name].value])),audience:audience.value(),territory:inputs.territory.value}
+  const same=cards.slice(0,i).filter(card=>card.inputs.channel.value===said.channel).length,handoffs=copies.value()
+  return {id:said.channel+(same?'-'+(same+1):''),language:inputs.language.value,scope:{...said,...shared,
+   // A copied request keeps the two conditions that only an agent can ask for.
+   edits:['verbatim',...['excerpt','technical'].filter(name=>inputs[name].checked),...scope?.edits.includes('exact_confirmation')?['exact_confirmation']:[]],
+   ...scope?.startsAt&&{startsAt:scope.startsAt},...inputs.lastDay.value&&{endsAt:after(inputs.lastDay.value)},...handoffs.length&&{handoffs}}}
+ })
+ return {list,first:cards[0].inputs.channel.name,choices}
+}

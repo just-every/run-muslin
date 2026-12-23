@@ -55,6 +55,6 @@ You are not told about a use the customer already took back. If they allowed it 
 
 ## Account for outside copies
 
-Under **Destinations**, choose **⋯ → Download** for a permitted handoff. Enter the exact destination and recipient covered by the grant. The permission must name them under **Allow copies for destination/recipient pairs**, such as `Partner newsletter/Kim Partner`. A refused download says what the permission lists and [what to add](/docs/rights). Use **Log external copy** to record an existing copy without sending it, with its web address if it has one.
+Under **Destinations**, choose **⋯ → Download** for a permitted handoff. Enter the exact destination and recipient covered by the grant. The permission must name them under **Allow copies for destination/recipient pairs**, such as `Partner newsletter/Kim Partner`. A customer allows it in their answer, if you asked under [**Who else may get the file**](/docs/sources). A refused download says what the permission lists and [what to add](/docs/rights). Use **Log external copy** to record an existing copy without sending it, with its web address if it has one.
 
 Choose **Remove** to disable an available managed link. For an outside copy, ask the named custodian to remove it and choose **Record request** with what you asked and how. The copy stays open as **Removal requested**. Use **Record removal** only with their confirmation. Muslin cannot discover unlogged reposts or recall someone else’s files.
