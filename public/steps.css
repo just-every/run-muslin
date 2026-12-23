@@ -13,6 +13,12 @@ dialog[open]:has(.guided){width:min(920px,96vw);max-width:none;padding:0;overflo
 .guided .fields{grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:20px}
 .guided label{align-content:start}
 .guided label:has(textarea,[name=holder],[name=evidence],[name=hook],[name=cta],[name=question],[name=alt],[name=placements],[name=handoffs]){grid-column:1/-1}
+.shapes{border:1px solid var(--line);border-radius:9px;margin:0;padding:6px 14px 12px;display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center;min-width:0;grid-column:1/-1}
+.shapes legend{font-weight:600;font-size:.94rem;padding:0 6px}
+.shapes label{display:flex;flex-direction:row-reverse;align-items:center;gap:9px;min-height:42px}
+.shapes input{width:20px;height:20px;accent-color:var(--ink)}
+.shapes small{color:#175231}
+.guided .shapes:not(:has(label:not([hidden]))){display:none}
 .guided textarea{min-height:6em}
 .guided .uses{grid-column:1/-1;display:grid;gap:20px;justify-items:start}
 .uses fieldset{width:100%;min-width:0;margin:0;border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}

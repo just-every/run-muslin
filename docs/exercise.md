@@ -16,9 +16,9 @@ To download a finished picture later, also name who gets the file under **Allow 
 
 ## Make two links
 
-1. Open **Versions → Create version**. Enter your brand, product, brand colour, headline and call to action. Use a supported claim, its evidence and an accessible description. Pick **landscape** and **website**, review the scope and choose **Render PNG**.
+1. Open **Versions → Create version**. Enter your brand, product, brand colour, headline and call to action. Use a supported claim, its evidence and an accessible description. Leave only **Landscape** ticked and pick **website**, review the scope and choose **Make pictures**.
 2. Under **Destinations**, choose **⋯ → Share link**. Name the destination, and who looks after it under **Recipient or custodian**. The studio then shows **Where it went**. Open **View link** there while signed in. With **Studio editors** as audience, nobody else can open it.
-3. Return to **Versions**. Make a **square** for **organic**, give it a different headline, then share it to a second destination. Check both links.
+3. Return to **Versions**. Make only a **Square** for **organic**, give it a different headline, then share it to a second destination. Check both links.
 
 ## Restrict one use
 

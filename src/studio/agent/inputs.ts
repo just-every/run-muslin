@@ -39,7 +39,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
       assetId: text('Original from asset.ingest or asset.search.'),
       briefId: optional(text('Brief from brief.save. Its audience, colour and call to action are used.')),
       ...use,
-      format: text('landscape (1920×1080), square (1080×1080) or portrait (1080×1920).'),
+      format: text('landscape (1920×1080), square (1080×1080) or portrait (1080×1920). One call makes one shape, so call three times for all of them. text_overflow names the shape and about how many characters have room.'),
       alt: optional(text('Description for people who cannot see the image, up to 1000 characters.')),
       hook: optional(text('Headline for this version, up to 108 characters. Defaults to the brief\'s hook.')),
       crop,
