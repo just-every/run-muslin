@@ -50,7 +50,7 @@ async function show(place,{requestId,linkId},refresh){
  for(const mail of letter.sent)place.append(el('p',left[mail.state]+' · '+when(mail.at)+(mail.state==='not_sent'&&mail.evidence?'. '+mail.evidence:''),mail.state==='sent'?'done':'sub'))
  // What left cannot be cancelled any more.
  if(letter.sent.some(mail=>mail.state!=='not_sent'))area().querySelector('.cancel')?.remove()
- if(letter.anew)place.append(el('p','This request was written under another name.'),replace('Write it as '+letter.anew,letter,refresh))
+ if(letter.anew)place.append(el('p','This request was written under another name. Writing it anew makes a new link. If you gave somebody the old one yourself, it stops working. Give them the new one.'),replace('Write it as '+letter.anew,letter,refresh))
  if(stop){
   place.append(el('p',stop.says+(stop.until?' From '+when(stop.until)+'.':'')))
   if(stop.code==='unclear')place.append(settle(letter,refresh))
@@ -84,14 +84,18 @@ async function show(place,{requestId,linkId},refresh){
 
 /** A request as the owner passes it on: the link to copy, and the mail that carries it where a mail service is set up. */
 export async function showPacket(result,refresh,answered=false){
- const {packet,expiresAt,saidNo,possibleNo}=result
- const warning=saidNo?'This person said no before, in '+saidNo.length+' imported record'+(saidNo.length>1?'s':'')+'. Send this only if you have a reason to ask again.'
-  :possibleNo?'Somebody of this name said no before. Check that this is another person before you send it.':''
+ const {packet,expiresAt,saidNo,possibleNo,managedIssues=[]}=result
+ const warnings=[
+  ...saidNo?['This person said no before, in '+saidNo.length+' imported record'+(saidNo.length>1?'s':'')+'. Muslin does not write to them. Pass the link on yourself only if you have a reason to ask again.']
+   :possibleNo?['Somebody of this name said no before. Check that this is another person before you send it.']:[],
+  // The terms cannot change once the customer answered, so this is the moment to hear of it.
+  ...[...new Set(managedIssues.map(({issue})=>issue))].map(issue=>'Even after a yes, no link of Muslin could show '+managedIssues.filter(use=>use.issue===issue).map(({id})=>'“'+id+'”').join(', ')+'. '+issue+' To change that, cancel this request and collect the story again.')
+ ]
  const link=el('a','Open the page as they see it')
  link.href=packet.url
  link.target='_blank'
  link.rel='noopener noreferrer'
- area().replaceChildren(...warning?[el('strong',warning)]:[],el('strong',packet.subject),
+ area().replaceChildren(...warnings.map(text=>el('strong',text)),el('strong',packet.subject),
   el('p','For '+packet.to+' alone: whoever has the link can answer. '+(answered?'It stays open for as long as they can withdraw.':'They can answer until '+when(expiresAt)+'.')),
   copyLink(packet.url),link)
  modal.querySelector('[type=submit]').hidden=true

@@ -73,12 +73,13 @@ export const responseScript = String.raw`
     terms.append(node("legend", data.review ? "Proposed terms for this revision" : "Optional permission to publish"));
     if (!data.choices.length) terms.append(node("p", "No publication uses are proposed."));
     else terms.append(node("p", "Select only the uses you allow. Leave all unselected to keep your contribution private.", "detail"));
-    const checks = data.choices.map(option => {
+    const boxes = data.choices.map(({ scope }) => {
+      if (scope.endsAt && Date.parse(scope.endsAt) <= Date.now()) return null;
       const checkbox = node("input");
       checkbox.type = "checkbox";
-      return [option.id, checkbox];
+      return checkbox;
     });
-    terms.append(...uses(data.choices, checks.map(([, checkbox]) => checkbox)));
+    terms.append(...uses(data.choices, boxes));
     section.append(terms);
     const nameAs = node("input");
     nameAs.maxLength = 200;
@@ -100,7 +101,7 @@ export const responseScript = String.raw`
       try {
         const payload = { name: name.value, outcome, choices: [], comment: note.value };
         if (outcome === "confirmed" || outcome === "returned") {
-          payload.choices = checks.filter(([, check]) => check.checked).map(([id]) => id);
+          payload.choices = data.choices.filter((_, i) => boxes[i]?.checked).map(({ id }) => id);
         }
         let body = payload;
         if (outcome === "returned") {

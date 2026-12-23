@@ -37,7 +37,7 @@ export async function saveCompanyName(store: Store, env: Bindings, input: Input)
   if (agentAdmission(input)) throw new Refusal('Only a person signed in to the studio can say what the company is called', 403)
   if (await businessName(env)) throw new Refusal('Your Business sends this name. Change it there')
   const name = field(input, 'name', 100).replace(/\s+/g, ' ')
-  // It opens mails and pages, so it holds nothing that a mail program turns into a link or that hides itself.
+  // It opens mails and pages, so it holds no address of a page or a mailbox and nothing that hides itself.
   if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}/\\@:<>]/u.test(name)) throw new Refusal('Write the name alone, without an address or special characters')
   if ((await savedNames(env.DB))[0] !== name) await store.save(kind, { name })
   return readName(store, env)
