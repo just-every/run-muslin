@@ -80,14 +80,19 @@ export async function readAnswer(db: Db, actor: string, input: Record<string, un
   }
 }
 
+/** A name without what nobody sees or can choose when they type it: a phone's own apostrophes and dashes, odd spaces and marks. */
+const asTyped = (name: string) => name.replace(/[‘’ʼ′`´]/g, "'").normalize("NFKC").replace(/\p{Cf}/gu, "")
+  .replace(/\p{Pd}/gu, "-").replace(/\s+/g, " ").trim()
+
 /** `unmet` holds what else is still missing, so that one refusal names all of it. */
 export function participantName(input: Record<string, unknown>, spec: Specification, unmet: string[] = []) {
-  const name = text(input.name, "Your name", 200, true).trim()
-  if (name.normalize("NFC") !== spec.participant.name.normalize("NFC")) {
-    unmet = [`Type your full name as it stands on this page: ${spec.participant.name}.`, ...unmet]
+  const name = text(input.name, "Your name", 200, true).trim(), asked = spec.participant.name
+  const same = name.normalize("NFC") === asked.normalize("NFC")
+  if (!same && asTyped(name) !== asTyped(asked)) {
+    unmet = [`Type your full name as it stands on this page: ${asked}.`, ...unmet]
   }
   if (unmet.length) return invalid(unmet.join(" "))
-  return name
+  return same ? name : asked
 }
 
 export async function submitAnswer(

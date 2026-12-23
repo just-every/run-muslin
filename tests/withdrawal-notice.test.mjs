@@ -24,13 +24,13 @@ async function studio(t, { migrated = true, bindings = MAIL } = {}) {
   await f.upgradeSchema(undefined, migrated ? undefined : NOTICE)
 
   /** One customer gets their link by hand, says yes to every use offered and can come back to their page. */
-  async function customer(key, { name = 'Nadia Example', contact = key + '@customer.example', text = `The launch went out on time, says ${key}.`, channels = ['website', 'organic'] } = {}) {
+  async function customer(key, { name = 'Nadia Example', typed = name, contact = key + '@customer.example', text = `The launch went out on time, says ${key}.`, channels = ['website', 'organic'] } = {}) {
     const scope = channel => ({ ...use, channel, publisher: origin, edits: ['verbatim', 'technical'], attribution: name, disclosure: 'No payment.' })
     const { requestId, linkId } = await f.tool('proof.request.prepare', { key, participant: { name, contact }, prompts: ['What changed?'],
       recordingTerms: 'Private until you choose a use.', choices: channels.map(id => ({ id, language: `You may use this on ${id}.`, scope: scope(id) })) })
     const link = new URL((await f.native('proof.request.packet', { requestId, linkId })).packet.url)
     const post = async (path, body) => {
-      const response = await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name, ...body } })
+      const response = await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: typed, ...body } })
       assert.ok(response.ok, path + ' ' + response.status)
       return response.json()
     }
@@ -163,7 +163,8 @@ test('the mail to the owner never holds the customer\'s address, wherever somebo
 
 test('a refused mail is tried again, an unclear one never, and Pause does not hold it', async t => {
   const f = await studio(t)
-  const [refused, unclear, paused] = [await f.customer('refused'), await f.customer('unclear'), await f.customer('paused')]
+  // A phone writes its own apostrophe.
+  const [refused, unclear, paused] = [await f.customer('refused', { name: "Nadia O'Neil", typed: 'Nadia O’Neil' }), await f.customer('unclear'), await f.customer('paused')]
   await posted(f)(await refused.cut('organic'))
   const later = () => f.storage().prepare('UPDATE studio_withdrawal_notices SET at=at-86400000').run()
   const tried = async count => {
