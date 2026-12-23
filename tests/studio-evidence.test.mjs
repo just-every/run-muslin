@@ -173,6 +173,9 @@ test('a held read rechecks the grant and current withdrawal across restart, revi
   // The approval was for the answer as it stood then. What it leaves out it names, and that uses ended it always says.
   assert.match(replay.result.structuredContent._notice, /leaves out what was added after the approval/)
   assert.equal(replay.result.structuredContent.endedUses, 'all')
+  assert.equal(replay.result.structuredContent.withdrawalCount, 1)
+  await policy()
+  assert.deepEqual((await call(auth)).result.structuredContent.withdrawals[0].request, { type: 'withdraw' })
   await policy({ do: 'review' })
   assert.ok((await call(auth)).result._meta['com.runeditrun/review'])
   await owner('pause', { paused: true })

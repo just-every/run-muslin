@@ -8,13 +8,14 @@ import { fixture, swatch } from './studio-worker.mjs'
 // belongs to the earlier, pre-queue upgrade in agent-queues.test.mjs.
 const previous = process.env.MUSLIN_DISCOVERY_BASE
 
-async function catalogue(f, auth, scopes) {
+// Somebody without studio access still polls events. Every other tool is hidden from them.
+async function catalogue(f, auth, scopes, studio = true) {
   const { status, result } = await f.rpc(auth, 'tools/list', {})
   assert.equal(status, 200)
   assert.equal(result.cacheScope, 'private')
   assert.equal(result.ttlMs, 0)
   const listed = result.tools.map(tool => [tool.name, tool._meta['com.runeditrun/scope']])
-  const expected = surface.tools.filter(tool => scopes.includes(tool.scope)).map(tool => [tool.name, tool.scope])
+  const expected = surface.tools.filter(tool => scopes.includes(tool.scope) && (studio || tool.name === 'muslin.events.list')).map(tool => [tool.name, tool.scope])
   assert.deepEqual(listed, expected)
 }
 
@@ -55,7 +56,7 @@ test('the same Business token follows native role changes while event polling st
     await f.start()
   }
 
-  await catalogue(f, auth, ['events:read'])
+  await catalogue(f, auth, ['events:read'], false)
   assert.ok(!(await events()).includes(uri))
   await f.tool('brand.get', {}, auth, 'forbidden')
   await f.tool('cut.find', { assetId }, auth, 'forbidden')
@@ -64,7 +65,7 @@ test('the same Business token follows native role changes while event polling st
   assert.equal(missing.error.data.code, 'insufficient_scope')
   assert.equal(missing.error.data.scope, 'studio:evidence:response')
   await f.start()
-  await catalogue(f, auth, ['events:read'])
+  await catalogue(f, auth, ['events:read'], false)
   const decision = await (await f.request(path + '/approve', { headers, body })).json()
   assert.equal(decision.approval.state, 'refused')
   assert.equal(decision.approval.decision_id, approval.decision_id)
