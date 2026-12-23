@@ -51,7 +51,7 @@ export function renderQuote(format: CardFormat, words: string, name: string, not
 
   const title = brandLine(brand.brand, frame.width - 36);
   const mark = planText('hook', '“', { width: frame.width, height: size.mark, size: size.mark, minSize: size.mark, lines: 1 });
-  const credit = planFor(format, 'the name they allowed', 'disclosure', name, { width: frame.width, height: 220, size: size.name, minSize: 26, lines: 4 });
+  const credit = planFor(format, 'the name they allowed', 'disclosure', name, { width: frame.width, height: 220, size: size.name, minSize: 24, lines: 5 });
   const beside = planFor(format, 'the disclosure that has to stand beside the words', 'disclosure', note, { width: frame.width, height: 180, size: size.note, minSize: 22, lines: 7 });
   const gap = { mark: 40, rule: 48, name: 30, note: beside.height ? 18 : 0 };
   const below = gap.rule + 6 + (credit.height ? gap.name + credit.height : 0) + gap.note + beside.height;

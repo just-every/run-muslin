@@ -12,7 +12,9 @@ export function cutDialog({id:assetId,name},grant,refresh,brief,cut){
   ['alt','Accessible description',cut?.alt],['shapes','Shapes','',picker.field],
   ['channel','Channel',cut?.use.channel||one('channels'),[...new Set([...grant.channels.filter(v=>v!=='*'),...channels])]],
   ['publisher','Publisher',one('publishers')],['purpose','Purpose',one('purposes')],['territory','Territory',one('territories')],['audience','Audience',one('audiences')]
- ],'Make pictures',async values=>{
+ ],'Make pictures',async entered=>{
+  // The shape boxes belong to the picker. A finished one is disabled and would look like a change of words.
+  const values=Object.fromEntries(Object.entries(entered).filter(([name])=>!name.startsWith('shape-')))
   await call('rights.check',{...values,assetId}).then(result=>{if(!result.allowed)throw Error(result.reasons.join(' · '))})
   // Trying the missing shapes again with the same words keeps the same brief.
   const words=JSON.stringify(values)
