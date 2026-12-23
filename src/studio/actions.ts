@@ -1,6 +1,6 @@
 import {publishedTours} from './tours.ts'
 import {placementHorizon} from './horizon.ts'
-import {originDelivery} from './origin.ts'
+import {linkVisits,originDelivery} from './origin.ts'
 import {agentAdmission} from './agent/native.ts'
 import {edit,attachRender} from './films.ts'
 import {ingest,search,read,type Asset} from './library/index.ts'
@@ -30,12 +30,12 @@ async function placementsWithCustody(store:Store,assetId?:string){
  })
 }
 
-// The same origin counts as muslin://placement/<id>, for every managed link in one read.
+// The same counts as muslin://placement/<id>, for every managed link and every counted link in one read.
 async function withServes<T extends Awaited<ReturnType<typeof trace>>[number]>(store:Store,input:Input,items:T[]){
  if(input.serves!==true)return items
  const links=items.flatMap(p=>p.kind==='managed'&&'revision' in p&&typeof p.revision==='number'?[{id:p.id,revision:p.revision}]:[])
- const counts=await originDelivery(store,links)
- return items.map(p=>counts.has(p.id)?{...p,originDelivery:counts.get(p.id)}:p)
+ const [counts,visits]=await Promise.all([originDelivery(store,links),linkVisits(store,items.filter(p=>p.visitUrl).map(p=>p.id))])
+ return items.map(p=>({...p,...(counts.has(p.id)&&{originDelivery:counts.get(p.id)}),...(visits.has(p.id)&&{visits:visits.get(p.id)})}))
 }
 
 export async function placeForUse(store:Store,input:Input,kind:Placement['kind']){
