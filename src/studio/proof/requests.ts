@@ -39,7 +39,7 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
     greeting(spec.participant.name), ...(review ? [] : [spec.prompts.join("\n\n")]),
     intro + " It takes an answer until " + by + " UTC:\n" + url,
     "You can decline. A positive response is never required.",
-    ...(terms.length || !review ? ["Keep this link. After you answer, it stays open for as long as you can withdraw."] : []),
+    ...(terms.length || !review ? ["Keep this link. You can send one answer, and later take back what you allowed on the same page."] : []),
     "The page shows the same terms as this mail does below.",
     ...(!review && spec.filmingNotes ? ["Filming notes\n" + spec.filmingNotes] : []),
     ...(review ? [] : [intakeHeading + "\n" + spec.recordingTerms]),

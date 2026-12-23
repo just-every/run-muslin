@@ -163,8 +163,8 @@ ${recorderScript}
     }
     const by = new Date(data.expiresAt).toLocaleString();
     briefing.append(node("p", !data.response ? "Answer by " + by + "." + (data.review && !data.choices.length ? ""
-      : " Keep this link. After you answer, it stays open for as long as you can withdraw.")
-      : data.response.outcome === "returned" || data.response.choices.length ? "Keep this link. It stays open for as long as you can withdraw."
+      : " Keep this link. You can send one answer, and later take back what you allowed on the same page.")
+      : data.response.outcome === "returned" || data.response.choices.length ? "Your answer cannot be changed here. To say it differently, write to " + data.requester + ". Keep this link: with it you can take back what you allowed."
         : "Link expires " + by + ".", "detail"));
     grid.append(briefing, data.response ? readback(data) : compose(data));
     content.replaceChildren(grid);
