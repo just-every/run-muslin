@@ -259,14 +259,18 @@ test('an imported no is not asked again, stays after undo, and an erased row sta
   const say = (action, decision, version = 1) => [{ sourceId: 'mail', version, action, decision }]
   const person = (name, permissions) => ({ sourceId: name, text: 'Words of ' + name, contributor: { name, email: name + '@customer.example' }, permissions })
   await f.tool('import.apply', { ...wall, items: [person('Willa', say('publication', 'withdrawn')), person('Cy', say('recording', 'declined')),
-    { ...person('Bo'), legacyConsent: { choice: 'No' } }, { ...person('Ana'), legacyConsent: { choice: 'approved' }, attachments: ['ana.png'] }],
+    { ...person('Bo'), legacyConsent: { choice: 'No' } }, { ...person('Bea'), legacyConsent: { choice: 'No thanks' } }, { ...person('Ana'), legacyConsent: { choice: 'approved' }, attachments: ['ana.png'] }],
     files: [{ path: 'ana.png', mimeType: 'image/png', base64: PNG.sync.write(new PNG({ width: 16, height: 16 })).toString('base64') }] })
   // A picture that came with somebody's words is named beside them.
   const kept = (await f.tool('asset.search', { query: 'Words of' })).items.map(({ imported }) => [imported.contributor.name, imported.attachments])
   assert.deepEqual(kept.filter(([, files]) => files), [['Ana', ['ana.png']]])
   const ask = (name, contact = name.toLowerCase() + '@customer.example') => ({ key: name + contact.length, participant: { name, contact },
     prompts: ['May we ask?'], recordingTerms: 'Private until you choose.', choices: [] })
-  for (const name of ['Willa', 'Cy', 'Bo']) assert.match((await f.tool('proof.request.prepare', ask(name), f.token, 'studio_refused')).reason, /already said no/)
+  // Whoever imports reads every answer of the consent column, and which of them is a no here.
+  const answers = ['Yes', 'Yes', 'Nope', 'Rather not'].map((choice, i) => ({ ...person('Form ' + i), legacyConsent: { choice } }))
+  assert.deepEqual((await f.tool('import.preview', { ...wall, sourceSet: 'form', items: answers })).consentWords, [
+    { said: 'Yes', records: 2, countsAsNo: false }, { said: 'Nope', records: 1, countsAsNo: true }, { said: 'Rather not', records: 1, countsAsNo: false }])
+  for (const name of ['Willa', 'Cy', 'Bo', 'Bea']) assert.match((await f.tool('proof.request.prepare', ask(name), f.token, 'studio_refused')).reason, /already said no/)
   assert.equal(await count(f, 'SELECT count(*) AS n FROM proof_requests'), 0)
   // Only the name is the same, so the agent is told and can check. An old "approved" is no permission, and no refusal either.
   assert.equal((await f.tool('proof.request.prepare', ask('Willa', 'other.willa@elsewhere.example'))).possibleNo.recordIds.length, 1)
@@ -301,7 +305,7 @@ test('an imported no is not asked again, stays after undo, and an erased row sta
   assert.equal(await count(f, 'SELECT count(*) AS n FROM proof_transport'), 0)
 
   const undone = await f.tool('import.undo', { product: 'senja', sourceSet: 'wall' })
-  assert.deepEqual([undone.removed.map(row => row.sourceId), undone.kept.map(row => row.sourceId).sort()], [['Ana'], ['Bo', 'Cy', 'Eva', 'Willa']])
+  assert.deepEqual([undone.removed.map(row => row.sourceId), undone.kept.map(row => row.sourceId).sort()], [['Ana'], ['Bea', 'Bo', 'Cy', 'Eva', 'Willa']])
 
   // A customer's picture is not listed, nor read as a source, without the scope that reads customers.
   const picture = PNG.sync.write(Object.assign(new PNG({ width: 40, height: 40 }), { data: Buffer.alloc(6400, 77) })).toString('base64')
