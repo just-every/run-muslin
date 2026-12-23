@@ -43,21 +43,24 @@ export async function refuseStopped(store:Store,input:Input,ask?:(contact:string
  if(found?.said)throw new Refusal(`The person of request ${String(input.requestId)} told this company not to write to them, ${whereAndWhen(found.said)}. Nothing was sent. ${leaveOut}`)
 }
 
-/** Statements that keep these stops. The first record of a person keeps its day and its words. Whoever was erased is not written down again. */
-async function keep(db:Pick<Db,'prepare'>,stops:readonly Stop[],actor:string,source:Source){
+/** Statements that keep these stops. The first record of a person keeps its day and its words. Only a relay needs one said
+ * on a later day (`later`): the person can have said yes to another tool in between. Whoever was erased is not written down again. */
+async function keep(db:Pick<Db,'prepare'>,stops:readonly Stop[],actor:string,source:Source,later=false){
  const rows=JSON.stringify(await Promise.all(stops.map(async stop=>({...stop,id:await mark(stop.email),erased:await addressMarker(stop.email)}))))
  const v=(name:string)=>`json_extract(j.value,'$.${name}')`
  return [
   db.prepare(`INSERT OR IGNORE INTO studio_erased SELECT ${v('id')},${v('at')} FROM json_each(?) j
    WHERE EXISTS(SELECT 1 FROM studio_erased WHERE asset_id=${v('erased')}) AND NOT EXISTS(SELECT 1 FROM studio_records WHERE id=${v('id')})`).bind(rows),
-  db.prepare(`INSERT OR IGNORE INTO studio_records(id,kind,actor,created_at,body) SELECT ${v('id')},'letters',?,?,
+  db.prepare(`INSERT INTO studio_records(id,kind,actor,created_at,body) SELECT ${v('id')},'letters',?,?,
    json_object('seq',(SELECT coalesce(max(${seq}),0) FROM studio_records WHERE kind IN ('letters','letters-told'))+j.key+1,'email',${v('email')},'at',${v('at')},'said_to',${v('said_to')},'source',?)
-   FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM studio_erased WHERE asset_id=${v('id')})`).bind(actor,new Date().toISOString(),source,rows),
+   FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM studio_erased WHERE asset_id=${v('id')})
+   ON CONFLICT(id) DO UPDATE SET actor=excluded.actor,created_at=excluded.created_at,body=excluded.body
+    WHERE ? AND substr(json_extract(excluded.body,'$.at'),1,10)>substr(json_extract(studio_records.body,'$.at'),1,10)`).bind(actor,new Date().toISOString(),source,rows,Number(later)),
  ]
 }
 /** Keeps what the person said on their own page, or what the relay knows of them. */
-export async function hearStops(db:Db,stops:readonly Stop[],source:'page'|'relay'){
- if(stops.length)await db.batch(await keep(db,stops,source,source))
+export async function hearStops(db:Db,stops:readonly Stop[],source:'page'|'relay',later=false){
+ if(stops.length)await db.batch(await keep(db,stops,source,source,later))
 }
 
 /** Stops in the order Muslin learned of them. */
@@ -75,14 +78,14 @@ async function since(db:Db,from:unknown,without:readonly Stop[]=[]){
   mark:end?`${end.seq}.${end.id.slice('letters_'.length)}`:typeof from==='string'?from:'',more:found.results.length>rows.length,address_unknown:lost.results[0].n}
 }
 
-/** muslin.stops.read and muslin.stops.take. */
-export async function letterStops(store:Store,action:string,input:Input){
+/** muslin.stops.read and muslin.stops.take. `relay` says that the company's mail relay hears of stops from here. */
+export async function letterStops(store:Store,action:string,input:Input,relay:boolean){
  if(action==='stops.read')return since(store.db,input.since)
  if(!Array.isArray(input.stops)||input.stops.length>STOPS_AT_ONCE)throw new Refusal(`Check stops: a list of at most ${STOPS_AT_ONCE}`)
  const now=Date.now(),{stops,unreadable}=readStops(input.stops,now)
  // An approved call commits only if its first statement changes exactly one row. This one says when stops last came in.
  const round=store.db.prepare("INSERT INTO studio_locks VALUES('stops-taken',?,?) ON CONFLICT(id) DO UPDATE SET holder=excluded.holder,until_at=excluded.until_at").bind(store.actor,now)
- const [,erased,named]=await store.commit([round,...await keep(store.db,stops,store.actor,'carried')])
+ const [,erased,named]=await store.commit([round,...await keep(store.db,stops,store.actor,'carried',relay)])
  const taken=erased.meta.changes+named.meta.changes
  return {taken,already:stops.length-taken,newer_yes:[],unreadable,...(input.since!==undefined&&await since(store.db,input.since,stops))}
 }

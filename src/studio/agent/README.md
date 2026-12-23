@@ -191,8 +191,8 @@ A person who tells any tool of the company not to write to them gets no request 
 ```
 
 - **What Muslin hears itself.** The private page of each request ends with **Do not write to me again**, and the mail says so. Declining a request, or withdrawing or narrowing a permission, is about that one thing. It is never handed on as a stop.
-- **What it takes.** A stop is only ever added. The first record of a person keeps its day and words. Muslin takes no yes to letters, so `newer_yes` is always empty. A permission or an answer never ends a stop.
-- **With the company's mail relay** (`MAIL_PROVIDER=rer`), Muslin tells it each stop, asks it before each send and keeps what it answers. The relay hears of a stop from the private page at once and of the others within 15 minutes.
+- **What it takes.** A stop is only ever added. The first record of a person keeps its day and words, except with a mail relay (below). Muslin takes no yes to letters, so `newer_yes` is always empty. A permission or an answer never ends a stop.
+- **With the company's mail relay** (`MAIL_PROVIDER=rer`), Muslin tells it each stop, asks it before each send and keeps what it answers. While the relay does not answer, asks to wait or refuses the key, nothing is sent and the refusal says so. A stop said on a later day than the one kept replaces it, so that the relay hears of it. The relay hears of a stop from the private page at once and of the others within 15 minutes.
 - **Without it**, stops travel with the agent. Do the round before requests go out and once a day.
 - **After an erasure** only a one-way mark is left. It still stops every request, and `address_unknown` counts it. The [stop list](#keep-stops-after-an-older-backup) carries the same marks over an older backup.
 
