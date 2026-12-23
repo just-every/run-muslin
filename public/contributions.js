@@ -8,7 +8,8 @@ import {tooLarge} from './recording.js'
 const area=()=>modal.querySelector('.fields')
 
 const stages={prepared:'Not mailed',cancelled:'Cancelled, never mailed',refused:'You said no to the mail',waits:'Not mailed, the mail waits for your yes',unclear:'Unknown whether the mail left',sent:'Mailed, no answer yet',opened:'Opened, no answer yet',returned:'Answered',declined:'Said no'}
-const stage=row=>row.tookAllBack?'Took everything back':row.writtenYes==='waits'?'A yes waits for you to read it':row.writtenYes==='confirmed'&&row.state==='prepared'?'You confirmed their yes':stages[row.state]||row.state
+// Allowing less ends every use too, until they agree to new terms. A withdrawal of everything beside it counts for more.
+const stage=row=>row.tookAllBack?row.everything==='narrow'?'Asked to allow less':'Took everything back':row.writtenYes==='waits'?'A yes waits for you to read it':row.writtenYes==='confirmed'&&row.state==='prepared'?'You confirmed their yes':stages[row.state]||row.state
 // `open` names the request a link from the agent points at.
 export function stories(rows,refresh,open){
  const section=document.querySelector('#stories')
@@ -79,7 +80,8 @@ function inspect(row,refresh){
   const {records}=await call('rights.recorded',{requestId})
   const list=area()
   const everything=status.withdrawals.find(w=>w.choice==='private_intake')
-  list.append(el('h3',row.name+' · '+(everything?'everything taken back':stage({...row,state:status.state==='prepared'?row.state:status.state}))))
+  const less=everything&&!status.withdrawals.some(w=>w.choice==='private_intake'&&w.request.type==='withdraw')
+  list.append(el('h3',row.name+' · '+(less?'asked to allow less':everything?'everything taken back':stage({...row,state:status.state==='prepared'?row.state:status.state}))))
   for(const w of status.withdrawals){
    // A review has terms of its own, which can carry the same ID as one of the first answer.
    const term=w.reviewId?null:response?.choices.find(term=>term.id===w.choice)
