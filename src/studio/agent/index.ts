@@ -4,10 +4,11 @@ import {
 } from '../../modules/agent-door/index.ts'
 import { specialistKeyPath, specialistKeyResponse } from '../../modules/specialist-events/challenge.ts'
 import surface from '../../../agent-surface.json' with { type: 'json' }
-import { agentPeople, agentTrust, installerRing } from './bindings.ts'
+import { agentPeople, agentTrust, installerRing, ownKeys } from './bindings.ts'
 import { eventPairing, eventRef, type StudioEvent } from './events.ts'
 import { withPicture, type Shown } from './look.ts'
 import { executeAs, isRecord, payloadOf, type Execute } from './native.ts'
+import { outsideList } from './outside.ts'
 import { prompts } from './prompts.ts'
 import { resourceUri, studioResources } from './resources.ts'
 import { studioToolFilter, studioTools } from './tools.ts'
@@ -48,6 +49,8 @@ function studioDoor(env: Bindings, execute: Execute, show?: (picture: Shown) => 
     seed: surface.seed, name: 'Muslin', specialist: surface.specialist,
     instructions: 'Prepare and release product demos and permissioned customer evidence through the sponsoring operator. Use the current rights and destination receipts, and skip prohibited promotion. '
       + 'To turn a product capture into a live creative: asset.ingest, brief.save, rights.record_evidence from permission you were given, rights.check, variant.make once per version, job.status with look:true to see each one, then placement.publish for the ones worth showing. '
+      + 'With a key the owner made in /agents/keys, rights.record_evidence is not listed: ask the owner to choose Record permission in the studio at /app, with the original, holder, terms, evidence, channel, publisher, purpose, territory, audience and edits you need, then go on from rights.check. '
+      + 'To see what customers did since you last looked, call outside.list with since and open what waits. '
       + 'To move a company here from other tools, read https://run-muslin.com/docs/moving-in first. Ask once for a grant with studio:transfer (the import tools, not listed without it), studio:evidence:source (reading back what customers gave), studio:proof and studio:evidence:status (preparing requests), and studio:contact (sending them). Then import.preview, import.apply, then read it back with asset.search (imported, permission, inUse, query). Send an original too large for one call in parts, up to 8 MiB. An imported permission is history and never allows a use here. Only a person can say which files the company made: write them a .json file with product, sourceSet, rightsRef and sourceIds to confirm under Import sources. Ask once, with proof.request.prepare, and skip anyone asset.search already shows a request for or who said no. '
       + 'To ask a customer for a story: proof.request.prepare, settle its managedIssues, proof.request.send, then read proof.request.status until they answer. '
       + 'To post a permitted version with another tool: rights.check with cutId, send that tool the exact file, placement.record when it is scheduled or posted, add its url and results later with placementId. '
@@ -57,9 +60,9 @@ function studioDoor(env: Bindings, execute: Execute, show?: (picture: Shown) => 
       + 'Looking makes nothing public. A returned url is relative to this origin and anyone can open it. Compare versions with placement.find and serves:true. Each tool lists its payload fields in inputSchema.',
     origin: env.AUTH_ORIGIN, db: env.DB, trust: agentTrust(env), people,
     capabilities: surface.capabilities as Capability[],
-    tools: studioTools(execute, env.AUTH_ORIGIN, show), resources, prompts,
+    tools: [...studioTools(execute, env.AUTH_ORIGIN, show), outsideList(execute)], resources, prompts,
     notTools: surface.notTools as AgentDoorOptions['notTools'],
-    installer,
+    installer, ownKeys,
     filterTools: studioToolFilter(env.DB),
     // Approval execution has a saved principal, without the original bearer.
     // Recheck the exact grant, including supersession, before a held read runs.
@@ -80,7 +83,7 @@ function studioDoor(env: Bindings, execute: Execute, show?: (picture: Shown) => 
       secret: env.SESSION_SECRET,
       async fenced(name, args, ctx) {
         const tool = surface.tools.find(tool => tool.name === name && tool.name !== 'muslin.events.list')
-        if (tool && ctx.scopes.includes(tool.scope) && isRecord(args.payload)) {
+        if (tool && ctx.scopes.includes(tool.scope) && (isRecord(args.payload) || typeof args.requestId === 'string')) {
           const fenced = await executeAs(execute, 'agent.erasure.fenced', {
             action: name.slice('muslin.'.length), payload: payloadOf(args),
           }, ctx)

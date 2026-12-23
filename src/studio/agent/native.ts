@@ -72,6 +72,10 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function payloadOf(args: Record<string, unknown>): Record<string, unknown> {
+  // muslin.outside.list names a read by plain IDs, so that read takes them beside payload too.
+  if (args.payload === undefined && typeof args.requestId === 'string') {
+    return { requestId: args.requestId, ...args.reviewId !== undefined && { reviewId: args.reviewId } }
+  }
   if (!isRecord(args.payload)) throw new ToolRefusal('invalid_arguments','Arguments need a payload object holding the studio action\'s fields; nothing ran.',{next:'Resend with arguments {payload: {...}} as the tool\'s inputSchema describes.'})
   // Each callback gets its own copy, so native validation cannot modify Base's
   // saved arguments or the input seen by a later policy callback.

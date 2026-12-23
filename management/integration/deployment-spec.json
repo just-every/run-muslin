@@ -228,6 +228,18 @@
       "name": "0037_withdrawal_notices.sql",
       "sha256": "327b74414c2ea92fcc6102262ca480d093f67a5bfba0aca6372b6c22f90c0e48",
       "sql": "-- Whether the owner was mailed about a customer's withdrawal. One row per withdrawal keeps it to one mail.\n-- It names no customer and goes with the withdrawal when a person is erased, also under an earlier Worker.\nCREATE TABLE studio_withdrawal_notices (\n  withdrawal_id TEXT PRIMARY KEY REFERENCES proof_withdrawals(id) ON DELETE CASCADE,\n  state TEXT NOT NULL DEFAULT 'due' CHECK (state IN ('due', 'sending', 'sent', 'uncertain')),\n  attempts INTEGER NOT NULL DEFAULT 0,\n  at INTEGER NOT NULL,\n  reason TEXT\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0038_business_open.sql",
+      "sha256": "e29badeca151e4680e8613a6c7838f0064b1db3bff8085209fae579249fdc161",
+      "sql": "-- Installation-local, short-lived authorizations, never owner sign-in links.\n-- Older erasure plans reject new FK dependents even when empty. Check the\n-- owner in the redemption transaction and forget grants on owner deletion.\nCREATE TABLE IF NOT EXISTS oa_business_opens (\n id TEXT PRIMARY KEY NOT NULL, token_hash TEXT NOT NULL UNIQUE,\n operator_id TEXT NOT NULL, operator_version INTEGER NOT NULL,\n created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER,\n issuer_origin TEXT NOT NULL, tool_origin TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS oa_business_opens_operator ON oa_business_opens(operator_id);\nCREATE TRIGGER IF NOT EXISTS oa_forget_business_opens AFTER DELETE ON oa_operators\n BEGIN DELETE FROM oa_business_opens WHERE operator_id=OLD.id; END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0039_outside_since.sql",
+      "sha256": "15b6cde2d7881959d3916a565b5588705ec66fbceb7997cdc34f34b41bb2a894",
+      "sql": "-- muslin.outside.list asks every few minutes what customers did since a time.\nCREATE INDEX proof_answers_since ON proof_answers(created_at);\nCREATE INDEX proof_withdrawals_since ON proof_withdrawals(created_at);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

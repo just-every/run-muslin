@@ -1,13 +1,13 @@
 import { iconHead } from '../base/icon-head'
 import branding from '../branding.json' with { type: 'json' }
-export function screen(displayName?:string){
+export function screen(displayName?:string,owner=false){
  const name=(displayName??branding.name).replace(/[<>&"']/g,c=>'&#'+c.charCodeAt(0)+';')
  return new Response(`<!doctype html>
 <html lang="en"><head><title>${name} · Studio</title>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${iconHead}<link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/studio.css">
 <script type="module" src="/studio.js"></script></head>
-<body data-workspace="${name}"><header id="bar"></header>
+<body data-workspace="${name}"${owner?' data-owner':''}><header id="bar"></header>
 <nav id="rail" aria-label="Creative studio"></nav>
 <main><p id="notice" role="status"></p>
 <section id="withdrawn" aria-label="Withdrawals"></section>

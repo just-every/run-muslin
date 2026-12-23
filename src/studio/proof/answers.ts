@@ -70,10 +70,12 @@ export async function readAnswer(db: Db, actor: string, input: Record<string, un
   }
   const review = reviewId ? await db.prepare(`SELECT id, revision_id, version, terms FROM proof_reviews
     WHERE id = ?`).bind(reviewId).first<ReviewRow>() : null
+  const withdrawals = await withdrawalList(db, answer.id)
   return {
     requestId: request.id, response: answerView(answer),
     revision: review ? { id: review.revision_id, version: review.version, offered: unpack<Choice[]>(review.terms) } : null,
-    withdrawals: await withdrawalList(db, answer.id),
+    // The door leaves a record out of an answer approved before it was made. The count still says that it exists.
+    withdrawalCount: withdrawals.length, withdrawals,
   }
 }
 
