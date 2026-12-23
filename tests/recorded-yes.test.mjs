@@ -239,9 +239,38 @@ test('a no in a letter about nothing else ends the yes from the page, and a late
   assert.deepEqual([await f.open(page), (await view()).allowed], [200, ['website']])
   await f.record(requestId, letter, { outcome: 'declined', language: 'Please take my words off your website.' })
   assert.deepEqual([await f.open(page), (await view()).allowed], [410, []])
-  await f.record(requestId, letter, { language: 'You can show them again.' }, 'native')
-  assert.deepEqual([(await view()).allowed, await f.open(page)], [['website'], 200])
-  assert.ok(sourceId)
+  // Somebody else's yes in the same letter is not theirs.
+  await f.record(requestId, letter, { authority: { holder: 'Bo Example', capacity: 'Photographer', evidence: 'The same mail' } }, 'native')
+  assert.equal(await f.open(page), 410)
+
+  // Their own later yes counts as they gave it, with its end. It does not bring back the yes from before.
+  const endsAt = new Date(Date.now() + 5 * day).toISOString()
+  await f.record(requestId, letter, { language: 'You can show them again this week.', scope: { ...scope, attribution: NAME, endsAt } }, 'native')
+  const again = await f.show((await f.tool('asset.ingest', { requestId, sourceId: letter })).id)
+  const { allowed, allowedByLetter } = await view()
+  assert.deepEqual([await f.open(page), await f.open(again), allowed, allowedByLetter.map(use => use.scope?.endsAt ?? use.endsAt)], [410, 200, [], [endsAt]])
+
+  // The day of their page says nothing about a mail written down beside it, so whoever writes it down reads when they said no.
+  const beside = await f.record(requestId, sourceId, { language: 'Sure, use it.' }, 'native')
+  assert.match(beside.takenBack, /Only a yes from after that counts/)
+})
+
+test('a no to one exact piece ends the cards of that piece and leaves the rest', async t => {
+  const f = await studio(t), { requestId, page, view, sourceId } = await shown(f, 'piece')
+  const checked = async (id, revision) => (await f.tool('rights.check', { requestId, subjects: [{ kind: 'source', id }], use, ...revision && { revision } })).eligible
+  const written = async () => (await f.native('studio', {})).requests.find(row => row.id === requestId).writtenYes
+  const { id, version } = await f.native('proof.story.edit', { requestId, sourceId, kind: 'quote', ranges: [{ start: 0, end: WORDS.length }] }), revision = { id, version }
+  assert.equal(await checked(sourceId, revision), true)
+  const { sourceId: letter } = await f.mailed(requestId, 'not-that', { text: 'Not that part, please.' })
+  await f.record(requestId, letter, { outcome: 'declined', language: 'Not that part, please.', revision })
+  assert.deepEqual([await checked(sourceId, revision), await checked(sourceId), await f.open(page), (await view()).allowed], [false, true, 200, ['website']])
+
+  // The same for a yes that came by mail: a no to a part of it leaves the whole.
+  const { sourceId: mail } = await f.mailed(requestId, 'whole', { text: 'It saves us an hour every day.' })
+  await f.record(requestId, mail, {}, 'native')
+  const part = await f.native('proof.story.edit', { requestId, sourceId: mail, kind: 'quote', ranges: [{ start: 0, end: 'It saves us an hour every day.'.length }] }), card = await f.show((await f.tool('asset.ingest', { requestId, sourceId: mail })).id)
+  await f.record(requestId, mail, { outcome: 'declined', language: 'Not that part.', revision: { id: part.id, version: part.version } })
+  assert.deepEqual([await f.open(card), await checked(mail), await checked(mail, { id: part.id, version: part.version }), await written()], [200, true, false, 'confirmed'])
 })
 
 test('a use taken back once is over for every yes from before, and only a later yes opens it', async t => {

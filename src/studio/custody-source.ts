@@ -165,7 +165,7 @@ export async function attachParticipantAsset(store:Store,input:Input):Promise<As
     }
     const same=await db.prepare(`SELECT c.source_id AS id FROM studio_library_assets a JOIN studio_custody_assets c ON c.asset_id=a.id
      WHERE a.digest=? AND c.request_id=? AND c.revision_id=? AND c.revision_version=?`).bind(sha,requestId,selection.revision_id,selection.revision_version).first<{id:string}>()
-    if(same)throw new Refusal('This request already holds exactly these words with sourceId '+same.id+'. Nothing was stored. Record the yes for that sourceId and use the original made from it',409)
+    if(same)throw new Refusal('This request already holds exactly these words with sourceId '+same.id+'. Nothing was stored. If nobody said no since those words, record the yes for that sourceId and use the original made from it. Otherwise attach this newer mail under a new key with more of its text, so that its words are its own, and record the yes for that',409)
     throw error
    }
   }

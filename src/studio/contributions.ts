@@ -1,11 +1,11 @@
 import {dispatchable,letter,type Packet} from './proof/requests.ts'
 import {proof} from './proof/index.ts'
-import {confirmRecord,recordedPermissions,refusedSince} from './proof/rights.ts'
-import {sameUse,type Scope} from './proof/terms.ts'
+import {against,confirmRecord,recordedPermissions} from './proof/rights.ts'
+import type {Scope} from './proof/terms.ts'
 import {active,paused} from './admission.ts'
 import {agentAdmission} from './agent/native.ts'
 import {importedNo,leaveOut,refuseAfterNo,saidStop,wasErased} from './import-consent.ts'
-import {closedUses,noesHere} from './closed-uses.ts'
+import {noesHere} from './closed-uses.ts'
 import {requestsByContact,requestsOfOthers} from './imported.ts'
 import {requestState} from './request-state.ts'
 import {companyName} from './viewer.ts'
@@ -68,10 +68,9 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
   const db=env.DB.withSession('first-primary'),requestId=String(input.requestId)
   if(person)await confirmRecord(db,store.actor,{requestId,recordId:saved.id},person)
   const [kind,sourceId]=saved.subject.split(/:(.*)/s)
-  const refused=kind==='source'&&await refusedSince(db,requestId,sourceId,saved.evidence.scope,noesHere(env.DB))
+  const {refused,back}=kind==='source'?await against(db,requestId,sourceId,saved.evidence.scope,noesHere(env.DB)):{refused:null,back:[]}
   if(refused)return {...saved,confirmed:!!person,refusedSince:true,
    next:refused==='final'?'This opens nothing. This person took back everything they gave for this request on their page, and that is final for it. If they said yes again since, prepare a new request for them with proof.request.prepare and record that yes there':'This opens nothing. This person said no after the date of these words, on this or another request, or in an imported record without a clear date. If they said yes again since, attach that newer mail or letter with proof.source.attach and its own capturedAt, and record the yes for it. If the no stands in an imported record without a clear date, import their yes as a later version of the same evidence first'}
-  const back=kind==='source'?(await closedUses(env.DB)([requestId]))(requestId).filter(no=>no.sourceId===sourceId&&sameUse(no.scope,saved.evidence.scope)).map(no=>no.at):[]
   return {...saved,confirmed:!!person,...(back.length&&{takenBack:`This person took this use back on ${new Date(Math.max(...back)).toISOString()}. Only a yes from after that counts. If this mail or letter is older, record outcome declined for the same use now`}),next:person?'With proof.source.attach\'s sourceId and no receiptId, asset.ingest takes these words for a card. Words from the customer\'s own page keep their receiptId'
    :'This is on record and opens no use yet. Ask the owner to read it: they open '+env.AUTH_ORIGIN+'/app?view=stories&request='+input.requestId+' and press This is their yes'}
  }

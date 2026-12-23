@@ -6,6 +6,7 @@ import {dirname,join} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 import test from 'node:test'
 import {placeForUse,run} from '../src/studio/actions.ts'
+import {outsideRecords} from '../src/studio/agent/outside-records.ts'
 import {approvalSummary} from '../src/studio/agent/shown.ts'
 import {addressMarker,importedNo,saysNo} from '../src/studio/import-consent.ts'
 import {lastSaidNo} from '../src/studio/imported.ts'
@@ -548,14 +549,18 @@ test('a no by letter holds for its source after an older backup, until a newer l
 
 test('a no kept as a letter of its own holds after a backup from before that letter',async t=>{
  const f=await fixture(t),person=await contribute(f,'own-letter',wav(21)),{requestId}=person
- const asset=await f.studio('asset.ingest',assetRefs(person)),page=await release(f,await render(f,asset))
+ const asset=await f.studio('asset.ingest',assetRefs(person)),page=await release(f,await render(f,asset)),silent=await prepare(f,'silent')
  const file=join(await mkdtemp(join(tmpdir(),'muslin-own-letter-')),'backup.sqlite')
  t.after(()=>rm(dirname(file),{recursive:true}))
  f.sqlite.prepare('VACUUM INTO ?').run(file)
- const mail=(on,key,capturedAt)=>on.operate('proof.source.attach',{requestId,key,kind:'business_evidence',text:'Please take it down.',speaker:name,sourceRef:'Mail 9',custodian:'Owner',capturedAt,identityEvidence:'Known address'})
- const {sourceId}=await mail(f,'letter',new Date().toISOString())
- await f.operate('rights.record_evidence',{requestId,subject:{kind:'source',id:sourceId},key:'no',expectedVersion:0,
-  authority:{holder:name,capacity:'Speaker',evidence:'Mail 9'},outcome:'declined',language:'Please take it down.',scope:site})
+ const no=async requestId=>{
+  const {sourceId}=await f.operate('proof.source.attach',{requestId,key:'letter',kind:'business_evidence',text:'Please take it down.',speaker:name,sourceRef:'Mail 9',custodian:'Owner',capturedAt:new Date().toISOString(),identityEvidence:'Known address'})
+  return f.operate('rights.record_evidence',{requestId,subject:{kind:'source',id:sourceId},key:'no',expectedVersion:0,
+   authority:{holder:name,capacity:'Speaker',evidence:'Mail 9'},outcome:'declined',language:'Please take it down.',scope:site})
+ }
+ await no(requestId)
+ // Somebody who never opened their page can write as well.
+ const unopened=await no(silent.requestId)
  await assert.rejects(publicRead(f,page.id))
  const {stops}=await transfer(f.store,'archive.export',{stops:true})
 
@@ -564,9 +569,13 @@ test('a no kept as a letter of its own holds after a backup from before that let
  await publicRead(restored,page.id)
  const put=()=>transfer(restored.store,'archive.restore',{stops},crypto.randomUUID())
  const {added,notHere}=await put()
- assert.deepEqual([added.letters,notHere.letters,(await put()).added.letters],[1,0,0])
+ assert.deepEqual([added.letters,notHere.letters,(await put()).added.letters],[2,0,0])
  await assert.rejects(publicRead(restored,page.id))
- assert.equal(await lastSaidNo(restored.store,'own-letter@example.test'),true)
+ for(const who of ['own-letter','silent'])assert.equal(await lastSaidNo(restored.store,who+'@example.test'),true)
+ // The letters are not here, so the list of what happened outside leads to their requests.
+ const told=(await outsideRecords(restored.store,0,50)).filter(({kind})=>kind==='no_by_letter')
+ assert.deepEqual(told.find(({id})=>id===unopened.id)?.open,{tool:'muslin.proof.request.status',args:{requestId:silent.requestId}})
+ assert.equal(told.length,2)
  // The studio can still be taken out whole, and its next list carries the same no.
  assert.ok(await transfer(restored.store,'archive.export',{}))
  assert.deepEqual((await transfer(restored.store,'archive.export',{stops:true})).stops.letters.map(({id})=>id),stops.letters.map(({id})=>id))
@@ -582,15 +591,23 @@ test('a use taken back stays closed on every card when the customer looks over o
   }
   await confirm('first-'+startMs)
   const asset=await f.studio('asset.ingest',{...assetRefs(person),proofRevision:{id,version}}),cut=await render(f,asset)
-  return {asset,cut,confirm,page:await release(f,cut)}
+  return {asset,cut,confirm,revision:{id,version},page:await release(f,cut)}
  }
- const one=await piece(100),two=await piece(400)
+ const one=await piece(100),two=await piece(400),three=await piece(700)
+ for(const {page} of [one,two,three])await publicRead(f,page.id)
+ // A letter about one of them ends that one and leaves the others.
+ const {sourceId:letter}=await f.operate('proof.source.attach',{requestId,key:'letter',kind:'business_evidence',text:'Not the last one, please.',speaker:name,sourceRef:'Mail 9',custodian:'Owner',capturedAt:new Date().toISOString(),identityEvidence:'Known address'})
+ await f.operate('rights.record_evidence',{requestId,subject:{kind:'source',id:letter},key:'no',expectedVersion:0,revision:three.revision,
+  authority:{holder:name,capacity:'Speaker',evidence:'Mail 9'},outcome:'declined',language:'Not the last one, please.',scope:site})
+ await assert.rejects(publicRead(f,three.page.id))
  for(const {page} of [one,two])await publicRead(f,page.id)
  await f.studio('rights.record_withdrawal',{grantId:one.cut.grantIds[0],channel:'website',reason:'Synthetic letter'})
  for(const {page} of [one,two])await assert.rejects(publicRead(f,page.id))
  await one.confirm('second')
  for(const {page} of [one,two])await assert.rejects(publicRead(f,page.id))
  for(const {asset} of [one,two])assert.equal((await f.studio('rights.check',{...site,assetId:asset.id,cardFormat:'square'})).allowed,false)
+ // Their second look gave the permission another ID. The stop list still names the use they took back.
+ assert.deepEqual((await transfer(f.store,'archive.export',{stops:true})).stops.letters.map(({subject})=>subject),['source:'+letter,'source:'+sourceId])
 })
 
 test('a customer who answered another request since and then said no by mail counts as somebody who said no',async t=>{

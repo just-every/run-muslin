@@ -238,7 +238,7 @@ Call it with `since`, a UTC time. It answers by id and time only, never with a w
 | --- | --- | --- |
 | `wrote`, `confirmed`, `asked_for_changes`, `declined` | A customer answered on their page | `studio:evidence:response` |
 | `asked_to_stop` | They took back a use or everything, or asked for a narrower use | `studio:evidence:response` |
-| `no_by_letter` | Somebody recorded a no that came by mail, letter or call | `studio:evidence:rights` |
+| `no_by_letter` | Somebody recorded a no that came by mail, letter or call | `studio:evidence:rights`, or `studio:evidence:status` where a stop list brought the no back without its letter |
 | `no_in_import` | An imported record says no for the first time. Imports from before `0042` are not listed | `studio:read` |
 | `yes_by_mail` | Somebody recorded a yes that did not come from the page | `studio:evidence:rights` |
 | `use_ended` | A permission ended here, by a recorded withdrawal or on the end date of a yes that came by mail or was shortened later | `studio:evidence:rights` or `studio:evidence:grant` |

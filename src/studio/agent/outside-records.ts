@@ -12,7 +12,7 @@ export type RecordedEvent = {
   id: string; kind: 'no_by_letter' | 'no_in_import' | 'yes_by_mail' | 'use_ended'; at: number; waits: boolean
   open: { tool: string; args: Record<string, string> }
 }
-type Written = { id: string; requestId: string; source: string; at: number }
+type Written = { id: string; requestId: string; source: string | null; at: number }
 type Placed = Written & { used: number }
 type Restricted = { id: string; assetId: string; requestId: string | null; at: number; used: number }
 type Refused = { id: string; at: number; body: string; assetId: string | null }
@@ -25,7 +25,7 @@ const replaced = `EXISTS (SELECT 1 FROM proof_grants n WHERE n.request_id=g.requ
 const tookAllBack = `EXISTS (SELECT 1 FROM proof_answers o JOIN proof_withdrawals w ON w.answer_id=o.id
   WHERE o.request_id=g.request_id AND w.choice='private_intake' AND json_extract(w.request,'$.type')='withdraw')`
 const written = (columns: string, where: string) => `SELECT g.id, g.request_id AS requestId, s.id AS source, g.created_at AS at ${columns}
-  FROM proof_grants g CROSS JOIN proof_requests r ON r.id=g.request_id CROSS JOIN proof_sources s ON s.id=substr(g.subject,8)
+  FROM proof_grants g CROSS JOIN proof_requests r ON r.id=g.request_id LEFT JOIN proof_sources s ON s.id=substr(g.subject,8)
   WHERE g.created_at>=? AND g.subject GLOB 'source:*' AND r.owner=? AND NOT ${replaced} AND ${where}
   ORDER BY g.created_at, g.rowid LIMIT ? OFFSET ?`
 /** The words of the index `proof_grants_ends`. */
@@ -80,7 +80,9 @@ export async function outsideRecords(store: Store, from: number, limit: number):
   const rows = async <Row>(sql: string, ...values: (string | number)[]) => (await store.db.prepare(sql).bind(...values).all<Row>()).results
   const each = <Row>(tell: (row: Row) => Promise<RecordedEvent | null>) => async (found: Row[]) =>
     (await Promise.all(found.map(tell))).filter(event => event !== null)
-  const read = (requestId: string, sourceId: string) => ({ tool: 'muslin.proof.rights.inspect', args: { requestId, sourceId } })
+  // A no that a stop list brought back can be about a letter that is not here. Its request still is.
+  const read = (requestId: string, sourceId: string | null): RecordedEvent['open'] => sourceId === null
+    ? { tool: 'muslin.proof.request.status', args: { requestId } } : { tool: 'muslin.proof.rights.inspect', args: { requestId, sourceId } }
   const since = new Date(from).toISOString(), today = new Date(now).toISOString()
   const confirmed = 'EXISTS (SELECT 1 FROM proof_grant_confirmations WHERE grant_id=g.id)'
 

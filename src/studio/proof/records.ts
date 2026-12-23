@@ -26,7 +26,7 @@ export interface Words { sourceId: string; onPage: boolean; records: WrittenReco
 
 interface Row {
   id: string; request_id: string; subject: string; on_page: number; version: number; scope_key: string
-  evidence: string; actor: string; created_at: number; confirmed_at: number | null
+  evidence: string; actor: string; created_at: number; confirmed_at: number | null; participant: string
 }
 
 /** One value for each request, from rows that were read for all of them at once. */
@@ -41,11 +41,12 @@ export function byRequest<Item extends { request_id: string }>(items: Item[]): (
 }
 
 function together(found: Row[]): WrittenRecord[] {
-  // What narrows or ends a use counts at once and from anybody. Only a yes that a person stands behind lifts it again.
-  const lifted = new Map(found.filter(row => row.confirmed_at !== null && unpack<Evidence>(row.evidence).outcome === "granted")
-    .map(row => [row.scope_key, row.version]))
-  return found.map(row => ({
-    ...unpack<Evidence>(row.evidence), id: row.id, version: row.version, at: row.created_at, actor: row.actor,
+  const records = found.map(row => ({ row, evidence: unpack<Evidence>(row.evidence) }))
+  // What narrows or ends a use counts at once and from anybody. Only a yes of the customer that a person stands behind lifts it.
+  const lifted = new Map(records.filter(({ row, evidence }) => row.confirmed_at !== null && evidence.outcome === "granted" && isHolder(evidence, row.participant))
+    .map(({ row }) => [row.scope_key, row.version]))
+  return records.map(({ row, evidence }) => ({
+    ...evidence, id: row.id, version: row.version, at: row.created_at, actor: row.actor,
     confirmedAt: row.confirmed_at, current: row.version >= (lifted.get(row.scope_key) ?? 0),
   }))
 }
@@ -55,8 +56,8 @@ function together(found: Row[]): WrittenRecord[] {
 export async function recordsOf(db: Db, requestIds: string[]): Promise<(requestId: string) => Words[]> {
   const read = (confirmed: string, join: string) => rows<Row>(db, `
     SELECT g.id, g.request_id, g.subject, s.answer_id IS NOT NULL AS on_page, g.version, g.scope_key, g.evidence, g.actor,
-      g.created_at, ${confirmed} AS confirmed_at
-    FROM proof_grants g LEFT JOIN proof_sources s ON s.id = substr(g.subject, 8) AND s.request_id = g.request_id ${join}
+      g.created_at, ${confirmed} AS confirmed_at, json_extract(r.specification, '$.participant.name') AS participant
+    FROM proof_grants g JOIN proof_requests r ON r.id = g.request_id LEFT JOIN proof_sources s ON s.id = substr(g.subject, 8) AND s.request_id = g.request_id ${join}
     WHERE g.request_id IN (SELECT value FROM json_each(?)) AND g.subject LIKE 'source:%' ORDER BY g.version`, json(requestIds))
   // Before migration 0039 has run nobody can have stood behind a record. Uses given on the page stay as they are.
   const found = byRequest(await read("c.confirmed_at", "LEFT JOIN proof_grant_confirmations c ON c.grant_id = g.id").catch(error => {
@@ -118,8 +119,14 @@ export function narrows(terms: Terms, record: Said) {
   return startsAt !== terms.scope.startsAt || endsAt !== terms.scope.endsAt
 }
 
-/** The noes from a letter or a call that stand today. Each one counts for every yes to that use that the customer gave before. */
-export const noesByLetter = (words: Words[]): { scope: Scope; at: number }[] =>
-  words.filter(({ onPage }) => !onPage).flatMap(({ records }) => records.filter(no => no.outcome === "declined" && no.current && !no.revision))
+type Piece = Evidence["revision"]
+/** Whether a record is about everything the customer gave, or about exactly this piece. */
+export const isAbout = ({ revision }: Pick<Evidence, "revision">, piece: Piece) =>
+  !revision || revision.id === piece?.id && revision.version === piece.version
+
+/** The noes from a letter or a call, and those to one exact piece where one is asked about. Each one ends every yes to that
+ *  use that the customer gave before. A yes written down later stands for itself, with its own terms, and brings none back. */
+export const noesByLetter = (words: Words[], piece: Piece = null): { scope: Scope; at: number }[] =>
+  words.filter(({ onPage }) => !onPage).flatMap(({ records }) => records.filter(no => no.outcome === "declined" && isAbout(no, piece)))
 
 export const isHolder = (record: Evidence, participant: string) => record.authority.holder.normalize("NFC") === participant.normalize("NFC")

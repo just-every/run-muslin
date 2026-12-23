@@ -4,12 +4,14 @@ import type {Specification} from './proof/terms.ts'
 // A no from a letter or a call stands in the permission records of one source, not on the customer's page. The stop
 // list carries which use it is about, in the company's own terms, and leaves out who wrote and what they said.
 
-/** The newest no to a use, where no yes that a person stands behind came after it. */
+/** The newest no to a use. One in a letter of its own stays on the list whatever came after it, because it ended the yeses
+ *  from before for good. One kept with the answer on the page is lifted by a later yes of the customer that a person stands behind. */
 export const letters=`SELECT g.id,g.request_id AS requestId,g.subject,s.answer_id AS receiptId,g.scope_key AS scope,g.created_at AS at
- FROM proof_grants g LEFT JOIN proof_sources s ON g.subject='source:'||s.id
+ FROM proof_grants g JOIN proof_requests r ON r.id=g.request_id LEFT JOIN proof_sources s ON g.subject='source:'||s.id
  WHERE json_extract(g.evidence,'$.outcome')='declined'
   AND NOT EXISTS(SELECT 1 FROM proof_grants n WHERE n.request_id=g.request_id AND n.subject=g.subject AND n.scope_key=g.scope_key AND n.version>g.version
-   AND (json_extract(n.evidence,'$.outcome')='declined' OR EXISTS(SELECT 1 FROM proof_grant_confirmations WHERE grant_id=n.id)))`
+   AND (json_extract(n.evidence,'$.outcome')='declined' OR s.answer_id IS NOT NULL AND EXISTS(SELECT 1 FROM proof_grant_confirmations WHERE grant_id=n.id)
+    AND json_extract(n.evidence,'$.authority.holder')=json_extract(r.specification,'$.participant.name')))`
 
 const v=(name:string)=>`json_extract(l.value,'$.${name}')`
 /** The ones not in force here yet. An answer attached again after the backup is another source of the same answer. A letter

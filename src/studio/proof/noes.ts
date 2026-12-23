@@ -1,6 +1,6 @@
 import type { AnswerEvidence } from "./answers.ts"
 import { json, rows, unpack, type Db, type SourceRow } from "./data.ts"
-import { byRequest, recordsOf, useMismatch, type Words } from "./records.ts"
+import { byRequest, isAbout, recordsOf, useMismatch, type Evidence, type Words } from "./records.ts"
 import type { SourceEvidence } from "./sources.ts"
 import type { Choice, ClosedUse, Noes, Scope, Specification, Use } from "./terms.ts"
 
@@ -54,11 +54,12 @@ export const takenBack = (page: PageAnswer | null, use: Use) => (page?.withdrawn
 const refusedOnPage = (page: PageAnswer | null, use: Use) =>
   page && (page.outcome === "declined" || page.refused.some(term => !useMismatch(term.scope, use))) ? [page.at] : []
 
-/** Every no from the time after a recorded yes, wherever it was given, but for the reviews of one piece and later records of the same words. */
-export function laterNoes({ words, page, closed, elsewhere }: Known, source: Pick<SourceRow, "id" | "answer_id" | "evidence">) {
+/** Every no from the time after a recorded yes, wherever it was given, but for the reviews of one piece and later records of
+ *  the same words. With `piece` a no to exactly that piece counts too. */
+export function laterNoes({ words, page, closed, elsewhere }: Known, source: Pick<SourceRow, "id" | "answer_id" | "evidence">, piece: Evidence["revision"] = null) {
   const about = (use: Use) => ({
     letters: words.filter(({ sourceId }) => sourceId !== source.id).flatMap(({ records }) => records)
-      .filter(no => no.outcome === "declined" && !no.revision && !useMismatch(no.scope, use)).map(no => no.at),
+      .filter(no => no.outcome === "declined" && isAbout(no, piece) && !useMismatch(no.scope, use)).map(no => no.at),
     closed: closed.filter(no => !useMismatch(no.scope, use)),
   })
   /** The latest a yes can have been given. Words that were sent carry their own date, and an agent can write them down
@@ -81,5 +82,12 @@ export function laterNoes({ words, page, closed, elsewhere }: Known, source: Pic
     const { letters, closed } = about(scope)
     return takenBack(page, scope).length > 0 || [...letters, ...closed.map(no => no.at)].some(at => at >= page!.at)
   }
-  return { given, after, endedOnPage, everything }
+  /** When the customer took this use back, where no date of the words tells whether a yes written down now came after it.
+   *  Whoever stands behind the yes reads these days and judges. */
+  const back = (use: Use) => {
+    const { letters, closed } = about(use)
+    return (source.answer_id ? [...takenBack(page, use), ...letters, ...closed.map(no => no.at)]
+      : closed.filter(no => no.sourceId === source.id).map(no => no.at)).sort((a, b) => a - b)
+  }
+  return { given, after, endedOnPage, everything, back }
 }

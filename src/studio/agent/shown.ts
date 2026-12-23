@@ -1,9 +1,9 @@
 import type { ApprovalSummary } from '../../modules/agent-door/index.ts'
-import { refusedSince } from '../proof/rights.ts'
+import { against } from '../proof/rights.ts'
 import type { describeSend } from '../proof/sending.ts'
 import { noesHere } from '../closed-uses.ts'
 import { custodyGrants } from '../custody-rights.ts'
-import { sameUse, type Scope } from '../proof/terms.ts'
+import type { Scope } from '../proof/terms.ts'
 import type { Input, Store } from '../store.ts'
 import { contactKeys, giverAddresses, importStates } from '../import-consent.ts'
 import { requestsOfOthers, undoSelection } from '../imported.ts'
@@ -98,8 +98,9 @@ async function describeRecord(store: Store, input: Input) {
     .all<{ choice: string; at: number; evidence: string }>()
   const no = input.outcome !== 'granted', use = scope as unknown as Scope, requestId = String(input.requestId), sourceId = String(about.id)
   const saysYes = !no && about.kind === 'source'
-  const known = noesHere(store.db)
-  const [refused, closed] = !saysYes ? [null, []] : await Promise.all([refusedSince(store.db, requestId, sourceId, use, known), known.closed([requestId]).then(of => of(requestId))])
+  const { refused, back: taken } = saysYes ? await against(store.db, requestId, sourceId, use, noesHere(store.db)) : { refused: null, back: [] }
+  // What they took back on their page is told with its terms.
+  const elsewhere = taken.filter(at => !back.some(row => row.at === at))
   const text = [
     no ? 'An agent wants to write down that a customer does not allow something.'
       : 'An agent wants to write down that a customer said yes. Your yes here makes it count, and their words can then go out as described. Check it against the mail, letter or call yourself.',
@@ -115,8 +116,7 @@ async function describeRecord(store: Store, input: Input) {
       const terms = (JSON.parse(evidence).choices as { id: string; language: string }[]).find(item => item.id === choice)
       return `This customer took something back on their own page on ${until(new Date(at).toISOString())}: ${terms ? shown(terms.language) : 'everything they gave'}. A yes from before that no longer counts.`
     }),
-    ...closed.filter(item => item.sourceId === sourceId && sameUse(item.scope, use))
-      .map(({ at }) => `This customer took this use back in a mail or a call. It was closed here on ${until(new Date(at).toISOString())}. Say yes only if the words above are from after that.`),
+    ...elsewhere.map(at => `This customer took this use back in a mail or a call. It was closed here on ${until(new Date(at).toISOString())}. Say yes only if the words above are from after that.`),
     ...refused === 'final' ? ['This yes will not count. This person took back everything they gave for this request, and that is final for it. A yes from after that belongs to a new request.']
       : refused ? ['This yes will not count. This person said no after the date of these words, or in an imported record without a clear date.'] : [],
   ].join('\n\n')

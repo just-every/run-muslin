@@ -13,9 +13,8 @@ interface Yes {
 /** A use the customer said no to in a letter or a call, and the yeses that ends: each one given until then. */
 interface Refused { scope: Use; at: number }
 
-/** The uses the customer said no to in a letter or a call, or took back there. A yes written down since ends the no once a
- *  person stands behind it. Only what holds for everything they gave: a no kept with one of several sources of the answer
- *  on their page, or for one exact piece, leaves the use standing for the rest. */
+/** The uses the customer said no to in a letter or a call, or took back there. Only what holds for everything they gave: a no
+ *  kept with one of several sources of the answer on their page, or for one exact piece, leaves the use standing for the rest. */
 async function noByLetter(db: Db, requestId: string, known: Noes): Promise<Refused[]> {
   const [given, words, closed] = await Promise.all([
     rows<{ id: string }>(db, "SELECT id FROM proof_sources WHERE request_id = ? AND answer_id IS NOT NULL", requestId),

@@ -8,7 +8,7 @@ import { Store } from './store.ts'
 /** What this studio knows of a person's noes beyond one request's page, for the proof module. */
 export const noesHere = (db: D1Database): Noes => ({ elsewhere: noElsewhere(db), closed: closedUses(db) })
 
-type Closed = ClosedUse & { requestId: string }
+type Closed = ClosedUse & { requestId: string; receiptId: string }
 
 const useOf = ({ channels: [channel], publishers: [publisher], purposes: [purpose], audiences: [audience], territories: [territory] }: CustodyGrant): Use =>
   ({ channel, publisher, purpose, audience, territory })
@@ -18,7 +18,10 @@ const useOf = ({ channels: [channel], publishers: [publisher], purposes: [purpos
 export function closedBy(event: Pick<Restriction, 'grantId' | 'assetId' | 'channel' | 'at'>, grants: CustodyGrant[]): Closed[] {
   const named = grants.filter(grant => grant.id === event.grantId)
   const about = named.length ? named : grants.filter(grant => grant.assetId === event.assetId && (event.channel === '*' || grant.channels.includes(event.channel)))
-  return about.map(grant => ({ requestId: grant.custody.requestId, sourceId: grant.custody.sourceId, at: Date.parse(event.at), scope: useOf(grant) }))
+  return about.map(grant => {
+    const { requestId, sourceId, receiptId } = grant.custody
+    return { requestId, sourceId, receiptId, at: Date.parse(event.at), scope: useOf(grant) }
+  })
 }
 
 /** Whether a use the customer took back ends this yes. It ends every yes to that use they gave before under the same

@@ -1,3 +1,4 @@
+import {closedBy} from './closed-uses.ts'
 import {eraseParticipant} from './custody-erasure.ts'
 import {custodyGrants} from './custody-rights.ts'
 import {removeSources} from './erasure.ts'
@@ -58,13 +59,15 @@ export async function readStops(store:Store):Promise<Stops>{
  const found=Object.fromEntries(names.map((name,at)=>[name,results[at].results])) as Record<keyof typeof every,Row[]>
  // A review sent back, or a no from a letter, ends a use without a withdrawal, and an older archive may not even hold the question.
  // Another review of the same choice gives its permission another ID, so the choice is named too.
- const customers=await custodyGrants(store),named=new Map(customers.map(grant=>[grant.id,grant]))
+ const customers=await custodyGrants(store)
  // A use closed here after a mail or a call names one card. An older archive may hold the words and not that card, so
  // the list says it of the words too, as it does of a no in a letter.
- const taken=(await store.all<Restriction>('withdrawal')).flatMap(({id,grantId,at}):Row[]=>{
-  const grant=named.get(grantId)
-  return grant?[{id,requestId:grant.custody.requestId,subject:'source:'+grant.custody.sourceId,receiptId:grant.custody.receiptId,at:Date.parse(at),
-   scope:json([grant.publishers[0],grant.purposes[0],grant.channels[0],grant.territories[0],grant.audiences[0],null])}]:[]
+ const taken=(await store.all<Restriction>('withdrawal')).flatMap(event=>{
+  const uses=new Map(closedBy(event,customers).map(({requestId,sourceId,receiptId,at,scope:{publisher,purpose,channel,territory,audience}}):[string,Row]=>{
+   const scope=json([publisher,purpose,channel,territory,audience,null])
+   return [scope,{id:event.id,requestId,subject:'source:'+sourceId,receiptId,at,scope}]
+  }))
+  return [...uses.values()].map((row,n)=>n?{...row,id:row.id+':'+n}:row)
  })
  const closed:Row[]=customers.flatMap(({id,assetId,evidence,channels:[channel],withdrawals=[]})=>withdrawals.map(({at})=>({id,at,assetId,channel,evidence})))
  // So does a no that an old product exported after the company vouched for the file.
