@@ -33,7 +33,7 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
   const intro = review
     ? requester + " has asked you to review the exact material and proposed terms on your private page."
     : requester + " has invited you to answer in your own words on your private page."
-  const by = new Date(expires).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" })
+  const by = new Date(expires).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" })
   // The company's own words open the letter, then where to answer. The exact terms follow.
   const body = [
     greeting(spec.participant.name), ...(review ? [] : [spec.prompts.join("\n\n")]),

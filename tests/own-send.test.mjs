@@ -180,7 +180,7 @@ test('a use past its last day is not offered any more, and a request with nothin
   assert.equal((await f.letter(both)).stop, null)
   const link = new URL(both.packet.url), page = await open(link.pathname + link.hash)
   await page.getByRole('button', { name: 'Open private request' }).click()
-  await page.getByRole('heading', { name: 'paid: its last day has passed, so you cannot allow it any more' }).waitFor()
+  await page.getByRole('heading', { name: 'paid ads: its last day has passed, so you cannot allow it any more' }).waitFor()
   await page.getByLabel('website', { exact: true }).check()
   assert.equal(await page.getByLabel(/^paid/).count(), 0)
   await page.getByLabel(/Type your full name/).fill('Dana Okafor')

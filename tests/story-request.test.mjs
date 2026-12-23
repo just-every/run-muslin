@@ -89,6 +89,9 @@ test('one request asks for several uses, each with its own terms and last day', 
   await tab.getByLabel('I agree to this').check()
   const offer = tab.getByRole('group', { name: 'Optional permission to publish' })
   assert.match(await offer.innerText(), /You take it back\. It has no end date[\s\S]+Last day\s+.+ \(UTC\), or until you take it back/)
+  // The customer reads plain words for a channel, never the ID. "paid" sounds as if they were.
+  assert.deepEqual(await offer.locator('label:has([type=checkbox])').allInnerTexts(), ['website', 'paid ads'])
+  assert.match(await offer.innerText(), /Where\s+website, Worldwide[\s\S]+Where\s+paid ads, Worldwide/)
   await offer.getByRole('checkbox').nth(1).check()
   await shot(tab, 'offer-phone')
   await tab.getByRole('button', { name: 'Send my contribution' }).click()
