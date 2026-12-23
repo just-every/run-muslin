@@ -10,6 +10,11 @@ const films=['video/webm','video/mp4']
 export async function isFilm(store:Store,assetId:string){
  return films.includes(await store.db.prepare('SELECT mime FROM studio_library_assets WHERE id=?').bind(assetId).first<string>('mime')??'')
 }
+const theirs='This is a customer\'s recording. Use format contribution, which carries exactly what they allowed'
+/** A video has no picture format. This names the one that plays it. */
+export async function notAPicture(store:Store,assetId:string){
+ if(await isFilm(store,assetId))throw new Refusal(await custodyAsset(store,assetId)?theirs:'This is a video. Use format recording, which makes a page that plays it')
+}
 /** What a page changes about a recording: words stand beside it. The recording itself is shown whole. */
 export const pageEdits=['text']
 
@@ -29,7 +34,7 @@ function wordsOn(colour:string){
 export async function renderRecording(store:Store,input:Input){
  const brief=await store.get<Brief>('brief',field(input,'briefId'))
  const assetId=field(input,'assetId'),facts=await describe(store.db,assetId)
- if(await custodyAsset(store,assetId))throw new Refusal('This is a customer\'s recording. Use format contribution, which carries exactly what they allowed')
+ if(await custodyAsset(store,assetId))throw new Refusal(theirs)
  if(!films.includes(facts.mime))throw new Refusal('Select a WebM or MP4 video for a page with a player')
  if(facts.origin==='unverified')throw new Refusal('Nobody has said that your company made this recording, so it cannot be published')
  if(input.crop!=null||input.cardFormat!=null)throw new Refusal('A recording is shown whole. Leave out crop and cardFormat')

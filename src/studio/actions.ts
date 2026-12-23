@@ -10,7 +10,7 @@ import {saveBrief,makeCut,place,trace,current,copied,locateCopy,readResult,recor
 import {attachParticipantAsset,custodyAsset} from './custody-source.ts'
 import type {CustodyReference} from './custody-rights.ts'
 import {renderParticipant} from './custody-release.ts'
-import {isFilm,pageEdits,renderRecording} from './recording-release.ts'
+import {isFilm,notAPicture,pageEdits,renderRecording} from './recording-release.ts'
 import {eraseEvidence} from './erasure.ts'
 import {CHUNK_CHARS,decodeBase64} from './library/input.ts'
 import {containWithdrawn} from './handoff.ts'
@@ -95,7 +95,7 @@ async function ingestSource(store:Store,input:Input):Promise<Asset|{waiting:Wait
 async function makeVersion(store:Store,input:Input){
  if(input.format==='contribution')return renderParticipant(store,input)
  if(input.format==='recording')return renderRecording(store,input)
- if(await isFilm(store,field(input,'assetId')))throw new Refusal('This is a video. Use format recording, which makes a page that plays it')
+ await notAPicture(store,field(input,'assetId'))
  return makeCut(store,input)
 }
 

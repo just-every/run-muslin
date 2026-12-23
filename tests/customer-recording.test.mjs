@@ -66,6 +66,11 @@ test('a customer reads the limit before they record, and what they send plays on
   await visitor.goto(link)
   const shown = await played(visitor)
   assert.ok(shown.seconds >= 1 && shown.length < 60 && shown.sound && shown.width, JSON.stringify(shown))
+
+  // Asked for as a picture, it names the format that carries what a customer allowed.
+  const { id: assetId } = (await f.native('studio', {})).assets.find(asset => asset.mime.startsWith('video/'))
+  const picture = await f.request('/api/studio/variant.make', { headers: { Cookie: f.cookie }, body: { assetId, format: 'landscape' } })
+  assert.match((await picture.json()).error, /customer's recording\. Use format contribution/)
 })
 
 test('a file at the limit can be published, and a larger one is refused before it is sent', async t => {
