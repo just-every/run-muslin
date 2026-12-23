@@ -47,6 +47,21 @@ test('a use taken back while other mails leave is not told of as one that ends',
   assert.deepEqual(f.mail.map(({ subject }) => subject.replace(/ends on.+/, 'ends')).sort(), ['Dana Okafor withdrew their permission', 'Dana Okafor: permission for your website ends'])
 })
 
+test('a use allowed for longer since is told of while a copy still ends on the earlier day', async t => {
+  const f = await studio(t), end = stops(20), later = stops(200)
+  const dana = await f.customer('dana', { website: end }), link = await f.share(await dana.make('website'))
+  await dana.letter('website', later)
+  await f.on(10)
+  await f.scheduled()
+  const { subject, text } = await f.settled(1)
+  assert.match(subject, new RegExp('ends on ' + said(end)))
+  assert.match(text, new RegExp(`What else they allow\\n- your website: last day ${said(later)}[\\s\\S]+need not ask again[\\s\\S]+new version under the newer one`))
+  assert.doesNotMatch(text, /Collect a story/)
+  const [use] = await f.daily()
+  assert.deepEqual([use.allowedForLonger, use.left.map(copy => copy.placementId)], [true, [link.id]])
+  assert.match(use.toGoOn, /do not ask again/)
+})
+
 test('a longer permission recorded since hides no copy that still ends, and a link renewed under it is told of on its own day', async t => {
   const f = await studio(t), first = stops(5), second = stops(40)
   const { original, assetId, grant } = await swatch(f.tool, { endsAt: first })

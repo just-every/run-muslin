@@ -10,6 +10,9 @@ type Copies = Awaited<ReturnType<typeof copiesUnder>>[number]
 
 const MINUTE = 60_000, AT_ONCE = 5
 const isOver = ({ endsAt }: Ending) => endsAt <= new Date().toISOString()
+/** Nobody has to be asked again about a permission of the company's own, or a use allowed for longer since. Those are told
+ *  of only when a copy ends with them. */
+const ofCopies = (use: Ending) => !use.requestId || use.longer
 const same = (use: Ending) => (row: Pick<Notice, 'given_by' | 'choice'>) => row.given_by === use.givenBy && row.choice === use.choice
 const places: Record<string, string> = { website: 'your website', organic: 'posts you do not pay for', paid: 'paid ads' }
 const place = (channel: string) => channel.split(', ').map(one => places[one] ?? line(one)).join(', ')
@@ -29,7 +32,8 @@ function compose(env: Bindings, use: Ending, copies: Copies, cuts: Map<string, N
       copy => `The page around it can still show its description or a caption${use.requestId ? ' with their words' : ''}. ${line(copy.controller)} has to take that out.`)),
     ...copies.length ? [] : ['Nothing recorded in Muslin shows it.'],
     ...part('What else they allow', use.others.map(other => `- ${place(other.channel)}: ${other.endsAt ? 'last day ' + lastDay(other.endsAt) : 'no end date'}`)),
-    use.requestId ? `To go on after that day, ask them ${over ? 'again' : 'before it ends'}: in Muslin, choose + and then Collect a story. Then make a new version under the new yes. What is up now does not come back by itself.`
+    use.longer ? 'They have allowed the same use for longer since, so you need not ask again. What is up now stays under the earlier yes and closes with it. To go on, make a new version under the newer one.'
+      : use.requestId ? `To go on after that day, ask them ${over ? 'again' : 'before it ends'}: in Muslin, choose + and then Collect a story. Then make a new version under the new yes. What is up now does not come back by itself.`
       : 'To go on after that day, write down the new permission in Muslin, unless it is there already, and make a new version under it. What is up now does not come back by itself.',
     'Muslin knows only the copies that were recorded in it. If you remember another one, have it taken down too.',
     `See it in Muslin: ${env.AUTH_ORIGIN}/app?view=all`,
@@ -58,9 +62,8 @@ export async function tellEndings(env: Bindings) {
     const row = known.find(same(use))
     return row ? row.state === 'due' && !(row.attempts && row.at + 15 * MINUTE * (1 << row.attempts) > now) : !isOver(use)
   })
-  // A permission of the company's own is told of when a copy ends with it. There is no customer to ask again.
-  const quiet = open.filter(use => !use.requestId), shown = quiet.length ? await copiesUnder(store, quiet) : []
-  const ready = open.filter(use => use.requestId || shown[quiet.indexOf(use)].length)
+  const quiet = open.filter(ofCopies), shown = quiet.length ? await copiesUnder(store, quiet) : []
+  const ready = open.filter(use => !ofCopies(use) || shown[quiet.indexOf(use)].length)
   if (!ready.length) return
   await db.prepare("INSERT OR IGNORE INTO studio_ending_notices(given_by, choice, at) SELECT json_extract(value,'$.givenBy'), json_extract(value,'$.choice'), ? FROM json_each(?)")
     .bind(now, JSON.stringify(ready.map(({ givenBy, choice }) => ({ givenBy, choice })))).run()
@@ -110,7 +113,7 @@ export async function endingUses(store: Store, mail: boolean, owner?: string, kn
   if (!found.length) return []
   const copies = await copiesUnder(store, found, known)
   const seen = found.map((use, at) => ({ use, left: copies[at] }))
-    .filter(({ use, left }) => isOver(use) ? left.some(copy => copy.kind !== 'managed') : use.requestId || left.length)
+    .filter(({ use, left }) => isOver(use) ? left.some(copy => copy.kind !== 'managed') : !ofCopies(use) || left.length)
   // Without migration 0043 nothing was mailed. The uses themselves are still told.
   const { results } = await store.db.prepare('SELECT * FROM studio_ending_notices WHERE given_by IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(seen.map(({ use }) => use.givenBy))).all<Notice>().catch(() => ({ results: [] }))
@@ -121,7 +124,9 @@ export async function endingUses(store: Store, mail: boolean, owner?: string, kn
       controller: copy.controller, url: copy.url, status: copy.status, next: next(copy, use) })),
     // A use without an end date says so. It never stands here as a guess.
     ...use.requestId && { stillAllowed: use.others.map(({ channel, endsAt }) => ({ channel, lastDay: endsAt ? lastDay(endsAt) : 'no end date' })) },
-    toGoOn: use.requestId ? 'Ask the customer for a new yes in a new request, then make and publish a new version under it. What is up now closes all the same.'
+    ...use.longer && { allowedForLonger: true },
+    toGoOn: use.longer ? 'The customer has allowed this use for longer since, so do not ask again. Make and publish a new version under that newer yes. What is up now closes all the same.'
+      : use.requestId ? 'Ask the customer for a new yes in a new request, then make and publish a new version under it. What is up now closes all the same.'
       : 'Record the new permission, unless it is there already, then make and publish a new version under it. What is up now closes all the same.',
   }))
 }
