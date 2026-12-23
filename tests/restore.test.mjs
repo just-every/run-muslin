@@ -81,21 +81,27 @@ test('a later backup joins an older one only when nobody took anything back and 
   const person = key => ({ name: key + ' Example', contact: key + '@customer.example' })
   const scope = (key, channel, more) => ({ ...use(channel), edits: ['verbatim', 'technical'], attribution: person(key).name, disclosure: 'No payment.', ...more })
   const words = channel => `You may use this on ${channel}.`
+  /** Answers as the customer does, on the private page behind one link. */
+  const pageOf = (key, { packet }) => async (path, body) => {
+    const link = new URL(packet.url)
+    const response = await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: person(key).name, ...body } })
+    assert.ok(response.ok, key + ' ' + path + ' ' + response.status)
+  }
   const ask = async (key, contact = key) => {
     const request = await f.tool('proof.request.prepare', { key, participant: { ...person(key), contact: person(contact).contact }, prompts: ['What changed?'], recordingTerms: 'Private until you choose a use.',
       choices: ['website', 'organic'].map(id => ({ id, language: words(id), scope: scope(key, id) })) })
-    const link = new URL((await f.native('proof.request.packet', { requestId: request.requestId, linkId: request.linkId })).packet.url)
-    const post = async (path, body) => {
-      const response = await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: person(key).name, ...body } })
-      assert.ok(response.ok, key + ' ' + path + ' ' + response.status)
-    }
-    return { key, ...request, post }
+    return { key, ...request, post: pageOf(key, await f.native('proof.request.packet', { requestId: request.requestId, linkId: request.linkId })) }
   }
   const answer = async (request, choices = ['website', 'organic']) => {
     await request.post('answer', { outcome: 'returned', recordingAccepted: true, choices, text: `The launch went out on time, says ${request.key}.` })
     const { response: { receiptId } } = await f.tool('proof.response.read', { requestId: request.requestId })
     return { ...request, receiptId, ...await f.tool('proof.source.attach', { requestId: request.requestId, key: 'page', receiptId }) }
   }
+  /** An exact quote from their answer, as a review shows it. */
+  const quoted = async request => ({ ...request, quote: await f.native('proof.story.edit', { requestId: request.requestId, sourceId: request.sourceId, kind: 'quote', ranges: [{ start: 0, end: 27 }] }) })
+  /** A review of that quote for the website, on a private page of its own. */
+  const review = async ({ key, requestId, quote }, name, more) => pageOf(key, await f.native('rights.request', { requestId, key: name, revisionId: quote.id, version: quote.version,
+    choices: [{ id: 'website', language: words('website'), scope: scope(key, 'website', more) }] }))
   const mailed = async request => ({ ...request, ...await f.tool('proof.source.attach', { requestId: request.requestId, key: 'mail', kind: 'business_evidence', text: `By mail, from ${request.key}.`,
     speaker: person(request.key).name, sourceRef: 'Mail 41', custodian: 'Owner', capturedAt: '2026-12-09T09:00:00.000Z', identityEvidence: 'Sent from the address on the order' }) })
   /** What a letter or a mail says, recorded as evidence. */
@@ -113,6 +119,8 @@ test('a later backup joins an older one only when nobody took anything back and 
 
   const people = {}
   for (const key of ['withdraws', 'refuses', 'shortens', 'quiet']) people[key] = await answer(await ask(key))
+  for (const key of ['returns', 'agrees']) people[key] = await quoted(await answer(await ask(key)))
+  const waiting = await review(people.returns, 'first')
   for (const key of ['declines', 'closes', 'renews', 'asked']) people[key] = await ask(key)
   for (const key of ['ends', 'answers', 'confirms']) people[key] = await mailed(await ask(key))
   for (const key of ['ends', 'answers', 'confirms']) people[key].record = await letter(people[key], 0)
@@ -127,6 +135,7 @@ test('a later backup joins an older one only when nobody took anything back and 
   await letter(people.confirms, 1, {}, { endsAt: null })
   await answer(await ask('newcomer'))
   await answer(people.asked)
+  await (await review(people.agrees, 'as-given'))('answer', { outcome: 'confirmed', choices: ['website'] })
   await letter(people.quiet, 0, { scope: scope('quiet', 'newsletter'), language: words('newsletter') })
   await wall('latecomer', 2, 'allowed')
   const closed = await ask('brief'), taken = await answer(await ask('changed')), shown = await picture(100)
@@ -143,8 +152,8 @@ test('a later backup joins an older one only when nobody took anything back and 
   const restores = wholeRestores({ import: async ({ path, journal }) => importArchive(await createPortability({ db, policy }), path, [], journal) })
   assert.equal((await restores.import({ path: first, journal: latest })).laterArchive, true)
   const count = async (from, table) => (await from.prepare('SELECT count(*) AS n FROM ' + table).first()).n
-  assert.equal(await count(db, 'proof_requests'), 11)
-  assert.equal(await count(f.storage(), 'proof_requests'), 15)
+  assert.equal(await count(db, 'proof_requests'), 13)
+  assert.equal(await count(f.storage(), 'proof_requests'), 17)
 
   // Each of these is about something the backup before it still holds open.
   const stops = {
@@ -156,6 +165,9 @@ test('a later backup joins an older one only when nobody took anything back and 
     'an earlier end for a use from the page': () => letter(people.shortens, 0, {}, { endsAt: '2027-03-01T00:00:00.000Z' }),
     'an earlier end for a use from a mail': () => letter(people.ends, 1, {}, { endsAt: '2027-03-01T00:00:00.000Z' }),
     'a use not given on the page after a mail': () => people.answers.post('answer', { outcome: 'returned', recordingAccepted: true, choices: ['organic'], text: 'Only the post, please.' }),
+    'a review sent back': () => waiting('answer', { outcome: 'changes_requested', comment: 'Please leave out the date.' }),
+    'a review confirmed with narrower terms': async () => (await review(people.agrees, 'unchanged-words', { edits: ['verbatim'] }))('answer', { outcome: 'confirmed', choices: ['website'] }),
+    'a review confirmed with an earlier end': async () => (await review(people.agrees, 'until-march', { endsAt: '2027-03-01T00:00:00.000Z' }))('answer', { outcome: 'confirmed', choices: ['website'] }),
     'an ended permission': () => ended.withdraw(ended.grant.id),
     'a removed page': () => f.tool('placement.remove', { placementId: removed.page.id }),
     'a closed link': () => f.native('proof.request.expire', { requestId: people.closes.requestId, linkId: people.closes.linkId }),
