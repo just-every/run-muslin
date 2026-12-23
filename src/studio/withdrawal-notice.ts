@@ -43,6 +43,7 @@ async function compose(env: Bindings, w: Withdrawal, asked: number[]) {
     ...w.left.length || w.down.length ? [] : ['Nothing recorded in Muslin shows it.'],
     // A customer can end several uses in a row, and each one is its own mail.
     ...part('Not withdrawn when this mail was written. They still allowed', uses(w.allowed, address)),
+    ...w.allowed.length ? ['Ask them once whether that may stay. People who take back one use often mean the others too.'] : [],
     'Muslin is the studio where you and your agent keep what customers gave you and what they allow. It knows only the copies that were recorded in it. If you remember another one, have it taken down too.',
     `See it in Muslin: ${env.AUTH_ORIGIN}/app?view=all`,
   ].join('\n\n')
@@ -134,5 +135,6 @@ export async function openWithdrawals(store: Store, mail: boolean, owner?: strin
     left: w.left.map(use => ({ placementId: use.id, ...use.deliveryId && { deliveryId: use.deliveryId }, kind: use.kind, destination: use.destination,
       controller: use.controller, url: use.url, status: use.status, next: nextStep(use) })),
     takenDown: w.down.length, stillAllowed: w.allowed.map(use => use.id),
+    ...w.allowed.length && { askAboutTheRest: 'They did not take these back, so they may stay up. Have somebody ask the customer once whether they should. If not, call rights.record_withdrawal for each.' },
   }))
 }

@@ -164,6 +164,7 @@ export const responseScript = String.raw`
         paragraph("To take one of these back, open the link in the mail that asked for it."
           + (r.outcome === "returned" ? " Taking back everything here ends them too." : "")));
     }
+    if (data.places !== undefined && (r.outcome === "returned" || r.outcome === "confirmed")) section.append(...standing(data));
     for (const entry of data.withdrawals) {
       const use = r.choices.find(choice => choice.id === entry.choice);
       const about = entry.choice === "private_intake" ? "everything" : use ? called(use, r.choices) : entry.choice;
@@ -174,6 +175,34 @@ export const responseScript = String.raw`
     }
     if (!over && (r.outcome === "returned" || allowed.length)) section.append(withdraw(data, allowed));
     return section;
+  }
+  // What is on record, said as such. A copy nobody wrote down is not known here.
+  function standing(data) {
+    const title = node("h3", "Where your words stand");
+    if (!data.places) return [title, paragraph("This list cannot be shown right now. Open this page again later, or ask " + data.requester + ".")];
+    if (!data.places.length) return [title, paragraph(data.requester + " has written down no place so far. That is not proof that there is none: a copy nobody wrote down is not known here.")];
+    const says = {
+      shown: "Can be seen there.",
+      recorded: "Written down as put there. Whether it is still up was not checked.",
+      unknown: "Planned or sent there. Whether it can be seen is not known.",
+      closed: "Closed. The picture no longer loads. Text around it on that page may still be there until somebody takes it out.",
+      to_remove: "Not allowed any more. It still has to be taken down there.",
+      asked: "Not allowed any more. They were asked to take it down and have not confirmed.",
+      removed: "Taken down.",
+    };
+    const list = node("ul");
+    for (const place of data.places) {
+      const item = node("li", place.where + " (" + place.channel + "), since " + new Date(place.since).toLocaleDateString() + ". " + (says[place.state] || says.unknown));
+      if (place.url && !["closed", "removed"].includes(place.state)) {
+        const link = node("a", "Look at it");
+        link.href = place.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        item.append(" ", link);
+      } else if (!place.url) item.append(" No address was written down.");
+      list.append(item);
+    }
+    return [title, list, node("p", "This is what " + data.requester + " wrote down here. If you see your words anywhere else, tell them.", "detail")];
   }
   function withdraw(data, allowed) {
     const fields = node("fieldset");

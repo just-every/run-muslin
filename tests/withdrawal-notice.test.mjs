@@ -146,6 +146,58 @@ test('a customer takes everything back in one step on their page and reads that 
   assert.equal((await f.daily())[0].left.length, 2)
 })
 
+test('a customer reads on their own page where their words stand, and nothing about anybody else', async t => {
+  const f = await studio(t)
+  const nadia = await f.customer('nadia'), omar = await f.customer('omar', { name: 'Omar Sample' })
+  const link = new URL(nadia.link)
+  const view = async () => (await f.request(link.pathname + '/view', { headers: { Authorization: 'Bearer ' + link.hash.slice(1) } })).json()
+  assert.deepEqual((await view()).places, [])
+  const page = await site(f)(await nadia.cut('website')), organic = await nadia.cut('organic')
+  const post = await posted(f)(organic)
+  await f.tool('placement.record', { cutId: organic, destination: 'Our newsletter', controller: 'Mail desk' })
+  await f.tool('placement.publish', { cutId: await omar.cut('website'), destination: 'Omar\'s page', controller: 'Web desk' })
+  const places = async () => Object.fromEntries((await view()).places.map(({ where, state, url }) => [where, [state, url]]))
+  const at = 'https://bsky.app/profile/tidewater/post/abc'
+  // An address nobody wrote down stays unknown.
+  assert.deepEqual(await places(), { 'Customer page': ['shown', origin + page.url], Bluesky: ['recorded', at], 'Our newsletter': ['unknown', null] })
+  assert.doesNotMatch(JSON.stringify(await view()), /desk|Omar/)
+  await nadia.withdraw('website')
+  assert.deepEqual((await places())['Customer page'][0], 'closed')
+  assert.deepEqual([(await f.daily())[0].stillAllowed.length, /ask the customer once/.test((await f.daily())[0].askAboutTheRest)], [2, true])
+  assert.match((await f.settled(1)).text, /Ask them once whether that may stay/)
+  await nadia.withdraw('private_intake')
+  assert.deepEqual([(await places()).Bluesky[0], (await f.daily())[0].askAboutTheRest], ['to_remove', undefined])
+  await f.tool('placement.remove', { placementId: post.id, request: 'Social desk, asked by mail' })
+  assert.equal((await places()).Bluesky[0], 'asked')
+  await f.tool('placement.reconcile', { placementId: post.id, custodianReceipt: 'Social desk: deleted' })
+  assert.equal((await places()).Bluesky[0], 'removed')
+
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const tab = await browser.newPage()
+  let broken = false
+  await tab.route('**/*', async route => {
+    const asked = route.request(), url = new URL(asked.url())
+    const response = await f.request(url.pathname, { method: asked.method(), raw: asked.postDataBuffer() ?? undefined, headers: { Authorization: asked.headers().authorization ?? '' } })
+    const body = Buffer.from(await response.arrayBuffer())
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: broken && url.pathname.endsWith('/view') ? JSON.stringify({ ...JSON.parse(body), places: null }) : body })
+  })
+  const read = async () => {
+    await tab.goto(nadia.link)
+    await tab.getByRole('button', { name: 'Open private request' }).click()
+    await tab.getByText('Where your words stand').waitFor({ timeout: 10_000 })
+    return tab.locator('#content').innerText()
+  }
+  const text = await read()
+  assert.match(text, /Bluesky \(organic\), since .+\. Taken down\./)
+  assert.match(text, /Customer page \(website\), since .+ Closed\. The picture no longer loads/)
+  assert.match(text, /Our newsletter .+ still has to be taken down there\. No address was written down/)
+  // A list that cannot be read is said to be missing and never looks empty.
+  broken = true
+  await tab.goto('about:blank')
+  assert.match(await read(), /cannot be shown right now/)
+})
+
 test('the mail to the owner never holds the customer\'s address, wherever somebody wrote it', async t => {
   const f = await studio(t)
   // In their name, in their own words, in another case and encoded in what an agent wrote.

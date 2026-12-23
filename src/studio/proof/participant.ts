@@ -73,7 +73,10 @@ async function authorize(db: Db, request: Request, linkId: string) {
 
 const answering = (link: LinkRow) => link.expires_at > now()
 
-async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow | null) {
+/** Where the words of one request stand. The studio knows, this module does not. */
+export type Places = (requestId: string) => Promise<unknown[]>
+
+async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow | null, places?: Places) {
   if (link.opened_at === null) {
     const opened = await db.prepare(`UPDATE proof_links AS l SET opened_at = COALESCE(opened_at, ?)
       WHERE l.id = ? AND ${linkOpen}`).bind(now(), link.id).run()
@@ -83,7 +86,13 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
   const answer = await getAnswer(db, owner.id, link.review_id)
   // The person can have said yes, and taken it back, on another page they were sent for the same request.
   const { allowed, everythingEnded } = await allowedUses(db, owner.id)
+  // A list that cannot be read is said to be missing, never shown as empty. The receipt and the way to withdraw stay.
+  const known = !answer || !places ? undefined : await places(owner.id).catch(error => {
+    console.error("A customer's page cannot list where their words stand", error)
+    return null
+  })
   return {
+    ...known !== undefined && { places: known },
     requester: unpack<Packet>(link.packet).requester,
     participant: spec.participant.name,
     ...(review ? {
@@ -109,7 +118,7 @@ async function getOriginal(db: Db, binding: D1Database, link: LinkRow) {
 /** `company` names whose page it is: a customer knows the company, not this product. Before the owner saved a name the
  *  page names nobody until the private request is open, and then the person who wrote.
  *  `changed` runs once an answer or a withdrawal is on record. The customer's page never depends on it. */
-export async function participant(request: Request, db: D1Database, origin: string, company: () => Promise<string | undefined>, changed?: (what: "answer" | "withdrawal") => unknown): Promise<Response | null> {
+export async function participant(request: Request, db: D1Database, origin: string, company: () => Promise<string | undefined>, changed?: (what: "answer" | "withdrawal") => unknown, places?: Places): Promise<Response | null> {
   const url = new URL(request.url)
   if (!url.pathname.startsWith("/contribute/")) return null
   try {
@@ -158,7 +167,7 @@ export async function participant(request: Request, db: D1Database, origin: stri
     }
     if (endpoint === "view") {
       if (isClipReview) await readReviewClip(session, review)
-      return response(await view(session, link, owner, review))
+      return response(await view(session, link, owner, review, places))
     }
     if (endpoint === "withdraw") {
       const { payload } = await readBody(request, false)

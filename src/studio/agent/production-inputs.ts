@@ -255,7 +255,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
   'placement.record': {
     description: 'For a new record: cutId, destination, controller. For a copy already recorded: placementId with url, result or both. Sends nothing. The answer has the copy\'s status and reasons.',
     fields: {
-      cutId: about('Text. The version that was placed. A copy found after permission ended is still recorded, with status removal required.'), destination: about('Text up to 512 characters. Where it is.'),
+      cutId: about('Text. The version that was placed. A copy found after permission ended is still recorded, with status removal required.'), destination: about('Text up to 512 characters. Where it is, in words the customer understands: their own page shows it to them.'),
       controller: about('Text up to 512 characters. Who can take it down.'), url: about(`Optional. Where the copy is live. Leave it out while the post is only scheduled, then add it with placementId. ${publicUrl}`), ...campaign,
       href: about(`Optional, for a new record. Where people should land. The answer then has visitUrl: put this studio's address in front and use it as the link in the post. It counts each visit and sends the visitor on to href. ${publicUrl}`),
       placementId: about('Text. An outside copy from placement.record or placement.find, instead of cutId, destination and controller.'),

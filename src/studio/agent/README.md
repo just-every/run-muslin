@@ -133,11 +133,13 @@ The managed link closes at once. The code around it on a website stays, with its
 - `left`: every copy still to deal with, with its place, who looks after it and the `next` step.
   - For `kind: "managed"`, have the code taken out of the page and look at the page yourself. Then call `muslin.placement.remove` with the `placementId`. Until then the entry stays, though the picture is gone.
   - For an outside copy, [get it taken down](#when-permission-ends).
-- `stillAllowed`: placements the customer did not withdraw. Leave them up.
+- `stillAllowed`: placements the customer did not take back. They are still allowed, so leave them up, and ask about them. Somebody who takes back one use often means all of them. Ask once: write to the customer if you may, otherwise ask the person you work for to do it. Name what they took back and each place that is left, for example: "We took your words off our website. They are still in our post of 3 December. May they stay there?" Muslin sends no such question itself. If they say no, call `muslin.rights.record_withdrawal` with the grant of each one, or have them take it back on their own page. No answer changes nothing: what they allowed stays allowed.
 - `type: "narrow"` means the customer asked for a narrower use. The old use has ended all the same. Offer new terms in a new request.
 - `requestId`, with `studio:evidence:status` or `studio:evidence:rights`, except in a list by `horizon`. Without either scope you see only withdrawals with a copy to take down, and `muslin.proof.request.status` gives just the state and a count. `muslin.placement.find` with the `requestId` gives the time the customer withdrew, and in `history[].authorization` the time the piece was shown with permission.
 
 Do not tell anyone that a picture is gone everywhere until `left` is empty. Muslin knows only the copies you recorded.
+
+**The customer sees it too.** Once they have answered, their private page lists every place on record for their words: the `destination` you wrote, its channel, since when, the address if there is one, and whether it is open, closed, still to be taken down or gone. So write a `destination` that a customer understands, such as "Our home page", and record each copy when it goes up. The page never names the `controller`, and it says that a copy nobody recorded is not on the list.
 
 A withdrawal the customer told you, and you recorded with `muslin.rights.record_withdrawal`, is not mailed and not in `openWithdrawals`. Its answer has the `affected` placements. Tell the owner yourself.
 

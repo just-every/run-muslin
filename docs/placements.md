@@ -21,7 +21,9 @@ A public picture can stand on your own website straight from its managed link. T
 
 ## When a customer withdraws
 
-A customer can take back their permission on their private page at any time. Muslin closes its own link at once and writes to the owner: what it is about, where it is still up, and who looks after that copy. The mail is sent once and never holds the customer's address. If no mail is set up, **Stories** says so.
+A customer who answered sees on their private page where their words stand: each place on record, since when, its address if you wrote one down, and whether it is open, closed or still to be taken down. They read the destination you typed, so write one they understand. They never see who looks after it.
+
+A customer can take back their permission on their private page at any time. If they take back only one use, ask them once whether the others may stay. Muslin closes its own link at once and writes to the owner: what it is about, where it is still up, and who looks after that copy. The mail is sent once and never holds the customer's address. If no mail is set up, **Stories** says so.
 
 Your agent can have a mailbox of its own. If you fill in **Your agent’s mailbox** in the setup (`AGENT_NOTICE_EMAIL`), Muslin also writes there after each answer and each withdrawal, so that the agent looks. That mail says only that something changed. It names nobody and holds none of the customer’s words. It is off until you set it.
 
