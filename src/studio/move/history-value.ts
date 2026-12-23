@@ -10,7 +10,18 @@ function safeUrl(match: string): string {
   return match;
 }
 
+/** Taking one secret out can leave text that looks like another. Go on until nothing changes, because an archive
+ *  is refused whole while a single text in it would still change. */
 export function historicalText(text: string, preserveOffsets = false): string {
+  for (let round = 0; round < 8; round++) {
+    const cleaned = withoutSecrets(text, preserveOffsets);
+    if (cleaned === text) break;
+    text = cleaned;
+  }
+  return text;
+}
+
+function withoutSecrets(text: string, preserveOffsets: boolean): string {
   const replacement = (original: string, safe: string) => {
     if (!preserveOffsets || original === safe) return safe;
     return safe.length <= original.length ? safe.padEnd(original.length) : "*".repeat(original.length);
