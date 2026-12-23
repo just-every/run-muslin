@@ -8,7 +8,7 @@ import { agentPeople, agentTrust } from '../src/studio/agent/bindings.ts'
 import { studioToolFilter, studioTools } from '../src/studio/agent/tools.ts'
 import { CORE_CAPABILITIES, createAgentDoor, INSTALLER_GRANT_TYPE, ToolRefusal } from '../src/modules/agent-door/index.ts'
 import { accessToken, autonomousPolicy, policyEnvelope, signJws } from './agent-crypto.mjs'
-import { hashToken } from '../src/modules/operator-auth/crypto.mjs'
+import { hashToken, markedToken } from '../src/modules/operator-auth/crypto.mjs'
 function d1(sqlite) {
   const result = (results, changes = 0) => ({ results, success: true, meta: { changes } })
   function prepare(sql, params = []) {
@@ -90,9 +90,9 @@ async function fixture(t, { paired = false } = {}) {
     sqlite.exec("INSERT INTO bs_team(email,operator_id,invite,state,business_id,business_role) VALUES('member@example.test','member-native',1,'active','member-business','member')")
   }
 
-  // Seed a synthetic native session. Base validates its hash, operator version,
+  // Seed a synthetic native session, marked as a mailed link marks it. Base validates its hash, operator version,
   // active role and expiry on every person request.
-  const session = randomBytes(32).toString('base64url')
+  const session = await markedToken((purpose, value) => hashToken(env.SESSION_SECRET, purpose, value), 'person:owner-native')
   sqlite.prepare(`INSERT INTO oa_sessions(id,token_hash,operator_id,operator_version,kind,created_at,expires_at)
       VALUES('fixture',?,'owner-native',1,'native',?,?)`)
     .run(await hashToken(env.SESSION_SECRET, 'session', session), Date.now(), Date.now() + 60000)

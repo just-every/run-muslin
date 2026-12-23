@@ -2,10 +2,11 @@ import { PNG } from 'pngjs'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { request as httpRequest } from 'node:http'
 import { join, resolve } from 'node:path'
 import { unstable_splitSqlQuery } from 'wrangler'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
-import { hashToken } from '../src/modules/operator-auth/crypto.mjs'
+import { hashToken, markedToken } from '../src/modules/operator-auth/crypto.mjs'
 import surface from '../agent-surface.json' with { type: 'json' }
 import { accessToken, autonomousPolicy, policyEnvelope, renewalEnvelope, signJws } from './agent-crypto.mjs'
 
@@ -68,8 +69,10 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
   await db.prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at)
     VALUES('owner-native','owner@example.test','Synthetic owner','owner','active',1)`).run()
   await db.prepare("INSERT INTO oa_bootstrap VALUES(1,'owner-native',1)").run()
-  async function sessionFor(operatorId) {
-    const session = randomBytes(32).toString('base64url')
+  /** A session as a mailed link makes it, which shows its person. `held` makes the one a setup link or `rer signin` leaves. */
+  async function sessionFor(operatorId, held = false) {
+    const session = held ? randomBytes(32).toString('base64url')
+      : await markedToken((purpose, value) => hashToken(bindings.SESSION_SECRET, purpose, value), 'person:' + operatorId)
     await db.prepare(`INSERT INTO oa_sessions(id,token_hash,operator_id,operator_version,kind,created_at,expires_at)
         VALUES(?,?,?,1,'native',?,?)`)
       .bind(crypto.randomUUID(), await hashToken(bindings.SESSION_SECRET, 'session', session), operatorId,
@@ -84,6 +87,19 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       method, redirect, headers: { Host: new URL(origin).host, Origin: origin, 'Content-Type': 'application/json', ...headers },
       ...(raw !== undefined ? { body: raw } : body && { body: JSON.stringify(body) }),
     })
+  /** A form a browser posts as a page load. fetch keeps the Sec-Fetch headers for itself, so this one goes out by hand. */
+  const navigate = async (path, fields, headers) => {
+    const url = new URL(path, await worker.ready)
+    return new Promise((done, failed) => {
+      const sent = httpRequest(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers,
+        Host: new URL(origin).host, 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' } }, answer => {
+        answer.resume()
+        answer.once('end', () => done({ status: answer.statusCode, cookie: (answer.headers['set-cookie'] ?? []).map(value => value.split(';', 1)[0]).join('; ') }))
+      })
+      sent.once('error', failed)
+      sent.end(new URLSearchParams(fields).toString())
+    })
+  }
   const policy = await request('/agents/api/policy', { method: 'PUT', headers: { Cookie: cookie }, body: { document: autonomousPolicy() } })
   assert.equal(policy.status, 200)
   async function authorize(id, scope, job = 'muslin-studio', status = 201) {
@@ -223,7 +239,10 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
         'Rer-Native-Approval-Owner-Authority': 'v1', 'Rer-Native-Approval-Policy-Change': 'v1' } })
       return { status: response.status, ...await response.json() }
     }
-    return Object.assign(issue, { adopt, renew, retire, settings, trustSettings, proposal, pull })
+    /** The statement Business sends with its owner when they open the studio from there. */
+    const open = (jti, iat) => signJws(keys.privateKey, signer.kid, 'rer-business-open+jwt', { v: 1, iss: signer.issuer, aud: origin,
+      installationId: signer.installationId, sub: business.person.sub, jti, iat, exp: iat + 60 })
+    return Object.assign(issue, { open, adopt, renew, retire, settings, trustSettings, proposal, pull })
   }
   async function checkRetainedResults() {
     const { results } = await db.prepare(`
@@ -239,7 +258,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       readStatus: payload => tool('job.status', payload) }, task, folder, new AbortController())
   }
   const scheduled = async () => (await worker.getWorker()).scheduled({ scheduledTime: new Date(), cron: '*/15 * * * *' })
-  return { scheduled, superviseRender, storage: () => db, cookie, sessionFor, start, checkRetainedResults, request, allowCustomerMail, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
+  return { scheduled, superviseRender, storage: () => db, cookie, sessionFor, start, checkRetainedResults, request, navigate, allowCustomerMail, native, rpc, invoke, tool, resource, reader, token, authorize, upgradeSchema, pair }
 }
 
 export async function swatch(tool, terms = {}, green = 127) {

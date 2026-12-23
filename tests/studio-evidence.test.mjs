@@ -170,7 +170,11 @@ test('a held read rechecks the grant and current withdrawal across restart, revi
   assert.equal((await approve(held)).code, 'insufficient_scope')
   assert.deepEqual(await names(f, auth), ['muslin.proof.response.read'])
   const replay = await call(auth, pending.result.requestState)
-  assert.deepEqual(replay.result.structuredContent.withdrawals[0].request, { type: 'withdraw' })
+  // The approved answer is held to the records it was given for, and still says that a withdrawal came since.
+  assert.equal(replay.result.structuredContent.withdrawalCount, 1)
+  assert.match(replay.result.content[0].text, /leaves out what was added after the approval/)
+  await policy()
+  assert.deepEqual((await call(auth)).result.structuredContent.withdrawals[0].request, { type: 'withdraw' })
   await policy({ do: 'review' })
   assert.ok((await call(auth)).result._meta['com.runeditrun/review'])
   await owner('pause', { paused: true })
