@@ -236,9 +236,50 @@ function* fragmentRanges(view: DataView, fragments: Part[], tracks: Set<number>,
   }
 }
 
+/** Notes a camera or encoder leaves between the pictures of H.264 and HEVC, such as its settings, the time and the position.
+ *  A player skips them by their length, so that stays. */
+function clearNotes(bytes: Uint8Array, view: DataView, { start, end }: { start: number; end: number }, { width, hevc }: Pictures) {
+  for (let at = start, next = at; at + width < end; at = next) {
+    let length = 0
+    for (let n = 0; n < width; n += 1) length = length * 256 + view.getUint8(at + n)
+    const first = view.getUint8(at + width)
+    next = at + width + length
+    if (!length || next > end || next > bytes.length) return
+    if (hevc ? ![39, 40].includes(first >>> 1 & 63) : (first & 31) !== 6) continue
+    // After two zeros a 3 is only there to keep them apart from the start of a picture. It is not counted.
+    let from = at + width + (hevc ? 2 : 1), zeros = 0
+    const read = () => {
+      if (zeros >= 2 && bytes[from] === 3) from += 1, zeros = 0
+      const value = from < next ? bytes[from] : 0
+      zeros = value ? 0 : zeros + 1
+      from += 1
+      return value
+    }
+    const number = () => {
+      let sum = 0, value = 255
+      while (value === 255 && from < next) sum += value = read()
+      return sum
+    }
+    while (from + 2 < next) {
+      const type = number(), size = number()
+      for (let n = 0; n < size && from < next; n += 1) if (read() && type === 5) bytes[from - 1] = 255
+    }
+  }
+}
+
+type Pictures = { width: number; hevc: boolean }
+
+/** How the pictures of a track are written, when they are H.264 or HEVC. */
+function pictures(view: DataView, format: Part): Pictures | undefined {
+  if (!["avc1", "avc3", "hvc1", "hev1"].includes(format.type)) return
+  const setup = [...mp4Boxes(view, format.start + 78, format.end)].find(box => box.type === "avcC" || box.type === "hvcC")
+  const hevc = setup?.type === "hvcC", at = (setup?.start ?? 0) + (hevc ? 21 : 4)
+  if (setup && at < setup.end) return { width: (view.getUint8(at) & 3) + 1, hevc }
+}
+
 function clearMp4(bytes: Uint8Array, view: DataView) {
   const root = [...mp4Boxes(view, 0, bytes.length)], other = new Set<number>(), sizes = new Map<number, number>()
-  const remove: Part[] = [], empty: { start: number; end: number }[] = []
+  const remove: Part[] = [], empty: { start: number; end: number }[] = [], films = new Map<number, Pictures>()
   const read = (box: Part, within: string) => {
     if (!mp4Kept[within].includes(box.type)) return remove.push(box)
     if (["mvhd", "tkhd", "mdhd"].includes(box.type)) empty.push({ start: box.start + 4, end: box.start + (view.getUint8(box.start) === 1 ? 20 : 12) })
@@ -261,8 +302,13 @@ function clearMp4(bytes: Uint8Array, view: DataView) {
       }
       const info = parts.find(item => item.type === "minf"), table = info && [...mp4Boxes(view, info.start, info.end)].find(item => item.type === "stbl")
       const formats = table && [...mp4Boxes(view, table.start, table.end)].find(item => item.type === "stsd")
-      if (kind === "vide" && formats) for (const format of mp4Boxes(view, formats.start + 8, formats.end))
-        if (format.end - format.start >= 78) empty.push({ start: format.start + 42, end: format.start + 74 })
+      if (kind === "vide" && formats) for (const format of mp4Boxes(view, formats.start + 8, formats.end)) if (format.end - format.start >= 78) {
+        empty.push({ start: format.start + 42, end: format.start + 74 })
+        const film = pictures(view, format)
+        if (!film || !header) continue
+        films.set(view.getUint32(header.start + (view.getUint8(header.start) === 1 ? 20 : 12)), film)
+        for (const range of sampleRanges(view, box)) clearNotes(bytes, view, range, film)
+      }
     }
     for (const item of inside) {
       if (box.type === "moov" && item.type === "mvex") for (const extension of mp4Boxes(view, item.start, item.end))
@@ -271,8 +317,9 @@ function clearMp4(bytes: Uint8Array, view: DataView) {
     }
   }
   for (const box of root) read(box, "file")
+  const fragments = root.filter(box => box.type === "moof")
+  for (const [id, film] of films) for (const range of fragmentRanges(view, fragments, new Set([id]), sizes)) clearNotes(bytes, view, range, film)
   if (other.size) {
-    const fragments = root.filter(box => box.type === "moof")
     empty.push(...fragmentRanges(view, fragments, other, sizes))
     for (const fragment of fragments) {
       const tracks = [...mp4Boxes(view, fragment.start, fragment.end)].filter(box => box.type === "traf").map(box => {
