@@ -247,8 +247,8 @@ async function week() {
   const status = await tool('proof.request.status', { requestId: requests.marisol })
   assert.equal(status.withdrawals.length, 2)
   // The search a morning starts with says so, without knowing which request to ask about.
-  const { withdrawals } = await tool('asset.search', { imported: true, limit: 1 })
-  assert.deepEqual(withdrawals.map(row => [row.requestId, row.choice]), [[requests.marisol, 'news'], [requests.marisol, 'site']])
+  const { openWithdrawals } = await tool('asset.search', { imported: true, limit: 1 })
+  assert.deepEqual(openWithdrawals.map(row => [row.requestId, row.channel, row.left.length]), [[requests.marisol, 'newsletter', 1], [requests.marisol, 'website', 1]])
   const { items: affected } = await tool('placement.find', { requestId: requests.marisol })
   assert.deepEqual(affected.map(item => item.status).sort(), ['blocked', 'removal required'])
   for (const { reasons, destination } of affected) say(`${destination}: ${reasons[0].match(/was withdrawn.*/)[0]}`)

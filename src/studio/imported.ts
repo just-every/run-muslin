@@ -44,14 +44,6 @@ export async function requestsByContact(store:Store){
  return found
 }
 
-/** What customers took back through their own link, newest first. Nobody is told, so the search everybody starts with says it. */
-async function takenBack(store:Store){
- const {results}=await store.db.prepare(`SELECT a.request_id AS requestId,w.choice,w.created_at AS at FROM proof_withdrawals w
-  JOIN proof_answers a ON a.id=w.answer_id JOIN proof_requests r ON r.id=a.request_id
-  WHERE r.owner=? ORDER BY w.created_at DESC,w.rowid DESC LIMIT 25`).bind(store.actor).all<{requestId:string;choice:string;at:number}>()
- return results.map(row=>({...row,at:new Date(row.at).toISOString()}))
-}
-
 function whole(input:Input,key:string,fallback:number,min:number,max:number){
  const value=input[key]??fallback
  if(typeof value!=='number'||!Number.isInteger(value)||value<min)throw new Refusal(`Check ${key}: a whole number from ${min} to ${max}`)
@@ -79,7 +71,7 @@ export async function searchSources(store:Store,input:Input){
  const limit=whole(input,'limit',25,1,100),offset=whole(input,'offset',0,0,1e6)
  const onlyImported=flag(input,'imported'),inUse=flag(input,'inUse'),asked=flag(input,'asked')
  const assetId=input.assetId==null?null:field(input,'assetId')
- const [assets,states,requests,withdrawals]=await Promise.all([search(store.db),importStates(store),requestsByContact(store),source?takenBack(store):[]])
+ const [assets,states,requests]=await Promise.all([search(store.db),importStates(store),requestsByContact(store)])
  const now=new Date().toISOString(),copies=new Map<string,Asset>(),used=new Set<string>()
  for(const asset of assets)if(asset.source.startsWith('import:'))copies.set(asset.source.slice(7),asset)
  const refusals=noByAddress(states)
@@ -129,7 +121,6 @@ export async function searchSources(store:Store,input:Input){
    sameBytes:(digest?sameBytes.get(digest)??[]:[]).filter(other=>asset?other.assetId!==asset.id:other.sourceId!==imported?.sourceId).slice(0,10)})),
   total:visible.length,...(offset+limit<visible.length&&{nextOffset:offset+limit}),
   counts:{imported:visible.filter(entry=>entry.imported).length,missingOriginals:visible.filter(entry=>entry.imported?.missingOriginal).length,permissions},
-  ...(withdrawals.length&&{withdrawals}),
   // Say that something was left out, so an empty answer is not read as "nothing".
   ...(withheld&&{withheld,withheldNeeds:'studio:evidence:source'}),
  }
