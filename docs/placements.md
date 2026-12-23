@@ -47,7 +47,7 @@ Muslin knows only the copies that were recorded. If you remember another one, ha
 
 ## Before a use ends
 
-A use can have [a last day](/docs/rights). About 14 days before it, Muslin writes to the owner once: whose permission it is, which use, the last day, where it is still up and who looks after each copy. If a customer gives a use with less time left, the mail goes out at once. When many uses end together, the mails leave five at a time, about every 15 minutes, soonest end first. A mail never holds the customer's address. If the mail service gives no clear answer, Muslin does not send it again.
+A use can have [a last day](/docs/rights). About 14 days before it, Muslin writes to the owner once: whose permission it is, which use, the last day, where it is still up and who looks after each copy. If a customer gives a use with less time left, the mail goes out at once. When many uses end together, the mails leave five at a time, about every 15 minutes, soonest end first. A mail never holds the customer's address. If the mail service gives no clear answer, Muslin does not send it again. If the last day moves after the mail left, it writes once more.
 
 The same stands at the top of the studio, also when no mail is set up. After the last day it stays there until every copy outside Muslin on record is down. Your agent reads it each day too.
 
