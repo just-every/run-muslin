@@ -53,9 +53,10 @@ const listed=(state:ImportState,named:boolean)=>{
  return {recordId:source.id,from:product,...ref,...(named&&{name:source.contributor?.name,email:source.contributor?.email,...(saysNo(state)&&{saidNo:true})})}
 }
 
-// Every record that holds this address anywhere, at the revision it has now.
+// Every record that can hold this address anywhere, at the revision it has now. The domain can be written in two ways.
 const holds="FROM studio_import WHERE instr(lower(body),?)>0"
-const holding=async(db:D1Database,email:string)=>JSON.stringify((await db.prepare(`SELECT id||':'||revision AS state ${holds} ORDER BY id`).bind(email).all<{state:string}>()).results.map(row=>row.state))
+const mailbox=(email:string)=>email.slice(0,email.lastIndexOf('@')+1)
+const holding=async(db:D1Database,email:string)=>JSON.stringify((await db.prepare(`SELECT id||':'||revision AS state ${holds} ORDER BY id`).bind(mailbox(email)).all<{state:string}>()).results.map(row=>row.state))
 
 /** All imported records of one address. Without recordIds it only lists them. */
 async function erasePerson(store:Store,input:Input,secret?:string){
@@ -96,7 +97,7 @@ async function erasePerson(store:Store,input:Input,secret?:string){
  const targets=await Promise.all(records.map(async record=>({id:await libraryCopy(store,record)??record,imported:record})))
  for(const {id} of targets)await check(store,id)
  const unchanged=store.db.prepare(`SELECT CASE WHEN EXISTS(SELECT 1 ${holds} AND id||':'||revision NOT IN (SELECT value FROM json_each(?)))
-  THEN json_extract('[]','list changed') ELSE 1 END`).bind(email,seen)
+  THEN json_extract('[]','list changed') ELSE 1 END`).bind(mailbox(email),seen)
  try{await removeSources(store,input,secret,targets,{address:email,typed,unchanged})}
  catch(error){
   if(await holding(store.db,email)===seen)throw error

@@ -45,9 +45,14 @@ const written=(value:string):string[]=>value.toLowerCase().match(/[^\s<>()"',;:]
 // One address has one spelling here. Old exports hold it with curly quotes, invisible characters, accents in two
 // parts or the full stop of a sentence, and a no has to be found under each of them.
 const tidy=(value:string)=>value.normalize('NFKC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]/g,'').replace(/[‘’]/g,"'").replace(/[“”„‟«»‹›]/g,'"')
-export const addresses=(value?:string):string[]=>[...new Set(written(tidy(value??'')).map(address=>address.replace(/[.!?]+$/,'')))]
+const kept=(value:string)=>written(tidy(value)).map(address=>address.replace(/[.!?]+$/,''))
+// A mail program writes ann@müller.example as ann@xn--mller-kva.example. It is one mailbox.
+const oneDomain=(address:string)=>address.replace(/[^@]*[^\x00-\x7f@][^@]*$/,domain=>{try{return new URL('http://'+domain).hostname}catch{return domain}})
+// A link, a list or a page's own marks can stand around an address: [ann@x], mailto:ann@x?subject=Hi, ann@x|bob@x.
+const bare=(found:string)=>found.match(/[^@[\]]+@[\p{L}\p{N}\p{M}._。-]+/gu)?.map(address=>oneDomain(address.replace(/^[/?&|{*=`]+(?=[^@])/,'').replace(/[.]+$/,'')))??[found]
+export const addresses=(value?:string):string[]=>[...new Set(kept(value??'').flatMap(bare))]
 /** Every spelling a mark can have been kept under: marks made before addresses had one spelling do not change. */
-export const spellings=(value?:string):string[]=>[...new Set([...addresses(value),...written(value??'')])]
+export const spellings=(value?:string):string[]=>[...new Set([...addresses(value),...kept(value??''),...written(value??'')])]
 /** What requests to a person are found by: every address in the contact, or whatever was typed when it holds none. */
 export const contactKeys=(value:string)=>{
  const found=addresses(value)
