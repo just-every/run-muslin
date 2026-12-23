@@ -52,7 +52,7 @@ MAIL_API_KEY=<the provider's key>
 - `origin: "product"` is for a take from the [capture runner](#make-a-film-or-capture). An agent upload with that label is refused before it is stored.
 - An original can hold 8,388,608 bytes. One call holds about 6 MB of files, or about 1.3 MB if a person has to approve it. [Send a larger one in parts](#send-a-large-file).
 - [Look at each version](#look-at-a-version) before you publish it, and publish only those that pass. To fix one, call `muslin.project.edit` with its `cutId` and the new `hook` or `crop`, then look again.
-- Publishing makes `<origin>` plus the returned `url` (`/share/<placement id>`) open to anyone. It answers 410 when permission ended or it was taken down, and 503 when the installation has a fault. It is listed nowhere.
+- Publishing makes `<origin>` plus the returned `url` (`/share/<placement id>`) open to anyone. It answers 410 when permission ended or it was taken down. A page that shows it as a picture then gets an empty one with that 410, so visitors see a gap and no broken picture with its description. It answers 503 when the installation has a fault. It is listed nowhere.
 - `originDelivery` counts loads of each picture by revision and day. With `href`, `visits` counts how often its link was followed. Your own looks at a picture count as loads. Neither tells people apart, so give both versions the same exposure.
 - To drop a version call `muslin.placement.remove` with its `placementId`. The link closes for good.
 

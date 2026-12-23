@@ -163,6 +163,11 @@ test('a customer reads on their own page where their words stand, and nothing ab
   assert.doesNotMatch(JSON.stringify(await view()), /desk|Omar/)
   await nadia.withdraw('website')
   assert.deepEqual((await places())['Customer page'][0], 'closed')
+  // Whoever asks for it plainly reads that it is gone. In a page it leaves a gap, on any website.
+  const plain = await f.request(page.url), shown = await f.request(page.url, { headers: { Accept: 'image/avif,image/webp,*/*;q=0.8' } })
+  assert.deepEqual([plain.status, await plain.json()], [410, { error: 'Unavailable' }])
+  assert.deepEqual([shown.status, shown.headers.get('content-type'), shown.headers.get('cross-origin-resource-policy'), /no-store/.test(shown.headers.get('cache-control'))], [410, 'image/png', 'cross-origin', true])
+  const gap = Buffer.from(await shown.arrayBuffer()).toString('base64')
   assert.deepEqual([(await f.daily())[0].stillAllowed.length, /ask the customer once/.test((await f.daily())[0].askAboutTheRest)], [2, true])
   assert.match((await f.settled(1)).text, /Ask them once whether that may stay/)
   await nadia.withdraw('private_intake')
@@ -175,6 +180,11 @@ test('a customer reads on their own page where their words stand, and nothing ab
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   t.after(() => browser.close())
   const tab = await browser.newPage()
+  await tab.route('https://shop.example/**', route => route.fulfill(route.request().resourceType() === 'image'
+    ? { status: 410, contentType: 'image/png', body: Buffer.from(gap, 'base64') } : { contentType: 'text/html', body: '<img src="/gone.png" alt="The customer said it">' }))
+  await tab.goto('https://shop.example/')
+  assert.equal(await tab.locator('img').evaluate(image => image.decode().then(() => image.naturalWidth)), 1)
+  await tab.unrouteAll()
   let broken = false
   await tab.route('**/*', async route => {
     const asked = route.request(), url = new URL(asked.url())

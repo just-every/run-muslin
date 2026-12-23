@@ -20,6 +20,7 @@ import {MoveError} from './move/index.ts'
 import {read,LibraryError} from './library/index.ts'
 import {contribution} from './contributions.ts'
 import {participant,bindProofMedia,ProofError} from './proof/index.ts'
+import {decodeBase64} from './library/input.ts'
 import {privateFiles} from './proof/private-files.ts'
 import {customerPlaces} from './places.ts'
 import {trackTransition} from './agent/events.ts'
@@ -82,6 +83,8 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
   return run(store,action,input,env.SESSION_SECRET,action==='rights.check'?await managedIssue():undefined)
  },async request=>(await ai().quote(request)).reserveMicros,!!outgoing(env),agentHears(env))
 }
+/** One see-through pixel. */
+const emptyPicture='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4AWMAAQAABQABNtCI3QAAAABJRU5ErkJggg=='
 const privateFile=(data:ArrayBuffer,type:string,download?:string)=>new Response(data,{headers:{
  'Content-Type':type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
  'Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; media-src data:; style-src 'unsafe-inline'; sandbox",
@@ -149,8 +152,15 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
  }catch(error){
   if(path.startsWith('/permission/'))return json({available:false},410)
   // A link that is over says so for good, also once an erasure took what it showed.
-  if((shared||tour)&&(error instanceof Refusal||error instanceof LibraryError&&error.code==='asset_not_found'))
+  if((shared||tour)&&(error instanceof Refusal||error instanceof LibraryError&&error.code==='asset_not_found')){
+   // In somebody's page a closed picture leaves a gap. A broken picture would show its description, often the customer's own words.
+   if(shared&&!shared[2]&&(request.headers.get('Sec-Fetch-Dest')==='image'||request.headers.get('Accept')?.startsWith('image/'))){
+    const {headers}=privateFile(new ArrayBuffer(0),'image/png')
+    headers.set('Cross-Origin-Resource-Policy','cross-origin')
+    return new Response(request.method==='HEAD'?null:decodeBase64(emptyPicture),{status:410,headers})
+   }
    return request.headers.get('Accept')?.includes('text/html')?closed(shared?.[2]?'The picture you pressed':'What was here'):json({error:'Unavailable'},410)
+  }
   if(error instanceof DeliveryError&&['conflict','removal_started','in_flight'].includes(error.code))return json({error:error.message,code:error.code},409)
   if(error instanceof LibraryError||error instanceof CardError||error instanceof DeliveryError||error instanceof MoveError)return json({error:error.message,code:error.code},422)
   if(error instanceof ProofError)return json({error:error.message,code:error.code},error.status)
