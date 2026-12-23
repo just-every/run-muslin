@@ -29,6 +29,14 @@ HEIC, SVG, PSD and Office files, PDFs on their own, and originals over 8 MB don�
 
 Compare the counts of the preview with the old product. Then import the same files again: everything should read `unchanged`. Search with `imported: true` for the totals, the missing originals and how many permissions are unknown.
 
+## Bring in a later export
+
+People still write to the old product after the first import. Preview its new export whole, under the same library name and with a later `asOf`. The answer says what an import would do:
+
+- `alreadyHere` counts what stays the same and names what changes. A corrected tagline, title, rating or tag replaces the old one.
+- `sameAnswer` names two records of one person and one moment. Somebody edited the words, or the row is there twice. Decide which one stays, and take the other back with `import.undo`.
+- `absent` names records that are no longer in the export. Ask why. Somebody may have asked the company to delete them, and then they go here too.
+
 If something came in wrong, `import.undo` takes one library or some of its files back. Records already used here stay, and so does every no.
 
 When a customer asks for everything to go, the agent lists every imported record of their address, and separately those with only the same name. After your yes it erases them together. A later import does not bring them back.
@@ -39,8 +47,25 @@ Search for `kind: customer`, `inUse: true`, `permission: uncovered`. These peopl
 
 Prepare one request for each person, with the old words in the question and every use you want as a choice. The search shows a request already made to the same address. Leave out anyone who said no or was already asked by hand. An agent cannot prepare or send a request to an address that said no in an imported record. When only the name is the same, the answer says so and you decide. Send the requests, or copy each private link from **Stories**. Take down what was withdrawn or has expired, then record the use again as `removed`.
 
-An imported permission is history. It never allows a new use here, so ask again before you make a quote card from it.
+An imported permission is history. It never allows a new use here, so ask again before you make a quote card from it. The new yes covers what the customer sends back with it. To use their old film here, ask them to add the film to their answer.
 
 ## Switch the old tools off
 
-Stop collecting in the old product on the day you move, so no answer lands in both. Posts already scheduled there still go out from there: let them run or cancel them there, never both. Keep its account until the second import changes nothing, every video is here or saved elsewhere, and the pages that embed its wall show something else.
+Stop collecting in the old product on the day you move, so no answer lands in both. Look for its link everywhere: the site, mail footers, a Google profile, a printed code. A row dated after that day means one is still open. Posts already scheduled there still go out from there: let them run or cancel them there, never both. Keep its account until the second import changes nothing, every video is here or saved elsewhere, and the pages that embed its wall show something else.
+
+Before anybody deletes a folder, list what is only there: files over 8 MB, HEIC, documents, and everything the import rejected.
+
+## Get a file, or leave with everything
+
+`asset.search` with the original’s `assetId` and `part: 1` returns the exact file, films included. That is how an agent hands you last year’s picture or film.
+
+To move on to another product, ask the agent for a folder with:
+
+1. every original, read back that way, and checked against its `sha256`
+2. one CSV of all quotes from `asset.search` with `imported: true`: name, address, tagline, company, words, date and the `otherColumns`, such as rating and tags
+3. the answers customers gave here, from `proof.request.status` and `proof.response.read`
+4. a list of every permission, every no and every place in use
+
+Whoever said no or stop goes on the list, not in the CSV: another product would show them again. Senja takes a CSV with the name in every row, a whole number from 1 to 5 as the rating, and dates like `2026-08-09T00:00:00+00:00`. It takes films one at a time, or through a link to each MP4. It has no field for what a permission says, so keep the list yourself.
+
+`archive.export` saves the studio’s full history for a Muslin installation. Other products can’t read it, and it holds at most 24 MB of files. Links published from the studio end with it, so replace them on your pages first.
