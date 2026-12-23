@@ -7,7 +7,7 @@ import surface from '../../../agent-surface.json' with { type: 'json' }
 import { agentPeople, agentTrust, installerRing, ownKeys } from './bindings.ts'
 import { eventPairing, eventRef, type StudioEvent } from './events.ts'
 import { withPicture, type Shown } from './look.ts'
-import { executeAs, isRecord, payloadOf, type Execute } from './native.ts'
+import { callsByIds, executeAs, isRecord, payloadOf, type Execute } from './native.ts'
 import { outsideList } from './outside.ts'
 import { prompts } from './prompts.ts'
 import { resourceUri, studioResources } from './resources.ts'
@@ -85,10 +85,9 @@ function studioDoor(env: Bindings, execute: Execute, show?: (picture: Shown) => 
       secret: env.SESSION_SECRET,
       async fenced(name, args, ctx) {
         const tool = surface.tools.find(tool => tool.name === name && tool.name !== 'muslin.events.list')
-        if (tool && ctx.scopes.includes(tool.scope) && (isRecord(args.payload) || typeof args.requestId === 'string')) {
-          const fenced = await executeAs(execute, 'agent.erasure.fenced', {
-            action: name.slice('muslin.'.length), payload: payloadOf(args),
-          }, ctx)
+        const action = name.slice('muslin.'.length)
+        if (tool && ctx.scopes.includes(tool.scope) && (isRecord(args.payload) || callsByIds(action, args))) {
+          const fenced = await executeAs(execute, 'agent.erasure.fenced', { action, payload: payloadOf(action, args) }, ctx)
           if (typeof fenced !== 'boolean') throw new ToolRefusal('native_erasure_fence_invalid','Muslin could not say whether this record is fenced for erasure; nothing ran.',{next:'Report native_erasure_fence_invalid with the tool name to the person you work for and carry on with other tools.'})
           return fenced
         }

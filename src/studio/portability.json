@@ -18,6 +18,7 @@
     "studio_outputs",
     "studio_erased",
     "studio_import",
+    "studio_import_noes",
     "studio_files",
     "studio_delivery",
     "studio_delivery_events",

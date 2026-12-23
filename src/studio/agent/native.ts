@@ -71,10 +71,20 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-export function payloadOf(args: Record<string, unknown>): Record<string, unknown> {
-  // muslin.outside.list names a read by plain IDs, so that read takes them beside payload too.
-  if (args.payload === undefined && typeof args.requestId === 'string') {
-    return { requestId: args.requestId, ...args.reviewId !== undefined && { reviewId: args.reviewId } }
+/** muslin.outside.list names a read by plain IDs, so these reads take them beside payload too. The first one is required. */
+export const plainIds: Partial<Record<string, readonly string[]>> = {
+  'proof.response.read': ['requestId', 'reviewId'],
+  'proof.rights.inspect': ['requestId', 'sourceId'],
+  'grant.find': ['assetId'],
+  'asset.search': ['query'],
+}
+export const callsByIds = (action: string, args: Record<string, unknown>) =>
+  args.payload === undefined && typeof args[plainIds[action]?.[0] ?? ''] === 'string'
+
+export function payloadOf(action: string, args: Record<string, unknown>): Record<string, unknown> {
+  if (callsByIds(action, args)) {
+    const { sourceId, ...ids } = Object.fromEntries(plainIds[action]!.flatMap(name => args[name] === undefined ? [] : [[name, args[name]]]))
+    return sourceId === undefined ? ids : { ...ids, subject: { kind: 'source', id: sourceId } }
   }
   if (!isRecord(args.payload)) throw new ToolRefusal('invalid_arguments','Arguments need a payload object holding the studio action\'s fields; nothing ran.',{next:'Resend with arguments {payload: {...}} as the tool\'s inputSchema describes.'})
   // Each callback gets its own copy, so native validation cannot modify Base's

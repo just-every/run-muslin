@@ -2,6 +2,7 @@ import { outsideTool, type OutsideEvent, type ToolDefinition } from '../../modul
 import type { Store } from '../store.ts'
 import { NEWS, repeated, withdrawals } from '../withdrawals.ts'
 import { executeAs, type Execute } from './native.ts'
+import { outsideRecords } from './outside-records.ts'
 
 type Query = { since: string; limit: number }
 type Answer = { id: string; requestId: string; reviewId: string | null; at: number; outcome: keyof typeof kinds }
@@ -15,10 +16,11 @@ const event = (row: Answer | Withdrawal, kind: string, waits: boolean): OutsideE
   open: { tool: 'muslin.proof.response.read', args: { requestId: row.requestId, ...row.reviewId && { reviewId: row.reviewId } } },
 })
 
-/** What customers did on their private pages since a time, without a word of theirs. CROSS JOIN keeps each query on its time index. */
+/** What customers did on their private pages since a time, and what was written down of them, without a word of theirs.
+ *  CROSS JOIN keeps each query on its time index. Who takes everything back asks to stop too: that wakes an agent soonest. */
 export async function outside(store: Store, { since, limit }: Query): Promise<OutsideEvent[]> {
   const from = Date.parse(since)
-  const [taken, given] = await Promise.all([
+  const [taken, given, recorded] = await Promise.all([
     store.db.prepare(`SELECT w.id, a.request_id AS requestId, a.review_id AS reviewId, w.created_at AS at, json_extract(w.request,'$.type') AS type,
         EXISTS (SELECT 1 FROM studio_custody_assets c JOIN studio_ingredients i ON i.asset_id=c.asset_id
           JOIN studio_records p ON p.id=i.record_id AND p.kind='placement' WHERE c.request_id=a.request_id) AS used,
@@ -42,6 +44,7 @@ export async function outside(store: Store, { since, limit }: Query): Promise<Ou
             WHERE n.request_id=a.request_id AND n.id=v.revision_id AND n.version>v.version)
           ELSE 1 END
       ORDER BY a.created_at, a.rowid LIMIT ?`).bind(from, store.actor, limit).all<Answer>(),
+    outsideRecords(store, from, limit),
   ])
   // Where a copy stands now needs the whole ledger, so it is read only when a withdrawn answer was placed somewhere.
   const placed = taken.results.some(row => row.used)
@@ -52,7 +55,8 @@ export async function outside(store: Store, { since, limit }: Query): Promise<Ou
     return waits || !known?.down.length && row.at > Date.now() - NEWS ? [event(row, 'asked_to_stop', waits)] : []
   })
   // The door sorts by time and keeps this order within one moment: a withdrawal comes before any answer.
-  return [...stopped, ...given.results.map(row => event(row, kinds[row.outcome], row.outcome !== 'declined'))]
+  return [...stopped, ...given.results.map(row => event(row, kinds[row.outcome], row.outcome !== 'declined')),
+    ...recorded.map(row => ({ ...row, at: new Date(row.at).toISOString() }))]
 }
 
 /** `muslin.outside.list`. The studio admits it like any other read: an active owner or administrator, and no Pause. */

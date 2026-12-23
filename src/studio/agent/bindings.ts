@@ -38,6 +38,8 @@ export function agentPeople(env: Bindings) {
     session: request => operatorAuth(env).getSession(request),
     // Without a Business nobody else can open this studio, so its owner's session decides as before.
     ...(agentTrust(env) && { provesPerson: (request: Request) => operatorAuth(env).provesPerson!(request) }),
+    // A key outlives the session that makes it, so an owner whom mail reaches confirms first.
+    provenNow: request => operatorAuth(env).provenWhereMailReaches!(request),
   })
 }
 

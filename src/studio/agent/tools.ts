@@ -8,7 +8,7 @@ import { sends, type SendKind } from '../proof/sending.ts'
 import { eventRef, type StudioEvent } from './events.ts'
 import { payloadFields, payloadSchema } from './inputs.ts'
 import type { Shown } from './look.ts'
-import { businessBatch, executeAs, isRecord, listsErasure, payloadOf, type Execute } from './native.ts'
+import { businessBatch, executeAs, isRecord, listsErasure, payloadOf, plainIds, type Execute } from './native.ts'
 import { resourceName, resourceRef, resourceScope, resourceUri, type ResourceRef } from './resources.ts'
 import { titles } from './titles.ts'
 
@@ -85,11 +85,11 @@ export function studioTools(execute: Execute, origin = 'this installation\'s ori
   return surface.tools.flatMap(({ name, scope, readOnly, description: declared, classes, clauses }) => {
     if (name === 'muslin.events.list' || name === 'muslin.outside.list') return []
     const action = name.slice('muslin.'.length)
-    const plain = action === 'proof.response.read' ? { requestId: { type: 'string' }, reviewId: { type: 'string' } } as const : null
+    const plain = plainIds[action] && Object.fromEntries(plainIds[action].map(id => [id, { type: 'string' } as const]))
     const description = action === sender ? sending : declared!
     const plans = new WeakMap<Record<string, unknown>, Inspection>()
     const inspect = async (args: Record<string, unknown>, ctx: ToolContext, replay = false) =>
-      inspection(await executeAs(execute, 'agent.inspect', { action, payload: payloadOf(args), replay }, ctx), readOnly)
+      inspection(await executeAs(execute, 'agent.inspect', { action, payload: payloadOf(action, args), replay }, ctx), readOnly)
     const plan = async (args: Record<string, unknown>, ctx: ToolContext) => {
       const candidate = plans.get(args)
       if (candidate) return candidate
@@ -117,7 +117,7 @@ export function studioTools(execute: Execute, origin = 'this installation\'s ori
         const { classes: facts, authority } = await plan(args, ctx)
         const access = facts.find(item => item?.class === 'access')
         const direction = authority ? authority.widens ? 'widens' : 'narrows' : undefined
-        if (!listsErasure(action, payloadOf(args)) && fixedClasses[action]?.some(required => !facts.some(item => item?.class === required))
+        if (!listsErasure(action, payloadOf(action, args)) && fixedClasses[action]?.some(required => !facts.some(item => item?.class === required))
           || Boolean(access) !== Boolean(authority) || access?.facts?.direction !== direction) {
           throw new ToolRefusal('native_classification_invalid','Muslin answered this call\'s classification in a shape the door cannot read; nothing ran.',{next:'Report native_classification_invalid with the tool name to the person you work for and carry on with other tools.'})
         }
@@ -125,7 +125,7 @@ export function studioTools(execute: Execute, origin = 'this installation\'s ori
       },
       async run(args, ctx) {
         const { revision, guard } = await plan(args, ctx)
-        const response = await executeAs(execute, action, payloadOf(args), ctx, { revision, guard, writeBatch: readOnly ? undefined : businessBatch(ctx) })
+        const response = await executeAs(execute, action, payloadOf(action, args), ctx, { revision, guard, writeBatch: readOnly ? undefined : businessBatch(ctx) })
         // An invalid native receipt can follow a committed effect. Return an
         // output-schema failure so Base retains the idempotency claim.
         const invalid = { result: null }

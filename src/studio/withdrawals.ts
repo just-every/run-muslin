@@ -20,7 +20,8 @@ type Row = {
 }
 type Use = Awaited<ReturnType<typeof trace>>[number]
 
-const ended = ['blocked', 'removal required', 'removal requested']
+/** A copy whose permission is over and that nobody has seen gone yet. */
+export const ended = ['blocked', 'removal required', 'removal requested']
 
 /** What customers withdrew on their own page, newest first, with every recorded use it ended and where each one stands now. */
 export async function withdrawals(store: Store, only: { owner?: string; id?: string }) {

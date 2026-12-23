@@ -3,7 +3,7 @@ import {exportHistory,restoreHistory,searchHistory} from './move/stored-history.
 import {field,Refusal,type Store,type Input} from './store.ts'
 import {ingest,LibraryError} from './library/index.ts'
 import {undoImport} from './imported.ts'
-import {addressMarker,giverAddresses} from './import-consent.ts'
+import {addressMarker,giverAddresses,saysNo} from './import-consent.ts'
 import {markCompany,requirePerson,vouchImport} from './vouch.ts'
 import type {ImportFile} from './move/files.ts'
 import {against} from './move/apply.ts'
@@ -47,7 +47,10 @@ function callbacks(store:Store):ImportCallbacks{
    const write=expectedRevision?
     db.prepare(`UPDATE studio_import SET revision=?,body=? WHERE id=? AND revision=? AND NOT EXISTS(${gone})`).bind(revision,body,source.id,expectedRevision,under):
     db.prepare(`INSERT OR IGNORE INTO studio_import SELECT ?,?,? WHERE NOT EXISTS(${gone})`).bind(source.id,revision,body,under)
-   const results=await db.batch([write,...files.flatMap(f=>chunks(store,f,source.id,revision))])
+   // The first time a record says no is when the studio learned of it.
+   const no=saysNo({revision,source,permissions})&&!(prior&&saysNo(prior))?[db.prepare(`INSERT INTO studio_import_noes SELECT id,revision,?
+    FROM studio_import WHERE id=? AND revision=? ON CONFLICT(record_id) DO UPDATE SET id=excluded.id,at=excluded.at`).bind(Date.now(),source.id,revision)]:[]
+   const results=await db.batch([write,...no,...files.flatMap(f=>chunks(store,f,source.id,revision))])
    if(!results[0].meta.changes)return 'conflict'
    return 'written'
   }
