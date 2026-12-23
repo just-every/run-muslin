@@ -167,8 +167,8 @@ const printed = (choice: Choice, where: string, when: string, files: string) => 
 }
 export const printedChoice = (choice: Choice) => printed(choice, channelWord(choice.scope.channel), runs(choice.scope), "who else gets the file")
 
-/** What a mail prepared by Muslin 0.1.29 said for the same terms. */
-const printedIn29 = (choice: Choice) => printed(choice, choice.scope.channel, "from " + (choice.scope.startsAt ? minute(choice.scope.startsAt) : "your yes")
+/** What a mail prepared by Muslin 0.1.29 or 0.1.30 said for the same terms. */
+const printedIn30 = (choice: Choice) => printed(choice, choice.scope.channel, "from " + (choice.scope.startsAt ? minute(choice.scope.startsAt) : "your yes")
   + " until " + (choice.scope.endsAt ? minute(choice.scope.endsAt) + ", or until you take it back" : "you take it back"), "copies for")
 
 /** What a mail sent by Muslin 0.1.28 or earlier said for the same terms. */
@@ -186,5 +186,5 @@ function printedBefore(choice: Choice): string {
 export const intakeHeading = "What happens with your answer"
 
 /** Whether the mail a customer answered carried exactly these terms. */
-export const carriedChoice = (body: string, choice: Choice) => [printedChoice, printedIn29, printedBefore].some(words => body.includes(words(choice)))
+export const carriedChoice = (body: string, choice: Choice) => [printedChoice, printedIn30, printedBefore].some(words => body.includes(words(choice)))
 export const carriedIntake = (body: string, terms: string) => [intakeHeading, "Private intake terms"].some(heading => body.includes(heading + "\n" + terms))
