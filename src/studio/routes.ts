@@ -144,6 +144,8 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
   if(error instanceof DeliveryError&&['conflict','removal_started','in_flight'].includes(error.code))return json({error:error.message,code:error.code},409)
   if(error instanceof LibraryError||error instanceof CardError||error instanceof DeliveryError||error instanceof MoveError)return json({error:error.message,code:error.code},422)
   if(error instanceof ProofError)return json({error:error.message,code:error.code},error.status)
+  // A person pressed a picture whose use has ended. Every closed link reads the same, so it tells nothing about whose words they were.
+  if(shared?.[2]&&error instanceof Refusal&&request.headers.get('Accept')?.includes('text/html'))return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Link closed</title><style>body{font:1.1rem/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.25rem}</style><h1>This link is no longer in use</h1><p>The picture you pressed has been taken down. Go back to the page you came from, or write to whoever sent it to you.</p></html>`,{status:410,headers:privateFile(new ArrayBuffer(0),'text/html; charset=utf-8').headers})
   // A page that is over says so for good. A fault here says nothing about the page.
   if(shared||tour)return error instanceof Refusal?json({error:'Unavailable'},410):json({error:'This page cannot be shown right now. Try again later.'},503)
   if(error instanceof Refusal)return json({error:error.message},error.status)
