@@ -1,0 +1,43 @@
+import { sqlNow, unpack } from "./data.ts"
+import type { Packet } from "./requests.ts"
+import type { Specification } from "./terms.ts"
+
+/** The ways Muslin writes to a customer. The owner's lasting yes stands for one of these names, so a way that grows needs a new one. */
+export const sends = {
+  "muslin.request.first": "Agents may email customers a request for their story, with the questions and proposed uses the agents prepared, without asking you about each one.",
+  "muslin.request.follow-up": "Agents may email a customer again about a request that was already sent to them, without asking you about each one.",
+  "muslin.request.review": "Agents may email a customer to check an exact quote, clip or story and how it may be used, without asking you about each one.",
+} as const
+export type SendKind = keyof typeof sends
+
+const labels: Record<SendKind, string> = {
+  "muslin.request.first": "First request to this customer for this story",
+  "muslin.request.follow-up": "Another message about a request already sent",
+  "muslin.request.review": "Asks the customer to check an exact quote, clip or story",
+}
+
+/** One send as the owner reads it before a yes: whom it goes to and every word of the mail. The private link opens the
+ *  customer's page, so it is left out. `kind` is null where this call can no longer send anything: the attempt was
+ *  already made, the link is over or the customer answered. None of those turns back. */
+export async function describeSend(db: D1Database, actor: string, input: Record<string, unknown>) {
+  const followUp = input.intent === "follow_up"
+  const row = await db.prepare(`SELECT l.packet, l.review_id, r.specification,
+      l.revoked_at IS NOT NULL OR l.expires_at <= ${sqlNow}
+        OR EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id = l.request_id AND a.review_id IS l.review_id)
+        OR EXISTS (SELECT 1 FROM proof_transport t WHERE t.request_id = l.request_id AND t.client_key = ?)
+        OR (? AND EXISTS (SELECT 1 FROM proof_transport t WHERE t.link_id = l.id AND t.state = 'sent')) AS over
+    FROM proof_links l JOIN proof_requests r ON r.id = l.request_id WHERE l.id = ? AND r.id = ? AND r.owner = ?`)
+    .bind(String(input.key), followUp ? 0 : 1, String(input.linkId), String(input.requestId), actor)
+    .first<{ packet: string; review_id: string | null; specification: string; over: number }>()
+  if (!row) return null
+  // The send itself accepts a follow-up only after a recorded send, and an initial one only before it.
+  const kind: SendKind = followUp ? "muslin.request.follow-up" : row.review_id ? "muslin.request.review" : "muslin.request.first"
+  const packet = unpack<Packet>(row.packet)
+  return {
+    kind: row.over ? null : kind,
+    label: labels[kind],
+    name: unpack<Specification>(row.specification).participant.name,
+    to: packet.to,
+    text: `Subject: ${packet.subject}\n\n${packet.body.replaceAll(packet.url, "[their private link]")}`,
+  }
+}

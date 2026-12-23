@@ -1,3 +1,4 @@
+import type { StandingGuard } from "../../modules/agent-door/index.ts"
 import { readAnswer } from "./answers.ts"
 import { invalid, missing, object, oneOf, owned, ProofError, secureOrigin, text } from "./data.ts"
 import { prepareRequest, manageLink, requestStatus, reserveSend, transportReceipt } from "./requests.ts"
@@ -13,8 +14,9 @@ export { bindProofMedia } from "./media.ts"
 export { ProofError } from "./data.ts"
 
 /** The authenticated dispatcher supplies the trusted actor after role, policy and Pause checks.
- *  `requester` is the name the participant reads. Records stay with the actor. */
-export async function proof(db: D1Database, actor: string, action: string, input: Record<string, unknown>, origin: string, requester = actor): Promise<unknown> {
+ *  `requester` is the name the participant reads. Records stay with the actor.
+ *  `standing` is the owner's lasting yes a send runs on. */
+export async function proof(db: D1Database, actor: string, action: string, input: Record<string, unknown>, origin: string, requester = actor, standing?: StandingGuard): Promise<unknown> {
   if (typeof actor !== "string" || !actor.trim()) throw new ProofError(401, "unauthenticated", "An authenticated operator is required.")
   const owner = text(actor, "Authenticated actor", 500)
   if (/[\r\n\x00-\x1f]/.test(owner)) return invalid("Operator identity must be a single line.")
@@ -28,7 +30,7 @@ export async function proof(db: D1Database, actor: string, action: string, input
     case "proof.request.packet": return manageLink(session, owner, "packet", data, site, name)
     case "proof.request.expire": return manageLink(session, owner, "expire", data, site, name)
     case "proof.request.reissue": return manageLink(session, owner, "reissue", data, site, name)
-    case "proof.request.send": return reserveSend(session, owner, data)
+    case "proof.request.send": return reserveSend(session, owner, data, standing)
     case "proof.request.receipt": return transportReceipt(session, owner, data, true)
     case "proof.request.recheck": return transportReceipt(session, owner, data, false)
     case "proof.response.read": return readAnswer(session, owner, data, false, db)

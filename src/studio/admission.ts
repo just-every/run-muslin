@@ -9,6 +9,8 @@ import {resourceRef} from './agent/resources.ts'
 import {Store,Refusal,field,hash,type Input,type Row} from './store.ts'
 import {ProofError} from './proof/data.ts'
 import {requestStatus} from './proof/requests.ts'
+import {describeSend} from './proof/sending.ts'
+import {refuseAfterNo} from './import-consent.ts'
 import {permissions} from './permissions.ts'
 import {linkState,LinkConflict} from './managed.ts'
 import {trace,renderJob,type Cut} from './cuts.ts'
@@ -54,6 +56,12 @@ async function inspect(store:Store,action:string,input:Input,estimate:(input:Inp
   {subject:subject.id,widens:action!=='rights.record_withdrawal'}:null
  if(authority)classes.push({class:'access',facts:{measure:1,direction:authority.widens?'widens':'narrows'}})
  if(action==='brief.save'||!classes.length)classes.push({class:'standard',facts:{measure:1}})
+ if(action==='proof.request.send'){
+  // The owner reads this on the approval page and on Today in their Business, so it names the customer and shows the mail.
+  const mail=await describeSend(store.db,store.actor,input)
+  return {revision,guard,stands,classes,authority,target:subject,sends:mail?.kind??null,
+   summary:mail?{text:mail.text,target:{id:subject.id,name:mail.name},recipients:[mail.to],items:[mail.label]}:{target:{id:subject.id},items:[action,subject.kind]}}
+ }
  return {revision,guard,stands,classes,authority,target:subject,summary:{target:{id:subject.id},items:[action,subject.kind,...Array.isArray(input.recordIds)?[`${input.recordIds.length} imported records of one person`,...input.recordIds.slice(0,20).map(String)]:[]]}}
 }
 async function resource(store:Store,input:Input,scopes:readonly string[]){
@@ -148,6 +156,8 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    const name=field(input,'action')
    if(input.replay)await checkSavedReceipt(store,name,agent.agent.id,agent.idempotencyKey)
    await checkRelatedRead(store,name,input.payload as Input,agent.scopes)
+   // Nobody is asked for a yes to a mail that would be refused.
+   if(name==='proof.request.send'&&!input.replay)await refuseAfterNo(store,input.payload as Input)
    return await inspect(store,name,input.payload as Input,estimate)
   }
   const facts=await inspect(store,action,input,estimate)

@@ -1,3 +1,4 @@
+import type { StandingGuard } from "../../modules/agent-door/index.ts"
 import { withdrawalView, type WithdrawalRow } from "./answers.ts"
 import { readReviewClip } from "./clip-media.ts"
 import {
@@ -214,7 +215,10 @@ export async function requestStatus(db: Db, actor: string, input: Record<string,
   }
 }
 
-export async function reserveSend(db: Db, actor: string, input: Record<string, unknown>) {
+// A call on the owner's lasting yes reserves and dispatches only while that yes stands.
+const whileStanding = (standing?: StandingGuard) => standing ? ` AND ${standing.sql}` : ""
+
+export async function reserveSend(db: Db, actor: string, input: Record<string, unknown>, standing?: StandingGuard) {
   const row = await owned(db, actor, input.requestId)
   const link = await getLink(db, row.id, input.linkId)
   await availableReview(db, link)
@@ -227,9 +231,9 @@ export async function reserveSend(db: Db, actor: string, input: Record<string, u
     SELECT ?, l.request_id, l.id, ?, ?, ?, ?, ?
     FROM proof_links l WHERE l.id = ? AND l.revoked_at IS NULL AND l.expires_at > ${sqlNow}
       AND NOT EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id = l.request_id AND a.review_id IS l.review_id)
-      AND (? = 'follow_up') = EXISTS (SELECT 1 FROM proof_transport t WHERE t.link_id = l.id AND t.state = 'sent')
+      AND (? = 'follow_up') = EXISTS (SELECT 1 FROM proof_transport t WHERE t.link_id = l.id AND t.state = 'sent')${whileStanding(standing)}
     ON CONFLICT DO NOTHING`)
-    .bind(attemptId, clientKey, intent, transport, actor, now(), link.id, intent).run()
+    .bind(attemptId, clientKey, intent, transport, actor, now(), link.id, intent, ...standing?.values ?? []).run()
   const saved = await db.prepare("SELECT * FROM proof_transport WHERE request_id = ? AND client_key = ?")
     .bind(row.id, clientKey).first<TransportRow>()
   if (saved) {
@@ -246,19 +250,20 @@ export async function reserveSend(db: Db, actor: string, input: Record<string, u
   if (unresolved) return {
     ...await attemptReceipt(db, unresolved), disposition: "recheck", transportIdempotencyKey: unresolved.id,
   }
-  return conflict("This packet cannot be sent or followed up in its current state. Read the request status.")
+  return conflict("This packet cannot be sent or followed up in its current state. Read the request status."
+    + (standing ? " If the owner has just taken back their lasting yes, nothing was sent and a new call waits for them." : ""))
 }
 
 // The winning reservation is not a licence to dispatch later. Read from the
 // primary after final policy checks, without recovering the private packet.
-export async function dispatchable(db: Db, actor: string, attemptId: string, packetSha256: string) {
+export async function dispatchable(db: Db, actor: string, attemptId: string, packetSha256: string, standing?: StandingGuard) {
   return !!await db.prepare(`SELECT 1 FROM proof_transport t
     JOIN proof_links l ON l.id=t.link_id AND l.request_id=t.request_id
     JOIN proof_requests r ON r.id=t.request_id
     WHERE t.id=? AND t.actor=? AND r.owner=? AND t.state='pending'
       AND l.packet_digest=? AND l.revoked_at IS NULL AND l.expires_at>${sqlNow}
-      AND NOT EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id=t.request_id AND a.review_id IS l.review_id)`)
-    .bind(attemptId, actor, actor, packetSha256).first()
+      AND NOT EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id=t.request_id AND a.review_id IS l.review_id)${whileStanding(standing)}`)
+    .bind(attemptId, actor, actor, packetSha256, ...standing?.values ?? []).first()
 }
 
 export async function transportReceipt(db: Db, actor: string, input: Record<string, unknown>, record: boolean) {

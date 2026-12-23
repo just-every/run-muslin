@@ -4,7 +4,7 @@ import { prepareBearerWrite, ToolRefusal, type Principal, type ToolContext } fro
 export type Execute = (actor: string, action: string, input: Record<string, unknown>) => Promise<unknown>
 
 type Admission = Pick<ToolContext, 'person' | 'agent' | 'scopes' | 'consent' | 'clientId'
-  | 'idempotencyKey' | 'approvers'> & {
+  | 'idempotencyKey' | 'approvers' | 'standing'> & {
   readonly writeBatch?: ToolContext['approvalBatch']
   readonly operationId?: string
   readonly revision?: number | null
@@ -59,6 +59,8 @@ export function executeAs(
     scopes: Object.freeze([...ctx.scopes]), consent: ctx.consent, clientId: ctx.clientId,
     operationId: ctx.operationId, idempotencyKey: ctx.idempotencyKey ?? null,
     approvers: 'approvers' in ctx ? ctx.approvers : Object.freeze([]),
+    // Set while a call runs on the owner's lasting yes. The write that sends must still find it.
+    standing: 'standing' in ctx ? ctx.standing : undefined,
     ...check,
   })
   Object.defineProperty(input, admissionKey, { value: admission })

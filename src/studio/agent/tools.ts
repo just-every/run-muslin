@@ -4,6 +4,7 @@ import {
 } from '../../modules/agent-door/index.ts'
 import surface from '../../../agent-surface.json' with { type: 'json' }
 import { paused, isStudioRole } from '../access.ts'
+import { sends, type SendKind } from '../proof/sending.ts'
 import { eventRef, type StudioEvent } from './events.ts'
 import { payloadFields, payloadSchema } from './inputs.ts'
 import type { Picture } from './look.ts'
@@ -21,6 +22,8 @@ export type Inspection = {
   stands?: string
   summary?: ApprovalSummary
   authority?: Authority | null
+  /** For a tool that writes to customers: the kind of message this call sends, or null when it sends none. */
+  sends?: SendKind | null
 }
 
 export type NativeReceipt = {
@@ -41,6 +44,10 @@ const fixedClasses: Partial<Record<string, ClassId[]>> = {
   'proof.erase': ['destructive'],
   'import.undo': ['destructive'],
 }
+
+// The only tool that writes to a customer. rights.request prepares a link that this one sends, and a delivery goes to
+// a publishing system the company configured.
+const sender = 'proof.request.send'
 
 function inspection(value: unknown, readOnly: boolean): Inspection {
   if (!isRecord(value) || !Array.isArray(value.classes)
@@ -131,7 +138,21 @@ export function studioTools(execute: Execute, origin = 'this installation\'s ori
       tool.revision = async (args, ctx) => (await plan(args, ctx)).revision
       tool.summary = async (args, ctx) => {
         const { summary, stands } = await plan(args, ctx)
-        return { ...summary, items: [...summary?.items ?? [], `State: ${stands}`] }
+        // The door leaves an id in brackets out of what a person reads. It stays part of what they answer.
+        const state = action === sender ? `As recorded (${stands!.slice(0, 8)}-${stands!.slice(8)})` : `State: ${stands}`
+        return { ...summary, items: [...summary?.items ?? [], state] }
+      }
+    }
+    if (action === sender) {
+      tool.title = 'Email a customer a request'
+      // The first message of each kind waits for the owner. They can let later ones of that kind go out.
+      tool.standing = {
+        words: sends,
+        async kind(args, ctx) {
+          const { sends: kind } = await plan(args, ctx)
+          if (kind === undefined) throw new ToolRefusal('native_inspection_invalid','Muslin did not say what this call sends to a customer; nothing ran.',{next:'Report native_inspection_invalid with the tool name to the person you work for and carry on with other tools.'})
+          return kind
+        },
       }
     }
     if (classes.includes('access')) {
