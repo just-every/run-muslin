@@ -86,7 +86,7 @@ export async function searchSources(store:Store,input:Input){
   const {product,...ref}=record.source,contact=record.contributor?.email?.trim().toLowerCase()
   return {private:fromCustomer(record),asset,digest:record.original?.sha256,imported:{
    recordId:record.id,from:product,...ref,kind:record.kind==='proof'?'customer':'creative',title:record.title,text:record.text,
-   contributor:record.contributor,sourceDate:record.sourceDate,permission:permissionOf(state,asset?.origin==='company',now),
+   contributor:record.contributor,sourceDate:record.sourceDate,otherColumns:record.otherColumns?.values,permission:permissionOf(state,asset?.origin==='company',now),
    ...(source&&{evidence:state.permissions,legacyConsent:record.legacyConsent}),uses:record.uses,legacyLinks:record.legacyLinks,
    missingOriginal:!!record.media&&!record.original,file:record.original?.path,requests:contact?requests.get(contact)??[]:[],
    // The same person can have said no on another record.

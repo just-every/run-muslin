@@ -210,6 +210,15 @@ test("a collector's export without IDs keeps the same records when a later one a
   }), store.callbacks);
   assert.deepEqual(later.receipts.map(({ status }) => status).filter((status) => status !== "unchanged"), ["applied"]);
   assert.equal(store.records.size, records + 1);
+  // What the studio has no field for stays with the quote, and a later export brings its changes.
+  const columns = () => Object.fromEntries([...store.records.values()].find(({ source }) => source.contributor.name === "Marguerite Oduya-Finch" && source.text)
+    .source.otherColumns.values.map(({ column, value }) => [column, value]));
+  assert.equal(columns().rating, "5");
+  assert.equal(columns().tags, "drift, website");
+  const retagged = { ...request("senja", { csv: csv.replace('"drift, website"', "drift") }), asOf: "2026-06-01T00:00:00Z" };
+  assert.equal((await apply(retagged, store.callbacks)).receipts.filter(({ status }) => status === "applied").length, 1);
+  assert.equal(columns().tags, "drift");
+  assert.ok((await apply(request("senja", { csv }), store.callbacks)).receipts.every(({ status }) => status === "unchanged"));
 
   const other = await preview(request("testimonial.to", { csv: await readFile(new URL("./move-in/testimonial-to-export.csv", import.meta.url), "utf8") }));
   assert.equal(other.counts.acceptedSources, 4);

@@ -98,15 +98,22 @@ export function readCsv(csv: string, product: Product, overrides?: Record<string
   const read = new Set(indexes.values());
   return { unreadColumns: header.filter((_, index) => !read.has(index)), hasIds: indexes.has("sourceId"), rows: rows.map((row) => {
     if (row.length !== header.length) return null;
-    return (key: Column) => {
+    const cell = (key: Column) => {
       const index = indexes.get(key);
       if (index === undefined || !row[index]?.trim()) return undefined;
       return row[index];
     };
+    // Ratings, tags and hidden form fields stay with the record under the name the old product gave them.
+    const others = header.flatMap((column, index) => !read.has(index) && column.trim() && row[index]?.trim()
+      ? [{ column, value: withoutSecrets(row[index]!) }] : []);
+    return Object.assign(cell, { others });
   }) };
 }
 
-export type CsvRow = (key: Column) => string | undefined;
+// A signed link stops working and can carry a key, so its query is left out here as everywhere else.
+const withoutSecrets = (value: string) => value.replace(/(https?:\/\/[^\s,?#]+)[?#][^\s,]*/g, "$1");
+
+export type CsvRow = ((key: Column) => string | undefined) & { others: { column: string; value: string }[] };
 export function csvItem(cell: CsvRow, supplement?: Item): Item {
   const type = cell("type")?.trim().toLowerCase();
   const path = cell("mediaPath")?.trim();

@@ -2,7 +2,7 @@ import { base64Size } from "../library/input.ts";
 import { blobKey, fileInput, type HeldFile, type ImportFile, MAX_FILE_BATCH, reference, verifyFile } from "./files.ts";
 import { matchesMedia } from "./media.ts";
 import { type FileRef, MAX_ITEMS, type PermissionEvidence, type Product, proofProduct, type SourceAsset } from "./model.ts";
-import { csvItem, envelope, type Item, item, link, linkExpiry, readCsv, referenceUrl } from "./readers.ts";
+import { type CsvRow, csvItem, envelope, type Item, item, link, linkExpiry, readCsv, referenceUrl } from "./readers.ts";
 import { assetIdOf, rowIdentity } from "./identity.ts";
 import { canonical, compare, invalid, MoveError, object, path, sha256, unique } from "./value.ts";
 
@@ -107,7 +107,7 @@ type Source = Item & { sourceId: string };
 type Content = Omit<Source, "csvRow" | "steps">;
 async function sourceResult(
   batch: Batch, value: Content, location: Location, paths: Map<string, ImportFile>,
-  stepParent?: { id: string; position: number; legacyUrl?: string },
+  stepParent?: { id: string; position: number; legacyUrl?: string }, others: CsvRow["others"] = [],
 ): Promise<SourceResult> {
   const sourceKey = {
     product: batch.product, sourceSet: batch.sourceSet, sourceId: stepParent?.id ?? value.sourceId,
@@ -149,6 +149,7 @@ async function sourceResult(
     ...(contributor && Object.keys(contributor).length > 0 && { contributor }),
     ...(sourceDate !== undefined && { sourceDate }), ...(legacyConsent && Object.keys(legacyConsent).length > 0 && { legacyConsent }),
     ...(stepParent && { stepPosition: stepParent.position }),
+    ...(others.length && { otherColumns: { asOf: batch.asOf, values: others } }),
     ...(media && { media: {
       paths: media.path ? [media.path] : [], links, ...(media.sha256 && { expectedSha256: media.sha256 }),
     } }),
@@ -212,7 +213,9 @@ function duplicateSources(entries: Result[]): Result[] {
   const conflicts = new Set<string>();
   for (const [index, entry] of entries.entries()) {
     if (entry.status === "rejected") continue;
-    const fingerprint = canonical({ source: entry.source, permissions: entry.permissions, issues: entry.issues });
+    // A quote sent twice is one quote, also when its rating or tags were changed in between. The first row's stay.
+    const { otherColumns: _others, ...source } = entry.source;
+    const fingerprint = canonical({ source, permissions: entry.permissions, issues: entry.issues });
     const key = entry.source.id;
     const prior = first.get(key);
     if (!prior) first.set(key, fingerprint);
@@ -244,12 +247,12 @@ export async function buildPreview(input: Record<string, unknown>, held: Readonl
   let metadataSize = 0;
   let positions = 0;
 
-  const add = async (item: Item, location: Location, rowId?: string) => {
+  const add = async (item: Item, location: Location, rowId?: string, others?: CsvRow["others"]) => {
     const value = { ...item, sourceId: item.sourceId ?? rowId ?? invalid(location.row ? "csv.sourceId" : "items.sourceId") };
     for (const candidate of instances(value, location, batch.product)) {
       if (++positions > MAX_ITEMS) invalid("batch.sources");
       try {
-        const result = await sourceResult(batch, candidate.value, candidate.location, paths, candidate.stepParent);
+        const result = await sourceResult(batch, candidate.value, candidate.location, paths, candidate.stepParent, others);
         metadataSize += canonical(result, "batch.metadata", 4_000_000 - metadataSize).length;
         entries.push(result);
         if (rowId && value.sourceId !== rowId) {
@@ -295,7 +298,7 @@ export async function buildPreview(input: Record<string, unknown>, held: Readonl
       if ((byRow && byId) || blocked.has(rowKey) || blocked.has(idKey)) invalid("items.csv-binding");
       const supplement = byRow ?? byId;
       const value = csvItem(cell, supplement?.value);
-      await add(value, { row, ...(supplement && { item: supplement.index }) }, hasIds ? undefined : await rowIdentity(cell));
+      await add(value, { row, ...(supplement && { item: supplement.index }) }, hasIds ? undefined : await rowIdentity(cell), cell.others);
     } catch (error) {
       if (!(error instanceof MoveError) || error.field.startsWith("batch.")) throw error;
       entries.push({ location: { row }, status: "rejected", field: error.field });

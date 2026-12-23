@@ -53,7 +53,9 @@ cells. Common header aliases cover `sourceId`, `title`, `text`, `name`,
 `mediaUrl`, `mediaExpiresAt`, `mediaSha256`, `legacyUrl`,
 `consentChoice`, `consentTerms`, `consentDate`, and `consentEvidence`. The names
 Senja and Testimonial.to publish for their exports are read as they are. The
-preview lists every other header in `unreadColumns`.
+preview lists every other header in `unreadColumns`, and each record keeps their
+values under `otherColumns` with the `asOf` of the export they came from. A
+later export replaces them when they changed.
 A manifest item can supplement a row by `sourceId`. A row of an export without an
 ID column is named by who gave it, when, and what it says, so a later export
 meets the same records. Set a supplement's `csvRow` to the one-based data
