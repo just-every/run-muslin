@@ -11,7 +11,7 @@ import {noesHere} from './closed-uses.ts'
 import {requestsByContact,requestsOfOthers} from './imported.ts'
 import {requestState} from './request-state.ts'
 import {requester} from './company-name.ts'
-import {mayWrite,ownLetter} from './own-send.ts'
+import {mayWrite,ownLetter,refuseSpent} from './own-send.ts'
 import type {Use} from './rights/index.ts'
 import {neverLeft,outgoing} from './outgoing.ts'
 import {MailValidationError} from '../modules/mail/index.mjs'
@@ -81,7 +81,7 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
   return perform('proof.request.receipt',input)
  }
  if(action!=='proof.request.send')return perform(action,input)
- if(agentAdmission(input))await refuseAfterNo(store,input)
+ if(agentAdmission(input)){await refuseAfterNo(store,input);await refuseSpent(store,input)}
  else await mayWrite(store,env,input)
  const mail=outgoing(env)
  await refuseStopped(store,input,mail?contact=>askRelay(env,contact):undefined)

@@ -14,6 +14,7 @@ import {latestAnswers} from './proof/requests.ts'
 import {requestState} from './request-state.ts'
 import {describeSend} from './proof/sending.ts'
 import {refuseAfterNo} from './import-consent.ts'
+import {refuseSpent} from './own-send.ts'
 import {lastSaidNo} from './imported.ts'
 import {refuseStopped} from './letters/stops.ts'
 import {permissions} from './permissions.ts'
@@ -180,6 +181,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    if(name==='proof.request.send'&&!input.replay){
     await refuseAfterNo(store,input.payload as Input)
     await refuseStopped(store,input.payload as Input)
+    await refuseSpent(store,input.payload as Input)
    }
    return await inspect(store,name,input.payload as Input,estimate)
   }
