@@ -420,7 +420,9 @@ test('one erasure takes every imported record of a person, and no later export b
   assert.deepEqual((await f.tool('import.apply', { ...wall, items: [...items, said('a9', 'Ada', email, 'New words.')] })).receipts.map(row => row.field ?? row.status),
     ['source.erased', 'source.erased', 'unchanged', 'unchanged', 'source.erased'])
   assert.equal((await f.tool('import.apply', video)).receipts[0].field, 'source.erased')
-  assert.deepEqual((await f.tool('import.preview', { ...wall, items })).sources.map(row => row.field ?? row.status), ['source.erased', 'source.erased', 'ready', 'ready'])
+  const seen = await f.tool('import.preview', { ...wall, items })
+  assert.deepEqual(seen.sources.map(row => row.field ?? row.status), ['source.erased', 'source.erased', 'ready', 'ready'])
+  assert.deepEqual([seen.counts.acceptedSources, seen.counts.rejectedSources], [2, 2])
   // Her no went with the record, so the erasure itself keeps an agent from asking again.
   assert.match((await f.tool('proof.request.prepare', { key: 'ada', participant: { name: 'Ada', contact: email }, prompts: ['May we?'],
     recordingTerms: 'Private until you choose.', choices: [] }, f.token, 'studio_refused')).reason, /was erased here/)
