@@ -135,7 +135,8 @@ export async function studioResponse(request:Request,bindings:Bindings):Promise<
   if(error instanceof DeliveryError&&['conflict','removal_started','in_flight'].includes(error.code))return json({error:error.message,code:error.code},409)
   if(error instanceof LibraryError||error instanceof CardError||error instanceof DeliveryError||error instanceof MoveError)return json({error:error.message,code:error.code},422)
   if(error instanceof ProofError)return json({error:error.message,code:error.code},error.status)
-  if(shared||tour)return json({error:'Unavailable'},410)
+  // A page that is over says so for good. A fault here says nothing about the page.
+  if(shared||tour)return error instanceof Refusal?json({error:'Unavailable'},410):json({error:'This page cannot be shown right now. Try again later.'},503)
   if(error instanceof Refusal)return json({error:error.message},error.status)
   if(error instanceof SyntaxError)return json({error:'Invalid JSON'},400)
   return json({error:'Could not complete this operation.'},500)
