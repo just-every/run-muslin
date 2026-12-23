@@ -11,14 +11,19 @@ globalThis.Date = class extends RealDate {
 
 // Requests overlap and share this edge, so wrap it once.
 const wrapped = new WeakSet()
+// Miniflare does not hold a call to D1's 1,000 statements. Whoever asks for the time hears how many ran so far.
+let statements = 0
 
 async function arrive(env) {
-  ahead = Number(await (await env.CLOCK.fetch('http://clock.local')).text())
+  ahead = Number(await (await env.CLOCK.fetch('http://clock.local/?statements=' + statements)).text())
   const edge = env.DB.fetcher
   if (wrapped.has(edge)) return
   const send = edge.fetch
-  edge.fetch = (url, init) => send.call(edge, url, { ...init,
-    body: init.body.replaceAll("unixepoch('subsec')", `(unixepoch('subsec') + ${ahead / 1000})`) })
+  edge.fetch = (url, init) => {
+    statements += [].concat(JSON.parse(init.body)).length
+    return send.call(edge, url, { ...init,
+      body: init.body.replaceAll("unixepoch('subsec')", `(unixepoch('subsec') + ${ahead / 1000})`) })
+  }
   wrapped.add(edge)
 }
 

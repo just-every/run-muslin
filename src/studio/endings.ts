@@ -70,23 +70,22 @@ async function given(store: Store, since: string, until: string, only: { owner?:
 
 type Known = { grants: Awaited<ReturnType<typeof permissions>>; uses: Copy[] }
 
-/** Permissions the company wrote down for its own material, with an end before `until` and a version that was given out under them. */
-async function written(store: Store, since: string | null, until: string, only: { owner?: string; id?: string }, read: () => Promise<Known>): Promise<Ending[]> {
-  const { results } = await store.db.prepare(`SELECT g.id FROM studio_records g WHERE g.kind='grant' AND (?1 IS NULL OR g.actor=?1) AND (?2 IS NULL OR g.id=?2)
+/** Permissions the company wrote down for its own material, with an end before `until` and a version that was given out under
+ *  them, also as a later revision of a link. A longer one recorded since moves no copy, so it hides none here. */
+async function written(store: Store, since: string | null, until: string, only: { owner?: string; id?: string }): Promise<Ending[]> {
+  const { results } = await store.db.prepare(`SELECT g.id, g.actor, g.body FROM studio_records g WHERE g.kind='grant' AND (?1 IS NULL OR g.actor=?1) AND (?2 IS NULL OR g.id=?2)
     AND julianday(json_extract(g.body,'$.endsAt'))<=julianday(?3) AND (?4 IS NULL OR julianday(json_extract(g.body,'$.endsAt'))>julianday(?4))
-    AND EXISTS (SELECT 1 FROM studio_records p, json_each(p.body,'$.grantIds') i WHERE p.kind='placement' AND i.value=g.id
-      AND NOT EXISTS (SELECT 1 FROM studio_records d WHERE d.kind='removal' AND json_extract(d.body,'$.placementId')=p.id))`)
-    .bind(only.owner ?? null, only.id ?? null, until, since).all<{ id: string }>()
-  if (!results.length) return []
-  const { grants } = await read()
-  const covers = (other: Grant, grant: Grant) => other.id !== grant.id && other.assetId === grant.assetId && !other.withdrawals?.length
-    && (!other.endsAt || instant(other.endsAt) > instant(grant.endsAt!)) && (!other.startsAt || instant(other.startsAt) <= instant(grant.endsAt!))
-    && [...dimensions.map(([, many]) => many), 'edits' as const].every(many => other[many].includes('*') || grant[many].every(value => other[many].includes(value)))
-  return grants.filter(grant => !('custody' in grant) && results.some(({ id }) => id === grant.id) && !grants.some(other => covers(other, grant))).map(grant => ({
-    givenBy: grant.id, choice: '', requestId: null, assetId: grant.assetId, owner: grant.actor, participant: { name: grant.holder, contact: '' }, use: null, language: grant.terms,
-    channel: grant.channels.join(', '), territory: grant.territories.join(', '), purpose: grant.purposes.join(', '),
-    endsAt: new Date(instant(grant.endsAt!)).toISOString(), others: [],
-  }))
+    AND EXISTS (SELECT 1 FROM studio_records p, json_each(p.body,'$.grantIds') i WHERE p.kind IN ('placement','managed-revision') AND i.value=g.id
+      AND NOT EXISTS (SELECT 1 FROM studio_records d WHERE d.kind='removal' AND json_extract(d.body,'$.placementId')=coalesce(json_extract(p.body,'$.placementId'),p.id)))`)
+    .bind(only.owner ?? null, only.id ?? null, until, since).all<{ id: string; actor: string; body: string }>()
+  return results.map(({ id, actor, body }) => {
+    const grant: Grant = JSON.parse(body)
+    return {
+      givenBy: id, choice: '', requestId: null, assetId: grant.assetId, owner: actor, participant: { name: grant.holder, contact: '' }, use: null, language: grant.terms,
+      channel: grant.channels.join(', '), territory: grant.territories.join(', '), purpose: grant.purposes.join(', '),
+      endsAt: new Date(instant(grant.endsAt!)).toISOString(), others: [],
+    }
+  })
 }
 
 /** Every recorded copy a use holds up. Before its last day those that will end with it, and after it those that did. */
@@ -107,7 +106,7 @@ export async function endings(store: Store, { since, ...only }: { since?: number
   let known: Promise<Known> | undefined
   const read = () => known ??= permissions(store).then(async grants => ({ grants, uses: await trace(store, undefined, grants) }))
   const until = new Date(Date.now() + SOON).toISOString(), from = since === undefined ? null : new Date(since).toISOString()
-  const found = (await Promise.all([given(store, from ?? new Date().toISOString(), until, only), written(store, from, until, only, read)])).flat()
+  const found = (await Promise.all([given(store, from ?? new Date().toISOString(), until, only), written(store, from, until, only)])).flat()
     .filter(use => !from || use.endsAt > from).sort((a, b) => a.endsAt.localeCompare(b.endsAt))
   return { found, copies: async (ending: Ending) => copiesOf(ending, await read()) }
 }
