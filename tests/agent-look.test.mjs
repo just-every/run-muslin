@@ -261,7 +261,9 @@ test('an imported no is not asked again, stays after undo, and an erased row sta
   assert.equal(await count(f, 'SELECT count(*) AS n FROM proof_requests'), 0)
   // Only the name is the same, so the agent is told and can check. An old "approved" is no permission, and no refusal either.
   assert.equal((await f.tool('proof.request.prepare', ask('Willa', 'other.willa@elsewhere.example'))).possibleNo.recordIds.length, 1)
-  assert.equal((await f.tool('proof.request.prepare', ask('Ana'))).saidNo, undefined)
+  const ana = await f.tool('proof.request.prepare', ask('Ana'))
+  assert.deepEqual([ana.saidNo, ana.earlierRequests], [undefined, undefined])
+  assert.deepEqual((await f.tool('proof.request.prepare', { ...ask('Ana', 'Ana@customer.example'), key: 'ana-again' })).earlierRequests, [{ requestId: ana.requestId, state: 'prepared' }])
   // A person can decide to ask again, and reads that there was a no.
   assert.equal((await f.native('proof.request.prepare', ask('Willa'))).saidNo.length, 1)
   // A later yes in the same evidence counts. A later "unknown" does not take a no back.

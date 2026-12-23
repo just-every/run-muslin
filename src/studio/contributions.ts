@@ -3,6 +3,7 @@ import {proof} from './proof/index.ts'
 import {active,paused} from './admission.ts'
 import {agentAdmission} from './agent/native.ts'
 import {importedNo,leaveOut,refuseAfterNo,saidStop,wasErased} from './import-consent.ts'
+import {requestsByContact} from './imported.ts'
 import {publisher} from './viewer.ts'
 import type {Use} from './rights/index.ts'
 import {neverLeft,outgoing} from './outgoing.ts'
@@ -24,7 +25,10 @@ async function heardBefore(store:Store,input:Input){
  // The same key reads back a request that is already here.
  if((sure.length||erased||stopped)&&agentAdmission(input)&&!await store.db.prepare('SELECT 1 FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).first())
   throw new Refusal(erased?`${wasErased} Nothing was prepared. ${leaveOut}`:!sure.length?`${saidStop} Nothing was prepared. ${leaveOut}`:`This person already said no, in imported ${sure.join(', ')}. Nothing was prepared. Leave them out. If they said yes since, import that as a later version of the same evidence. Only a person signed in to the studio can decide to ask again`)
- return {...(sure.length&&{saidNo:sure}),...(erased&&{erasedHere:true}),...(stopped&&{stoppedHere:true}),
+ const contact=String((input.participant as Input|undefined)?.contact??'').trim().toLowerCase()
+ const {results:known}=await store.db.prepare('SELECT id FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).all<{id:string}>()
+ const earlier=((await requestsByContact(store)).get(contact)??[]).flatMap(({requestId,state})=>requestId===known[0]?.id?[]:[{requestId,state}])
+ return {...(earlier.length&&{earlierRequests:earlier}),...(sure.length&&{saidNo:sure}),...(erased&&{erasedHere:true}),...(stopped&&{stoppedHere:true}),
   ...(asked&&{askedHere:'This person was already asked here, before an older backup was put back. Check with the owner before you send'}),
   ...(possible.length&&{possibleNo:{recordIds:possible,reason:'Somebody of the same name said no in these imported records. Check that this is another person before you send it'}})}
 }
