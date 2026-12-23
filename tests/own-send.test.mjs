@@ -86,6 +86,15 @@ test('the owner gives the company a name, reads the mail and sends it once from 
   await customer.getByText('Dana Okafor, this private request is from Brightline HVAC.').waitFor()
 })
 
+test('beside Send stands which use no link could show', async t => {
+  const f = await studio(t), open = await pages(t, f)
+  const { requestId } = await f.prepare('dana', undefined, [{ id: 'site', language: 'On our website.', scope }, { id: 'trade', language: 'For our dealers.', scope: { ...scope, audience: 'Our dealers' } }])
+  const page = await open('/app?view=stories&request=' + requestId, { cookie: f.cookie, viewport: { width: 390, height: 844 } })
+  await page.getByRole('button', { name: 'Send this mail' }).scrollIntoViewIfNeeded()
+  assert.match(await page.locator('.mailing').innerText(), /no link of Muslin could show “trade”, even after a yes\. The top of this window says how to change that\.\s+Send this mail/)
+  assert.match(await page.locator('.unusable').innerText(), /not for “Our dealers”[\s\S]+Copy into a new request/)
+})
+
 test('one yes sends one mail, a reminder waits three days and the third mail is the last', async t => {
   const f = await studio(t), asked = await f.prepare('dana')
   const read = await f.letter(asked)
