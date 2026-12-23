@@ -45,23 +45,36 @@ export async function refuseStopped(store:Store,input:Input,ask?:(contact:string
 }
 
 /** Statements that keep these stops. One said on a later day takes the place of the one kept, and is handed on again: the
- * person can have said yes to another tool in between. What the relay says it knows already. Whoever was erased is not written down again. */
+ * person can have said yes to another tool in between. What the relay says it knows already. Whoever was erased is not written
+ * down again. A mark without an address that an older backup left of anybody else goes once they say it again. */
 async function keep(db:Pick<Db,'prepare'>,stops:readonly Stop[],actor:string,source:Source){
  const rows=JSON.stringify(await Promise.all(stops.map(async stop=>({...stop,id:await mark(stop.email),erased:await erasedMarks([stop.email])}))))
  const v=(name:string)=>`json_extract(j.value,'$.${name}')`
+ const laterDay=(one:string,other:string)=>`substr(${one},1,10)>substr(${other},1,10)`
+ const erased="EXISTS(SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(j.value,'$.erased')))"
  return [
-  db.prepare(`INSERT OR IGNORE INTO studio_erased SELECT ${v('id')},${v('at')} FROM json_each(?) j
-   WHERE EXISTS(SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(j.value,'$.erased'))) AND NOT EXISTS(SELECT 1 FROM studio_records WHERE id=${v('id')})`).bind(rows),
+  db.prepare(`INSERT INTO studio_erased SELECT ${v('id')},${v('at')} FROM json_each(?) j WHERE ${erased}
+   ON CONFLICT(asset_id) DO UPDATE SET erased_at=excluded.erased_at WHERE ${laterDay('excluded.erased_at','studio_erased.erased_at')}`).bind(rows),
   db.prepare(`INSERT INTO studio_records(id,kind,actor,created_at,body) SELECT ${v('id')},'letters',?,?,
    json_object('seq',(SELECT coalesce(max(${seq}),0) FROM studio_records WHERE kind IN ('letters','letters-told'))+j.key+1,'email',${v('email')},'at',${v('at')},'said_to',${v('said_to')},'source',?)
-   FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM studio_erased WHERE asset_id=${v('id')})
+   FROM json_each(?) j WHERE NOT ${erased} AND NOT EXISTS(SELECT 1 FROM studio_erased WHERE asset_id=${v('id')} AND ${laterDay('erased_at',v('at'))})
    ON CONFLICT(id) DO UPDATE SET actor=excluded.actor,created_at=excluded.created_at,body=excluded.body
-    WHERE json_extract(excluded.body,'$.source')<>'relay' AND substr(json_extract(excluded.body,'$.at'),1,10)>substr(json_extract(studio_records.body,'$.at'),1,10)`).bind(actor,new Date().toISOString(),source,rows),
+    WHERE json_extract(excluded.body,'$.source')<>'relay' AND ${laterDay("json_extract(excluded.body,'$.at')","json_extract(studio_records.body,'$.at')")}`).bind(actor,new Date().toISOString(),source,rows),
+  db.prepare(`DELETE FROM studio_erased WHERE asset_id IN (SELECT json_extract(value,'$.id') FROM json_each(?)) AND asset_id IN (SELECT id FROM studio_records WHERE kind='letters')`).bind(rows),
  ]
 }
-/** Keeps what the person said on their own page, or what the relay knows of them. */
-export async function hearStops(db:Db,stops:readonly Stop[],source:'page'|'relay'){
+/** Keeps what the person said on their own page, what the relay knows of them, or the later days of a stop list. */
+export async function hearStops(db:Db,stops:readonly Stop[],source:Source){
  if(stops.length)await db.batch(await keep(db,stops,source,source))
+}
+
+/** Those of these stops that come from somebody who was erased here, on a day that is new. Muslin keeps no address of theirs. */
+export async function stopsOfErased(db:Pick<Db,'prepare'>,stops:readonly Stop[]){
+ const rows=await Promise.all(stops.map(async({email,at})=>({email,at,id:await mark(email),erased:await erasedMarks([email])})))
+ return (await db.prepare(`SELECT json_extract(j.value,'$.email') AS email,json_extract(j.value,'$.at') AS at FROM json_each(?) j
+  WHERE EXISTS(SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(j.value,'$.erased')))
+   AND NOT EXISTS(SELECT 1 FROM studio_erased WHERE asset_id=json_extract(j.value,'$.id') AND substr(erased_at,1,10)>=substr(json_extract(j.value,'$.at'),1,10))`)
+  .bind(JSON.stringify(rows)).all<{email:string;at:string}>()).results
 }
 
 /** Stops in the order Muslin learned of them. */
@@ -74,8 +87,9 @@ async function since(db:Db,from:unknown,without:readonly Stop[]=[]){
    WHERE kind='letters' AND ${seq}>coalesce((SELECT ${seq} FROM studio_records WHERE id='letters_'||? AND ${seq}=?),0) ORDER BY ${seq} LIMIT ?`).bind(id,Number(last),STOPS_AT_ONCE+1),
   db.prepare("SELECT count(*) AS n FROM studio_erased WHERE asset_id GLOB 'letters_*' AND asset_id NOT IN (SELECT id FROM studio_records WHERE kind='letters')"),
  ])
- const rows=found.results.slice(0,STOPS_AT_ONCE),end=rows.at(-1),given=new Set(without.map(stop=>stop.email))
- return {stops:rows.flatMap(({email,at,said_to})=>given.has(email)?[]:[{email,at,said_to}]),
+ const rows=found.results.slice(0,STOPS_AT_ONCE),end=rows.at(-1),given=new Map(without.map(stop=>[stop.email,stop.at.slice(0,10)]))
+ // Whoever gave an earlier day than the one kept here does not know the later one.
+ return {stops:rows.flatMap(({email,at,said_to})=>(given.get(email)??'')>=at.slice(0,10)?[]:[{email,at,said_to}]),
   mark:end?`${end.seq}.${end.id.slice('letters_'.length)}`:typeof from==='string'?from:'',more:found.results.length>rows.length,address_unknown:lost.results[0].n}
 }
 
@@ -85,11 +99,21 @@ export async function pageStops(db:Pick<Db,'prepare'>,from:string,limit:number){
   ORDER BY created_at LIMIT ?`).bind(from,limit).all<{seq:number;at:string}>()).results
 }
 
-/** muslin.stops.read and muslin.stops.take. */
-export async function letterStops(store:Store,action:string,input:Input){
+/** The same for people who were erased: which request that is still here is theirs. Only that request holds their address. */
+export async function pageStopsOfErased(db:Pick<Db,'prepare'>,owner:string,from:string,limit:number){
+ const {results:marks}=await db.prepare("SELECT asset_id AS id,erased_at AS at FROM studio_erased WHERE asset_id GLOB 'letters_*' AND erased_at>=? ORDER BY erased_at LIMIT ?").bind(from,limit).all<{id:string;at:string}>()
+ if(!marks.length)return []
+ const {results}=await db.prepare("SELECT id,json_extract(specification,'$.participant.contact') AS contact FROM proof_requests WHERE owner=? ORDER BY rowid DESC").bind(owner).all<{id:string;contact:string}>()
+ const requests=await Promise.all(results.map(async row=>({id:row.id,marks:JSON.parse(await stopIds(row.contact)) as string[]})))
+ return marks.flatMap(({id,at})=>requests.filter(row=>row.marks.includes(id)).slice(0,1).map(row=>({requestId:row.id,at})))
+}
+
+/** muslin.stops.read and muslin.stops.take. `tell` hears each stop of somebody erased before it is kept without an address. */
+export async function letterStops(store:Store,action:string,input:Input,tell:(stops:readonly Stop[])=>Promise<void>){
  if(action==='stops.read')return since(store.db,input.since)
  if(!Array.isArray(input.stops)||input.stops.length>STOPS_AT_ONCE)throw new Refusal(`Check stops: a list of at most ${STOPS_AT_ONCE}`)
  const now=Date.now(),{stops,unreadable}=readStops(input.stops,now)
+ await tell(stops)
  // An approved call commits only if its first statement changes exactly one row. This one says when stops last came in.
  const round=store.db.prepare("INSERT INTO studio_locks VALUES('stops-taken',?,?) ON CONFLICT(id) DO UPDATE SET holder=excluded.holder,until_at=excluded.until_at").bind(store.actor,now)
  const [,erased,named]=await store.commit([round,...await keep(store.db,stops,store.actor,'carried')])
@@ -97,10 +121,22 @@ export async function letterStops(store:Store,action:string,input:Input){
  return {taken,already:stops.length-taken,newer_yes:[],unreadable,...(input.since!==undefined&&await since(store.db,input.since,stops))}
 }
 
-/** What an erasure takes and leaves: the address goes, and a mark that names nobody keeps the stop. */
-export async function forgetStops(db:Pick<Db,'prepare'>,contact:string){
+/** The stops here with an address that these marks name as erased, as an older backup brings them back. */
+export async function erasedAmong(db:Pick<Db,'prepare'>,marks:ReadonlySet<string>){
+ const {results}=await db.prepare("SELECT id,json_extract(body,'$.email') AS email FROM studio_records WHERE kind='letters'").all<{id:string;email:string}>()
+ return (await Promise.all(results.map(async({id,email})=>(await erasedMarks([email])).some(mark=>marks.has(mark))?[id]:[]))).flat()
+}
+/** Brings the marks of a stop list here: a later day to a stop that is here with its address, and else the mark. */
+export async function hearMarks(db:Db,marks:readonly {id:string;at?:unknown}[],madeAt:string){
+ const {results}=await db.prepare(`SELECT json_extract(body,'$.email') AS email,json_extract(j.value,'$.at') AS at FROM json_each(?) j JOIN studio_records r ON r.id=json_extract(j.value,'$.id') AND r.kind='letters'`)
+  .bind(JSON.stringify(marks.filter(({id})=>id.startsWith('letters_')))).all<{email:string;at:string}>()
+ await hearStops(db,results.map(row=>({...row,said_to:'Muslin, a stop list made on '+madeAt.slice(0,10)})),'carried')
+}
+
+/** What an erasure takes and leaves: the address goes, and a mark that names nobody keeps the stop. `stopped` holds the IDs of the stops. */
+export async function forgetStops(db:Pick<Db,'prepare'>,stopped:string){
  const {results}=await db.prepare("SELECT id,json_extract(body,'$.email') AS email FROM studio_records WHERE kind='letters' AND id IN (SELECT value FROM json_each(?))")
-  .bind(await stopIds(contact)).all<{id:string;email:string}>()
+  .bind(stopped).all<{id:string;email:string}>()
  const ids=JSON.stringify(results.map(row=>row.id))
  return {ids:results.map(row=>row.id),
   // The door keeps the answers in which a stop was handed on.

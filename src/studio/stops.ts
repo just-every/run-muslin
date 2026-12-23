@@ -1,3 +1,4 @@
+import {eraseCopies} from './agent/erase.ts'
 import {closedBy} from './closed-uses.ts'
 import {eraseParticipant} from './custody-erasure.ts'
 import {custodyGrants} from './custody-rights.ts'
@@ -5,6 +6,7 @@ import {removeSources} from './erasure.ts'
 import {containWithdrawn} from './handoff.ts'
 import {addresses,addressMarker,giverAddresses,importStates,noByAddress,personMark,spellings} from './import-consent.ts'
 import {eligibleGrants,notRefused,permissions,type Restriction} from './permissions.ts'
+import {erasedAmong,forgetStops,hearMarks} from './letters/stops.ts'
 import type {AnswerEvidence} from './proof/answers.ts'
 import {digest,json,unpack} from './proof/data.ts'
 import type {Specification,Use} from './proof/terms.ts'
@@ -250,7 +252,7 @@ async function erasedButHere(store:Store,list:Stops){
  return here.flat()
 }
 
-/** What the list says was erased and is here today: participant requests, and imported records and originals. */
+/** What the list says was erased and is here today: participant requests, imported records and originals, and addresses of people who said stop. */
 export async function hereAgain(store:Store,list:Pick<Stops,'erased'|'erasedRequests'>){
  const {db}=store
  const present=(await db.prepare(`SELECT json_extract(value,'$.id') AS id FROM json_each(?) WHERE EXISTS(SELECT 1 FROM proof_requests WHERE id=json_extract(value,'$.id'))`)
@@ -264,7 +266,7 @@ export async function hereAgain(store:Store,list:Pick<Stops,'erased'|'erasedRequ
   return [...[...imported].map(record=>({id:originals.find(row=>row.source==='import:'+record)?.id??record,imported:record as string|null})),
    ...originals.filter(row=>marks.has(row.id)&&!(row.source.startsWith('import:')&&imported.has(row.source.slice(7)))).map(row=>({id:row.id,imported:null}))]
  }
- return {present,targets}
+ return {present,targets,addressed:()=>erasedAmong(db,new Set(list.erased.map(row=>row.id)))}
 }
 
 // One erasure can take hundreds of statements, and one request to D1 can run 1,000.
@@ -281,15 +283,22 @@ async function forgetAgain(store:Store,input:Input,list:Stops,secret?:string){
  const targets=await here.targets()
  const now=present.length?[]:targets.slice(0,20)
  if(now.length)await removeSources(own,again({}),secret,now)
- const left={requests:Math.max(0,present.length-2),records:targets.length-now.length}
- // Only then the marks: they must not make a person look erased who is still here.
+ const addressed=await here.addressed(),taken=present.length?[]:addressed.slice(0,50)
+ if(taken.length){
+  const stopped=await forgetStops(db,JSON.stringify(taken))
+  await db.batch([...await eraseCopies(own,again({}),secret,new Date().toISOString(),[],false,stopped),...stopped.statements])
+ }
+ const left={requests:Math.max(0,present.length-2),records:targets.length-now.length+addressed.length-taken.length}
+ // Only then the marks: they must not make a person look erased who is still here. A stop that is here with its address needs none.
+ if(!left.requests&&!left.records)await hearMarks(db,list.erased,list.madeAt)
  if(!left.requests&&!left.records)await db.batch([
-  db.prepare(`INSERT INTO studio_erased SELECT json_extract(value,'$.id'),json_extract(value,'$.at') FROM json_each(?) WHERE true
+  db.prepare(`INSERT INTO studio_erased SELECT json_extract(value,'$.id'),json_extract(value,'$.at') FROM json_each(?)
+   WHERE json_extract(value,'$.id') NOT IN (SELECT id FROM studio_records WHERE kind='letters')
    ON CONFLICT(asset_id) DO UPDATE SET erased_at=excluded.erased_at WHERE asset_id GLOB 'refused_*' AND excluded.erased_at>erased_at`).bind(JSON.stringify(list.erased)),
   db.prepare(`INSERT OR IGNORE INTO proof_erased_digests SELECT json_extract(value,'$.id') FROM json_each(?)`).bind(JSON.stringify(list.erasedDigests)),
   db.prepare(`INSERT OR IGNORE INTO proof_erased_requests SELECT json_extract(value,'$.id'),json_extract(value,'$.at'),json_extract(value,'$.completedAt'),json_extract(value,'$.unconfirmedCopies') FROM json_each(?)`).bind(JSON.stringify(list.erasedRequests)),
  ])
- return {erased:{requests:Math.min(2,present.length),records:now.length},pendingRemoval,left}
+ return {erased:{requests:Math.min(2,present.length),records:now.length+taken.length},pendingRemoval,left}
 }
 
 export async function stops(store:Store,action:string,input:Input,secret?:string){

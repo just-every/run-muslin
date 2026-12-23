@@ -6,7 +6,7 @@ import {eraseParticipant} from './custody-erasure.ts'
 import {trace} from './cuts.ts'
 import {addressMarker,addresses,giverAddresses,importStates,plain,saysNo,spellings} from './import-consent.ts'
 import {stopAddress} from './letters/company-stops.ts'
-import {forgetStops,stopOf} from './letters/stops.ts'
+import {forgetStops,stopIds,stopOf} from './letters/stops.ts'
 import {forgetImports,importedNames,requestsByContact,requestsOfOthers} from './imported.ts'
 import {erase,read} from './library/index.ts'
 import type {ImportState} from './move/index.ts'
@@ -37,7 +37,7 @@ export async function removeSources(store:Store,input:Input,secret:string|undefi
  const fences=others.length?[db.prepare('INSERT OR IGNORE INTO studio_erased SELECT value,? FROM json_each(?)').bind(at,JSON.stringify(others))]:[]
  // The import keeps its own copy of the words and bytes. Erasing the original has to take that too.
  const forget=forgetImports(db,imported),digests=imported.length?await forget.digests():[],forgotten=imported.length?[forget.records,forget.files(digests)]:[]
- const letters=person?await forgetStops(db,person.address):undefined
+ const letters=person?await forgetStops(db,await stopIds(person.address)):undefined
  const copies=ids.length||letters?.ids.length?await eraseCopies(store,input,secret,at,ids,false,letters):[]
  copies.push(...letters?.statements??[])
  // A call still waiting for a yes can name the person by address alone.

@@ -3,18 +3,20 @@ import type {Bindings} from '../../auth.server.ts'
 import {createMailSender} from '../../modules/mail/index.mjs'
 import type {outgoing} from '../outgoing.ts'
 import {hash,Refusal} from '../store.ts'
-import {RELAY_STOPS,relayStops,stopTime,STOPS_AT_ONCE,type RelayProblem} from './company-stops.ts'
-import {hearStops,letterAddresses,stopIds} from './stops.ts'
+import {RELAY_STOPS,relayStops,stopTime,STOPS_AT_ONCE,type RelayProblem,type Stop} from './company-stops.ts'
+import {hearStops,letterAddresses,stopIds,stopsOfErased} from './stops.ts'
 
 const relaySaid='The company’s mail relay'
 const companyRelay=(env:Bindings)=>env.AUTH_LOCAL==='true'?undefined:relayStops(env)
 /** Whether the relay can carry stops. With other settings nothing can be asked, so letters wait and agents carry the stops. */
 export const throughRelay=(env:Bindings)=>!!companyRelay(env)&&!!env.MAIL_API_KEY&&/^https:\/\/[^/]+\/api\/managed-mail\/send$/.test(env.MAIL_RELAY_URL??'')
 
-/** Tells the relay each stop it does not know from Muslin yet. A Business that is stopped has ended the connection. */
+/** A Business that is stopped has ended the connection to the relay. */
+const businessStopped=(db:D1Database)=>db.prepare('SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=1').first()
+/** Tells the relay each stop it does not know from Muslin yet. */
 export async function tellStops(env:Bindings){
  const relay=companyRelay(env),{DB:db}=env
- if(!relay||await db.prepare('SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=1').first())return
+ if(!relay||await businessStopped(db))return
  // Another relay or key starts from the first stop again. The relay takes a repeat without a change.
  const to=await hash(new TextEncoder().encode(`muslin-letters-told/1\n${env.MAIL_RELAY_URL}\n${env.MAIL_API_KEY}`))
  for(;;){
@@ -31,6 +33,19 @@ export async function tellStops(env:Bindings){
   await db.prepare(`INSERT INTO studio_records(id,kind,actor,created_at,body) VALUES('letters-told','letters-told','relay',?,?)
    ON CONFLICT(id) DO UPDATE SET created_at=excluded.created_at,body=excluded.body`).bind(new Date().toISOString(),JSON.stringify({to,seq:results.at(-1)!.seq})).run()
  }
+}
+
+/** Somebody who was erased here says stop. Muslin keeps no address of theirs, so the relay hears of it now, or nothing is
+ * recorded and the stop is asked for again. Wrong mail settings hold no stop up. */
+export async function tellOfErased(env:Bindings,stops:readonly Stop[]){
+ const relay=companyRelay(env)
+ if(!relay||await businessStopped(env.DB))return
+ const theirs=await stopsOfErased(env.DB,stops)
+ if(!theirs.length)return
+ const answer=await relay.tell(theirs)
+ if(!('problem' in answer))return
+ console.warn('The mail relay was not told that somebody erased here said stop.',answer.problem)
+ if(answer.problem==='unreachable'||answer.problem==='wait')throw new Refusal('Nothing was taken yet. Among these are people who were erased here, so Muslin keeps no address of theirs, and the company’s mail relay could not be reached to tell it. Take the same stops again in a few minutes')
 }
 
 /** An erasure takes the address that the relay needs. So it waits while the relay is only out of reach and does not know

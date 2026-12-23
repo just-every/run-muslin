@@ -28,7 +28,7 @@
         "pnpm run build",
         "pnpm check:deployment-spec",
         "pnpm run test:runtime",
-        "node --test tests/first-creative.test.mjs tests/withdrawal-notice.test.mjs tests/agent-look.test.mjs tests/customer-answers.test.mjs tests/agent-door-switches.test.mjs tests/recorded-yes.test.mjs tests/own-keys.test.mjs tests/removed-colleague.test.mjs tests/outside-records.test.mjs tests/restore.test.mjs"
+        "node --test tests/first-creative.test.mjs tests/withdrawal-notice.test.mjs tests/agent-look.test.mjs tests/customer-answers.test.mjs tests/agent-door-switches.test.mjs tests/recorded-yes.test.mjs tests/own-keys.test.mjs tests/removed-colleague.test.mjs tests/stops-after-erasure.test.mjs tests/outside-records.test.mjs tests/restore.test.mjs"
       ]
     },
     {

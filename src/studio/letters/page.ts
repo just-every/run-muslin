@@ -1,5 +1,5 @@
 import type {Bindings} from '../../auth.server.ts'
-import {tellStops} from './relay.ts'
+import {tellOfErased,tellStops} from './relay.ts'
 import {hearStops,letterAddresses,stopOf} from './stops.ts'
 
 /** What the private page of a request shows and records about mail to this person. */
@@ -14,8 +14,9 @@ export const pageLetters=(env:Bindings,after:(work:Promise<unknown>)=>unknown):P
   return letterAddresses(contact).length?{stoppedAt:(await stopOf(env.DB,contact))?.at??null}:null
  },
  async stop(contact){
-  const at=new Date().toISOString()
-  await hearStops(env.DB,letterAddresses(contact).map(email=>({email,at,said_to:'Muslin, the private page of a request'})),'page')
+  const at=new Date().toISOString(),said=letterAddresses(contact).map(email=>({email,at,said_to:'Muslin, the private page of a request'}))
+  await tellOfErased(env,said)
+  await hearStops(env.DB,said,'page')
   await after(tellStops(env).catch(error=>console.error('A stop is recorded and the mail relay does not know it yet',error)))
  },
 })
