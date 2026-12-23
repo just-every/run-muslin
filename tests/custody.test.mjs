@@ -9,6 +9,7 @@ import {privateStudioSource} from '../src/studio/permissions.ts'
 import {proof,participant,bindProofMedia} from '../src/studio/proof/index.ts'
 import {privateFiles} from '../src/studio/proof/private-files.ts'
 import {Store} from '../src/studio/store.ts'
+import {transfer} from '../src/studio/transfer.ts'
 
 const origin='https://muslin.example.test'
 const owner='synthetic-owner'
@@ -276,6 +277,10 @@ test('owner erasure fences replay, removes proof and archives and preserves pend
  const external=await f.studio('placement.record',{cutId:cut.id,destination:'Synthetic custodian',controller:'Outside controller',
   url:'https://publisher.example.com/post',campaignId:'launch',utm:{utm_medium:'site'},result:{source:'Site counts',observedAt:'2026-12-01T09:00:00Z',counts:{views:4}}})
  assert.equal(external.results.length,1)
+ // The operator who asked can keep the contribution and its uses in an archive. Another admin's leaves them out.
+ const archive=await transfer(f.store,'archive.export',{}),other=await transfer(new Store(f.db,admin),'archive.export',{})
+ for(const held of [asset.id,cut.id,external.id,bytes.toString('base64')])
+  assert.deepEqual([archive,other].map(copy=>JSON.stringify(copy).includes(held)),[true,false])
  await f.store.save('export',{digest:sha(bytes)},['proof:'+person.requestId],new Uint8Array(bytes))
  await f.store.save('history',{digest:sha(bytes)},[asset.id],new Uint8Array(bytes))
  await f.operate('proof.source.transcribe',{requestId:person.requestId,sourceId:person.sourceId,expectedVersion:0,segments:[{startMs:0,endMs:300,words:'Synthetic transcript'}]})

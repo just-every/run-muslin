@@ -22,7 +22,13 @@ export async function studioSnapshot(store: Store): Promise<ArchiveSnapshot> {
       if (!files.has(file)) files.add({ mimeType: file.mimeType, sha256: file.sha256, base64: await importedBytes(store, file.sha256) });
     }
   }
+  // A contribution someone else asked for stays with them, and so does everything made from it.
+  const { results: theirs } = await store.db.prepare(`SELECT c.asset_id AS id FROM studio_custody_assets c
+    LEFT JOIN proof_requests r ON r.id = c.request_id WHERE r.owner IS NOT ?`).bind(store.actor).all<{ id: string }>();
+  const kept = new Set(theirs.map((asset) => asset.id));
+  const ours = (assetIds: string[]) => !assetIds.some((id) => kept.has(id));
   for (const asset of await search(store.db)) {
+    if (kept.has(asset.id)) continue;
     const file = { mimeType: asset.mime as Mime, sha256: asset.digest };
     const { bytes } = await read(store.db, asset.id);
     if (!files.has(file)) files.add({ ...file, base64: encode(bytes) });
@@ -38,7 +44,12 @@ export async function studioSnapshot(store: Store): Promise<ArchiveSnapshot> {
   }
 
   const sequences = new Map<string, number>();
+  const theirGrants = new Set<string>();
   for (const grant of await permissions(store)) {
+    if (kept.has(grant.assetId)) {
+      theirGrants.add(grant.id);
+      continue;
+    }
     data.permissions.push({
       id: grant.id, version: 1, assetId: grant.assetId, sourceId: grant.assetId, action: "publication",
       decision: grant.withdrawals?.some((event) => event.channel === "*") ? "withdrawn" : "allowed",
@@ -52,6 +63,7 @@ export async function studioSnapshot(store: Store): Promise<ArchiveSnapshot> {
     });
   }
   for (const event of (await store.all<Restriction>("withdrawal")).reverse()) {
+    if (theirGrants.has(event.grantId) || (event.assetId && kept.has(event.assetId))) continue;
     const sequence = (sequences.get(event.grantId) ?? 1) + 1;
     sequences.set(event.grantId, sequence);
     data.rightsHistory.push({
@@ -62,6 +74,7 @@ export async function studioSnapshot(store: Store): Promise<ArchiveSnapshot> {
 
   const cuts = await store.all<Cut>("cut");
   for (const cut of cuts) {
+    if (!ours(cut.use.assetIds)) continue;
     const movie = cut.mime === "video/mp4";
     const document = cut.mime?.startsWith("text/html");
     const mimeType = movie ? "video/mp4" : document ? "text/plain" : "image/png";
@@ -79,7 +92,7 @@ export async function studioSnapshot(store: Store): Promise<ArchiveSnapshot> {
       document: historicalJson({ ...cut, brief: cut.briefId ? await store.get("brief", cut.briefId) : null, ...(cut.editId && { edit: await store.get("edit", cut.editId) }) }),
     });
   }
-  const destinations = await readDestinations(store, new Map(cuts.map((cut) => [cut.id, cut])));
+  const destinations = await readDestinations(store, new Map(cuts.map((cut) => [cut.id, cut])), ours);
   const proof = await readProofSnapshot(store, files);
   return { ...data, ...destinations, files: files.values(), ...(proof && { proof }) };
 }

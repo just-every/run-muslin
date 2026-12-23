@@ -155,7 +155,10 @@ recording referenced by both an answer and its attached source appears once.
 A missing or corrupt committed original fails export. Proof reviews refer to
 the exact material revision, and clips retain their source and time range.
 Proof capture is scoped to requests owned by the authenticated operator,
-including when an agent acts under that operator's authority.
+including when an agent acts under that operator's authority. A contribution
+another operator asked for is left out, with its file in the studio, its
+permissions and every version, delivery, placement and removal that uses it.
+Each operator exports their own.
 
 Native deliveries preserve the exact revision and files, the historical
 grant bindings, observed placement version, and ordered send, readback and

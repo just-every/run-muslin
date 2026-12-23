@@ -10,7 +10,7 @@ const handoffState = {
   prepared: "prepared", unknown: "uncertain", absent: "failed", acknowledged: "acknowledged", placed: "acknowledged",
 } as const;
 
-export async function readDestinations(store: Store, cuts: Map<string, Cut>) {
+export async function readDestinations(store: Store, cuts: Map<string, Cut>, ours: (assetIds: string[]) => boolean) {
   const [placements, removals, ledger] = await Promise.all([
     trace(store),
     store.all<Removal>("removal"),
@@ -36,6 +36,7 @@ export async function readDestinations(store: Store, cuts: Map<string, Cut>) {
     if (!cut || row.id !== manifest.deliveryId || row.cut_id !== manifest.revisionId) {
       throw new Refusal("Delivery history is missing its exact output", 409);
     }
+    if (!ours(cut.use.assetIds)) continue;
     const at = handoff.receipt?.observedAt;
     const externalVersion = handoff.receipt?.placement?.version;
     const bindings = permission.bindings;
@@ -56,7 +57,12 @@ export async function readDestinations(store: Store, cuts: Map<string, Cut>) {
       }),
     });
   }
+  const theirs = new Set<string>();
   for (const p of placements) {
+    if (!ours(p.use.assetIds)) {
+      theirs.add(p.id);
+      continue;
+    }
     const { url: _liveUrl, ...observed } = p;
     destinations.push({
       id: p.id, destination: historicalText(p.destination), controller: p.controller, edit: { id: p.cutId, version: 1 },
@@ -67,9 +73,10 @@ export async function readDestinations(store: Store, cuts: Map<string, Cut>) {
       details: historicalJson(observed),
     });
   }
+  const confirmed = removals.filter((record) => !theirs.has(record.placementId));
   return {
     deliveries, placements: destinations,
-    ...(removals.length && { removals: removals.map(({ id, actor, createdAt, placementId, controller, evidence }) => ({
+    ...(confirmed.length && { removals: confirmed.map(({ id, actor, createdAt, placementId, controller, evidence }) => ({
       id, placementId, actor, at: createdAt, controller, evidence: historicalText(evidence),
     })) }),
   };
