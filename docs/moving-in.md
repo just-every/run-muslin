@@ -47,6 +47,8 @@ Search for `kind: customer`, `inUse: true`, `permission: uncovered`. These peopl
 
 Prepare one request for each person, with the old words in the question and every use you want as a choice. The search shows a request already made to the same address. Leave out anyone who said no or was already asked by hand. An agent cannot prepare or send a request to an address that said no in an imported record. When only the name is the same, the answer says so and you decide. Send the requests, or copy each private link from **Stories**. Take down what was withdrawn or has expired, then record the use again as `removed`.
 
+A customer can take a yes back at any time through the same link, and nobody gets a message. Have your agent read `withdrawals` in `asset.search` every morning, and again just before something is posted. A post you made by hand stays up until you remove it.
+
 An imported permission is history. It never allows a new use here, so ask again before you make a quote card from it. The new yes covers what the customer sends back with it. To use their old film here, ask them to add the film to their answer.
 
 ## Switch the old tools off
