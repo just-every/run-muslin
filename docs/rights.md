@@ -8,6 +8,8 @@ Check holder, exact terms, channels, publisher, purpose, audience, territory and
 
 A channel name alone never authorizes a use. Ask the holder for any missing permission. A prepared request, an agent policy or permission from a different grant cannot fill a gap.
 
+**Record permission** says while you type if no link of Muslin can be made for an audience or a territory. Links work for the audiences `Public`, which means everybody, and `Studio editors`, and for `Worldwide` or a two-letter country code.
+
 A refused download names the permission, the field in **Record permission** that stops it and the exact entry it needs, such as `Partner newsletter/Kim Partner` under **Allow copies for destination/recipient pairs**. A recorded permission never changes. If the holder agreed to the missing part:
 
 1. Record a new permission with everything they allow, including that entry.
