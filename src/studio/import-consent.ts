@@ -55,6 +55,13 @@ export async function erasedAddress(store:Store,found:string[]){
  return !!await store.db.prepare('SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(markers)).first()
 }
 
+/** Kept when an older archive is put back that knows nothing of this person's stop, or that they were asked. */
+export const personMark=async(kind:'stopped'|'asked',address:string)=>kind+'_'+await hash(new TextEncoder().encode(`muslin-${kind}-address/1\n${address}`))
+async function marked(store:Store,kind:'stopped'|'asked',found:string[]){
+ const marks=await Promise.all(found.map(address=>personMark(kind,address)))
+ return !!marks.length&&!!await store.db.prepare('SELECT 1 FROM studio_erased WHERE asset_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(marks)).first()
+}
+
 /** Records that say no, by each address they name. */
 export function noByAddress(states:ImportState[]){
  const found=new Map<string,string[]>()
@@ -70,5 +77,6 @@ export async function importedNo(store:Store,{name,contact}:{name?:unknown;conta
  const sure=new Set(contacts.flatMap(address=>known.get(address)??[]))
  const called=plain(String(name??''))
  const possible=states.filter(state=>!sure.has(state.source.id)&&!!called&&people(state).some(value=>plain(value)===called))
- return {sure:[...sure],possible:possible.map(state=>state.source.id),erased}
+ const [stopped,asked]=await Promise.all([marked(store,'stopped',contacts),marked(store,'asked',contacts)])
+ return {sure:[...sure],possible:possible.map(state=>state.source.id),erased,stopped,asked}
 }

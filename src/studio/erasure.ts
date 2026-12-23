@@ -24,7 +24,7 @@ const libraryCopy=async(store:Store,record:string)=>
  (await store.db.prepare("SELECT id FROM studio_library_assets WHERE source='import:'||?").bind(record).first<{id:string}>())?.id
 
 /** Everything goes in one transaction, or nothing does. `person` also keeps later imports from that address out. */
-async function remove(store:Store,input:Input,secret:string|undefined,targets:Target[],person?:Person){
+export async function removeSources(store:Store,input:Input,secret:string|undefined,targets:Target[],person?:Person){
  const {db}=store,at=new Date().toISOString()
  const ids=targets.map(target=>target.id),imported=targets.flatMap(target=>target.imported??[])
  const names=new Set([...person?[await addressMarker(person.address)]:[],...ids,...(await Promise.all(imported.map(record=>importedNames(db,record)))).flat()])
@@ -92,7 +92,7 @@ async function erasePerson(store:Store,input:Input,secret?:string){
  for(const {id} of targets)await check(store,id)
  const unchanged=store.db.prepare(`SELECT CASE WHEN EXISTS(SELECT 1 ${holds} AND id||':'||revision NOT IN (SELECT value FROM json_each(?)))
   THEN json_extract('[]','list changed') ELSE 1 END`).bind(email,seen)
- try{await remove(store,input,secret,targets,{address:email,unchanged})}
+ try{await removeSources(store,input,secret,targets,{address:email,unchanged})}
  catch(error){
   if(await holding(store.db,email)===seen)throw error
   throw new Refusal('Nothing was erased. The list changed meanwhile. Send email alone to read it again',409)
@@ -110,6 +110,6 @@ export async function eraseEvidence(store:Store,input:Input,secret?:string){
  const held=record&&await libraryCopy(store,record),id=held||record||field(input,'assetId')
  await check(store,id)
  const source=record?'import:'+record:(await read(store.db,id)).asset.source
- await remove(store,input,secret,[{id,imported:source.startsWith('import:')?source.slice(7):null}])
+ await removeSources(store,input,secret,[{id,imported:source.startsWith('import:')?source.slice(7):null}])
  return {erased:true}
 }

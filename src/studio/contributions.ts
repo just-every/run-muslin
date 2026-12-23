@@ -18,14 +18,15 @@ async function requester(store:Store,env:Bindings){
  return person?.name.trim()||publisher(env)
 }
 
-const wasErased='Everything imported about this person was erased here.',leaveOut='Leave them out. Only a person signed in to the studio can decide to ask again'
+const wasErased='Everything imported about this person was erased here.',saidStop='This person said no or stop here before an older backup was put back.',leaveOut='Leave them out. Only a person signed in to the studio can decide to ask again'
 /** What the imported records say this person already answered. An agent does not ask somebody again who said no. */
 async function heardBefore(store:Store,input:Input){
- const {sure,possible,erased}=await importedNo(store,(input.participant??{}) as Input)
+ const {sure,possible,erased,stopped,asked}=await importedNo(store,(input.participant??{}) as Input)
  // The same key reads back a request that is already here.
- if((sure.length||erased)&&agentAdmission(input)&&!await store.db.prepare('SELECT 1 FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).first())
-  throw new Refusal(erased?`${wasErased} Nothing was prepared. ${leaveOut}`:`This person already said no, in imported ${sure.join(', ')}. Nothing was prepared. Leave them out. If they said yes since, import that as a later version of the same evidence. Only a person signed in to the studio can decide to ask again`)
- return {...(sure.length&&{saidNo:sure}),...(erased&&{erasedHere:true}),
+ if((sure.length||erased||stopped)&&agentAdmission(input)&&!await store.db.prepare('SELECT 1 FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).first())
+  throw new Refusal(erased?`${wasErased} Nothing was prepared. ${leaveOut}`:!sure.length?`${saidStop} Nothing was prepared. ${leaveOut}`:`This person already said no, in imported ${sure.join(', ')}. Nothing was prepared. Leave them out. If they said yes since, import that as a later version of the same evidence. Only a person signed in to the studio can decide to ask again`)
+ return {...(sure.length&&{saidNo:sure}),...(erased&&{erasedHere:true}),...(stopped&&{stoppedHere:true}),
+  ...(asked&&{askedHere:'This person was already asked here, before an older backup was put back. Check with the owner before you send'}),
   ...(possible.length&&{possibleNo:{recordIds:possible,reason:'Somebody of the same name said no in these imported records. Check that this is another person before you send it'}})}
 }
 
@@ -35,8 +36,9 @@ async function refuseAfterNo(store:Store,input:Input){
   AND NOT EXISTS(SELECT 1 FROM proof_answers WHERE request_id=r.id AND outcome='returned')
   AND NOT EXISTS(SELECT 1 FROM proof_transport WHERE request_id=r.id AND client_key=?)`)
   .bind(String(input.requestId),store.actor,String(input.key)).first<{contact:string}>()
- const {sure,erased}=row?await importedNo(store,row):{sure:[],erased:false}
+ const {sure,erased,stopped}=row?await importedNo(store,row):{sure:[],erased:false,stopped:false}
  if(erased)throw new Refusal(`${wasErased} Nothing was sent. ${leaveOut}`)
+ if(stopped&&!sure.length)throw new Refusal(`${saidStop} Nothing was sent. ${leaveOut}`)
  if(sure.length)throw new Refusal(`This person said no, in imported ${sure.join(', ')}. Nothing was sent. Leave them out. Only a person signed in to the studio can decide to ask again`)
 }
 

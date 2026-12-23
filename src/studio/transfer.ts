@@ -9,6 +9,7 @@ import type {ImportFile} from './move/files.ts'
 import {buildPreview} from './move/preview.ts'
 import {settlePart,splitParts,takePart} from './import-parts.ts'
 import {storedOriginal} from './stored.ts'
+import {stops} from './stops.ts'
 
 export {encode} from './move/archive-bytes.ts'
 
@@ -60,7 +61,8 @@ async function previewHere(store:Store,input:Input){
  const gone=new Set(results.map(row=>row.name))
  return withoutErased(report,new Set(names.flatMap(entry=>entry.under.some(name=>gone.has(name))?[entry.id]:[])))
 }
-export async function transfer(store:Store,action:string,input:Input){
+export async function transfer(store:Store,action:string,input:Input,secret?:string){
+ if(['archive.export','archive.restore'].includes(action)&&input.stops!==undefined)return stops(store,action,input,secret)
  const split=['import.preview','import.apply','import.reconcile'].includes(action)?splitParts(input):null
  // A preview checks the size of a file in parts. Its media is checked once it is whole.
  if(action==='import.preview')return split?{...!split.alone&&await previewHere(store,split.batch),inParts:[split.piece.name]}:previewHere(store,input)
