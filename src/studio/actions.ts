@@ -107,7 +107,9 @@ export async function studioView(store:Store,managed?:(use:Cut['use'])=>string|n
  const [requests,written,mail]=await Promise.all([store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,
   (SELECT outcome FROM proof_answers a WHERE a.request_id=r.id AND review_id IS NULL) AS outcome,
   CASE WHEN ${requestStage}='prepared' AND EXISTS(SELECT 1 FROM proof_transport t WHERE t.request_id=r.id AND t.state<>'not_sent') THEN 'unclear' ELSE ${requestStage} END AS state,
-  ${tookAllBack('r.id')} AS tookAllBack
+  ${tookAllBack('r.id')} AS tookAllBack,
+  (SELECT max(json_extract(w.request,'$.type')) FROM proof_answers a JOIN proof_withdrawals w ON w.answer_id=a.id
+   WHERE a.request_id=r.id AND a.review_id IS NULL AND w.choice='private_intake') AS everything
   FROM proof_requests r WHERE owner=? ORDER BY created_at DESC`).bind(store.actor).all<{id:string;state:string}>(),writtenYes(store.db,store.actor,noesHere(store.db)),mailAnswers(store.db,store.actor)])
  return {requests:requests.results.map(r=>({...r,state:r.state==='prepared'?mail.get(r.id)??r.state:r.state,writtenYes:written.get(r.id)??null})),assets,briefs,grants,placements,cuts:cuts.map(c=>({...c,recordedGrants:c.grantIds,managedIssue:managed?.(c.use),...availability(grants,c)}))}
 }
