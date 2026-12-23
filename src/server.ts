@@ -5,6 +5,7 @@ import { paused } from './studio/admission.ts'
 import { expirePieces } from './studio/parts.ts'
 import { finished, lastFinished, readiness } from './studio/ready.ts'
 import { tellOwner } from './studio/withdrawal-notice.ts'
+import { tellEndings } from './studio/ending-notice.ts'
 import { tellAgent } from './studio/agent-notice.ts'
 import { expireReplayCalls } from './modules/agent-door/index.ts'
 import { expireSignInRows } from './modules/operator-auth/index.mjs'
@@ -58,6 +59,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     await part('Sign-ins that ended long ago were kept.',()=>expireSignInRows(env.DB))
     // The owner hears of a withdrawal while agents are paused too.
     await part('The owner is not told of a withdrawal yet.',()=>tellOwner(env))
+    await part('The owner is not told of a use that ends yet.',()=>tellEndings(env))
     await part('The agent is not told of a change yet.',()=>tellAgent(env))
     const now=controller.scheduledTime
     // Without a clear answer agents count as paused.

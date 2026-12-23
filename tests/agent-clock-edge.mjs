@@ -12,16 +12,23 @@ globalThis.Date = class extends RealDate {
 // Requests overlap and share this edge, so wrap it once.
 const wrapped = new WeakSet()
 
+async function arrive(env) {
+  ahead = Number(await (await env.CLOCK.fetch('http://clock.local')).text())
+  const edge = env.DB.fetcher
+  if (wrapped.has(edge)) return
+  const send = edge.fetch
+  edge.fetch = (url, init) => send.call(edge, url, { ...init,
+    body: init.body.replaceAll("unixepoch('subsec')", `(unixepoch('subsec') + ${ahead / 1000})`) })
+  wrapped.add(edge)
+}
+
 export default {
   async fetch(request, env, ctx) {
-    ahead = Number(await (await env.CLOCK.fetch('http://clock.local')).text())
-    const edge = env.DB.fetcher
-    if (!wrapped.has(edge)) {
-      const send = edge.fetch
-      edge.fetch = (url, init) => send.call(edge, url, { ...init,
-        body: init.body.replaceAll("unixepoch('subsec')", `(unixepoch('subsec') + ${ahead / 1000})`) })
-      wrapped.add(edge)
-    }
+    await arrive(env)
     return worker.fetch(request, env, ctx)
+  },
+  async scheduled(controller, env, ctx) {
+    await arrive(env)
+    return worker.scheduled(controller, env, ctx)
   },
 }

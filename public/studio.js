@@ -10,6 +10,7 @@ import {candidates,releaseButton} from './release.js'
 import {edit,ledger,variants,versions} from './editor.js'
 import {format,cutLabel} from './placements.js'
 import {withdrawn} from './withdrawals.js'
+import {ending} from './endings.js'
 import {askedBy,learn} from './company-name.js'
 
 const desk=document.querySelector('#desk')
@@ -142,6 +143,7 @@ async function refresh(assetId,cutId,page){
   resetPlayer()
   notice.textContent=''
   withdrawn(document.querySelector('#withdrawn'),ctx)
+  ending(document.querySelector('#ending'),ctx)
   if(editor&&(id&&!asset||selected&&!cut)){
    navigation(ctx);desk.replaceChildren(el('h1','Version unavailable'),go('Choose a version','cuts'));return
   }

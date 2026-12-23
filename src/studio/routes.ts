@@ -30,6 +30,7 @@ import {agentAdmission} from './agent/native.ts'
 import {agentResponse} from './agent/index.ts'
 import {outgoing} from './outgoing.ts'
 import {mailed,noMail,openWithdrawals,tellOwner} from './withdrawal-notice.ts'
+import {endingUses,saysEndings,tellEndings} from './ending-notice.ts'
 import {agentHears,agentMailbox,tellAgent} from './agent-notice.ts'
 
 async function execute(env:Bindings,actor:string,action:string,input:Input){
@@ -61,7 +62,8 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
   if(action==='studio'){
    const mail=!!outgoing(env),agent=mail&&agentMailbox(env)
    const says=(mail?mailed:noMail)+(agent?` It tells your agent at ${agent} only that something changed, also after an answer.`:'')
-   return {...await studioView(store,await managedIssue()),customersRead:await readName(store,env),withdrawals:{mail,says,open:await openWithdrawals(store,mail)}}
+   return {...await studioView(store,await managedIssue()),customersRead:await readName(store,env),
+    withdrawals:{mail,says,open:await openWithdrawals(store,mail)},endings:{mail,says:saysEndings(mail),open:await endingUses(store,mail)}}
   }
   if(action==='company.name')return saveCompanyName(store,env,input)
   if(action==='job.status')return renderJob(store,field(input,'jobId'))
@@ -108,6 +110,8 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
    return await participant(request,env.DB,env.AUTH_ORIGIN,()=>companyName(env),what=>{
     const work=Promise.all([
      what==='withdrawal'&&tellOwner(env).catch(error=>console.error('A withdrawal is recorded and its mail to the owner is not sent yet',error)),
+     // A use can be given with only a few days left.
+     what==='answer'&&tellEndings(env).catch(error=>console.error('An answer is recorded and the mail that a use in it ends soon is not sent yet',error)),
      tellAgent(env).catch(error=>console.error('The agent is not told of a change yet',error)),
     ])
     return later?later(work):work

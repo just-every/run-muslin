@@ -1,0 +1,117 @@
+import type { Bindings } from '../auth.server.ts'
+import { endings, type Ending } from './endings.ts'
+import { called, lastDay, line, ownerAddress, part, piece, short, without, type NamedCut } from './notice-words.ts'
+import { attempt, outgoing } from './outgoing.ts'
+import { Store } from './store.ts'
+import { NEWS, nextStep } from './withdrawals.ts'
+
+type Notice = { given_by: string; choice: string; state: 'due' | 'sending' | 'sent' | 'uncertain'; at: number; reason: string | null }
+type Copies = Awaited<ReturnType<Awaited<ReturnType<typeof endings>>['copies']>>
+
+const MINUTE = 60_000
+const isOver = ({ endsAt }: Ending) => endsAt <= new Date().toISOString()
+const same = (use: Ending) => (row: Pick<Notice, 'given_by' | 'choice'>) => row.given_by === use.givenBy && row.choice === use.choice
+const places: Record<string, string> = { website: 'your website', organic: 'posts you do not pay for', paid: 'paid ads' }
+const place = (channel: string) => channel.split(', ').map(one => places[one] ?? line(one)).join(', ')
+
+/** What the owner reads: which use, its last day, where it is still up and who looks after that copy. Never the customer's address. */
+async function compose(env: Bindings, use: Ending, copies: Copies) {
+  const cuts = new Map((await new Store(env.DB, 'ending-notice').all<NamedCut>('cut')).map(cut => [cut.id, cut]))
+  const name = called(use.participant), over = isOver(use), last = lastDay(use.endsAt), hide = without(use.participant.contact)
+  const list = (found: Copies, tell: (copy: Copies[number]) => string) =>
+    found.map(copy => `- ${piece(cuts.get(copy.cutId))}\n  ${line(copy.destination)}. ${copy.url ? new URL(copy.url, env.AUTH_ORIGIN).href : 'No address is recorded.'}\n  ${tell(copy)}`)
+  const text = [
+    `${name} gave you a permission with an end date. Its last day ${over ? 'was' : 'is'} ${last}. ${over ? 'It has ended by itself.' : 'After that it ends by itself.'}`,
+    `What it is about\n“${short(line(use.language), 600)}”\nWhere: ${place(use.channel)}, ${line(use.territory)}. What for: ${line(use.purpose)}.`,
+    'Muslin is the studio where you and your agent keep what customers gave you and what they allow.',
+    ...part(over ? 'Still up, and to be taken down now' : 'Still up. Somebody has to take these down when that day is over', list(copies.filter(copy => copy.kind !== 'managed'),
+      copy => `Looked after by ${line(copy.controller)}.` + (copy.status === 'removal requested' ? ' They were asked and have not confirmed.' : ''))),
+    ...part(over ? 'Closed by Muslin. The picture no longer loads' : 'Muslin closes these by itself. The picture then no longer loads', list(copies.filter(copy => copy.kind === 'managed'),
+      copy => `The page around it can still show its description or a caption with their words. ${line(copy.controller)} has to take that out.`)),
+    ...copies.length ? [] : ['Nothing recorded in Muslin shows it.'],
+    ...part('What else they allow', use.others.map(other => `- ${place(other.channel)}: ${other.endsAt ? 'last day ' + lastDay(other.endsAt) : 'no end date'}`)),
+    use.requestId ? `To go on after that day, ask them ${over ? 'again' : 'before it ends'}: in Muslin, choose + and then Collect a story. Then make a new version under the new yes. What is up now does not come back by itself.`
+      : 'To go on after that day, write down the new permission in Muslin and make a new version under it. What is up now does not come back by itself.',
+    'Muslin knows only the copies that were recorded in it. If you remember another one, have it taken down too.',
+    `See it in Muslin: ${env.AUTH_ORIGIN}/app?view=all`,
+  ].join('\n\n')
+  return { subject: short(hide(`${name}: permission for ${place(use.channel)} ${over ? 'ended' : 'ends'} on ${last}`), 200), text: hide(text) }
+}
+
+/** Mail the owner once about each use that is about to pass its last day. The customer's page calls this when a use is given
+ *  with little time left, and the schedule finds the others. Pause does not hold it, because it goes to the owner. */
+export async function tellEndings(env: Bindings) {
+  const db = env.DB, now = Date.now(), store = new Store(db, 'ending-notice')
+  // A Worker that stopped between the send and its answer. The mail may have left, so it is not sent again.
+  await db.prepare("UPDATE studio_ending_notices SET state='uncertain', at=?, reason='no_answer' WHERE state='sending' AND at<?").bind(now, now - 10 * MINUTE).run()
+  const { found, copies } = await endings(store, { since: now - NEWS })
+  if (!found.length) return
+  const known = (await db.prepare('SELECT * FROM studio_ending_notices WHERE given_by IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(found.map(use => use.givenBy))).all<Notice & { attempts: number }>()).results
+  const mail = outgoing(env)
+  for (const use of found) {
+    const row = known.find(same(use))
+    if (row ? !mail || row.state !== 'due' || row.attempts && row.at + 15 * MINUTE * (1 << row.attempts) > now : isOver(use)) continue
+    // A permission of the company's own is told of when a copy ends with it. There is no customer to ask again.
+    if (!use.requestId && !(await copies(use)).length) continue
+    if (!row) await db.prepare('INSERT OR IGNORE INTO studio_ending_notices(given_by, choice, at) VALUES(?,?,?)').bind(use.givenBy, use.choice, now).run()
+    if (!mail) continue
+    const at = Date.now(), key = [use.givenBy, use.choice]
+    const claimed = await db.prepare("UPDATE studio_ending_notices SET state='sending', attempts=attempts+1, at=? WHERE given_by=? AND choice=? AND state='due'").bind(at, ...key).run()
+    if (!claimed.meta.changes) continue
+    const [state, reason] = await send(env, mail, store, use)
+    await (state ? db.prepare('UPDATE studio_ending_notices SET state=?, at=?, reason=? WHERE given_by=? AND choice=?').bind(state, Date.now(), reason, ...key)
+      : db.prepare('DELETE FROM studio_ending_notices WHERE given_by=? AND choice=?').bind(...key)).run()
+  }
+}
+
+async function send(env: Bindings, { sender, from }: NonNullable<ReturnType<typeof outgoing>>, store: Store, use: Ending): Promise<[Notice['state'] | null, string | null]> {
+  let message
+  try {
+    // Read again: the customer may have taken it back, or allowed it for longer, since the list was made.
+    const { found, copies } = await endings(store, { since: Date.now() - NEWS, id: use.requestId ?? use.givenBy })
+    const still = found.find(one => one.givenBy === use.givenBy && one.choice === use.choice)
+    if (!still) return [null, null]
+    const id = 'ending-' + use.givenBy + (use.choice && '-' + use.choice)
+    message = { deliveryId: id, ...env.MAIL_PROVIDER === 'rer' && { messageKey: id }, from, to: [await ownerAddress(env)], ...await compose(env, still, await copies(still)) }
+  } catch { return ['due', 'not_written'] }
+  return attempt(sender, message)
+}
+
+export const saysEndings = (mail: boolean) => mail ? 'Muslin writes to the owner about 14 days before the last day of a use.'
+  : 'No mail is set up in this Muslin, so it cannot write to the owner before a use ends.'
+
+function told(notice: Notice | undefined, mail: boolean) {
+  if (notice?.state === 'sent') return { state: 'sent', at: new Date(notice.at).toISOString() }
+  if (notice?.state === 'sending') return { state: 'sending' }
+  if (notice?.state === 'uncertain') return { state: 'unknown', why: 'The mail service gave no clear answer, and Muslin does not send twice. Tell the owner yourself.' }
+  return { state: 'not_sent', why: (!mail ? saysEndings(false) : notice ? 'The mail has not left' + (notice.reason ? ` (${notice.reason})` : '') + '. Muslin tries again until seven days after the last day.'
+    : 'No mail was recorded for this use.') + ' Tell the owner yourself.' }
+}
+
+function next(copy: Copies[number], use: Ending) {
+  if (isOver(use)) return nextStep(copy)
+  if (copy.kind === 'managed') return 'The picture stops loading by itself when the last day is over. What the page says about it, such as its description or a caption, stays until its code is taken out there.'
+  return `It has to be down when the last day is over. Plan that with the tool that posted it, or tell ${copy.controller} the day.`
+}
+
+/** Uses that end within 14 days, and ended ones an outside copy of which is still up, soonest end first. */
+export async function endingUses(store: Store, mail: boolean, owner?: string) {
+  const { found, copies } = await endings(store, { owner })
+  if (!found.length) return []
+  const seen = (await Promise.all(found.map(async use => ({ use, left: await copies(use) }))))
+    .filter(({ use, left }) => isOver(use) ? left.some(copy => copy.kind !== 'managed') : use.requestId || left.length)
+  // Without migration 0043 nothing was mailed. The uses themselves are still told.
+  const { results } = await store.db.prepare('SELECT * FROM studio_ending_notices WHERE given_by IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(seen.map(({ use }) => use.givenBy))).all<Notice>().catch(() => ({ results: [] }))
+  return seen.map(({ use, left }) => ({
+    requestId: use.requestId, ...!use.requestId && { grantId: use.givenBy, assetId: use.assetId }, channel: use.channel,
+    state: isOver(use) ? 'ended' : 'ends_soon', endsAt: use.endsAt, lastDay: lastDay(use.endsAt), ownerMail: told(results.find(same(use)), mail),
+    left: left.map(copy => ({ placementId: copy.id, ...copy.deliveryId && { deliveryId: copy.deliveryId }, kind: copy.kind, destination: copy.destination,
+      controller: copy.controller, url: copy.url, status: copy.status, next: next(copy, use) })),
+    // A use without an end date says so. It never stands here as a guess.
+    ...use.requestId && { stillAllowed: use.others.map(({ channel, endsAt }) => ({ channel, lastDay: endsAt ? lastDay(endsAt) : 'no end date' })) },
+    toGoOn: use.requestId ? 'Ask the customer for a new yes in a new request, then make and publish a new version under it. What is up now closes all the same.'
+      : 'Record the new permission, then make and publish a new version under it. What is up now closes all the same.',
+  }))
+}

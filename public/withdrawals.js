@@ -8,21 +8,26 @@ export const mail={
  sending:()=>'Muslin is writing to the owner.',
  unknown:()=>'The mail to the owner may not have arrived. Tell them yourself.',
 }
-export function copy(use,{data,refresh}){
+/** One place that still shows it. `soon` tells of a use whose last day is still to come. */
+export function copy(use,{data,refresh},soon=false){
  const row=box('placement'),info=el('div')
  const managed=use.kind==='managed',cut=data.cuts.find(c=>c.id===data.placements.find(p=>p.id===use.placementId)?.cutId)
- info.append(el('strong',use.destination),el('p',managed
+ info.append(el('strong',use.destination),el('p',soon
+  ?managed?'The picture stops loading by itself. The code around it, with any description or caption, stays until '+use.controller+' takes it out.'
+   :'Looked after by '+use.controller+', who has to take it down when the last day is over.'
+  :managed
   ?'The picture no longer loads. The code around it, with any description or caption, stays until '+use.controller+' takes it out.'
   :use.status==='removal requested'?use.controller+' was asked and has not confirmed. Treat it as still up.'
   :'Still up until '+use.controller+' takes it down.','sub'))
  row.append(info,status(use.status))
  const tools=box('tools')
- if(managed)tools.append(button('The code is out',()=>ask('Confirm that the code is out',[],'It is out',async()=>{
+ if(managed&&soon)tools.append(link('Look at it',use.url))
+ else if(managed)tools.append(button('The code is out',()=>ask('Confirm that the code is out',[],'It is out',async()=>{
   await call('placement.remove',{placementId:use.placementId});await refresh()
  },{title:use.destination,detail:'Look at the page first. This closes the link for good and ends this reminder.'})))
  else{
   if(use.url)tools.append(link('Look at it',use.url))
-  if(cut)tools.append(go('Ask for it or record its removal','placements',{id:cut.use.assetIds[0]},cut,'link'))
+  if(cut&&!soon)tools.append(go('Ask for it or record its removal','placements',{id:cut.use.assetIds[0]},cut,'link'))
  }
  row.append(tools)
  return row

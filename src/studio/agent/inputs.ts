@@ -133,7 +133,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
       },
     },
     'placement.find': {
-      description: 'assetId, placementId, url, campaignId, sequenceId or horizon, or nothing for every placement. openWithdrawals, if a customer withdrew and a copy is still to deal with, comes first in every answer. Add serves:true for what each one brought: loads of the picture, and visits through its visitUrl.',
+      description: 'assetId, placementId, url, campaignId, sequenceId or horizon, or nothing for every placement. openWithdrawals, if a customer withdrew and a copy is still to deal with, comes first in every answer, then endingUses, if a use ends within 14 days or ended with a copy still up. Add serves:true for what each one brought: loads of the picture, and visits through its visitUrl.',
       fields: {
         assetId: optional(text('Every placement of this original.')), placementId: optional(text('One placement, with every result reading.')),
         url: optional(text('The exact address recorded for an outside copy. Finds the piece behind a post. Not with horizon.')), campaignId: optional(text('Every placement with this campaign reference. Not with horizon.')),

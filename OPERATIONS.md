@@ -164,7 +164,8 @@ Choose outbound mail explicitly in an owned mode-0600 `--env-file`:
 reports mail off and names `rer signin`, the existing owner sign-in command
 which requires the deploying account's credentials and owned deployment record.
 Email sign-in and invitations remain unavailable; nothing is sent. The owner
-then learns of a customer's withdrawal only in the studio or from an agent. For enabled
+then learns of a customer's withdrawal, or of a use that is about to end, only in
+the studio or from an agent. For enabled
 mail, set `MAIL_PROVIDER=resend` (or `sendgrid` or `cloudflare`), a real verified
 `MAIL_FROM`, and `MAIL_API_KEY`. Cloudflare additionally needs a declared
 `MAIL_ACCOUNT_ID` binding. Missing enabled-provider inputs still refuse. Do not
