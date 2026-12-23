@@ -20,7 +20,7 @@ A local copy works only for agents on the same computer, and only while it runs.
 | Adds originals, makes versions, publishes links, prepares customer requests | no | yes, as your agent policy allows |
 | Records a permission, erases, exports or imports | no | no |
 
-At `/agents` you see what each agent did, answer what waits for your yes, set the policy and **Pause** every agent. **Stop** at `/agents/keys` ends one key at once; the others go on. You record permissions yourself with **Record permission**: no key can do that for you. [What the agent does next](src/studio/agent/README.md).
+At `/agents` you see what each agent did, answer what waits for your yes, set the policy and **Pause** every agent. **Stop** at `/agents/keys` ends one key at once; the others go on. You record permissions yourself, because no key can: open the original in the studio, then **Rights → ⋯ → Record permission**. [What the agent does next](src/studio/agent/README.md).
 
 ## Preview the public site
 
@@ -41,7 +41,7 @@ Use the local address reported by `RER_READY`. Keep the owner-only credential pr
 ## Make and restrict two versions
 
 1. Choose **Add source** and upload an authorized PNG or JPEG under 8 MiB. Record its real origin, an exact source reference and the permission document. For the two-image exercise choose a company asset you can use under documented terms. An uploaded product, customer or generated label alone cannot establish its origin.
-2. Choose **Record permission**. Copy the holder, exact terms, evidence, publisher, purpose, territory, audience, dates, attribution and required disclosure. Only when supported by those terms, enter `website, organic` for channels and `crop, text` for edits.
+2. Open **Rights** and choose **⋯ → Record permission**. Copy the holder, exact terms, evidence, publisher, purpose, territory, audience, dates, attribution and required disclosure. Only when supported by those terms, enter `website, organic` for channels and `crop, text` for edits.
    For a managed link, the publisher must match the installation’s display name or exact origin. Only use `Public` and `Worldwide` when the evidence expressly permits both. `Studio editors` requires a signed-in owner or administrator. Two-letter country codes require a matching Worker location. A missing location denies access. Other audiences and regions stay private. A placement label never grants viewer access.
 
 3. Choose **Create variant**. Set the product, brand, message, call to action, claim source and accessible description. Render a landscape website image. Select its version and use **Share link** to name the placement and custodian. Open the link in a separate browser. Each distinct destination gets its own trace.
