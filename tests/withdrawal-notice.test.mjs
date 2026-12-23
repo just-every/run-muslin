@@ -42,7 +42,7 @@ async function studio(t, { migrated = true, bindings = MAIL } = {}) {
       cta: 'See the planner', audience: use.audience, channel: 'website', purpose: use.purpose, claimEvidence: 'Planner page' })
     const cut = async channel => (await f.tool('variant.make', { assetId, briefId: brief.id, ...use, channel, publisher: origin, format: 'contribution', cardFormat: 'square', alt: 'Quote' })).id
     const withdraw = (choice, key = 'stop-' + choice, more = { type: 'withdraw' }) => post('withdraw', { key, choice, ...more })
-    return { requestId, cut, withdraw }
+    return { requestId, cut, withdraw, link: link.href }
   }
   /** The mail leaves after the customer has their answer. */
   async function settled(count) {
@@ -103,6 +103,33 @@ test('a withdrawal reaches the owner once by mail, and agents read it first unti
   await f.tool('placement.reconcile', { placementId: post.id, custodianReceipt: 'Social desk: deleted' })
   assert.equal(await f.daily(), undefined)
   await f.settled(2)
+})
+
+test('a customer takes everything back in one step on their page and reads that it counts', async t => {
+  const f = await studio(t)
+  const nadia = await f.customer('nadia')
+  await site(f)(await nadia.cut('website'))
+  await posted(f)(await nadia.cut('organic'))
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const tab = await browser.newPage()
+  await tab.route('**/*', async route => {
+    const asked = route.request(), url = new URL(asked.url())
+    const response = await f.request(url.pathname, { method: asked.method(), raw: asked.postDataBuffer() ?? undefined, headers: { Authorization: asked.headers().authorization ?? '' } })
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
+  })
+  await tab.goto(nadia.link)
+  await tab.getByRole('button', { name: 'Open private request' }).click()
+  // Somebody who only presses the button takes back everything, not the first use on a list.
+  await tab.getByRole('button', { name: 'Send', exact: true }).click()
+  await tab.getByText('Taken back: everything').waitFor({ timeout: 10_000 })
+  const receipt = await tab.locator('#content').innerText()
+  assert.match(receipt, /It counts from this moment/)
+  assert.match(receipt, /You allow no use any more/)
+  assert.ok(!receipt.includes('You may use this on'))
+  const { text } = await f.settled(1)
+  assert.match(text, /Everything they gave you/)
+  assert.equal((await f.daily())[0].left.length, 2)
 })
 
 test('the mail to the owner never holds the customer\'s address, wherever somebody wrote it', async t => {

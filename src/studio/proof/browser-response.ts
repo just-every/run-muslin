@@ -143,41 +143,47 @@ export const responseScript = String.raw`
     if (r.cameraOperator) section.append(paragraph("Camera operator: " + r.cameraOperator));
     if (r.comment) section.append(paragraph(r.comment));
     if (r.recordingTerms) section.append(node("h3", "What happens with your answer"), paragraph(r.recordingTerms));
-    if (r.choices.length) {
-      section.append(node("h3", "Publication uses you allowed"));
-      for (const choice of r.choices) section.append(term(choice));
+    // A yes ends with the first request about it. The one for the private answer ends every use of it.
+    const ended = new Set(data.withdrawals.map(entry => entry.choice));
+    const over = ended.has("private_intake");
+    const allowed = over ? [] : r.choices.filter(choice => !ended.has(choice.id));
+    if (allowed.length) {
+      section.append(node("h3", "Publication uses you allow"));
+      for (const choice of allowed) section.append(term(choice));
     } else if (r.outcome === "returned" || r.outcome === "confirmed") {
-      section.append(node("p", "You granted no publication permission."));
+      section.append(node("p", r.choices.length ? "You allow no use any more." : "You granted no publication permission."));
     }
     for (const entry of data.withdrawals) {
-      const title = entry.request.type === "withdraw" ? "Withdrawal requested" : "Narrower use requested";
-      section.append(node("h3", title), paragraph("Receipt " + entry.id + "\n" + entry.choice + "\n" +
-        new Date(entry.created_at).toLocaleString() + (entry.request.note ? "\n" + entry.request.note : "")));
+      const about = entry.choice === "private_intake" ? "everything" : r.choices.find(choice => choice.id === entry.choice)?.scope.channel || entry.choice;
+      const back = entry.request.type === "withdraw";
+      section.append(node("h3", (back ? "Taken back: " : "Change asked for: ") + about), paragraph(new Date(entry.created_at).toLocaleString() +
+        ". It counts from this moment, and nobody has to agree." + (back ? "" : " This use has ended until you say yes to new terms.") +
+        (entry.request.note ? "\n" + entry.request.note : "") + "\nReceipt " + entry.id));
     }
-    if (r.outcome === "returned" || r.choices.length) section.append(withdraw(data));
+    if (!over && (r.outcome === "returned" || allowed.length)) section.append(withdraw(data, allowed));
     return section;
   }
-  function withdraw(data) {
+  function withdraw(data, allowed) {
     const fields = node("fieldset");
-    fields.append(node("legend", "Narrow or withdraw your permission"));
-    const terms = data.response.choices.map(choice => [choice.id, choice.scope.channel + " · " + choice.id]);
-    if (data.response.outcome === "returned") terms.push(["private_intake", "Private contribution"]);
+    fields.append(node("legend", "Take back or change what you allowed"));
+    const terms = allowed.map(choice => [choice.id, "Only this use: " + choice.scope.channel]);
+    if (data.response.outcome === "returned") terms.unshift(["private_intake", "Everything I sent, and every use of it"]);
     const choice = options(terms);
-    const type = options([["withdraw", "Request withdrawal"], ["narrow", "Request narrower use"]]);
+    const type = options([["withdraw", "Take it back"], ["narrow", "Allow less than before"]]);
     const note = node("textarea");
     note.maxLength = 2000;
     let key = crypto.randomUUID();
     let previous = "";
-    const control = button("Send request", () => busy(control, async () => {
+    const control = button("Send", () => busy(control, async () => {
       const next = JSON.stringify([choice.value, type.value, note.value]);
       if (previous && previous !== next) key = crypto.randomUUID();
       previous = next;
       await api("withdraw", { name: data.response.actor.name, choice: choice.value, type: type.value, note: note.value, key });
       render(await api("view"));
-      say("Your request was recorded. Its receipt is below.");
+      say("Done. It counts from now on. Your receipt is below.");
       focusReadback();
     }));
-    fields.append(label("Permission", choice), label("Request", type), label("Details (required for narrower use)", note), control);
+    fields.append(label("What it is about", choice), label("What you want", type), label("What you still allow, or anything else we should know (needed when you allow less)", note), control);
     return fields;
   }
 `
