@@ -425,7 +425,7 @@ test('sponsored brief to two channel assets, withdrawal, public readback and his
  assert.equal((await http('/api/studio/source/'+assetId,null,{Cookie:''})).status,403)
  const use={assetId,briefId,channel:'website',publisher:'Muslin',territory:'Worldwide',audience:brief.audience,purpose:brief.purpose,format:'landscape',alt:'A grey sample'}
  assert.equal((await call('rights.check',use)).allowed,false)
- const permission=await call('rights.record_evidence',{assetId,holder:'Gallery',evidence:'Loan form',handoffs:['files/curator','gallery/curator'],terms:'Website and organic previews only',channels:['website','organic'],territories:['Worldwide','AU'],publishers:['Muslin'],purposes:['Preview'],audiences:['Public','Studio editors'],edits:['crop','text']})
+ const permission=await call('rights.record_evidence',{assetId,holder:'Gallery',evidence:'Loan form',handoffs:['files/curator','gallery/curator'],terms:'Website and organic previews only',channels:['website','organic'],territories:['Worldwide','AU','UK'],publishers:['Muslin'],purposes:['Preview'],audiences:['Public','Studio editors'],edits:['crop','text']})
  const made=await (await http('/mcp',{jsonrpc:'2.0',method:'tools/call',id:3,params:{
   name:'muslin.variant.make',arguments:{payload:use,idempotency_key:'website-image'}
  }},{Authorization:'Bearer '+grant.token})).json()
@@ -442,6 +442,9 @@ test('sponsored brief to two channel assets, withdrawal, public readback and his
  const restricted=await place(region,'Regional listing')
  assert.equal((await publicResponse(restricted)).status,410)
  assert.equal((await http('/share/'+restricted.id,null,{Cookie:'','cf-ipcountry':'AU'})).status,410)
+ const britain=await place(await call('variant.make',{...use,channel:'organic',territory:'UK'}),'British listing')
+ const from=country=>studioResponse(Object.assign(new Request(origin+'/share/'+britain.id),{cf:{country}}),f.env)
+ assert.deepEqual([(await from('GB')).status,(await from('US')).status],[200,410])
  const privateBrief=await call('brief.save',{...brief,audience:'Studio editors'})
  const editors=await call('variant.make',{...use,briefId:privateBrief.id,channel:'organic'})
  const desk=await place(editors,'Team only')

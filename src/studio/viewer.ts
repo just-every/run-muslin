@@ -42,6 +42,7 @@ export function requireManagedScope(use: Use, name: string, origin: string) {
 export function requireViewer(use: Use, who: Viewer) {
   requireManagedScope(use, who.publisher, who.origin)
   if (use.audience.toLowerCase() === 'studio editors' && !who.editor) throw new Refusal('Unavailable', 410)
-  const region = use.territory.toUpperCase()
+  // Terms often say UK. The runtime reports a visitor there as GB.
+  const region = use.territory.toUpperCase().replace(/^UK$/, 'GB')
   if (region !== 'WORLDWIDE' && (region === 'XX' || region !== who.country)) throw new Refusal('Unavailable', 410)
 }
