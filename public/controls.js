@@ -22,6 +22,7 @@ const paths={
  Where:'M2 4h20v13H2zm10 13v4m-5 0h10',
  Briefs:'M5 2h10l4 4v16H5zm4 8h6m-6 4h6m-6 4h3',
  Agents:'M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM8 12l3 3 5-6',
+ Connect:'M9 2v6m6-6v6M6 8h12v3q0 6-6 6-6 0-6-6zM12 17v5',
  Camera:'M2 6h13v12H2zm13 4 7-4v12l-7-4',
  Fit:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
  Audio:'M2 9h4l6-5v16l-6-5H2zm14 0q3 3 0 6m3-9q6 6 0 12',

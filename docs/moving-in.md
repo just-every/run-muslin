@@ -2,7 +2,7 @@
 
 Ask an agent to do the move. Say what you use now, and that nothing may go out twice or get lost.
 
-It needs a grant with `studio:read studio:edit studio:transfer studio:evidence:source`. Without `studio:transfer` the import tools are not even listed. Add `studio:proof studio:evidence:status` to prepare permission requests and `studio:contact` to send them. Erasing a person needs a grant of its own, for the job `muslin-erasure`. Whoever installed the studio [issues the grant](https://github.com/just-every/run-muslin/blob/main/src/studio/agent/README.md#connect-an-agent-to-a-local-studio). You see it, and can revoke it, in `/agents`.
+It needs a grant with `studio:read studio:edit studio:transfer studio:evidence:source`. Without `studio:transfer` the import tools are not even listed, and no key from `/agents/keys` holds it. Add `studio:proof studio:evidence:status` to prepare permission requests and `studio:contact` to send them. Erasing a person needs a grant of its own, for the job `muslin-erasure`. Whoever installed the studio [issues the grant](https://github.com/just-every/run-muslin/blob/main/src/studio/agent/README.md#connect-an-agent-to-a-local-studio). You see it, and can revoke it, in `/agents`.
 
 It also needs these from you:
 

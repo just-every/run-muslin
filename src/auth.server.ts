@@ -3,6 +3,7 @@ import type { CloudflareEmailBinding } from './modules/mail/index.mjs'
 import { rejectedResponse } from './base/rejected-response'
 import { createDependencies } from './modules/dependencies/index.mjs'
 import { screen } from './studio/screen'
+import { openProof } from './studio/agent/bindings'
 import { createOwnerClaimHandler, createIdpOwnerClaimHandler } from './modules/owner-claim/index.mjs'
 import { finishOwnerClaim, firstRunResponse } from './base/setup'
 import { fontDocumentResponse } from './base/font-response'
@@ -58,7 +59,8 @@ export interface Bindings {
 export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN && env.AUTH_LOCAL === 'true' ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env
 export const authConfig = (env: Bindings): AuthConfig => ({ dependencies: true, origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_FROM, branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href, wording: branding.wording, logoUrl: branding.logoUrl ?? undefined } })
 export function operatorAuth(env: Bindings, waitUntil?: (work: Promise<unknown>) => void) {
- return createOperatorAuth({ waitUntil, db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env, clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
+ const proof = openProof(env)
+ return createOperatorAuth({ waitUntil, ...(proof && { businessOpenProof: proof }), db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env, clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
 }
 
 export function company(env:Bindings){
@@ -86,6 +88,7 @@ async function handleAuthResponse(request: Request, original: Bindings, waitUnti
  if (url.pathname === '/signin') {
   const page = await createSignInHandler(operatorAuth(env, waitUntil), {
    defaultReturnTo: '/setup',
+   ...(env.AUTH_LOCAL === 'true' && { noEmail: 'This local copy sends no email, so no sign-in link will arrive. Open it with the link printed in the terminal where it runs.' }),
   })(request)
   if (page) return fontDocumentResponse(page)
  }
@@ -98,7 +101,7 @@ async function handleAuthResponse(request: Request, original: Bindings, waitUnti
   const session = await operatorAuth(env).getSession(request)
   if (!session) return new Response(null, { status: 303, headers: { ...privateHeaders, location: '/signin' } })
   if (session.operator.status !== 'active' || !['owner','admin'].includes(session.operator.role)) return new Response('Studio access required',{status:403,headers:privateHeaders})
-  return screen((await company(env).publicBrand()).displayName)
+  return screen((await company(env).publicBrand()).displayName, session.operator.role === 'owner')
  }
  return null
 }

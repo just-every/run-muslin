@@ -4,10 +4,11 @@ import {
 } from '../../modules/agent-door/index.ts'
 import { specialistKeyPath, specialistKeyResponse } from '../../modules/specialist-events/challenge.ts'
 import surface from '../../../agent-surface.json' with { type: 'json' }
-import { agentPeople, agentTrust, installerRing } from './bindings.ts'
+import { agentPeople, agentTrust, installerRing, ownKeys } from './bindings.ts'
 import { eventPairing, eventRef, type StudioEvent } from './events.ts'
 import { withPicture, type Shown } from './look.ts'
 import { executeAs, isRecord, payloadOf, type Execute } from './native.ts'
+import { outsideList } from './outside.ts'
 import { prompts } from './prompts.ts'
 import { resourceUri, studioResources } from './resources.ts'
 import { studioToolFilter, studioTools } from './tools.ts'
@@ -49,6 +50,8 @@ function studioDoor(env: Bindings, execute: Execute, show?: (picture: Shown) => 
     instructions: 'Prepare and release product demos and permissioned customer evidence through the sponsoring operator. Use the current rights and destination receipts, and skip prohibited promotion. '
       + 'Start every session by looking for new answers and withdrawals from customers: outside.list where tools/list has it, otherwise placement.find for openWithdrawals and proof.request.status for latestAnswers. '
       + 'To turn a product capture into a live creative: asset.ingest, brief.save, rights.record_evidence from permission you were given, rights.check, variant.make once per version, job.status with look:true to see each one, then placement.publish for the ones worth showing. '
+      + 'With a key the owner made in /agents/keys, rights.record_evidence is not listed: ask the owner to choose Record permission in the studio at /app, with the original, holder, terms, evidence, channel, publisher, purpose, territory, audience and edits you need, then go on from rights.check. '
+      + 'To see what customers did since you last looked, call outside.list with since and open what waits. '
       + 'To move a company here from other tools, read https://run-muslin.com/docs/moving-in first. Ask once for a grant with studio:transfer (the import tools, not listed without it), studio:evidence:source (reading back what customers gave), studio:proof and studio:evidence:status (preparing requests), and studio:contact (sending them). Then import.preview, import.apply, then read it back with asset.search (imported, permission, inUse, query). Send an original too large for one call in parts, up to 8 MiB. An imported permission is history and never allows a use here. Only a person can say which files the company made: write them a .json file with product, sourceSet, rightsRef and sourceIds to confirm under Import sources. Ask once, with proof.request.prepare, and skip anyone asset.search already shows a request for, unless it was cancelled, or who said no. '
       + 'To ask a customer for a story: proof.request.prepare, settle its managedIssues, proof.request.send, then read proof.request.status until they answer. If its state is refused, the owner said no to the mail. proof.request.cancel takes back one that was not sent. Read it for one request a day: latestAnswers names the ten newest answers to all of them. '
       + 'When a customer says yes by mail or in a call instead: proof.source.attach with their words and no receiptId, rights.record_evidence with that sourceId for exactly what they allowed, then asset.ingest without receiptId. It counts once a person approved the record or confirmed it in the studio. An end date they give later goes into one more record of the same use, and the card closes on that day. '
@@ -59,9 +62,9 @@ function studioDoor(env: Bindings, execute: Execute, show?: (picture: Shown) => 
       + 'Looking makes nothing public. A returned url is relative to this origin and anyone can open it. Compare versions with placement.find and serves:true. Each tool lists its payload fields in inputSchema.',
     origin: env.AUTH_ORIGIN, db: env.DB, trust: agentTrust(env), people,
     capabilities: surface.capabilities as Capability[],
-    tools: studioTools(execute, env.AUTH_ORIGIN, show), resources, prompts,
+    tools: [...studioTools(execute, env.AUTH_ORIGIN, show), outsideList(execute)], resources, prompts,
     notTools: surface.notTools as AgentDoorOptions['notTools'],
-    installer, imports: { setting: env.RER_IMPORT_DOOR },
+    installer, ownKeys, imports: { setting: env.RER_IMPORT_DOOR },
     filterTools: studioToolFilter(env.DB),
     // Approval execution has a saved principal, without the original bearer.
     // Recheck the exact grant, including supersession, before a held read runs.
@@ -82,7 +85,7 @@ function studioDoor(env: Bindings, execute: Execute, show?: (picture: Shown) => 
       secret: env.SESSION_SECRET,
       async fenced(name, args, ctx) {
         const tool = surface.tools.find(tool => tool.name === name && tool.name !== 'muslin.events.list')
-        if (tool && ctx.scopes.includes(tool.scope) && isRecord(args.payload)) {
+        if (tool && ctx.scopes.includes(tool.scope) && (isRecord(args.payload) || typeof args.requestId === 'string')) {
           const fenced = await executeAs(execute, 'agent.erasure.fenced', {
             action: name.slice('muslin.'.length), payload: payloadOf(args),
           }, ctx)

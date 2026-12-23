@@ -1,12 +1,34 @@
 # Muslin MCP integration
 
+## Let the owner's own agent in
+
+An owner lets the agent on their own computer in without a Business account, a mail provider or a settings file. It is the same for a hosted studio and a [local copy](../../../README.md#let-the-agent-on-your-computer-in).
+
+1. The owner signs in, opens `/agents/keys` (**Connect an agent** in the studio), names the agent and makes a key: **Look only** or **Look and work**, for up to 90 days.
+2. The page shows the key once, with the ready command for Claude Code and the settings for Codex. Any other MCP client sends `Authorization: Bearer <key>` to `<origin>/mcp`.
+3. Call `tools/list`. It holds only what this key opens. Start with `muslin.asset.search`, `muslin.proof.request.status` and `muslin.outside.list`.
+
+| Key | Opens |
+| --- | --- |
+| Look only | Every read of the studio, with briefs, versions, placements, permissions and what customers wrote. Nothing that writes. |
+| Look and work | The same, and originals, briefs, versions, captures, generation, publishing, removals and customer requests. The owner's policy says which calls wait for a yes. |
+| Neither | `studio:rights`, `studio:erasure`, `studio:archive` and `studio:transfer`. The owner records a permission in the studio with **Record permission**, and an ended one with **Restrict use**. For an agent that moves, saves or erases records, use [an installer grant](#connect-an-agent-to-a-local-studio). |
+
+The key is the owner's agent, not the owner: it never answers an approval. A refused write says which scope is missing; ask the owner for a **Look and work** key rather than trying again. A call that waits answers with a link for the owner. When they said yes, send the same call again with the same `idempotency_key`.
+
+**Stop** on the same page ends one key at once, with everything it still had waiting. The others go on. **Pause** at `/agents` holds every agent until the owner resumes. A stopped, ended or made-up key gets HTTP 401. Keys do not come back with a backup, and a version before this one does not know them.
+
+## Serve the door
+
 Call `agentResponse(request, env, execute)` before ordinary app authentication or redirects. Return its response when it handles the path. Use the same canonical runtime bindings as the app and pass the dispatcher shared with the native studio routes. Base owns `/mcp`, protected-resource metadata, `/agents` and its person API, and the signed policy, grant, access-revocation and decision-relay routes. The specialist-event key challenge is served at `/api/rer/specialist-event-key`.
 
 ## First creative, start to finish
 
 ### Connect an agent to a local studio
 
-`rer dev` starts without an agent key. Make one, give the public half to the app and restart:
+With [a key from `/agents/keys`](#let-the-owners-own-agent-in) you are connected already: record the permission below in the studio yourself, and give your agent the rest. The commands here are for an agent that also needs a scope no such key opens, such as `studio:rights`.
+
+`rer dev` starts without an installer key. Make one, give the public half to the app and restart:
 
 ```sh
 rer agent-grant key --out ../muslin-key.json > ../muslin-ring.json
@@ -201,8 +223,15 @@ without its table, sends, `tools/list` and `/agents` fail. Apply `0036` too:
 without it, visits read `unavailable`. And `0037`: without it a withdrawal is
 kept and shown, but the owner gets no mail about it. `0038`: without it a
 second customer who gives the same words or file as another cannot be published.
-`0039`: without it no yes given by mail can carry a card. And `0040`: without it
-nothing is mailed to the agent's mailbox.
+`0039`: without it no yes given by mail can carry a card. `0040`: without it
+nothing is mailed to the agent's mailbox. And `0041`: without it an owner cannot
+sign in by opening Muslin from their Business. `0042` only makes
+`muslin.outside.list` fast.
+
+`muslin.outside.list` with `since` says what customers did, by id and time only,
+withdrawals first: `wrote`, `confirmed`, `asked_for_changes`, `declined` or
+`asked_to_stop`. `waits` is true while something is left to do. Call `open` as
+it stands to read the words: that takes `studio:evidence:response`.
 
 ### The first message to customers
 
@@ -460,7 +489,7 @@ Call `tools/list` again after a grant, role or policy change. The list is privat
 | `studio:read` | Includes request status, placement lookup, job status, generation spend and rights checks. An unpublished cut needs `studio:evidence:cut` as well. A request-specific rights check can need `studio:evidence:rights`. |
 | [Explicit evidence scopes](#evidence-reads) | The response, source, revision, rights, grant and cut tools each require their own scope. Grant scope also covers the grant resource. Status and claim scopes serve resources and do not add tools. Older proof, read and wildcard grants confer no additional evidence access. |
 | `studio:delivery` | Includes publication. `studio:edit` saves the ordered walkthrough and `studio:read` recovers its placements. A listed publish operation can still fail on destination, policy or current rights for any step. |
-| `events:read` | Business agents can poll `muslin.events.list`. The door checks each referenced resource separately. A member can still poll while studio records are inaccessible. |
+| `events:read` | Every agent can ask `muslin.outside.list` what customers did. Business agents can poll `muslin.events.list`. The door checks each referenced resource separately. A member can still poll while studio records are inaccessible. |
 
 A direct call missing its primary scope returns HTTP 403 with `insufficient_scope`. Report the exact scope once. A scoped studio call from a member returns `forbidden`. More scopes cannot repair that role. Two eligible sponsors with the same scopes can see the same names and receive different results for a particular record. Ownership, evidence, approval, revision, erasure and live rights checks still apply to the arguments and effect. Withdrawal can block a page and all its media while the publisher can still publish other eligible work.
 

@@ -148,10 +148,11 @@ export async function agentResult(store: Store, scopes: Scopes, action: string, 
   if (isRecord(value)) {
     if (action === 'proof.request.status' || action === 'proof-request') {
       const { requestId, state, refused, waitsForOwner, links, answers, withdrawals, transport } = value
+      const count = Array.isArray(withdrawals) ? withdrawals.length : 0
       // `state` stays prepared after a send whose answer was lost, so name each attempt and its own state.
       const sends = Array.isArray(transport) ? transport.map(({ attemptId, linkId, intent, state, createdAt }) => ({ attemptId, linkId, intent, state, createdAt })) : []
-      return canRead('status') ? safeResult({ requestId, state, ...refused ? { refused } : {}, ...waitsForOwner ? { waitsForOwner } : {}, sends, links, answers, withdrawals })
-        : { requestId, state, withdrawalCount: Array.isArray(withdrawals) ? withdrawals.length : 0 }
+      return canRead('status') ? safeResult({ requestId, state, ...refused ? { refused } : {}, ...waitsForOwner ? { waitsForOwner } : {}, sends, links, answers, withdrawalCount: count, withdrawals })
+        : { requestId, state, withdrawalCount: count }
     }
     // Writes return stable references. Reading the attached participant text or
     // an excerpt (including all omitted text) is a separately authorized read.

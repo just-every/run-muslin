@@ -4,6 +4,7 @@ import {agentAdmission,listsErasure,type Inspection,type NativeReceipt,type Stud
 import {agentResult,checkRelatedRead,checkCut,checkSavedReceipt,safeResult} from './agent/evidence.ts'
 import {lookAt,lookAtOriginal,originalPart} from './agent/look.ts'
 import {standing} from './agent/standing.ts'
+import {outside} from './agent/outside.ts'
 import {approvalSummary,listedFields} from './agent/shown.ts'
 import {MoveError} from './move/index.ts'
 import {resourceRef} from './agent/resources.ts'
@@ -151,6 +152,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
   if(agent.person.id!==store.actor)throw new ToolRefusal('insufficient_scope','This agent acts for a different person than the one this studio call runs as; nothing ran.',{next:'Call again through the agent door paired for this studio\'s person, or report the mismatch to the person you work for.'})
   if(await paused(store))throw new ToolRefusal('agents_paused','A person paused agents in this studio; no Muslin tool runs while the pause holds.')
   if(action==='agent.resource.read')return await agentResult(store,agent.scopes,String(input.kind),await resource(store,input,agent.scopes))
+  if(action==='agent.outside')return await outside(store,{since:field(input,'since'),limit:Number(input.limit)})
   if(action==='agent.erasure.fenced'){
    const request=(input.payload as Input).requestId
    if(typeof request==='string'){

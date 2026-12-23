@@ -20,7 +20,8 @@ const historyMenu=menu('History options',[
  button('Export archive',archive),button('Search history',findHistory),button('Restore history',restore)
 ])
 const tabs={edit:'Edit',variants:'Versions',placements:'Where it went',rights:'Rights'}
-const sections={cuts:'Cuts',sources:'Sources',stories:'Stories',all:'Where it went',briefs:'Briefs',agents:'Agents'}
+const sections={cuts:'Cuts',sources:'Sources',stories:'Stories',all:'Where it went',briefs:'Briefs',agents:'Agents',
+ ...('owner' in document.body.dataset&&{keys:'Connect an agent'})}
 function navigation(ctx){
  const {view,asset,cut}=ctx
  const rail=document.querySelector('#rail'),bar=document.querySelector('#bar')
@@ -40,6 +41,7 @@ function navigation(ctx){
  for(const [key,name] of Object.entries(sections)){
   const a=go('',key)
   if(key==='agents')a.href='/agents'
+  if(key==='keys')a.href='/agents/keys'
   if(key===(editor?'cuts':view))a.setAttribute('aria-current','page')
   a.append(glyph(name.split(' ')[0]),el('span',name))
   a.setAttribute('aria-label',name);a.dataset.tip=name

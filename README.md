@@ -4,6 +4,24 @@ Turn a product capture or a customer contribution into channel-specific creative
 
 [Product contract](CONTRACT.md) · [Acceptance journeys](ACCEPTANCE.md) · [Claim coverage](docs/CLAIMS.md)
 
+## Let the agent on your computer in
+
+You need no Business account, no mail set-up and no settings file for this.
+
+1. **Start Muslin.** Install Node 22.20.0, get this repository, and in its folder run `npx -y --cache .rer-home/npm @runeditrun/rer@0.2.281 dev`. The first start downloads what it needs. Open the `RER_OPEN` link it prints: you are signed in as the owner. Keep that link private. Already have a hosted Muslin? Sign in there and go on with step 2.
+2. **Make a key.** Choose the plug, **Connect an agent**, on the left. That is `/agents/keys`, by default `http://127.0.0.1:8787/agents/keys`. Name the agent, choose **Look only** or **Look and work**, and choose **Make key**. The key is shown once.
+3. **Connect.** For Claude Code copy the command from that page and run it in a terminal. For Codex copy the lines into its settings file, as the page says. For another agent copy the address and the key. Start a new session of your agent and ask it what is in Muslin.
+
+A local copy works only for agents on the same computer, and only while it runs.
+
+| | Look only | Look and work |
+| --- | --- | --- |
+| Reads originals, versions, placements, permissions and what customers wrote | yes | yes |
+| Adds originals, makes versions, publishes links, prepares customer requests | no | yes, as your agent policy allows |
+| Records a permission, erases, exports or imports | no | no |
+
+At `/agents` you see what each agent did, answer what waits for your yes, set the policy and **Pause** every agent. **Stop** at `/agents/keys` ends one key at once; the others go on. You record permissions yourself with **Record permission**: no key can do that for you. [What the agent does next](src/studio/agent/README.md).
+
 ## Preview the public site
 
 Open the address printed as `RER_SITE` by `rer dev`. The homepage shows which version the Fernway record names and who looks after that copy. Trace placement quotes the Studio label. Use **Run Muslin** to open the choices at `/run`. The installed Lobby has its own address, printed as `RER_READY`.
@@ -54,7 +72,7 @@ Withdraw permission first when use must stop. Before permanent erasure, check th
 
 New here? [Connect an agent and take one capture to two live versions](src/studio/agent/README.md#first-creative-start-to-finish). Coming from a shared folder, Canva, Senja or Testimonial.to? [Move in](docs/moving-in.md) says what to hand over, which scopes the agent needs and when to cancel the old tool.
 
-Use [the MCP door](src/studio/agent/README.md) at `/mcp` with an existing sponsor and the narrow scopes in [agent-surface.json](agent-surface.json). Set policy and Pause in `/agents`. Before distribution, research the destination’s current rules, check the exact use and skip prohibited promotion. Verify the returned file, link and receipt, then follow up on outstanding external copies. A missing integration never grants permission. Use another permitted route where one exists. If a service reserves a permitted act for a person, give them its specific reason, target and prepared material. Resume from observed evidence and check the outcome.
+Use [the MCP door](src/studio/agent/README.md) at `/mcp` with a [key the owner made](#let-the-agent-on-your-computer-in), or through a paired Business with an existing sponsor and the narrow scopes in [agent-surface.json](agent-surface.json). Set policy and Pause in `/agents`. Before distribution, research the destination’s current rules, check the exact use and skip prohibited promotion. Verify the returned file, link and receipt, then follow up on outstanding external copies. A missing integration never grants permission. Use another permitted route where one exists. If a service reserves a permitted act for a person, give them its specific reason, target and prepared material. Resume from observed evidence and check the outcome.
 
 [Review your generation costs and outstanding reservations](src/studio/agent/README.md#review-generation-costs) by UTC day with `studio:read`.
 

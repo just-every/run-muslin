@@ -10,6 +10,7 @@ import { payloadFields, payloadSchema } from './inputs.ts'
 import type { Shown } from './look.ts'
 import { businessBatch, executeAs, isRecord, listsErasure, payloadOf, type Execute } from './native.ts'
 import { resourceName, resourceRef, resourceScope, resourceUri, type ResourceRef } from './resources.ts'
+import { titles } from './titles.ts'
 
 type Authority = { subject: string; widens: boolean }
 export type Inspection = {
@@ -82,8 +83,9 @@ export function studioToolFilter(db: D1Database): NonNullable<AgentDoorOptions['
 export function studioTools(execute: Execute, origin = 'this installation\'s origin', show?: (picture: Shown) => void): ToolDefinition[] {
   const fields = payloadFields(origin)
   return surface.tools.flatMap(({ name, scope, readOnly, description: declared, classes, clauses }) => {
-    if (name === 'muslin.events.list') return []
+    if (name === 'muslin.events.list' || name === 'muslin.outside.list') return []
     const action = name.slice('muslin.'.length)
+    const plain = action === 'proof.response.read' ? { requestId: { type: 'string' }, reviewId: { type: 'string' } } as const : null
     const description = action === sender ? sending : declared!
     const plans = new WeakMap<Record<string, unknown>, Inspection>()
     const inspect = async (args: Record<string, unknown>, ctx: ToolContext, replay = false) =>
@@ -98,9 +100,11 @@ export function studioTools(execute: Execute, origin = 'this installation\'s ori
 
     const tool: ToolDefinition = {
       name, scope, readOnly, clauses, classes: classes as ClassId[],
-      title: description, description,
+      title: titles[action] ?? description, description,
       inputSchema: {
-        type: 'object', properties: { payload: payloadSchema(fields[action]) }, required: ['payload'], additionalProperties: false,
+        type: 'object', properties: { payload: payloadSchema(fields[action]), ...plain }, additionalProperties: false,
+        // Model clients refuse a choice at the top of a schema, so payloadOf says when neither form was sent.
+        ...(plain ? {} : { required: ['payload'] }),
       },
       outputSchema: { type: 'object' }, untrusted: true,
       async target(args, ctx) { return (await plan(args, ctx)).target },
