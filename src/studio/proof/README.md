@@ -16,7 +16,7 @@ A packet URL ends in `/contribute/<linkId>#<capability>`. The page asks the part
 | --- | --- |
 | `GET /view` | Participant and requester names, relevant prompts or review revision, offered terms, scoped response and scoped withdrawal receipts. |
 | `POST /answer` | JSON or a multipart `payload` JSON field with one optional `original` file for a contribution. Provide `name`, `outcome`, a list of accepted term `choices` and optional `comment`. A contribution outcome is `returned` or `declined`. For `returned`, provide `recordingAccepted: true` and `text`, an original, or both. Optional video `cameraOperator` identifies another person who filmed it. Optional `durationMs` is supplied timing where the container gives no duration. A review outcome is `confirmed`, `declined` or `changes_requested`. The last requires a comment. Review choices apply to its exact revision. |
-| `POST /withdraw` | JSON with `key`, `name`, `choice`, `type: "withdraw" \| "narrow"` and `note` when narrowing. Choose an accepted option ID or `private_intake` for a returned contribution. Returns a withdrawal request receipt. |
+| `POST /withdraw` | JSON with `key`, `name`, `choice`, `type: "withdraw" \| "narrow"` and `note` when narrowing. Choose an accepted option ID or `private_intake` for a returned contribution. Returns a withdrawal request receipt. After ten changes to one permission a further change is refused. A withdrawal never is. |
 | `GET /original` | Streams the link holder's own submitted original through their contribution link. |
 | `GET /excerpt` | Serves the verified media file for the clip review on this link. Playback starts at the beginning of the prepared excerpt. |
 

@@ -282,6 +282,12 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   assert.deepEqual([late.response.receiptId, late.withdrawals.length, late.mediaAvailable], [answer.receiptId, 1, false])
   assert.equal((await capability(link, "original")).status, 404)
   assert.equal((await capability(review.packet.url, "excerpt")).status, 404)
+  // One link cannot fill the record with changes, and a full withdrawal always goes through.
+  const changes = []
+  for (let n = 0; n < 11; n++) {
+    changes.push((await capability(link, "withdraw", { ...withdraw, key: "change-" + n, type: "narrow", note: "Sound only." })).status)
+  }
+  assert.deepEqual(changes, [...Array(10).fill(200), 409])
   await success(await capability(link, "withdraw", { ...withdraw, key: "withdraw-intake", choice: "private_intake" }))
 
   const unrelated = await operate("proof.request.prepare", specification("other"))

@@ -156,6 +156,9 @@ export async function submitAnswer(
   return replay(saved)
 }
 
+// An answered link stays open for as long as the person can withdraw. The first request of either kind ends the use.
+const sameRequests = 10
+
 export async function requestWithdrawal(db: Db, request: RequestRow, link: LinkRow, value: unknown) {
   const spec = unpack<Specification>(request.specification)
   const input = object(value, "Withdrawal request")
@@ -172,13 +175,20 @@ export async function requestWithdrawal(db: Db, request: RequestRow, link: LinkR
   const details = json({ type, note })
   await db.prepare(`INSERT INTO proof_withdrawals (id, answer_id, link_id, client_key, choice, request, actor, created_at)
     SELECT ?, ?, l.id, ?, ?, ?, ?, ? FROM proof_links l
-    WHERE l.id = ? AND ${linkOpen}
+    WHERE l.id = ? AND ${linkOpen} AND (SELECT count(*) FROM proof_withdrawals
+      WHERE answer_id = ? AND choice = ? AND json_extract(request, '$.type') = ?) < ${sameRequests}
     ON CONFLICT DO NOTHING`)
-    .bind(id(), answer.id, clientKey, choice, details, actor, now(), link.id).run()
+    .bind(id(), answer.id, clientKey, choice, details, actor, now(), link.id, answer.id, choice, type).run()
   const saved = await db.prepare(`SELECT id, choice, request, actor, created_at FROM proof_withdrawals
     WHERE answer_id = ? AND client_key = ?`).bind(answer.id, clientKey)
     .first<WithdrawalRow>()
-  if (!saved) return missing()
+  if (!saved) {
+    const same = (await withdrawalList(db, answer.id)).filter(row => row.choice === choice && row.request.type === type)
+    if (same.length < sameRequests) return missing()
+    // The use has already ended, so the receipt for that is the answer.
+    if (type === "withdraw") return same[0]
+    return conflict(`You have already sent ${sameRequests} changes to this permission. You can still withdraw it.`)
+  }
   if (saved.choice !== choice || saved.request !== details) return conflict("This receipt key already records a different request.")
   return withdrawalView(saved)
 }
