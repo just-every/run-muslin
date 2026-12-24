@@ -46,11 +46,14 @@ With a mail service connected, the prepared request shows the whole mail and **S
 
 The same stops hold for you and for your agent:
 
-- Muslin sends nothing to somebody who said no or stop in a record you moved in, was erased here, or took back everything they gave for this request.
+- Muslin sends nothing to somebody who told Muslin or another tool of your company not to write to them any more, who said no in a record you moved in, who was erased here, or who took back everything they gave for this request.
+- If your company’s mail relay carries such wishes and cannot answer, nothing goes out and Muslin says why.
 - If they said no the last time they were asked here, you have to say that you want to ask them again.
 - Once every use in the request has passed its last day, no mail about it leaves, because a yes would allow nothing.
 - While agents are paused, no mail to a customer leaves.
 - If it is unknown whether a mail left, Muslin never sends it again by itself. Look in your mail service, then choose what you found in **Inspect request**.
+
+Once a mail has left, **Read this mail again** in **Inspect request** shows its words.
 
 For mails you send yourself, a reminder can go three days after the last one, three mails about one request are the most, and fifty mails to customers can leave in 24 hours. Your agent keeps to the limits you set under **Agents**.
 

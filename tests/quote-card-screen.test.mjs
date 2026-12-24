@@ -31,14 +31,14 @@ test('an exact part of an answer becomes a card in every shape, and closes when 
   const inspect = async () => {
     await tab.goto(origin + '/app?view=stories')
     await tab.getByRole('button', { name: 'Inspect request: ' + name }).click()
-    await tab.locator('dialog').getByText('No quote card for paid').waitFor()
+    await tab.locator('dialog').getByText('No quote card for paid ads').waitFor()
   }
   await inspect()
   assert.match(await tab.locator('dialog').innerText(),
-    /No quote card for paid: Dana Okafor did not allow their words to be fitted in size, sound or format, for example as a picture\. Ask them for that in a new request\./)
+    /No quote card for paid ads: Dana Okafor did not allow their words to be fitted in size, sound or format, for example as a picture\. Ask them for that in a new request\./)
   await shot(tab, 'dialog-inspect')
 
-  await tab.getByRole('button', { name: 'Make a quote card for website' }).click()
+  await tab.getByRole('button', { name: 'Make a quote card for your website' }).click()
   const dialog = tab.locator('dialog')
   await dialog.getByRole('heading', { name: 'Make a quote card' }).waitFor()
   assert.equal(await dialog.getByLabel('Your brand name').inputValue(), 'Tidewater')
@@ -67,7 +67,7 @@ test('an exact part of an answer becomes a card in every shape, and closes when 
 
   // Without a yes to parts only the whole words are offered. The brand is known by now and no second brief is kept.
   await inspect()
-  await tab.getByRole('button', { name: 'Make a quote card for organic' }).click()
+  await tab.getByRole('button', { name: 'Make a quote card for posts you do not pay for' }).click()
   await dialog.getByRole('heading', { name: 'Make a quote card' }).waitFor()
   assert.match(await dialog.innerText(), /They allowed their words only whole\. To use a part, ask them in a new request to allow their words in parts\./)
   assert.equal(await dialog.getByRole('button', { name: 'Use only the marked part' }).count(), 0)
@@ -95,7 +95,10 @@ test('an exact part of an answer becomes a card in every shape, and closes when 
   await dialog.getByRole('button', { name: 'Log external copy' }).click()
   await dialog.waitFor({ state: 'hidden' })
   assert.equal((await f.native('studio', {})).placements.find(p => p.destination === 'Partner blog').url, 'https://bsky.app/profile/kimpartner/post/abc')
+  // The card goes by the customer it is from, and a link that is up is not marked as something to act on.
   const own = tab.locator('.placement', { hasText: 'website page' })
+  await tab.getByRole('heading', { name: 'Dana Okafor · quote card' }).waitFor()
+  await own.locator('.pill.ok', { hasText: 'available' }).waitFor()
   await own.getByRole('button', { name: 'Copy link' }).click()
   await own.getByRole('button', { name: 'Link copied' }).waitFor()
   assert.equal(await tab.evaluate(() => navigator.clipboard.readText()), origin + site)
@@ -123,10 +126,10 @@ test('words too long for a card are said to be, with the way out the customer le
   await f.upgradeSchema()
   await answered(f, [['website', 'verbatim', 'excerpt', 'technical'], ['organic', 'verbatim', 'technical'], ['paid', 'exact_confirmation', 'technical']], 'We plan every crew in one place now. '.repeat(20).trim())
   const tab = await screen(t, f), dialog = tab.locator('dialog')
-  for (const [channel, said] of [['website', /A card holds up to 512 characters, and these are 739\. Mark a shorter part\./], ['organic', /They allowed only the whole words, so these do not fit on a card\./]]) {
+  for (const [channel, said] of [['your website', /A card holds up to 512 characters, and these are 739\. Mark a shorter part\./], ['posts you do not pay for', /They allowed only the whole words, so these do not fit on a card\./]]) {
     await tab.goto(origin + '/app?view=stories')
     await tab.getByRole('button', { name: 'Inspect request: ' + name }).click()
-    await dialog.getByText('No quote card for paid: Dana Okafor wants to confirm the finished piece first.').waitFor()
+    await dialog.getByText('No quote card for paid ads: Dana Okafor wants to confirm the finished piece first.').waitFor()
     await tab.getByRole('button', { name: 'Make a quote card for ' + channel }).click()
     await dialog.getByLabel('Your brand name').fill('Tidewater Planner')
     await dialog.getByRole('button', { name: 'Make cards' }).click()

@@ -1,9 +1,9 @@
 import {el,ask,button,call,modal} from './forms.js'
 import {companyName} from './company-name.js'
 import {shapePicker} from './shapes.js'
+import {inline,edits as uses} from './dates.js'
 
 const most=512
-const uses={excerpt:'in parts',technical:'fitted in size, sound or format, for example as a picture'}
 /** Where each character of the shown words stands in the original, which can end its lines with two characters. */
 const places=words=>[...Array(words.length+1).keys()].filter(i=>words[i-1]!=='\r'||words[i]!=='\n')
 
@@ -49,11 +49,11 @@ function wordPicker(words,parts){
 /** A button for a permission that covers a card, otherwise what is missing and what to ask for. */
 export function quoteCard({requestId,name,words,scope,source},refresh){
  const {edits}=scope,whole=edits.includes('verbatim'),parts=edits.includes('excerpt')
- const without=reason=>el('p','No quote card for '+scope.channel+': '+reason,'sub')
+ const without=reason=>el('p','No quote card for '+inline(scope.channel)+': '+reason,'sub')
  if(edits.includes('exact_confirmation'))return without(name+' wants to confirm the finished piece first. For a card, ask them in a new request to allow their words '+uses.technical+', without that condition.')
  if(!edits.includes('technical'))return without(name+' did not allow their words to be '+uses.technical+'. Ask them for that in a new request.')
  if(!whole&&!parts)return without(name+' did not allow their words, whole or '+uses.excerpt+'. Ask them for that in a new request.')
- const start=button('Make a quote card for '+scope.channel,async()=>{
+ const start=button('Make a quote card for '+inline(scope.channel),async()=>{
   start.disabled=true
   try{
    const [known]=await call('brand.get')
@@ -88,7 +88,7 @@ export function quoteCard({requestId,name,words,scope,source},refresh){
     if(error.finished)await refresh(assetId,undefined,'variants')
     throw error
    }
-  },{title:name,detail:'For '+scope.channel+', '+scope.audience+', '+scope.purpose+'. Nothing goes online by itself.'})
+  },{title:name,detail:'For '+inline(scope.channel)+', '+scope.audience+', '+scope.purpose+'. Nothing goes online by itself.'})
  }
  async function original(range){
   const from=await source()

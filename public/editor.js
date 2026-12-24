@@ -6,6 +6,8 @@ import {tour} from './production.js'
 import {recordingDialog} from './recording.js'
 import {preview} from './player.js'
 import {plain} from './reasons.js'
+import {about} from './customers.js'
+import {when,where} from './dates.js'
 import {deliveryMenu,pending,fixes} from './release.js'
 
 function changeCut(ctx,c){
@@ -41,13 +43,13 @@ function sources({cut,asset,data}){
   const a=data.assets.find(a=>a.id===id)
   if(!a){card.append(el('p','Source unavailable'));continue}
   const item=go('','edit',a,null,'row')
-  item.append(el('strong',a.name),el('small',a.origin+' · '+a.mime))
+  item.append(el('strong',a.name),el('small',about(a)))
   const more=el('details')
-  more.append(el('summary','Source details'),el('p',a.source),el('p',a.createdAt+' · SHA-256 '+a.digest))
+  more.append(el('summary','Source details'),el('p',a.source),el('p',when(a.createdAt)+' · SHA-256 '+a.digest))
   const proof=a.provenance
   if(proof.kind==='product-capture')more.append(el('p','Verified take '+proof.takeId+' · Step '+proof.stepId))
   if(proof.kind==='generation')more.append(el('p','Verified generation · Job '+proof.jobId))
-  if(a.capturedAt)more.append(el('p','Captured · '+a.capturedAt))
+  if(a.capturedAt)more.append(el('p','Captured · '+when(a.capturedAt)))
   card.append(item,more)
  }
  card.append(go('Use rights','rights',asset,cut,'row'))
@@ -112,7 +114,7 @@ export function edit(ctx){
  card.append(el('h2',(cut?'Where this version went':'Everywhere it went')+' · '+rows.length))
  for(const p of rows){
   const a=go(p.destination,'placements',asset,cut,'row')
-  a.append(status(p.status),el('small',p.controller+' · '+p.channel));card.append(a)
+  a.append(status(p.status),el('small',p.controller+' · '+where(p.channel)));card.append(a)
  }
  if(!rows.length)card.append(el('p','No placements recorded.'))
  right.append(destinations(ctx),sources(ctx),card)
@@ -129,7 +131,7 @@ export function variants(ctx){
   const card=box('card'),head=box('line')
   head.append(go(format(c),'edit',asset,c))
   if(c.allowed)head.append(deliveryMenu(ctx,c))
-  card.append(head,preview(asset,c,true),cutLabel('h2',c,cuts),el('p',c.cta),el('small','Cut '+c.id))
+  card.append(head,preview(asset,c,true),el('h2',c.hook),...c.cta?[el('p',c.cta)]:[],el('small','Cut '+c.id))
   const edit=changeCut(ctx,c)
   if(edit)card.append(edit)
   card.append(el('h3','Sources'))

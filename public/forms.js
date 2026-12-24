@@ -27,7 +27,8 @@ function inputs(fields,definitions){
   if(type instanceof Element){fields.append(type);continue}
   const wrap=el('label',label+(optional?' (optional)':''))
   const input=el(Array.isArray(type)?'select':type==='textarea'?'textarea':'input')
-  if(input.tagName==='SELECT')for(const item of type)input.add(new Option(item,item))
+  // An item is its own label, or a label and what it stands for.
+  if(input.tagName==='SELECT')for(const item of type){const [label,value=label]=[item].flat();input.add(new Option(label,value))}
   else if(input.tagName==='INPUT')input.type=type
   input.name=key
   if(initial)input.value=initial

@@ -2,7 +2,7 @@ import {el,ask,call,button} from './forms.js'
 import {box,go,status} from './controls.js'
 import {link} from './placements.js'
 import {canRemove,removalSteps} from './removal.js'
-import {when} from './dates.js'
+import {when,where} from './dates.js'
 
 export const mail={
  sent:({at})=>'Muslin wrote to the owner on '+when(at)+'.',
@@ -41,7 +41,7 @@ export function withdrawn(place,{data,refresh}){
  place.replaceChildren(...open.map(w=>{
   const card=box('card'),name=data.requests.find(r=>r.id===w.requestId)?.name||'A customer'
   card.append(el('h2',name+(w.type==='narrow'?' asked for a narrower use':' withdrew their permission')),
-   el('p',when(w.withdrawnAt)+' · '+(w.channel==='*'?'Everything they gave you':w.channel)),
+   el('p',when(w.withdrawnAt)+' · '+(w.channel==='*'?'Everything they gave you':where(w.channel))),
    el('p',mail[w.ownerMail.state]?.(w.ownerMail)??unsent),...w.left.map(use=>copy(use,{data,refresh})))
   if(!w.left.length)card.append(el('p','Nothing recorded here shows it. If you know of another copy, have it taken down.'))
   return card

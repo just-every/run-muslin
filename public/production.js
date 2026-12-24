@@ -4,7 +4,8 @@ import {ask,call,el,modal} from './forms.js'
 export function tour(cut,cuts,refresh){
  const choices=cuts.filter(c=>c.allowed&&(!c.mime||c.mime.startsWith('image/'))&&c.use.channel===cut.use.channel)
  ask('Share a walkthrough',[
-  ['title','Title',cut.hook],['steps','Step numbers in order',String(choices.indexOf(cut)+1)],
+  // The title goes public. The name a customer's card goes by here may not be the one they allowed.
+  ['title','Title',cut.custody?'':cut.hook],['steps','Step numbers in order',String(choices.indexOf(cut)+1)],
   ['cta','Call to action',cut.cta],['href','HTTPS destination','','url'],['destination','Placement'],['controller','Custodian']
  ],'Create link',async({steps,...values})=>{
   const ids=steps.split(',').map(n=>choices[Number(n)-1]?.id)

@@ -1,5 +1,6 @@
 import {ask,call,channels} from './forms.js'
 import {shapePicker} from './shapes.js'
+import {choices} from './dates.js'
 
 export function cutDialog({id:assetId,name},grant,refresh,brief,cut){
  const one=key=>grant[key].find(v=>v!=='*')||''
@@ -10,7 +11,7 @@ export function cutDialog({id:assetId,name},grant,refresh,brief,cut){
   ['brand','Brand',brief?.brand||one('publishers')],['product','Product',brief?.product],['colour','Brand colour',brief?.colour||'#691948','color'],
   ['hook','Headline',cut?.hook||brief?.hook],['cta','Call to action',brief?.cta],['claimEvidence','Claim source',brief?.claimEvidence,'textarea'],
   ['alt','Accessible description',cut?.alt],['shapes','Shapes','',picker.field],
-  ['channel','Channel',cut?.use.channel||one('channels'),[...new Set([...grant.channels.filter(v=>v!=='*'),...channels])]],
+  ['channel','Channel',cut?.use.channel||one('channels'),choices([...new Set([...grant.channels.filter(v=>v!=='*'),...channels])])],
   ['publisher','Publisher',one('publishers')],['purpose','Purpose',one('purposes')],['territory','Territory',one('territories')],['audience','Audience',one('audiences')]
  ],'Make pictures',async entered=>{
   // The shape boxes belong to the picker. A finished one is disabled and would look like a change of words.

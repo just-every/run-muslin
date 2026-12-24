@@ -1,10 +1,10 @@
 # Check permitted uses
 
-Open the cut’s **Rights** tab. Under **Use rights**, inspect every source. Match the grant ID from **Trace placement** to the evidence under **Recorded terms**.
+Open the cut’s **Rights** tab. Under **Use rights**, inspect every source. Match the grant ID from **Trace placement** to the one under **IDs to compare** in **Recorded terms**. For a customer’s permission, **Open their story** leads to what they answered or wrote.
 
 ## Read the whole grant
 
-Check holder, exact terms, channels, publisher, purpose, audience, territory and permitted edits together. Verify the revision, credit, disclosure, managed placement limits and recipient pairs. Start dates are inclusive and expiry dates exclusive. Date-only boundaries are at midnight UTC.
+Check holder, exact terms, channels, publisher, purpose, audience, territory and permitted edits together. Verify the revision, credit, disclosure, managed placement limits and recipient pairs. **Last day** is the last day the permission runs. It ends when that day ends in UTC, or at the time shown beside it. In **Record permission** you enter the moment after that, under **Expires at 00:00 UTC**.
 
 A channel name alone never authorizes a use. Ask the holder for any missing permission. A prepared request, an agent policy or permission from a different grant cannot fill a gap.
 

@@ -38,7 +38,7 @@ async function send(page) {
 /** The owner's own steps from an answer to a page anybody can open. */
 async function publish(studio, requestId) {
   await studio.goto(`${origin}/app?view=stories&request=${requestId}`)
-  await studio.getByRole('button', { name: 'Prepare recording for website' }).click()
+  await studio.getByRole('button', { name: 'Prepare recording for your website' }).click()
   await studio.getByRole('button', { name: 'Destination options' }).first().click()
   await studio.getByRole('button', { name: 'Share link' }).click()
   const dialog = studio.locator('dialog[open]')
@@ -161,6 +161,6 @@ test('a recording over the limit that arrives anyway is kept, and the studio say
   const studio = await (await person({ Cookie: f.cookie })).newPage()
   await studio.goto(`${origin}/app?view=stories&request=${requestId}`)
   await studio.getByText('Their recording is 12 MB. Muslin can publish one of up to 8 MB.').waitFor()
-  await studio.getByRole('button', { name: 'Prepare text for website' }).waitFor()
-  assert.equal(await studio.getByRole('button', { name: 'Prepare recording for website' }).count(), 0)
+  await studio.getByRole('button', { name: 'Prepare text for your website' }).waitFor()
+  assert.equal(await studio.getByRole('button', { name: 'Prepare recording for your website' }).count(), 0)
 })

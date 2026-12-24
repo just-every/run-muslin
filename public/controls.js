@@ -59,5 +59,5 @@ for(const event of ['click','focusin'])document.addEventListener(event,e=>{
 },true)
 export const count=n=>n+(n===1?' place':' places')
 export function status(value){
- return el('span',value,'pill '+(['ready','available','delivered','permitted'].includes(value)?'ok':value==='removed'?'off':'blocked'))
+ return el('span',value,'pill '+(['ready','available','delivered','placed','permitted'].includes(value)?'ok':['removed','recorded','unplaced'].includes(value)?'off':'blocked'))
 }

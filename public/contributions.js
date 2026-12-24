@@ -1,7 +1,7 @@
 import {el,ask,button,call,modal} from './forms.js'
 import {cancelBox,newLink,showPacket} from './request-letter.js'
 import {copyRequest} from './story-request.js'
-import {when,lastDay,until,where} from './dates.js'
+import {when,lastDay,until,where,inline,edits} from './dates.js'
 import {quoteCard} from './quote-card.js'
 import {tooLarge} from './recording.js'
 
@@ -25,7 +25,6 @@ export function stories(rows,refresh,open){
  const asked=rows.find(row=>row.id===open)
  if(asked)inspect(asked,refresh)
 }
-const uses={verbatim:'word for word',excerpt:'in parts',technical:'fitted in size, sound or format, for example as a picture'}
 // A yes that came by mail, on paper or in a call. It carries a card once a person signed in here says that it is real.
 function recorded(record,row,response,refresh){
  const box=el('section'),{scope,authority}=record,granted=record.outcome==='granted'
@@ -37,9 +36,9 @@ function recorded(record,row,response,refresh){
  fact('Who gave it',authority.holder+', '+authority.capacity)
  fact('How the person was recognised',record.onPage?'They answered on their private page':record.identityEvidence)
  fact('Where the words are kept',record.onPage?'':record.sourceRef)
- fact('Where',(granted?'Only ':'')+scope.channel+', '+scope.territory)
+ fact('Where',(granted?'Only ':'')+inline(scope.channel)+', '+scope.territory)
  fact('Shown by',scope.publisher===location.origin?scope.publisher+' (this Muslin, which serves the card to your pages)':scope.publisher)
- fact('How',scope.edits.map(edit=>uses[edit]||'only the exact version they confirmed').join(', '))
+ fact('How',scope.edits.map(edit=>edits[edit]||'only the exact version they confirmed').join(', '))
  fact('To whom and what for',scope.audience+', '+scope.purpose)
  fact('Who else may get the file',scope.handoffs?.join(', '))
  fact('Named as',scope.attribution)
@@ -52,7 +51,7 @@ function recorded(record,row,response,refresh){
  if(record.final){box.append(el('p','This yes does not count. '+row.name+' took back everything they gave for this request, and that is final for it. If they said yes again since, ask them in a new request.'));return box}
  if(record.refusedSince){box.append(el('p','This yes does not count. '+row.name+' said no after the date of these words, or in an imported record without a clear date.'));return box}
  if(!record.own){box.append(el('p','This yes is not from '+row.name+', so no card can use it.'));return box}
- const prepare=()=>button('Prepare a card for '+scope.channel,async()=>{
+ const prepare=()=>button('Prepare a card for '+inline(scope.channel),async()=>{
   try{
    const asset=await call('asset.ingest',{requestId:row.id,sourceId:record.sourceId,...record.onPage?{receiptId:response.receiptId}:{},...record.words?{medium:'text'}:{}})
    const cut=await call('variant.make',{...scope,assetId:asset.id,format:'contribution'})
@@ -85,7 +84,7 @@ function inspect(row,refresh){
   for(const w of status.withdrawals){
    // A review has terms of its own, which can carry the same ID as one of the first answer.
    const term=w.reviewId?null:response?.choices.find(term=>term.id===w.choice)
-   list.append(el('strong',(w.request.type==='narrow'?'Asked to allow less: ':'Took back: ')+(w.choice==='private_intake'?'everything':term?.scope.channel??w.choice)+(w.reviewId?', for a piece they checked':'')+' · '+new Date(w.created_at).toLocaleString()))
+   list.append(el('strong',(w.request.type==='narrow'?'Asked to allow less: ':'Took back: ')+(w.choice==='private_intake'?'everything':term?inline(term.scope.channel):w.choice)+(w.reviewId?', for a piece they checked':'')+' · '+new Date(w.created_at).toLocaleString()))
    if(w.request.note)list.append(el('p',w.request.note))
   }
   if(response){
@@ -103,7 +102,7 @@ function inspect(row,refresh){
     if(response.outcome!=='returned'||!term.scope.edits.includes('verbatim')||ended)continue
     for(const medium of ['text','recording']){
      if(medium==='text'?!response.originalText:!response.original||tooLarge(response.original))continue
-     const use=button('Prepare '+medium+' for '+term.scope.channel,async()=>{
+     const use=button('Prepare '+medium+' for '+inline(term.scope.channel),async()=>{
       use.disabled=true
       try{
        const receiptId=response.receiptId

@@ -4,7 +4,7 @@ Start in **Where it went** in the studio navigation to see every known placement
 
 ## Who holds the copy?
 
-Find the destination. The line below it names the recipient or custodian and the channel. Open **Trace placement** to see the placement ID, cut ID, grant IDs and recorded time. Compare the cut ID when two headlines match. Use **Open cut** in the full list to [check the terms](/docs/rights).
+Find the destination. The line below it names the recipient or custodian and the channel. Open **Trace placement** to see the placement ID, cut ID, grant IDs and recorded time. What a customer gave goes by their name, such as “Dana Okafor · quote card”. Compare the cut ID when two titles match. Use **Open cut** in the full list to [check the terms](/docs/rights).
 
 ## Read the status
 

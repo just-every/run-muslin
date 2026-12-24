@@ -24,6 +24,13 @@ function copyLink(url){
  return row
 }
 
+/** Every word of a mail of this link that left, or may have. */
+function sentMail({to,text}){
+ const box=el('details')
+ box.append(el('summary','Read this mail again'),el('p','To '+to+'. Their private link was in the mail and is left out here.','sub'),el('pre',text))
+ return box
+}
+
 /** What became of a mail with no clear answer. A person looks in the mail service and says so here. */
 function settle(letter,refresh){
  const box=el('div','','settle'),label=el('label','What does your mail service say?'),found=el('select'),where=el('label','Where did you see it?'),note=el('input')
@@ -57,6 +64,7 @@ async function show(place,{requestId,linkId},refresh){
  if(letter.anew)place.append(el('p','This request was written under another name. Writing it anew makes a new link. If you gave somebody the old one yourself, it stops working. Give them the new one.'),replace('Write it as '+letter.anew,letter,refresh,true))
  if(stop){
   place.append(el('p',stop.says+(stop.until?' From '+when(stop.until)+'.':'')))
+  if(letter.intent==='follow_up'||stop.code==='unclear')place.append(sentMail(letter))
   if(stop.code==='unclear')place.append(settle(letter,refresh))
   return
  }
@@ -132,6 +140,10 @@ export async function showPacket(result,refresh,{answered=false,cancel=false}={}
   const mailing=el('section','','mailing')
   area().append(mailing,...cancel?[cancelBox(requestId,refresh)]:[],copyRequest(requestId,refresh))
   await show(mailing,result,refresh)
+ }else{
+  // Only a mail that carried this link can be read again. Without one there is nothing to show.
+  const letter=await call('proof.request.letter',{requestId,linkId:result.linkId})
+  if(letter.intent==='follow_up')area().append(sentMail(letter))
  }
  return link
 }

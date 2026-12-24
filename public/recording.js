@@ -1,5 +1,6 @@
 import {ask,button,call,channels,el,modal} from './forms.js'
 import {box} from './controls.js'
+import {choices} from './dates.js'
 
 // The library holds no more than this in one original. At these rates two minutes stay below it.
 const limit=8*1024*1024,longest=120,rates={videoBitsPerSecond:430000,audioBitsPerSecond:64000}
@@ -134,7 +135,7 @@ export function recordingDialog({id:assetId,name},grant,refresh,brief,cut){
   ['hook','Title',cut?.hook],['alt','What it shows and says, also for people who cannot see or hear it',cut?.alt,'textarea'],
   ['cta','Words on a button below it',cut?.cta,'text',true],['href','Where the button leads, starting with https://',cut?.href,'url',true],
   ['claimEvidence','Where what you say here can be checked',brief?.claimEvidence,'textarea'],
-  ['channel','Channel',cut?.use.channel||one('channels'),[...new Set([...grant.channels.filter(v=>v!=='*'),...channels])]],
+  ['channel','Channel',cut?.use.channel||one('channels'),choices([...new Set([...grant.channels.filter(v=>v!=='*'),...channels])])],
   ['publisher','Publisher',one('publishers')],['purpose','Purpose',one('purposes')],['territory','Territory',one('territories')],['audience','Audience',one('audiences')]
  ],'Make the page',async({cta,href,...values})=>{
   if(!cta!==!href)throw Error('A button needs both its words and where it leads.')

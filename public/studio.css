@@ -22,7 +22,7 @@ dialog::backdrop{background:#21111cb0}.task-head{display:flex;justify-content:sp
 .close{position:relative;flex:none;font-size:24px;padding:0;width:42px;height:42px;border:0;color:var(--ink)}
 .close span{position:absolute;right:0;bottom:calc(100% + 5px);white-space:nowrap;visibility:hidden;background:#291820;color:white;padding:2px 9px;font-size:13px;border-radius:5px}
 .close:hover span{visibility:visible;transition:visibility 0s .3s}
-.close:focus span{visibility:visible;transition:none}
+.close:focus-visible span{visibility:visible;transition:none}
 dialog[open]{padding-top:30px}
 label{display:grid;gap:4px;font-size:.94rem;font-weight:600;min-width:0}input,textarea,select{width:100%;min-width:0;border-radius:7px;background:#fff;padding:10px;font-weight:400;border:1px solid #917981}
 textarea{resize:vertical}summary{cursor:pointer;color:var(--ink)}details{overflow-wrap:anywhere}form pre{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -105,6 +105,7 @@ main{margin-left:var(--rail);padding:28px clamp(20px,2.2vw,48px) 80px;overflow-w
 .destination summary>span:first-child{flex:1}
 .destination summary strong::before{content:'› ';color:var(--ink)}
 .destination details[open] summary strong::before{content:'⌄ '}
+.destination .row{padding:7px 0}
 .destination[aria-current]{background:var(--pale);border-radius:8px;padding-inline:9px}
 .destination details[open]{grid-column:1/-1}
 .destination details[open]+.menu{justify-self:end;grid-column:1/-1}

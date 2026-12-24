@@ -1,5 +1,7 @@
 import {el,ask,call,button,grantDialog,notice} from './forms.js'
 import {box,menu,go,status} from './controls.js'
+import {about} from './customers.js'
+import {choices,edits,lastDay,when,where} from './dates.js'
 export function privateBriefs(briefs){
  const section=el('section','','briefs')
  section.append(el('h2','Private briefs'))
@@ -13,7 +15,7 @@ export function privateBriefs(briefs){
    ['destination','Destination'],['claimEvidence','Claim evidence']
   ]){
    const field=el('div','',key)
-   field.append(el('dt',label),el('dd',brief[key]))
+   field.append(el('dt',label),el('dd',key==='channel'?where(brief[key]):brief[key]))
    fields.append(field)
   }
   item.append(summary,fields)
@@ -24,12 +26,14 @@ export function privateBriefs(briefs){
 function recordedLimits(grant){
  const limits=el('dl')
  const period=grant.startsAt||grant.endsAt?'boundary':''
- const boundary=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value+' 00:00 UTC':value
+ const last=grant.endsAt?lastDay(new Date(grant.endsAt).toISOString()):grant.custody&&'No end date'
  for(const [label,value,style] of [
   ['Publisher',grant.publishers],['Audience',grant.audiences],['Purpose',grant.purposes],
-  ['Territory',grant.territories],['Permitted edits',grant.edits],['Revision',grant.revision],
-  ['Managed placements',grant.placements],['Copies to destination/recipient',grant.handoffs],
-  ['Starts (inclusive)',boundary(grant.startsAt),period],['Expires (exclusive)',boundary(grant.endsAt),period],
+  ['Territory',grant.territories],['Permitted edits',grant.edits.map(edit=>edits[edit]??edit)],
+  // A customer is never asked for these two.
+  ...grant.custody?[]:[['Revision',grant.revision],['Managed placements',grant.placements]],
+  ['Copies to destination/recipient',grant.handoffs],
+  ['Starts',grant.startsAt&&when(grant.startsAt),period],['Last day',last,period],
   ['Disclosure',grant.disclosure],['Attribution',grant.attribution]
  ]){
   const entry=el('div','',style)
@@ -47,14 +51,21 @@ function showGrant(grant,asset,refresh){
  const active=grant.channels.filter(ch=>!grant.withdrawals.some(w=>w.channel===ch||w.channel==='*'))
  const reference=box('grant-reference')
  reference.id='grant-'+grant.id
- reference.append(el('p','Evidence · '+grant.evidence),el('p','Grant · '+grant.id,'sub'))
- panel.append(el('strong',grant.holder),el('p',active.length?'Recorded channels · '+active.join(' · '):'Withdrawn'),el('div',grant.terms,'terms'),
-  el('p','Recorded · '+grant.recordedAt,'sub'),recordedLimits(grant))
- for(const w of grant.withdrawals)panel.append(el('p',w.channel+' withdrawn · '+w.at+' · '+w.reason,'sub'))
+ const ids=el('details')
+ ids.append(el('summary','IDs to compare'),el('p','Grant · '+grant.id,'sub'))
+ if(grant.custody){
+  const story=go('Open their story','stories')
+  story.href+='&request='+encodeURIComponent(grant.custody.requestId)
+  ids.append(el('p','Evidence · '+grant.evidence,'sub'))
+  reference.append(el('p','Evidence · What they answered or wrote to you'),story,ids)
+ }else reference.append(el('p','Evidence · '+grant.evidence),ids)
+ panel.append(el('strong',grant.holder),el('p',active.length?'Recorded channels · '+active.map(where).join(' · '):'Withdrawn'),el('div',grant.terms,'terms'),
+  el('p','Recorded · '+when(grant.recordedAt),'sub'),recordedLimits(grant))
+ for(const w of grant.withdrawals)panel.append(el('p',where(w.channel)+' withdrawn · '+when(w.at)+' · '+(w.reason.startsWith('Participant withdrew')?'The customer took this back':w.reason),'sub'))
  panel.append(reference)
  if(!active.length)return panel
  const restrict=button('Restrict use',()=>ask('Restrict use',[
-  ['channel','Channel','',active],['reason','Reason and evidence','','textarea']
+  ['channel','Channel','',choices(active)],['reason','Reason and evidence','','textarea']
  ],'Apply restriction',async input=>{
   const result=await call('rights.record_withdrawal',{...input,grantId:grant.id})
   await refresh(asset.id)
@@ -74,13 +85,13 @@ export function rights({asset,cut,data,refresh}){
  for(const source of sources){
   const a=go(source.name,'rights',source,cut,'row')
   if(source.id===asset.id)a.setAttribute('aria-current','true')
-  a.append(el('small',source.origin+' · '+source.mime));list.append(a)
+  a.append(el('small',about(source)));list.append(a)
  }
  list.append(el('h3','Known placements'))
  const places=data.placements.filter(p=>p.use.assetIds.includes(asset.id))
  if(!places.length)list.append(el('p','No placements recorded for this source.'))
  for(const p of places){
-  const row=go(p.channel+' · '+p.destination,'placements',asset,data.cuts.find(c=>c.id===p.cutId),'row')
+  const row=go(where(p.channel)+' · '+p.destination,'placements',asset,data.cuts.find(c=>c.id===p.cutId),'row')
   row.append(status(p.status))
   if(places.some(q=>q.destination===p.destination&&q.cutId!==p.cutId))row.append(el('small','Cut '+p.cutId.slice(0,8)))
   list.append(row)
@@ -88,7 +99,7 @@ export function rights({asset,cut,data,refresh}){
  const title=box('line')
  title.append(el('h2','Recorded terms'))
  if(asset.origin!=='customer'&&!asset.source.startsWith('proof:'))title.append(menu('Rights options',[button('Record permission',()=>grantDialog(asset,refresh))]))
- terms.append(title,el('p',asset.rightsRef))
+ terms.append(title,...asset.customer?[]:[el('p',asset.rightsRef)])
  if(!grants.length)terms.append(el('p',asset.origin==='customer'||asset.source.startsWith('proof:')?'Check participant permission in Stories.':'Private until you record permission.'))
  for(const grant of grants)terms.append(showGrant(grant,asset,refresh))
  layout.append(list,terms)

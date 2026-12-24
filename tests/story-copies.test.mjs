@@ -87,7 +87,7 @@ test('a card for paid ads is downloaded for the place and the person the custome
   await tab.goto(origin + '/app?view=stories')
   await tab.getByRole('button', { name: 'Inspect request: ' + name }).click()
   await dialog.getByText('Who else may get the file: Google Ads/Kim Partner').waitFor()
-  await press('Make a quote card for paid')
+  await press('Make a quote card for paid ads')
   await dialog.getByRole('button', { name: 'Make cards' }).click()
   await dialog.waitFor({ state: 'hidden' })
   const { cuts } = await f.native('studio', {}), cutId = cuts[0].id

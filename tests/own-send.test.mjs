@@ -80,6 +80,10 @@ test('the owner gives the company a name, reads the mail and sends it once from 
   // Nothing invites a second press, and what left cannot be cancelled.
   await dialog.getByText('A reminder can go 3 days after it').waitFor()
   assert.equal(await dialog.getByRole('button', { name: /^(Send|Cancel)/ }).count(), 0)
+  // What left can be read again, still without their link.
+  await dialog.getByText('Read this mail again').click()
+  const again = await dialog.locator('pre').innerText()
+  assert.ok(again.includes('What changed?') && again.includes('[their private link]') && !again.includes(asked.packet.url))
 
   const customer = await open(asked.packet.url, { viewport: { width: 390, height: 844 } })
   assert.match(await customer.locator('body').innerText(), /Brightline HVAC sent you this private link/)

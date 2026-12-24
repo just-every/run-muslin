@@ -12,6 +12,7 @@ import {format,cutLabel} from './placements.js'
 import {withdrawn} from './withdrawals.js'
 import {ending} from './endings.js'
 import {askedBy,learn} from './company-name.js'
+import {about,nameCustomers} from './customers.js'
 
 const desk=document.querySelector('#desk')
 const query=new URLSearchParams(location.search)
@@ -65,14 +66,14 @@ function library({data,view}){
  if(view==='sources'){
   for(const a of data.assets){
    const row=go('','edit',a,null,'row')
-   row.append(el('strong',a.name),el('span','Private original'),el('small',a.origin+' · '+a.mime+' · '+a.source))
+   row.append(el('strong',a.name),el('span','Private original'),el('small',about(a)+(a.customer?'':' · '+a.source)))
    list.append(row)
   }
  }else{
   for(const c of data.cuts){
    const a=data.assets.find(a=>c.use.assetIds.includes(a.id))
    const row=go('','edit',a,c,'row')
-   row.append(cutLabel('strong',c,data.cuts),status(c.allowed?'permitted':'blocked'),el('small',format(c)+' · '+count(data.placements.filter(p=>p.cutId===c.id).length)+' · Cut '+c.id))
+   row.append(el('strong',c.hook),status(c.allowed?'permitted':'blocked'),el('small',format(c)+' · '+count(data.placements.filter(p=>p.cutId===c.id).length)+' · Cut '+c.id))
    list.append(row)
   }
  }
@@ -106,7 +107,7 @@ function render(ctx){
    if(data.briefs.some(b=>b.id===cut.briefId)){
     const a=go('Brief','briefs');a.href+='&brief='+encodeURIComponent(cut.briefId);line.append(a)
    }
-  }else line.append(el('span','Private original · '+asset.origin+' · '+asset.mime))
+  }else line.append(el('span','Private original · '+about(asset)))
   desk.append(line,({edit,variants,placements:ledger,rights})[view](ctx))
  }else if(view==='all')desk.append(ledger(ctx))
  else if(view==='stories'){
@@ -129,6 +130,7 @@ async function refresh(assetId,cutId,page){
   const data=await call('studio')
   if(ticket!==turn)return
   learn(data.customersRead)
+  nameCustomers(data)
   const requested=page||query.get('view')
   const view=Object.hasOwn(tabs,requested)||Object.hasOwn(sections,requested)?requested:'edit'
   const editor=Object.hasOwn(tabs,view)
