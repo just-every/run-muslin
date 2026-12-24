@@ -98,13 +98,9 @@ export async function prepareRequest(db: Db, actor: string, input: Record<string
     .bind(actor, clientKey).first<RequestRow>()
   if (!saved) throw new Error("Prepared request missing")
   if (saved.specification !== spec) return conflict("This request key already has a different packet.")
-  const active = await currentLink(db, saved.id, null)
-  return {
-    requestId: saved.id,
-    ...activePacket(active),
-    // The same key finds the request that was called off, and does not open it again.
-    ...(!active && await cancellation(db, saved.id) && { state: "cancelled" }),
-  }
+  // The same key finds the request that was called off, and does not open it again.
+  if (await cancellation(db, saved.id)) return { requestId: saved.id, linkId: null, state: "cancelled" }
+  return { requestId: saved.id, ...activePacket(await currentLink(db, saved.id, null)) }
 }
 
 function activePacket(link: LinkRow | null) {

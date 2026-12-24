@@ -28,7 +28,7 @@ async function heardBefore(store:Store,input:Input){
  if((said||sure.length||erased||stopped)&&agentAdmission(input)&&!await store.db.prepare('SELECT 1 FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).first())
   throw new Refusal(said?`This person told the company not to write to them, ${whereAndWhen(said)}. Nothing was prepared. Do not write to them with another tool either.`:erased?`${wasErased} Nothing was prepared. Leave them out`:!sure.length?`${saidStop} Nothing was prepared. ${leaveOut}`:`This person already said no, in imported ${sure.join(', ')}. Nothing was prepared. Leave them out. If they said yes since, import that with its date, as a later version of the same evidence. Only a person signed in to the studio can decide to ask again`)
  const {results:known}=await store.db.prepare('SELECT id FROM proof_requests WHERE owner=? AND client_key=?').bind(store.actor,String(input.key)).all<{id:string}>()
- const earlier=(await requestsByContact(store))(contact).flatMap(({requestId,state,mail})=>requestId===known[0]?.id?[]:[{requestId,state,...(mail&&{mail})}])
+ const earlier=(await requestsByContact(store))(contact).flatMap(({requestId,state,mail,opened})=>requestId===known[0]?.id?[]:[{requestId,state,...(mail&&{mail}),...(opened&&{opened})}])
  const declinedElsewhere=contact.trim()&&(await requestsOfOthers(store,contact)).some(({declined})=>declined)
  return {...(earlier.length&&{earlierRequests:earlier}),...(declinedElsewhere&&{declinedHere:'This address declined a request from a colleague here, or took back everything they gave for it. Check with the owner before you send'}),...(said&&{saidStop:said}),...(sure.length&&{saidNo:sure}),...(erased&&{erasedHere:true}),...(stopped&&{stoppedHere:true}),
   ...(asked&&{askedHere:'This person was already asked here, before an older backup was put back. Check with the owner before you send'}),
@@ -102,7 +102,7 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  const said=await stopOf(store.db,packet.to)
  if(said||await paused(store)||!await dispatchable(env.DB.withSession('first-primary'),store.actor,attemptId,reservation.packetSha256,standing)){
   return perform('proof.request.receipt',{attemptId,requestId,key:attemptId,reference:attemptId,observation:'not_sent',
-   evidence:said?`Nothing left. This person told the company not to write to them, ${whereAndWhen(said)}.`:'Dispatch stopped before transport. Check Pause, the owner\'s lasting yes, the private link and the current response.'})
+   evidence:said?`Nothing left. This person told the company not to write to them, ${whereAndWhen(said)}.`:'Dispatch stopped before transport. Check Pause, whether the request was cancelled, the owner\'s lasting yes, the private link and the current response.'})
  }
  let sent
  try{sent=await sendLetter(env,mail,{deliveryId:attemptId,to:packet.to,subject:packet.subject,text:packet.body})}

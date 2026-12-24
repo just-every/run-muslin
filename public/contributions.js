@@ -10,6 +10,7 @@ const area=()=>modal.querySelector('.fields')
 const stages={prepared:'Not mailed',cancelled:'Cancelled',refused:'You said no to the mail',waits:'Not mailed, the mail waits for your yes',unclear:'Unknown whether the mail left',sent:'Mailed, no answer yet',opened:'Opened, no answer yet',returned:'Answered',declined:'Said no'}
 // Allowing less ends every use too, until they agree to new terms. A withdrawal of everything beside it counts for more.
 const stage=row=>row.tookAllBack?row.everything==='narrow'?'Asked to allow less':'Took everything back':row.writtenYes==='waits'?'A yes waits for you to read it':row.writtenYes==='confirmed'&&row.state==='prepared'?'You confirmed their yes':row.state==='cancelled'&&!row.mailed?'Cancelled, never mailed':stages[row.state]||row.state
+const checks={confirmed:'They confirmed a piece you had them check',changes_requested:'They asked for changes to a piece you had them check',declined:'They said no to a piece you had them check'}
 // `open` names the request a link from the agent points at.
 export function stories(rows,refresh,open,says=''){
  const section=document.querySelector('#stories'),asked=rows.find(row=>row.id===open)
@@ -128,9 +129,10 @@ function inspect(row,refresh){
    }))
    const own=status.links.find(l=>!l.review_id&&!l.revoked_at)
    if(own&&response.outcome==='returned')list.append(button('Find their private link',async()=>showPacket(await call('proof.request.packet',{requestId,linkId:own.id}),refresh,{answered:true})))
-  }else if(!records.length){
-   const link=status.links.find(l=>!l.review_id&&!l.revoked_at)
-   const cancel=status.state!=='cancelled'
+  }else if(!records.some(record=>record.outcome==='granted'&&!record.replaced)){
+   // After a no by letter there is nothing left to send, but the request can still be called off.
+   const link=records.length?undefined:status.links.find(l=>!l.review_id&&!l.revoked_at)
+   const cancel=status.state!=='cancelled'&&!status.answers.length
    if(status.cancellation){
     const mailed=status.transport.findLast(({state})=>state!=='not_sent')
     list.append(el('p','You or your agent cancelled this on '+when(status.cancellation.cancelledAt)+'.'),el('p',status.cancellation.means))
@@ -140,6 +142,11 @@ function inspect(row,refresh){
     if(link)list.append(newLink(requestId,link.id,refresh))
     if(cancel)list.append(cancelBox(requestId,refresh,status.transport.some(({state})=>state!=='not_sent')))
    }
+  }
+  // The mail about an answer to a finished piece leads here as well.
+  for(const {review_id:reviewId,outcome,created_at} of status.answers.filter(answer=>answer.review_id)){
+   const {response:checked}=await call('proof.response.read',{requestId,reviewId})
+   list.append(el('strong',checks[outcome]+' · '+when(created_at)),...checked.comment?[el('p',checked.comment)]:[],...checked.choices.map(({language})=>el('p',language,'sub')))
   }
   for(const record of records)list.append(recorded(record,row,response,refresh))
   if(response?.outcome!=='declined'&&!list.querySelector('.again'))list.append(copyRequest(requestId,refresh))

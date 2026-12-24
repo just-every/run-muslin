@@ -89,8 +89,13 @@ test('whoever asked is mailed once that an answer is there, reads it after signi
   const { sourceId } = await f.call('proof.source.attach', { requestId: nadia.requestId, key: 'page', receiptId })
   const quote = await f.call('proof.story.edit', { requestId: nadia.requestId, sourceId, kind: 'quote', ranges: [{ start: 0, end: 10 }] })
   const { packet } = await f.call('rights.request', { requestId: nadia.requestId, key: 'review', revisionId: quote.id, version: quote.version, choices: [site] })
-  await f.pageOf(packet.url)('answer', { outcome: 'confirmed', choices: ['site'] })
+  await f.pageOf(packet.url)('answer', { outcome: 'changes_requested', comment: 'Please name the harbour.', choices: [] })
   await f.settled(3)
+  // The same link shows what they said about the quote as well.
+  const reviewed = await open(at.pathname + at.search, { cookie: f.cookie, viewport: { width: 390, height: 844 } })
+  await reviewed.locator('dialog').getByText('They asked for changes to a piece you had them check').waitFor()
+  await reviewed.locator('dialog').getByText('Please name the harbour.').scrollIntoViewIfNeeded()
+  await shot(reviewed, 'answer-to-review')
   // An erasure leaves no note of the answers.
   await f.call('proof.erase', { requestId: nadia.requestId })
   assert.equal((await f.notices()).length, 1)
@@ -112,9 +117,9 @@ test('a colleague hears of answers to their own questions, and the owner once th
 
   assert.equal((await f.request('/auth/operator/status', { headers: { Cookie: f.cookie }, body: { operatorId: 'colleague', status: 'inactive' } })).status, 200)
   await second.post('answer', f.yes)
-  const { to, text } = await f.settled(2)
-  assert.deepEqual(to, [OWNER])
-  assert.match(text, /colleague who asked has no access to this Muslin any more/)
+  const { to, subject, text } = await f.settled(2)
+  assert.deepEqual([to, subject], [[OWNER], 'A customer answered a question from a colleague'])
+  assert.match(text, /colleague who asked has no access to this Muslin any more.+give them access again/)
   assert.ok(!text.includes(second.requestId))
 })
 

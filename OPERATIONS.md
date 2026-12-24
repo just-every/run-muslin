@@ -35,7 +35,7 @@ Do this in a new folder. Never reset an installation before its copy is proven.
 
 Import the latest backup, alone: it holds everything up to its own date, also what customers took back, what was stopped and who wants no more mail. If it must be an older one, import that alone and use the stop lists as in step 4, not `--journal`. `rer import --journal` compares the two backups first. It refuses with `erasure_epoch` when somebody was erased between them. It also refuses, with `later_stops`, when a customer took something back or said no in between, when a permission, a page, a private link or a lasting yes to agents was ended, when a request was cancelled, or when anybody asked for no more mail, here or in another tool of the company. Nothing is changed then, and the message says which backup to import.
 
-A hosted database can go back in place, to a moment in the last 30 days: `npx wrangler d1 time-travel restore NAME --timestamp TIME`. It takes back everything saved since, so save a stop list first and do steps 4 to 7 after it. A `.sql` file opens locally as above. `rer import` does not write to a hosted installation.
+A hosted database can go back in place, to a moment in the last 30 days: `npx wrangler d1 time-travel restore NAME --timestamp TIME`. It takes back everything saved since, so save a stop list first and do steps 4 to 7 right after it. The scheduled job runs every 15 minutes and can mail the owner again about an answer or withdrawal until the list is in force. A `.sql` file opens locally as above. `rer import` does not write to a hosted installation.
 
 ### Update
 

@@ -143,11 +143,13 @@ Asking, sending and reading an answer need more scopes than the grant above. Add
 `muslin.proof.request.cancel` with the `requestId` works until the customer has answered, whether or not the mail left. It needs `studio:proof` and works for requests of the person you act for. It cannot be undone. Read `outcome`:
 
 - `cancelled`: it is called off now. `already_cancelled`: it was before, and nothing changed. `cancelledAt` says when.
-- `already_answered`: the customer was first. Nothing was cancelled. Their answer stands in `state`, and their page stays open for them to take back what they allowed. Read it with `muslin.proof.response.read`.
+- `already_answered`: the customer was first, on the first page or on one that had them check a piece. Nothing was cancelled. Their answer stands in `state`, and their page stays open for them to take back what they allowed. Read it with `muslin.proof.response.read`.
+
+A request that holds a [yes by mail](#when-a-customer-says-yes-by-mail) is refused and stays open, because its page is where the customer can end that yes.
 
 `mail` says whether a mail left: `sent`, `unknown` or `not_sent`. Nobody can take back a mail that left. `means` says what the customer now finds: until the day the link would have run out, it opens a page that says the question was called off and that they need not do anything. An answer they were still writing is not taken, and the page tells them so. Pass that on to the person you work for.
 
-Afterwards the first mail, a reminder and a new link are all refused, for you and for a person, and a [stop list](#keep-stops-after-an-older-backup) keeps it so when an older backup comes back. A mail that waited for the owner's yes sends nothing any more, so tell them it is no longer needed. `state` in `muslin.proof.request.status` stays `cancelled`, and `cancellation` repeats the rest. To ask after all, prepare a new request with a fresh `key`. If a mail had left, `earlierRequests` says so: the customer then hears from the company twice.
+Afterwards the first mail, a reminder and a new link are all refused, for you and for a person, and a [stop list](#keep-stops-after-an-older-backup) keeps it so when an older backup comes back. A mail that waited for the owner's yes sends nothing any more, so tell them it is no longer needed. `state` in `muslin.proof.request.status` stays `cancelled`, and `cancellation` repeats the rest. To ask after all, prepare a new request with a fresh `key`. If a mail had left or the customer had opened the page, `earlierRequests` says so with `mail` or `opened`: they then hear from the company twice.
 
 ### When a customer says yes by mail
 
@@ -155,7 +157,7 @@ A yes in a mail, a letter or a call counts as much as one on the customer's page
 
 Recording the yes needs `studio:rights`. No key from `/agents/keys` opens it, and the studio has no form for a mailed yes. If you work with such a key, keep the words with steps 1 and 2 and ask the owner for [a grant with `studio:rights`](#connect-an-agent-to-a-local-studio) for step 3.
 
-1. You need a request to keep it under. Use the one they answered by mail. For somebody you never asked here, prepare one with `muslin.proof.request.prepare` and do not send it. It is only the folder for their words: nobody reads its question, and it does not matter that its link expires. Do not cancel it.
+1. You need a request to keep it under. Use the one they answered by mail. For somebody you never asked here, prepare one with `muslin.proof.request.prepare` and do not send it. It is only the folder for their words: nobody reads its question, and it does not matter that its link expires. Do not cancel it: a cancelled request takes no yes.
 2. `muslin.proof.source.attach` holds the words you will show. Leave out `receiptId`. Send `kind: "business_evidence"` with `text` (their words, unedited), `speaker` (their name exactly as in the request), `sourceRef` (where the mail is kept), `custodian` (who keeps it), `capturedAt` and `identityEvidence` (how you know that it was them). If they answered on their page and only the yes came by mail, attach that answer with its `receiptId` alone.
 3. `muslin.rights.record_evidence` holds the yes, one call for each use:
 

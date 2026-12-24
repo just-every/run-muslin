@@ -65,8 +65,8 @@ async function authorize(db: Db, request: Request, linkId: string) {
     WHERE l.id = ? AND l.token_hash = ? AND (${linkOpen} OR ${linkCancelled})`)
     .bind(linkId, await digest(token)).first<LinkRow & { cancelled_at: number | null }>()
   if (!found) return missing()
-  // An earlier version of Muslin does not know a cancellation and can have made this link after it.
-  const { cancelled_at, ...row } = found, link: LinkRow = { ...row, revoked_at: row.revoked_at ?? cancelled_at }
+  // A newer link can have closed this one before, and an earlier version of Muslin can have made it after the cancellation.
+  const { cancelled_at, ...row } = found, link: LinkRow = { ...row, revoked_at: cancelled_at ?? row.revoked_at }
   const owner = await db.prepare("SELECT * FROM proof_requests WHERE id = ?").bind(link.request_id).first<RequestRow>()
   if (!owner) return missing()
   const review = link.review_id

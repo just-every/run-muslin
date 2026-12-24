@@ -13,8 +13,8 @@ import { accessToken, autonomousPolicy, policyEnvelope, renewalEnvelope, signJws
 export const origin = 'https://muslin.example.com'
 // Reads take no idempotency key, and the door says so in its answer.
 const reads = new Set(surface.tools.filter(tool => tool.readOnly).map(tool => tool.name))
-/** The mail that tells whoever asked that an answer is there. A journey about other mail keeps it apart. */
-export const tellsOfAnswer = message => message.subject === 'A customer answered your question'
+/** The mail that tells whoever asked, or the owner in their place, that an answer is there. A journey about other mail keeps it apart. */
+export const tellsOfAnswer = message => /^A customer answered (your question|a question from a colleague)$/.test(message.subject)
 export const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 // Run after pnpm run build. Only the local bootstrap identity and D1 schema
 // are provisioned directly. All studio operations go through the emitted Worker.

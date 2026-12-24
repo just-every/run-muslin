@@ -1,3 +1,4 @@
+import { isCancelled } from "./cancellation.ts"
 import { sqlNow, tookAllBack, unpack } from "./data.ts"
 import { letter, type Packet } from "./requests.ts"
 import type { Specification } from "./terms.ts"
@@ -20,13 +21,13 @@ const labels: Record<SendKind, string> = {
 
 /** One send as the owner reads it before a yes: whom it goes to and every word of the mail. The private link opens the
  *  customer's page, so it is left out. `kind` is null where this call can no longer send anything: the attempt was
- *  already made, the link is over, or the customer answered or took back everything. None of those turns back. */
+ *  already made, the link is over, the request was cancelled, or the customer answered or took back everything. None of those turns back. */
 export async function describeSend(db: D1Database, actor: string, input: Record<string, unknown>, saidNo: (address: string) => Promise<boolean>) {
   const followUp = input.intent === "follow_up"
   const row = await db.prepare(`SELECT l.packet, l.review_id, r.specification,
       l.revoked_at IS NOT NULL OR l.expires_at <= ${sqlNow}
         OR EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id = l.request_id AND a.review_id IS l.review_id)
-        OR ${tookAllBack("l.request_id")}
+        OR ${tookAllBack("l.request_id")} OR ${isCancelled("l.request_id")}
         OR EXISTS (SELECT 1 FROM proof_transport t WHERE t.request_id = l.request_id AND t.client_key = ?)
         OR (? AND EXISTS (SELECT 1 FROM proof_transport t WHERE t.link_id = l.id AND t.state = 'sent')) AS over,
       -- A sender answers within a minute. Later, or after an unclear answer, somebody else recorded what became of the mail.

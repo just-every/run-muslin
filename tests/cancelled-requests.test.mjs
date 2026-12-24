@@ -220,6 +220,9 @@ test('a link that an earlier version made for a cancelled request opens no quest
     request.packet.url = request.packet.url.replace(request.linkId, linkId)
     request.linkId = linkId
   }
+  // Preparing it again with the same key hands out no link either.
+  const again = await f.prepare('dana')
+  assert.deepEqual([again.requestId, again.state, again.packet, again.letter], [asked.requestId, 'cancelled', undefined, undefined])
   const page = f.page(asked)
   const { calledOff, prompts } = await page('view')
   assert.deepEqual([!!calledOff, prompts], [true, undefined])
@@ -246,7 +249,7 @@ test('a request with a yes by mail is not cancelled, and a cancelled one takes n
   const f = await studio(t), [asked, gone] = [await f.prepare('dana'), await f.prepare('omar')]
   const attach = ({ requestId }) => f.call('proof.source.attach', { requestId, key: 'mail', kind: 'business_evidence', text: 'The vans leave on time now.', speaker: 'Dana Okafor',
     sourceRef: 'Mail 41', custodian: 'Owner', capturedAt: '2026-12-09T09:00:00.000Z', identityEvidence: 'Sent from the address on the order' })
-  const record = ({ requestId }, { sourceId }, outcome = 'granted') => f.call('rights.record_evidence', { requestId, subject: { kind: 'source', id: sourceId }, key: 'letter-' + outcome, expectedVersion: 0, outcome,
+  const record = ({ requestId }, { sourceId }, outcome = 'granted', expectedVersion = 0) => f.call('rights.record_evidence', { requestId, subject: { kind: 'source', id: sourceId }, key: 'letter-' + outcome, expectedVersion, outcome,
     authority: { holder: 'Dana Okafor', capacity: 'Wrote it', evidence: 'Synthetic mail' }, language: 'On your website, yes.', scope })
   for (const request of [asked, gone]) assert.equal((await f.send(request)).state, 'sent')
   assert.equal((await record(asked, await attach(asked))).confirmed, true)
@@ -264,6 +267,50 @@ test('a request with a yes by mail is not cancelled, and a cancelled one takes n
   assert.match(late.error, /was cancelled.+Nothing was recorded\. Prepare a new request/)
   // A no is written down all the same.
   assert.equal((await record(gone, words, 'declined')).status, 200)
+
+  // A later no to the same use ends the written yes. Then the owner can call the request off in the studio.
+  const back = await f.prepare('eva'), source = await attach(back)
+  assert.equal((await record(back, source)).confirmed, true)
+  assert.equal((await record(back, source, 'declined', 1)).status, 200)
+  const open = await pages(t, f), dialog = (await open('/app?view=stories&request=' + back.requestId, { cookie: f.cookie })).locator('dialog')
+  await dialog.getByRole('button', { name: 'Cancel this request' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal((await f.call('proof.request.status', { requestId: back.requestId })).state, 'cancelled')
+})
+
+test('a yes to a checked quote counts as an answer, and every link that left says when its request was called off', async t => {
+  const f = await studio(t), dana = await f.prepare('dana')
+  const { sourceId } = await f.call('proof.source.attach', { requestId: dana.requestId, key: 'mail', kind: 'business_evidence', text: 'The vans leave on time now.', speaker: 'Dana Okafor',
+    sourceRef: 'Mail 41', custodian: 'Owner', capturedAt: '2026-12-09T09:00:00.000Z', identityEvidence: 'Sent from the address on the order' })
+  const quote = await f.call('proof.story.edit', { requestId: dana.requestId, sourceId, kind: 'quote', ranges: [{ start: 0, end: 8 }] })
+  const review = await f.call('rights.request', { requestId: dana.requestId, key: 'review', revisionId: quote.id, version: quote.version, choices: [{ id: 'site', language: 'On our website.', scope }] })
+  const checked = f.page(review)
+  assert.equal((await checked('answer', { outcome: 'confirmed', choices: ['site'] })).status, 200)
+  // Their first question is still open, but what they allowed can only be taken back on this page.
+  const kept = await f.tool('proof.request.cancel', { requestId: dana.requestId })
+  assert.deepEqual([kept.outcome, kept.state], ['already_answered', 'confirmed'])
+  assert.deepEqual((await checked('view')).allowed, ['site'])
+  assert.equal((await checked('withdraw', { key: 'stop', choice: 'site', type: 'withdraw' })).status, 200)
+
+  // The mail holds the first link. A newer one took its place, and the customer had opened that.
+  const omar = await f.prepare('omar')
+  assert.equal((await f.send(omar)).state, 'sent')
+  const renewed = await f.call('proof.request.reissue', { requestId: omar.requestId, linkId: omar.linkId })
+  assert.equal((await f.page(omar)('view')).status, 404)
+  assert.equal((await f.page(renewed)('view')).status, 200)
+  const done = await f.tool('proof.request.cancel', { requestId: omar.requestId })
+  assert.deepEqual([done.outcome, done.opened], ['cancelled', true])
+  for (const link of [omar, renewed]) {
+    assert.equal((await f.page(link)('view')).calledOff, done.cancelledAt)
+    assert.equal((await f.page(link)('answer', f.yes)).status, 410)
+  }
+
+  // A link given by hand leaves no mail. That its page was opened still shows that they know of it.
+  const eva = await f.prepare('eva')
+  assert.equal((await f.page(eva)('view')).status, 200)
+  await f.tool('proof.request.cancel', { requestId: eva.requestId })
+  const { earlierRequests } = await f.tool('proof.request.prepare', { key: 'next', participant: { name: 'Dana Okafor', contact: 'eva@customer.example' }, prompts: ['And now?'], recordingTerms: 'Private.', choices: [] })
+  assert.deepEqual(earlierRequests, [{ requestId: eva.requestId, state: 'cancelled', opened: true }])
 })
 
 test('a restore does not open a cancelled request again, and an erasure takes the note of it along', async t => {

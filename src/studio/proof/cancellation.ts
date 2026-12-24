@@ -3,22 +3,24 @@ import { conflict, missing, now, owned, ProofError, sqlNow, type Db } from "./da
 /** A cancelled request keeps one record of it among the studio's own, where a backup, a stop list and a restore already
  *  look for what ended. Its links are closed in the same moment. */
 const record = (request: string) => `SELECT json_extract(c.body, '$.at') FROM studio_records c WHERE c.id = 'cancelled_' || ${request} AND c.kind = 'cancellation'`
-/** Whether somebody wrote down a yes that came by mail, on paper or in a call. The customer can end it on their page, so that page stays. */
-const written = (request: string) => `EXISTS (SELECT 1 FROM proof_grants g WHERE g.request_id = ${request} AND g.subject LIKE 'source:%' AND json_extract(g.evidence, '$.outcome') = 'granted')`
-/** Whether this request can be cancelled: its customer has neither answered on the page nor said yes in another way. */
-export const unanswered = (request: string) => `NOT EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id = ${request} AND a.review_id IS NULL) AND NOT ${written(request)}`
+/** Whether a yes that came by mail, on paper or in a call is written down, and no later no to the same use. The customer can end it on their page, so that page stays. */
+const written = (request: string) => `EXISTS (SELECT 1 FROM proof_grants g WHERE g.request_id = ${request} AND g.subject LIKE 'source:%' AND json_extract(g.evidence, '$.outcome') = 'granted'
+  AND NOT EXISTS (SELECT 1 FROM proof_grants n WHERE n.request_id = g.request_id AND n.subject = g.subject AND n.scope_key = g.scope_key AND n.version > g.version AND json_extract(n.evidence, '$.outcome') = 'declined'))`
+/** Whether this request can be cancelled: its customer has neither answered on a page of it nor said yes in another way.
+ *  A yes to a quote or clip they checked counts too, and its page is where they can take it back. */
+export const unanswered = (request: string) => `NOT EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id = ${request}) AND NOT ${written(request)}`
 /** Whether somebody cancelled a request. No link of it is made after that, so nothing about it can be sent or answered.
  *  An earlier version of Muslin can still take an answer. That answer counts, and its customer's page with it. */
 export const isCancelled = (request: string) => `(EXISTS (${record(request)}) AND ${unanswered(request)})`
 /** When a request was cancelled, or null. */
 export const whenCancelled = (request: string) => `CASE WHEN ${isCancelled(request)} THEN (${record(request)}) END`
 
-const answered = `EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id = l.request_id AND a.review_id IS l.review_id)`
-/** Closes what a cancelled request still has open. The page of an answer stays, because its customer can withdraw there. */
+/** Closes what a cancelled request still has open. */
 export const closeCancelled = `UPDATE proof_links AS l SET revoked_at = (${record("l.request_id")})
-  WHERE l.revoked_at IS NULL AND ${isCancelled("l.request_id")} AND NOT ${answered}`
-/** When link `l` was closed by the cancellation and by nothing else. Until it would have run out, it says so to its customer. */
-export const linkCancelled = `l.revoked_at = (${whenCancelled("l.request_id")}) AND l.expires_at > ${sqlNow} AND NOT ${answered}`
+  WHERE l.revoked_at IS NULL AND ${isCancelled("l.request_id")}`
+/** Whether link `l` belongs to a cancelled request. Until it would have run out, it says so to its customer, also when a
+ *  newer link had taken its place: the mail they have can hold any of them. */
+export const linkCancelled = `(${isCancelled("l.request_id")} AND l.expires_at > ${sqlNow})`
 
 export type Mail = "sent" | "unknown" | "not_sent"
 /** Whether a mail of request `r` left, may have left or never did. */
@@ -66,13 +68,13 @@ export async function cancelRequest(db: Db, actor: string, input: Record<string,
   ])
   const done = await cancellation(db, requestId)
   if (done) return { requestId, outcome: saved.meta.changes ? "cancelled" as const : "already_cancelled" as const, state: "cancelled", ...done }
-  const answer = await db.prepare("SELECT outcome, created_at AS at FROM proof_answers WHERE request_id = ? AND review_id IS NULL")
+  const answer = await db.prepare("SELECT outcome, created_at AS at FROM proof_answers WHERE request_id = ? ORDER BY review_id IS NOT NULL, created_at DESC LIMIT 1")
     .bind(requestId).first<{ outcome: string; at: number }>()
   if (answer) return {
     requestId, outcome: "already_answered" as const, state: answer.outcome, answeredAt: new Date(answer.at).toISOString(),
     means: "The customer answered first, so nothing was cancelled. Their answer is kept, and their private page stays theirs, also to take back what they allowed. Read the answer with proof.response.read.",
   }
   if (await db.prepare(`SELECT 1 FROM proof_requests r WHERE r.id = ? AND ${written("r.id")}`).bind(requestId).first())
-    return conflict("A yes by mail, on paper or in a call is written down for this request, so it was not cancelled. The customer can end that yes on their private page, and that page stays open. To write to them no more, send nothing.")
+    return conflict("A yes by mail, on paper or in a call is written down for this request, so it was not cancelled. The customer can end that yes on their private page, so its link stays as it is. To write to them no more, send nothing.")
   return missing()
 }

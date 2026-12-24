@@ -38,7 +38,7 @@ export function homeHtml(repository: string, styles: string[]): string {
         <p><b>Dana Okafor</b> · Ops Director, Brightline HVAC</p>
         <p class="fine">Invented example</p>
         <p class="permission">Your website · No end date<br>Paid ads · Last day: Dec 31, 2027</p>
-        <p>Send a private link by your own mail service, or copy it. Your customer writes or records, and answers each use on its own. A use closes by itself after its last day, and Muslin tells you before. They can take it back on the same page, and Muslin’s own links to it close.</p>
+        <p>Send a private link by your own mail service, or copy it. Your customer writes or records, and answers each use on its own. Until they do, you can call the question off. A use closes by itself after its last day, and Muslin tells you before. They can take it back on the same page, and Muslin’s own links to it close.</p>
         <p class="fine">You publish a written answer as a quote card or a plain page, and a recording of up to 8 MB as a simple player. Customers can open their link once your Muslin is online.</p>
       </div>
     </section>

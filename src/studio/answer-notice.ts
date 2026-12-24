@@ -13,10 +13,10 @@ const MINUTE = 60_000
  *  leaves out who answered, what about and what they said. Only the page that needs a sign-in tells that. */
 function compose(env: Bindings, company: string, requestId: string, gone: boolean) {
   return {
-    subject: 'A customer answered your question',
+    subject: gone ? 'A customer answered a question from a colleague' : 'A customer answered your question',
     text: [
       `A customer answered on the private page that ${company} asked them to open.`,
-      gone ? `The colleague who asked has no access to this Muslin any more, so this mail comes to you. A request opens only for the person who asked it. The mail of a colleague can hold the question.\n${env.AUTH_ORIGIN}/app?view=stories`
+      gone ? `The colleague who asked has no access to this Muslin any more, so this mail comes to you. Only the person who asked can open the answer in Muslin. If you need it, give them access again and have them read it.`
         : `Read the answer in Muslin, after you sign in:\n${env.AUTH_ORIGIN}/app?view=stories&request=${requestId}`,
       'This mail leaves out who answered and what they said, on purpose. An answer can also be a no.',
       'Nothing goes online by itself. Muslin writes once for each answer.',

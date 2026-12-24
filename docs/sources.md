@@ -59,6 +59,12 @@ For mails you send yourself, a reminder can go three days after the last one, th
 
 A private link takes an answer for seven days. If it has run out, **Inspect request** makes a new one.
 
+### What the customer sends
+
+The customer writes an answer, records up to two minutes on the page, or adds a sound or film file. The page says before they start that it takes up to 8 MB, and refuses a larger file before it is sent. So you can publish whatever arrives there, if they allow it. An older answer can hold a larger recording. It stays private, and **Inspect request** says so.
+
+In **Stories**, select **Inspect request** to check the response and any withdrawals. [A new withdrawal](/docs/placements) is shown at the top of the studio. With a mail service connected, it is also mailed to the owner. The participant supplies their own words and permission. They can also say how to name them, and that name then stands on the card in place of the one you proposed. Prepare only a returned contribution for the channel they allowed. A website permission alone doesn’t cover an ad.
+
 ### Hear of an answer
 
 With a mail service connected, Muslin writes once to the person who asked when a customer answers. The mail does not say who answered or what they said, because others may read that mailbox. Its link opens the answer after you sign in. An answer can also be a no. Without a mail service look under **Stories**, or have your agent look every day.
@@ -69,9 +75,7 @@ Until the customer has answered, **Inspect request** has **Cancel this request**
 
 Nobody can take back a mail that left. Whoever opens the link in it reads that the question was called off and that they need not do anything. If they were just writing an answer, it is not taken, and the page tells them so. If their answer came first, nothing is cancelled: you read it as usual, and they can still take back what they allowed.
 
-The customer writes an answer, records up to two minutes on the page, or adds a sound or film file. The page says before they start that it takes up to 8 MB, and refuses a larger file before it is sent. So you can publish whatever arrives there, if they allow it. An older answer can hold a larger recording. It stays private, and **Inspect request** says so.
-
-In **Stories**, select **Inspect request** to check the response and any withdrawals. [A new withdrawal](/docs/placements) is shown at the top of the studio. With a mail service connected, it is also mailed to the owner. The participant supplies their own words and permission. They can also say how to name them, and that name then stands on the card in place of the one you proposed. Prepare only a returned contribution for the channel they allowed. A website permission alone doesn’t cover an ad.
+A yes by mail, letter or call is an answer too. A request that holds one is not cancelled, because its private page is where the customer can end that yes. A cancelled request takes no such yes: prepare a new one.
 
 ## Import sources
 
