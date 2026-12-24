@@ -449,7 +449,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/answers.ts": {
-          "sha256": "b182ef62cb0d3e0864fb4947d8768b4688bae3264ee3df6df4fe3b14f4212caa",
+          "sha256": "d0e5051575bb5c6e240cb28c6a0799787d177c6309769fb0cb7120c0f9f1070e",
           "mode": "100644"
         },
         "src/modules/agent-door/wire.ts": {

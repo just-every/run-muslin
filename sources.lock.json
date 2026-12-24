@@ -758,7 +758,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "7a0c95130d6e7f84dafc31b5317f5d53072d77f88188b7d2877c1322eb1ea7ed",
+      "sha256": "92115a39324f994ae56c11ae731ab404e9b67c5ad0d4cb2d5bed3ac5cffcbc0a",
       "executable": false
     },
     "BASELINE.md": {
@@ -1762,7 +1762,7 @@
       "executable": false
     },
     "src/modules/agent-door/answers.ts": {
-      "sha256": "b182ef62cb0d3e0864fb4947d8768b4688bae3264ee3df6df4fe3b14f4212caa",
+      "sha256": "d0e5051575bb5c6e240cb28c6a0799787d177c6309769fb0cb7120c0f9f1070e",
       "executable": false
     },
     "src/modules/agent-door/approval-execution.ts": {
