@@ -3,6 +3,7 @@ import {
   type AnswerRow, type Db, type LinkRow, type RequestRow, type ReviewRow,
 } from "./data.ts"
 import { allowedUses } from "./allowed-uses.ts"
+import { cancellation, tooLate } from "./cancellation.ts"
 import {
   discardOriginal, inspectUpload, originalInfo, readOriginal, storeOriginal, type Original,
 } from "./media.ts"
@@ -173,7 +174,8 @@ export async function submitAnswer(
     throw error
   }
   if (saved?.id !== answerId) await discardOriginal(binding, original)
-  if (!saved) return missing()
+  // It can have been called off since this page was opened.
+  if (!saved) return await cancellation(db, request.id) ? tooLate() : missing()
   return replay(saved)
 }
 

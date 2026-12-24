@@ -1,3 +1,4 @@
+import { refuseCancelled } from "./cancellation.ts"
 import { clipSource, clipWrites, prepareClip, readClip, type ClipReview } from "./clip-media.ts"
 import {
   conflict, id, invalid, json, now, owned, unpack, key, type Db, type RequestRow, type RevisionRow, type ReviewRow,
@@ -48,6 +49,7 @@ async function clipProjection(db: Db, revision: RevisionRow, clip: Clip, value: 
 
 export async function requestReview(db: Db, actor: string, input: Record<string, unknown>, origin: string, requester: string) {
   const request = await owned(db, actor, input.requestId)
+  await refuseCancelled(db, request.id)
   const clientKey = key(input.key, "Review key")
   const ttl = lifetime(input.ttlSeconds)
   const revision = await getRevision(db, request.id, input.revisionId, input.version)

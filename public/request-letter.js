@@ -58,8 +58,8 @@ async function show(place,{requestId,linkId},refresh){
  const letter=await call('proof.request.letter',{requestId,linkId}),{stop}=letter
  place.replaceChildren(el('h3',letter.intent==='initial'?'Send it by mail':stop?'Sent by mail':'Remind them by mail'))
  for(const mail of letter.sent)place.append(el('p',left[mail.state]+' · '+when(mail.at)+(mail.state==='not_sent'&&mail.evidence?'. '+mail.evidence:''),mail.state==='sent'?'done':'sub'))
- // What left cannot be cancelled any more.
- if(letter.sent.some(mail=>mail.state!=='not_sent'))area().querySelector('.cancel')?.remove()
+ // Cancelling does something else once a mail left, so the words beside it change.
+ if(letter.sent.some(mail=>mail.state!=='not_sent'))area().querySelector('.cancel')?.replaceWith(cancelBox(requestId,refresh,true))
  unusable(letter.managedIssues)
  if(letter.anew)place.append(el('p','This request was written under another name. Writing it anew makes a new link. If you gave somebody the old one yourself, it stops working. Give them the new one.'),replace('Write it as '+letter.anew,letter,refresh,true))
  if(stop){
@@ -107,20 +107,25 @@ function unusable(issues){
  }),el('p','To change that, copy this into a new request and correct it there.'+(area().querySelector('.cancel')?' Then cancel this one.':'')),again)
 }
 
-/** Closes a request that nobody has, so that it cannot be answered or sent any more. */
-export function cancelBox(requestId,refresh){
- const box=el('div','','cancel'),note=el('p','Nothing was mailed. If you gave somebody the link yourself, cancelling closes it for them too.','sub')
+/** Calls off a request that nobody answered, so that it cannot be answered or sent any more. `mailed` holds when a mail left or may have. */
+export function cancelBox(requestId,refresh,mailed=false){
+ const box=el('div','','cancel'),note=el('p',mailed?'You cannot take back the mail. If you cancel, whoever opens the link in it reads that the question was called off. It takes no answer, and Muslin sends no reminder.'
+  :'Nothing was mailed. If you gave somebody the link yourself, cancelling closes it for them too.','sub')
  const cancel=button('Cancel this request',async()=>{
   cancel.disabled=true
-  try{await call('proof.request.cancel',{requestId});modal.close();await refresh()}
-  catch(error){cancel.disabled=false;fail(error)}
+  try{
+   const {outcome}=await call('proof.request.cancel',{requestId})
+   await refresh()
+   if(outcome!=='already_answered'){modal.close();return}
+   area().replaceChildren(el('h3','They answered first'),el('p','Nothing was cancelled. Their answer is kept, and you can read it under Stories.'))
+  }catch(error){cancel.disabled=false;fail(error)}
  })
  box.append(note,cancel)
  return box
 }
 
 /** A request as the owner passes it on: the link to copy, and the mail that carries it where a mail service is set up.
- *  `cancel` says that nothing left yet, as far as is known here. */
+ *  `cancel` says that it can still be called off. */
 export async function showPacket(result,refresh,{answered=false,cancel=false}={}){
  const {requestId,packet,expiresAt,saidStop,erasedHere,saidNo,possibleNo}=result
  const warnings=saidStop?['This person said on '+saidStop.at.slice(0,10)+' that the company should not write to them'+(saidStop.said_to?' ('+saidStop.said_to+')':'')+'. Muslin sends them nothing. Do not send this from another mail tool either.']
@@ -151,7 +156,7 @@ export async function showPacket(result,refresh,{answered=false,cancel=false}={}
 /** A link that ran out before they answered. A new one takes its place, and the mail can go again. */
 export function newLink(requestId,linkId,refresh){
  const box=el('div','','expired')
- box.append(el('p','Their private link has run out, and they did not answer.'),replace('Make a new link',{requestId,linkId},refresh))
+ box.append(el('p','Their private link has run out, and they did not answer.'),replace('Make a new link',{requestId,linkId},refresh,true))
  return box
 }
 /** Closes the link for good and writes the same request again with a new one. */

@@ -7,22 +7,23 @@ import {tooLarge} from './recording.js'
 
 const area=()=>modal.querySelector('.fields')
 
-const stages={prepared:'Not mailed',cancelled:'Cancelled, never mailed',refused:'You said no to the mail',waits:'Not mailed, the mail waits for your yes',unclear:'Unknown whether the mail left',sent:'Mailed, no answer yet',opened:'Opened, no answer yet',returned:'Answered',declined:'Said no'}
+const stages={prepared:'Not mailed',cancelled:'Cancelled',refused:'You said no to the mail',waits:'Not mailed, the mail waits for your yes',unclear:'Unknown whether the mail left',sent:'Mailed, no answer yet',opened:'Opened, no answer yet',returned:'Answered',declined:'Said no'}
 // Allowing less ends every use too, until they agree to new terms. A withdrawal of everything beside it counts for more.
-const stage=row=>row.tookAllBack?row.everything==='narrow'?'Asked to allow less':'Took everything back':row.writtenYes==='waits'?'A yes waits for you to read it':row.writtenYes==='confirmed'&&row.state==='prepared'?'You confirmed their yes':stages[row.state]||row.state
+const stage=row=>row.tookAllBack?row.everything==='narrow'?'Asked to allow less':'Took everything back':row.writtenYes==='waits'?'A yes waits for you to read it':row.writtenYes==='confirmed'&&row.state==='prepared'?'You confirmed their yes':row.state==='cancelled'&&!row.mailed?'Cancelled, never mailed':stages[row.state]||row.state
 // `open` names the request a link from the agent points at.
-export function stories(rows,refresh,open){
- const section=document.querySelector('#stories')
+export function stories(rows,refresh,open,says=''){
+ const section=document.querySelector('#stories'),asked=rows.find(row=>row.id===open)
  section.replaceChildren()
+ // A mail about an answer can be passed on, and a request can be erased since.
+ if(open&&!asked)section.append(el('strong','The request behind this link is not yours, or it is not here any more. Only the person who asked can open it.'))
  if(!rows.length)return
- section.append(el('h2','Customer stories'))
+ section.append(el('h2','Customer stories'),el('p',says,'sub'))
  for(const row of rows){
   const item=el('div','','tools'),look=button('Inspect request',()=>inspect(row,refresh))
   look.setAttribute('aria-label','Inspect request: '+row.name)
   item.append(el('strong',row.name),el('span',stage(row),row.writtenYes==='waits'?'':'sub'),look)
   section.append(item)
  }
- const asked=rows.find(row=>row.id===open)
  if(asked)inspect(asked,refresh)
 }
 // A yes that came by mail, on paper or in a call. It carries a card once a person signed in here says that it is real.
@@ -129,11 +130,12 @@ function inspect(row,refresh){
    if(own&&response.outcome==='returned')list.append(button('Find their private link',async()=>showPacket(await call('proof.request.packet',{requestId,linkId:own.id}),refresh,{answered:true})))
   }else if(!records.length){
    const link=status.links.find(l=>!l.review_id&&!l.revoked_at)
-   const cancel=['prepared','refused'].includes(status.state)&&!status.transport.some(({state})=>state!=='not_sent')
+   const cancel=status.state!=='cancelled'
+   if(status.cancellation)list.append(el('p','You or your agent cancelled this on '+when(status.cancellation.cancelledAt)+'.'),el('p',status.cancellation.means))
    if(link?.expires_at>Date.now())await showPacket(await call('proof.request.packet',{requestId,linkId:link.id}),refresh,{cancel})
    else{
     if(link)list.append(newLink(requestId,link.id,refresh))
-    if(cancel)list.append(cancelBox(requestId,refresh))
+    if(cancel)list.append(cancelBox(requestId,refresh,status.transport.some(({state})=>state!=='not_sent')))
    }
   }
   for(const record of records)list.append(recorded(record,row,response,refresh))

@@ -5,6 +5,7 @@ import { noBefore } from './import-consent.ts'
 import { lastNo } from './imported.ts'
 import { heldLetter } from './letters/stops.ts'
 import { outgoing } from './outgoing.ts'
+import { cancellation } from './proof/cancellation.ts'
 import { currentLink, type Packet } from './proof/requests.ts'
 import { digest, owned, unpack, type LinkRow } from './proof/data.ts'
 import { describeSend } from './proof/sending.ts'
@@ -25,6 +26,7 @@ const noes = {
   imported: 'This person said no in a record you moved in. Muslin does not write to them. If they said yes since, record that first.',
 }
 
+const calledOff = 'This request was cancelled. Muslin sends nothing more about it.'
 const spent = 'Every use in this request has passed its last day, so a yes would allow nothing.'
 
 /** What the customer is asked for on this link: the uses of the request, or of the one piece it shows them. */
@@ -53,6 +55,7 @@ async function inTheWay(store: Store, env: Bindings, link: LinkRow, uses: Choice
   if (no) return { code: no.code, says: noes[no.code] }
   if (await store.db.prepare('SELECT 1 FROM proof_answers WHERE request_id=? AND review_id IS ?').bind(link.request_id, link.review_id).first())
     return { code: 'answered', says: 'They answered. There is nothing left to ask in this mail.' }
+  if (await cancellation(store.db, link.request_id)) return { code: 'cancelled', says: calledOff }
   if (link.revoked_at !== null || link.expires_at <= Date.now()) return { code: 'link', says: 'Their private link has run out, so a mail with it would lead nowhere. Make a new link first.' }
   if (input.kind !== undefined && nothingLeft(uses)) return { code: 'over', says: spent + ' Collect a story again, with a later day.' }
   const open = attempts.find(({ state }) => state === 'pending' || state === 'uncertain')
@@ -75,7 +78,7 @@ export async function ownLetter(store: Store, env: Bindings, input: Input, direc
   const request = await owned(store.db, store.actor, input.requestId)
   const link = input.linkId === undefined ? await currentLink(store.db, request.id, null)
     : await store.db.prepare('SELECT * FROM proof_links WHERE id=? AND request_id=?').bind(String(input.linkId), request.id).first<LinkRow>()
-  if (!link) throw new Refusal('This request has no private link any more')
+  if (!link) throw new Refusal(await cancellation(store.db, request.id) ? calledOff : 'This request has no private link any more')
   const { results: attempts } = await store.db.prepare(`SELECT t.id,t.state,t.created_at,
       (SELECT evidence FROM proof_transport_receipts WHERE attempt_id=t.id ORDER BY observed_at DESC,rowid DESC LIMIT 1) AS evidence
     FROM proof_transport t JOIN proof_links l ON l.id=t.link_id WHERE t.request_id=? AND l.review_id IS ? ORDER BY t.created_at,t.rowid`)

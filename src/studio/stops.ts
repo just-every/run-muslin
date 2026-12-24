@@ -8,6 +8,7 @@ import {addresses,addressMarker,giverAddresses,importStates,noByAddress,personMa
 import {eligibleGrants,notRefused,permissions,type Restriction} from './permissions.ts'
 import {erasedAmong,forgetStops,hearMarks} from './letters/stops.ts'
 import type {AnswerEvidence} from './proof/answers.ts'
+import {closeCancelled,unanswered} from './proof/cancellation.ts'
 import {digest,json,unpack} from './proof/data.ts'
 import type {Specification,Use} from './proof/terms.ts'
 import {everyNo} from './no-elsewhere.ts'
@@ -42,6 +43,9 @@ const newer={
  agentMail:`SELECT coalesce(answer_id,withdrawal_id) AS id,CASE state WHEN 'sent' THEN 'sent' ELSE 'uncertain' END AS state,since,at FROM studio_agent_notices WHERE state<>'due'`,
  endingMail:`SELECT given_by AS id,choice,CASE state WHEN 'sent' THEN 'sent' ELSE 'uncertain' END AS state,at,ends_at AS endsAt FROM studio_ending_notices WHERE state<>'due'`,
  dates,
+ cancelled:`SELECT id,json_extract(body,'$.requestId') AS requestId,json_extract(body,'$.at') AS at FROM studio_records WHERE kind='cancellation'`,
+ // Nobody was written to about an answer that was here before Muslin told of them, and nobody should be after a restore.
+ answerMail:`SELECT answer_id AS id,CASE state WHEN 'sent' THEN 'sent' WHEN 'before' THEN 'before' ELSE 'uncertain' END AS state,at FROM studio_answer_notices WHERE state<>'due'`,
 } as const
 type Name=keyof typeof lists
 type Later=keyof typeof newer|'closed'
@@ -150,7 +154,7 @@ export async function applyStops(store:Store,input:Input,secret?:string){
    .bind(row.id,row.requestId,row.linkId,row.reviewId,await digest(json({outcome:'declined',evidence,original:null})),json(evidence),row.at)
  }))
  const [refused,shortened]=await Promise.all([letterRecords(db,await dueLetters(store,list),store.actor,kept),dateRecords(db,rows('dates'),store.actor,kept)])
- const [withdrawn,,removed,stopped,closed,sent,,,takenBack]=await db.batch([
+ const done=await db.batch([
   db.prepare(each(`INSERT OR IGNORE INTO studio_records SELECT ${v('id')},'withdrawal',?,${v('at')},
    json_patch(json_object('grantId',${v('grantId')},'assetId',${v('assetId')},'channel',${v('channel')},'at',${v('since')}),?) FROM s
    WHERE EXISTS(SELECT 1 FROM studio_library_assets WHERE id=${v('assetId')})`)).bind(rows('withdrawals'),store.actor,reasons),
@@ -183,7 +187,15 @@ export async function applyStops(store:Store,input:Input,secret?:string){
    FROM s WHERE EXISTS(SELECT 1 FROM proof_answers WHERE id=${v('id')} UNION ALL SELECT 1 FROM proof_grants WHERE id=${v('id')} UNION ALL SELECT 1 FROM studio_records WHERE id=${v('id')} AND kind='grant')
    ON CONFLICT(given_by,choice) DO UPDATE SET state=excluded.state,at=excluded.at,ends_at=excluded.ends_at WHERE state='due' OR at<excluded.at`)).bind(rows('endingMail')),
   ...answers,...refused,...shortened,
+  // A cancelled request stays cancelled, with every link this backup still holds open for it, also one it was sent with.
+  db.prepare(each(`INSERT OR IGNORE INTO studio_records SELECT 'cancelled_'||r.id,'cancellation',?,strftime('%Y-%m-%dT%H:%M:%fZ',${v('at')}/1000.0,'unixepoch'),json_object('requestId',r.id,'at',${v('at')})
+   FROM s JOIN proof_requests r ON r.id=${v('requestId')} WHERE ${unanswered('r.id')}`)).bind(rows('cancelled'),store.actor),
+  db.prepare(closeCancelled),
+  // Whoever asked was already told of these answers, a no that came back above among them.
+  db.prepare(each(`INSERT INTO studio_answer_notices(answer_id,state,attempts,at,reason) SELECT a.id,${v('state')},1,${v('at')},NULL
+   FROM s JOIN proof_answers a ON a.id=${v('id')} WHERE true ON CONFLICT(answer_id) DO UPDATE SET state=excluded.state,at=excluded.at WHERE state='due'`)).bind(rows('answerMail')),
  ])
+ const [withdrawn,,removed,stopped,closed,sent,,,takenBack]=done,cancelled=done.at(-3)!
  // What the lists above did not close is still open here, so it ends with a withdrawal of its own.
  const uses=await openUses(store,list)
  const [ended]=await db.batch([
@@ -200,7 +212,7 @@ export async function applyStops(store:Store,input:Input,secret?:string){
   :' notHere counts what this backup does not hold. That is right for things made after it. Keep this list too: a later backup may hold them.'
  return {
   inForce:left.requests+left.records===0,madeAt:list.madeAt,notHere,stillHere,
-  added:{withdrawals:withdrawn.meta.changes,removals:removed.meta.changes,participantStops:stopped.meta.changes,declined:answers.length,letters:refused.length,dates:shortened.length,closedLinks:closed.meta.changes,sentMail:sent.meta.changes,takenBack:takenBack.meta.changes,closedUses:ended.meta.changes},
+  added:{withdrawals:withdrawn.meta.changes,removals:removed.meta.changes,participantStops:stopped.meta.changes,declined:answers.length,letters:refused.length,dates:shortened.length,closedLinks:closed.meta.changes,sentMail:sent.meta.changes,takenBack:takenBack.meta.changes,cancelled:cancelled.meta.changes,closedUses:ended.meta.changes},
   erased:forgotten.erased,pendingRemoval:forgotten.pendingRemoval,left,queued,
   next:left.requests+left.records?'People erased since are still here. Send the same list again until inForce is true, and open nothing before.'
    :'What was stopped and erased by madeAt and is in this backup holds here again.'+unknown
@@ -220,6 +232,7 @@ const places={
  sent:`SELECT id FROM proof_transport`,
  letters:`SELECT id FROM proof_grants UNION SELECT id FROM studio_records WHERE kind='withdrawal'`,
  dates:`SELECT id FROM proof_grants`,
+ cancelled:`SELECT id FROM studio_records WHERE kind='cancellation'`,
 } as const satisfies Partial<Record<Name|Later,string>>
 async function missing(store:Store,list:Stops){
  const names=Object.keys(places) as (keyof typeof places)[]
@@ -234,7 +247,7 @@ export async function newHere(store:Store,value:Input){
  const fresh=(name:keyof typeof places)=>`${v('id')} NOT IN (${places[name]})`
  const count=(name:Name|Later,where:string)=>store.db.prepare(each(`SELECT count(*) AS n FROM s WHERE ${where}`)).bind(JSON.stringify(list[name]??[]))
  const closed=(await openUses(store,list)).length
- const [withdrawals,answersWithdrawn,declined,closedLinks,removals,sent,takenBack,noMail,letters]=(await store.db.batch<{n:number}>([
+ const [withdrawals,answersWithdrawn,declined,closedLinks,removals,sent,takenBack,cancelled,noMail,letters]=(await store.db.batch<{n:number}>([
   count('withdrawals',`${fresh('withdrawals')} AND EXISTS(SELECT 1 FROM studio_library_assets WHERE id=${v('assetId')})`),
   count('answersWithdrawn',`${fresh('answersWithdrawn')} AND EXISTS(SELECT 1 FROM proof_answers WHERE id=${v('answerId')})`),
   count('declined',`${fresh('declined')} AND EXISTS(SELECT 1 FROM proof_links l WHERE l.id=${link} AND l.request_id=${v('requestId')}
@@ -243,11 +256,12 @@ export async function newHere(store:Store,value:Input){
   count('removals',`${fresh('removals')} AND EXISTS(SELECT 1 FROM studio_records WHERE id=${v('placementId')} AND kind='placement')`),
   count('sent',`${fresh('sent')} AND EXISTS(SELECT 1 FROM proof_requests WHERE id=${v('requestId')})`),
   count('takenBack',`EXISTS(SELECT 1 FROM agent_door_standing_approvals WHERE id=${v('id')} AND revoked_at IS NULL)`),
+  count('cancelled',`${fresh('cancelled')} AND EXISTS(SELECT 1 FROM proof_requests r WHERE r.id=${v('requestId')} AND ${unanswered('r.id')})`),
   count('erased',`${v('id')} GLOB 'letters_*' AND ${v('id')} NOT IN (SELECT asset_id FROM studio_erased UNION SELECT id FROM studio_records WHERE kind='letters')`),
   store.db.prepare(missingLetters).bind(await dueLetters(store,list)),
  ])).map(({results})=>results[0].n)
  const dates=(await newDates(store.db,JSON.stringify(list.dates??[]))).length
- return {withdrawals,answersWithdrawn,declined,letters,dates,closed,closedLinks,removals,sent,takenBack,noMail}
+ return {withdrawals,answersWithdrawn,declined,letters,dates,closed,closedLinks,removals,sent,takenBack,cancelled,noMail}
 }
 async function erasedButHere(store:Store,list:Stops){
  const marks=new Set(list.erased.map(row=>row.id)),again=new Set(list.erasedRequests.map(row=>row.id))

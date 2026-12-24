@@ -10,6 +10,7 @@ import {MoveError} from './move/index.ts'
 import {resourceRef} from './agent/resources.ts'
 import {Store,Refusal,field,hash,type Input,type Row} from './store.ts'
 import {ProofError} from './proof/data.ts'
+import {saysAnswers,withMail} from './answer-notice.ts'
 import {latestAnswers} from './proof/requests.ts'
 import {requestState} from './request-state.ts'
 import {describeSend} from './proof/sending.ts'
@@ -206,7 +207,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    done.result={...(open.length&&{openWithdrawals:open.map(({requestId,...item})=>({...(named&&input.horizon==null&&{requestId}),...item}))}),
     // Then come the uses that end by themselves soon, or did while an outside copy is still up.
     ...(ending.length&&{endingUses:ending.map(({requestId,...item})=>({...(named&&input.horizon==null&&requestId&&{requestId}),...item}))}),
-    ...done.result,...(action==='proof.request.status'&&{latestAnswers:await latestAnswers(store.db.withSession('first-primary'),store.actor,may('response')||may('source')),whenWithdrawn:mail?mailed:noMail,...hears&&{agentMail:hears}})}
+    ...done.result,...(action==='proof.request.status'&&{latestAnswers:await withMail(store.db,await latestAnswers(store.db.withSession('first-primary'),store.actor,may('response')||may('source')),mail),whenAnswered:saysAnswers(mail),whenWithdrawn:mail?mailed:noMail,...hears&&{agentMail:hears}})}
   }
   if(original){
    if((done.result.items as unknown[]).length!==1)throw new Refusal('No original you may read has that assetId')

@@ -36,7 +36,7 @@ The first time, Muslin asks for your company’s name. Customers read it in the 
 
 ### Correct a request
 
-What a prepared request asks for never changes. If no link of Muslin could show one of its uses even after a yes, the request says so beside the mail, for as long as they have not answered. Choose **Copy into a new request**: the form opens with the same answers, and you change only what was wrong. **Cancel this request** closes the old one if nobody was mailed and nobody opened it. You can also copy an answered request, to ask for something more.
+What a prepared request asks for never changes. If no link of Muslin could show one of its uses even after a yes, the request says so beside the mail, for as long as they have not answered. Choose **Copy into a new request**: the form opens with the same answers, and you change only what was wrong. Then [cancel the old one](#cancel-a-request). You can also copy an answered request, to ask for something more.
 
 A copy asks for no more than the old request did. Each use keeps its own name, what is said beside it, the ways their words may be shown and the moment it ends, until you change them. The first step of the form names what does not go along: the old link and the answer, and the name they asked for in it.
 
@@ -58,6 +58,16 @@ Once a mail has left, **Read this mail again** in **Inspect request** shows its 
 For mails you send yourself, a reminder can go three days after the last one, three mails about one request are the most, and fifty mails to customers can leave in 24 hours. Your agent keeps to the limits you set under **Agents**.
 
 A private link takes an answer for seven days. If it has run out, **Inspect request** makes a new one.
+
+### Hear of an answer
+
+With a mail service connected, Muslin writes once to the person who asked when a customer answers. The mail does not say who answered or what they said, because others may read that mailbox. Its link opens the answer after you sign in. An answer can also be a no. Without a mail service look under **Stories**, or have your agent look every day.
+
+### Cancel a request
+
+Until the customer has answered, **Inspect request** has **Cancel this request**. Your agent can do the same. It cannot be undone, and Muslin sends nothing more about that request.
+
+Nobody can take back a mail that left. Whoever opens the link in it reads that the question was called off and that they need not do anything. If they were just writing an answer, it is not taken, and the page tells them so. If their answer came first, nothing is cancelled: you read it as usual, and they can still take back what they allowed.
 
 The customer writes an answer, records up to two minutes on the page, or adds a sound or film file. The page says before they start that it takes up to 8 MB, and refuses a larger file before it is sent. So you can publish whatever arrives there, if they allow it. An older answer can hold a larger recording. It stays private, and **Inspect request** says so.
 
