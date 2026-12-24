@@ -88,9 +88,10 @@ export async function withVersion(store:Store,input:Input,sha:()=>Promise<string
  if(!version||!digest)return save(rest)
  const held=await store.db.prepare('SELECT id FROM studio_library_assets WHERE source=? AND digest=?').bind(input.source,digest).first<{id:string}>()
  const dated=(build:unknown)=>({...rest,evidence:{...given,environment:{...given.environment,build}}})
- if(!held)return save(dated(version))
+ // A build in the evidence stays as it was sent. The version is then noted beside it.
+ if(!held&&!given.environment?.build)return save(dated(version))
  // Evidence sent again lacks the version that was kept inside it the first time.
- const kept=input.evidence==null||given.environment?.build?null:((await describe(store.db,held.id)).evidence?.environment as Input|undefined)?.build
+ const kept=!held||input.evidence==null||given.environment?.build?null:((await describe(store.db,held.id)).evidence?.environment as Input|undefined)?.build
  const asset=await save(kept?dated(kept):rest)
  if((await sources(store,await store.all<Note>('product-version'))).get(asset.id)?.version!==version)await noteVersion(store,{version,assetId:asset.id})
  return asset

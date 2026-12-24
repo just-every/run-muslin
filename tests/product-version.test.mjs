@@ -48,6 +48,10 @@ test('every place says which product version it shows, and an unknown one is nev
   const [once, twice] = [await f.native('asset.ingest', facts), await f.native('asset.ingest', facts)]
   assert.equal(twice.id, once.id)
   assert.deepEqual(twice.evidence, { environment: { url: 'https://brightline-hvac.com', build: '4.2' } })
+  // A build that came with it is kept as it was sent, and the version is noted beside it.
+  const built = { ...picture, source: 'Nightly board', productVersion: '4.2', evidence: { environment: { build: 'abc123' } } }, noted = await versions()
+  const [first, same] = [await f.native('asset.ingest', built), await f.native('asset.ingest', built)]
+  assert.deepEqual([same.id, same.evidence, await versions()], [first.id, { environment: { build: 'abc123' } }, noted + 1])
 
   await f.native('rights.record_evidence', { assetId: next.id, holder: 'Example', terms: 'Website', evidence: 'Approval 7', channels: ['website'], publishers: [origin], purposes: ['Launch'],
     audiences: ['Public'], territories: ['Worldwide'], edits: ['crop', 'text'] })

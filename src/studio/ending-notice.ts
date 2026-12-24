@@ -76,10 +76,10 @@ export async function tellEndings(env: Bindings) {
   if (!ready.length) return
   // A last day that moved after its mail left is told of once more.
   await db.prepare(`INSERT INTO studio_ending_notices(given_by, choice, at, ends_at)
-      SELECT json_extract(value,'$.givenBy'), json_extract(value,'$.choice'), ?, json_extract(value,'$.endsAt') FROM json_each(?) WHERE ${kept("json_extract(value,'$.givenBy')")}
+      SELECT json_extract(value,'$.givenBy'), json_extract(value,'$.choice'), ?, json_extract(value,'$.endsAt') FROM json_each(?) WHERE ${kept("json_extract(value,'$.givenBy')")} AND ${moved}=?
     ON CONFLICT(given_by, choice) DO UPDATE SET state='due', attempts=0, at=excluded.at, reason=NULL, ends_at=excluded.ends_at
       WHERE state IN ('sent','uncertain') AND ends_at<>excluded.ends_at`)
-    .bind(now, JSON.stringify(ready.map(({ givenBy, choice, endsAt }) => ({ givenBy, choice, endsAt })))).run()
+    .bind(now, JSON.stringify(ready.map(({ givenBy, choice, endsAt }) => ({ givenBy, choice, endsAt }))), read).run()
   const mail = outgoing(env)
   if (!mail) return
   // Soonest end first. The next run goes on with the rest, so a day on which many end leaves room for the other work of a run.

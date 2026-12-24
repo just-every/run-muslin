@@ -187,7 +187,7 @@ A withdrawal the customer told you, and you recorded with `muslin.rights.record_
 
 A customer can give a use until a day, on their page or [by mail](#when-a-customer-says-yes-by-mail). When that day is over, the use closes by itself: managed links, walkthroughs, counted links, downloads, deliveries and new versions. Other uses in the same answer go on. A copy elsewhere stays up until somebody takes it down.
 
-**The owner gets one mail** about 14 days before, or as soon as a use is given with less than that left. It names the use, its last day, where it is still up and who looks after each copy, and never the customer's address. It is sent again only if the provider refused it, not if the answer was unclear, and also leaves during Pause. When many uses end together, five leave about every 15 minutes, soonest end first. If the last day moves after the mail left, the owner gets one more.
+**The owner gets one mail** about 14 days before, or, for a use given with less than that left, at once after an answer on the customer's page and within about 15 minutes after a yes by mail. It names the use, its last day, where it is still up and who looks after each copy, and never the customer's address. It is sent again only if the provider refused it, not if the answer was unclear, and also leaves during Pause. When many uses end together, five leave about every 15 minutes, soonest end first. If the last day moves after the mail left, the owner gets one more.
 
 **You read it too.** `muslin.placement.find`, `muslin.asset.search` and `muslin.proof.request.status` carry `endingUses`, after `openWithdrawals`, from 14 days before the end, and after it for as long as a copy outside Muslin is up. Each entry has:
 
