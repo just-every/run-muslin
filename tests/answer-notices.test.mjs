@@ -17,6 +17,7 @@ async function studio(t, { bindings = MAIL, until } = {}) {
     bindings,
     async fetch(call) {
       const message = await call.json()
+      await provider.before?.()
       if (provider.status === 200 || provider.status >= 500) mail.push(message)
       return provider.status === 200 ? Response.json({ id: 'message-' + mail.length }) : new Response('{}', { status: provider.status })
     },
@@ -115,6 +116,25 @@ test('a colleague hears of answers to their own questions, and the owner once th
   assert.deepEqual(to, [OWNER])
   assert.match(text, /colleague who asked has no access to this Muslin any more/)
   assert.ok(!text.includes(second.requestId))
+})
+
+test('a colleague who loses access while a run is sending hears of no further answer', async t => {
+  const f = await studio(t)
+  await f.storage().prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('colleague','colleague@example.test','Colleague','admin','active',2)").run()
+  const theirs = await f.sessionFor('colleague')
+  f.provider.status = 422
+  for (const key of ['nadia', 'omar']) await (await f.ask(key, theirs)).post('answer', f.yes)
+  for (let i = 0; i < 100 && (await f.notices()).filter(row => row.attempts === 1 && row.state === 'due').length < 2; i++) await new Promise(done => setTimeout(done, 20))
+  await f.storage().prepare('UPDATE studio_answer_notices SET at=at-3600000').run()
+  // Both are due in the same run, and access ends while the first mail is on its way.
+  f.provider.status = 200
+  f.provider.before = async () => {
+    f.provider.before = null
+    await f.storage().prepare("UPDATE oa_operators SET status='inactive',version=version+1 WHERE id='colleague'").run()
+  }
+  await f.scheduled()
+  await f.settled(2)
+  assert.deepEqual(f.mail.map(({ to }) => to[0]), ['colleague@example.test', OWNER])
 })
 
 test('a refused mail is tried again, an unclear one never, and a restore with its stop list tells nobody twice', async t => {

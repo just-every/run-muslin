@@ -1,5 +1,5 @@
 import {el,ask,button,call,modal} from './forms.js'
-import {cancelBox,newLink,showPacket} from './request-letter.js'
+import {cancelBox,newLink,sentMail,showPacket} from './request-letter.js'
 import {copyRequest} from './story-request.js'
 import {when,lastDay,until,where,inline,edits} from './dates.js'
 import {quoteCard} from './quote-card.js'
@@ -131,8 +131,11 @@ function inspect(row,refresh){
   }else if(!records.length){
    const link=status.links.find(l=>!l.review_id&&!l.revoked_at)
    const cancel=status.state!=='cancelled'
-   if(status.cancellation)list.append(el('p','You or your agent cancelled this on '+when(status.cancellation.cancelledAt)+'.'),el('p',status.cancellation.means))
-   if(link?.expires_at>Date.now())await showPacket(await call('proof.request.packet',{requestId,linkId:link.id}),refresh,{cancel})
+   if(status.cancellation){
+    const mailed=status.transport.findLast(({state})=>state!=='not_sent')
+    list.append(el('p','You or your agent cancelled this on '+when(status.cancellation.cancelledAt)+'.'),el('p',status.cancellation.means))
+    if(mailed)list.append(sentMail(await call('proof.request.letter',{requestId,linkId:mailed.linkId})))
+   }else if(link?.expires_at>Date.now())await showPacket(await call('proof.request.packet',{requestId,linkId:link.id}),refresh,{cancel})
    else{
     if(link)list.append(newLink(requestId,link.id,refresh))
     if(cancel)list.append(cancelBox(requestId,refresh,status.transport.some(({state})=>state!=='not_sent')))

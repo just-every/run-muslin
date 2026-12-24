@@ -136,14 +136,11 @@ export async function manageLink(db: Db, actor: string, action: string, input: R
     return { requestId: row.id, linkId: old.id, state: "revoked" }
   }
   const review = await availableReview(db, old)
+  await refuseCancelled(db, row.id)
   if (action === "packet") {
-    if (!await db.prepare(`SELECT 1 FROM proof_links l WHERE l.id = ? AND ${linkOpen}`).bind(old.id).first()) {
-      await refuseCancelled(db, row.id)
-      return conflict("Issue a current link before preparing a packet.")
-    }
+    if (!await db.prepare(`SELECT 1 FROM proof_links l WHERE l.id = ? AND ${linkOpen}`).bind(old.id).first()) return conflict("Issue a current link before preparing a packet.")
     return { requestId: row.id, ...packetView(old) }
   }
-  await refuseCancelled(db, row.id)
   const link = await issueLink(db, row, origin, lifetime(input.ttlSeconds), review, requester)
   // Only replace the specified link. A concurrent reissue of it must keep the winner.
   await db.batch([
@@ -267,7 +264,7 @@ export async function reserveSend(db: Db, actor: string, input: Record<string, u
     SELECT ?, l.request_id, l.id, ?, ?, ?, ?, ?
     FROM proof_links l WHERE l.id = ? AND l.revoked_at IS NULL AND l.expires_at > ${sqlNow}
       AND NOT EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id = l.request_id AND a.review_id IS l.review_id)
-      AND NOT ${tookAllBack("l.request_id")}
+      AND NOT ${tookAllBack("l.request_id")} AND NOT ${isCancelled("l.request_id")}
       AND (? = 'follow_up') = EXISTS (SELECT 1 FROM proof_transport t WHERE t.link_id = l.id AND t.state = 'sent')${whileStanding(standing)}
     ON CONFLICT DO NOTHING`)
     .bind(attemptId, clientKey, intent, transport, actor, now(), link.id, intent, ...standing?.values ?? []).run()
@@ -304,7 +301,7 @@ export async function dispatchable(db: Db, actor: string, attemptId: string, pac
     WHERE t.id=? AND t.actor=? AND r.owner=? AND t.state='pending'
       AND l.packet_digest=? AND l.revoked_at IS NULL AND l.expires_at>${sqlNow}
       AND NOT EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id=t.request_id AND a.review_id IS l.review_id)
-      AND NOT ${tookAllBack("t.request_id")}${whileStanding(standing)}`)
+      AND NOT ${tookAllBack("t.request_id")} AND NOT ${isCancelled("t.request_id")}${whileStanding(standing)}`)
     .bind(attemptId, actor, actor, packetSha256, ...standing?.values ?? []).first()
 }
 

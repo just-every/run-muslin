@@ -1,12 +1,11 @@
 import type { Bindings } from '../auth.server.ts'
 import { companyName } from './company-name.ts'
-import { ownerAddress } from './notice-words.ts'
 import { attempt, outgoing } from './outgoing.ts'
 import { NEWS } from './withdrawals.ts'
 
 type State = 'before' | 'due' | 'sending' | 'sent' | 'uncertain'
 type Notice = { answer_id: string; state: State; at: number; reason: string | null }
-type Due = { id: string; requestId: string; askedBy: string; email: string | null; role: string | null; status: string | null }
+type Asked = { requestId: string; askedBy: string; email: string | null; role: string | null; status: string | null }
 
 const MINUTE = 60_000
 
@@ -36,20 +35,27 @@ export async function tellAnswers(env: Bindings) {
   ])
   const mail = outgoing(env)
   if (!mail) return
-  const { results: due } = await db.prepare(`SELECT n.answer_id AS id, r.id AS requestId, r.owner AS askedBy, o.email, o.role, o.status
-    FROM studio_answer_notices n JOIN proof_answers a ON a.id=n.answer_id JOIN proof_requests r ON r.id=a.request_id LEFT JOIN oa_operators o ON o.id=r.owner
+  const { results: due } = await db.prepare(`SELECT n.answer_id AS id
+    FROM studio_answer_notices n JOIN proof_answers a ON a.id=n.answer_id
     WHERE n.state='due' AND a.created_at>? AND (n.attempts=0 OR n.at+${15 * MINUTE}*(1<<n.attempts)<=?) ORDER BY a.created_at, a.rowid LIMIT 20`)
-    .bind(now - NEWS, now).all<Due>()
+    .bind(now - NEWS, now).all<{ id: string }>()
   if (!due.length) return
-  const [owner, main, company] = await Promise.all([ownerAddress(env), db.prepare('SELECT id FROM oa_mail_proof_owner').first<{ id: string }>(), companyName(env)])
-  for (const { id, requestId, askedBy, email, role, status } of due) {
-    // An answer erased since took its row along, and then nobody is told.
-    const claimed = await db.prepare("UPDATE studio_answer_notices SET state='sending', attempts=attempts+1, at=? WHERE answer_id=? AND state='due'").bind(Date.now(), id).run()
-    if (!claimed.meta.changes) continue
-    const inCharge = askedBy === main?.id, here = inCharge || status === 'active' && (role === 'owner' || role === 'admin')
+  const company = await companyName(env)
+  for (const { id } of due) {
+    // An answer erased since took its row along, and then nobody is told. Who has access is read in the same step,
+    // because a colleague can leave while the mails before this one are on their way.
+    const [claimed, { results: [asked] }, { results: [main] }] = await db.batch<Asked & { id: string }>([
+      db.prepare("UPDATE studio_answer_notices SET state='sending', attempts=attempts+1, at=? WHERE answer_id=? AND state='due'").bind(Date.now(), id),
+      db.prepare(`SELECT r.id AS requestId, r.owner AS askedBy, o.email, o.role, o.status
+        FROM proof_answers a JOIN proof_requests r ON r.id=a.request_id LEFT JOIN oa_operators o ON o.id=r.owner WHERE a.id=?`).bind(id),
+      db.prepare('SELECT id, email FROM oa_mail_proof_owner'),
+    ])
+    if (!claimed.meta.changes || !asked) continue
+    const { requestId, askedBy, email, role, status } = asked, inCharge = askedBy === main?.id
+    const here = inCharge || status === 'active' && (role === 'owner' || role === 'admin')
     const [state, reason] = await attempt(mail.sender, {
       deliveryId: 'answer-' + id, ...env.MAIL_PROVIDER === 'rer' && { messageKey: 'answer-' + id }, from: mail.from,
-      to: [!inCharge && here && email ? email : owner], ...compose(env, company ?? new URL(env.AUTH_ORIGIN).host, requestId, !here),
+      to: [!inCharge && here && email ? email : main?.email ?? env.OWNER_EMAIL], ...compose(env, company ?? new URL(env.AUTH_ORIGIN).host, requestId, !here),
     })
     await db.prepare('UPDATE studio_answer_notices SET state=?, at=?, reason=? WHERE answer_id=?').bind(state, Date.now(), reason, id).run()
   }

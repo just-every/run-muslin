@@ -1,5 +1,6 @@
 import { allowedUses } from "./allowed-uses.ts"
 import { getAnswer, withdrawalList, type AnswerEvidence } from "./answers.ts"
+import { isCancelled, nothingRecorded, refuseCancelled } from "./cancellation.ts"
 import {
   conflict, digest, id, integer, invalid, json, key, list, literal, missing, now, object, oneOf, owned, rows, text, unpack,
   type Db, type RequestRow, type SourceRow,
@@ -61,10 +62,12 @@ export async function recordEvidence(db: Db, actor: string, input: Record<string
   await db.prepare(`INSERT INTO proof_grants (id,request_id,client_key,subject,scope_key,version,evidence,actor,created_at)
     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
     WHERE (SELECT COALESCE(MAX(version), 0) FROM proof_grants WHERE request_id = ? AND subject = ?) = ?
+      AND (? = 'declined' OR NOT EXISTS (SELECT 1 FROM proof_requests r WHERE r.id = ? AND ${isCancelled("r.id")}))
     ON CONFLICT DO NOTHING`)
-    .bind(id(), request.id, clientKey, name, scopeKey, expected + 1, json(evidence), actor, now(), request.id, name, expected).run()
+    .bind(id(), request.id, clientKey, name, scopeKey, expected + 1, json(evidence), actor, now(), request.id, name, expected, evidence.outcome, request.id).run()
   const saved = await db.prepare("SELECT * FROM proof_grants WHERE request_id = ? AND client_key = ?")
     .bind(request.id, clientKey).first<GrantRow>()
+  if (!saved && evidence.outcome === "granted") await refuseCancelled(db, request.id, nothingRecorded)
   if (!saved || saved.subject !== name || saved.version !== expected + 1 || saved.evidence !== json(evidence)) {
     return conflict("The permission subject has a newer or different record. Read its current evidence.")
   }

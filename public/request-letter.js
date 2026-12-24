@@ -25,7 +25,7 @@ function copyLink(url){
 }
 
 /** Every word of a mail of this link that left, or may have. */
-function sentMail({to,text}){
+export function sentMail({to,text}){
  const box=el('details')
  box.append(el('summary','Read this mail again'),el('p','To '+to+'. Their private link was in the mail and is left out here.','sub'),el('pre',text))
  return box

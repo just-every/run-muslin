@@ -10,10 +10,10 @@ const MAIL = { MAIL_PROVIDER: 'resend', MAIL_FROM: 'stories@example.test', MAIL_
 const scope = { publisher: origin, purpose: 'Launch', channel: 'website', audience: 'Public', territory: 'Worldwide', edits: ['verbatim'], attribution: 'Dana Okafor', disclosure: '' }
 const shot = async (page, name) => process.env.CANCEL_SHOTS && page.screenshot({ path: join(process.env.CANCEL_SHOTS, name + '.png'), fullPage: true })
 
-async function studio(t) {
+async function studio(t, { asks = false } = {}) {
   const mail = [], provider = { status: 200 }
   let ahead = 0, cookie
-  const f = await fixture(t, ['studio:proof', 'studio:contact', 'studio:evidence:status', 'studio:evidence:response'], undefined, {
+  const f = await fixture(t, ['studio:proof', 'studio:contact', 'studio:evidence:status', 'studio:evidence:response', 'studio:evidence:source'], undefined, {
     bindings: MAIL, now: () => Date.now() + ahead, clock: () => new Response(String(ahead)),
     async fetch(call) {
       const message = await call.json()
@@ -23,7 +23,7 @@ async function studio(t) {
     },
   })
   await f.upgradeSchema()
-  await f.allowCustomerMail()
+  if (!asks) await f.allowCustomerMail()
   cookie = await f.sessionFor('owner-native')
   const call = async (action, body, as = cookie) => {
     const response = await f.request('/api/studio/' + action, { body, headers: { Cookie: as } })
@@ -65,6 +65,10 @@ test('the owner cancels a mailed request in the studio, and its customer reads t
   await dialog.getByText('A mail with the private link left, and nobody can take it back.').waitFor()
   assert.equal(await dialog.getByRole('button', { name: /^(Send|Cancel|Make a new link)/ }).count(), 0)
   await dialog.getByRole('button', { name: 'Copy into a new request' }).waitFor()
+  // What left can still be read again, without their private link.
+  await dialog.getByText('Read this mail again').click()
+  const read = await dialog.locator('pre').innerText()
+  assert.ok(read.includes('What changed after the first week?') && read.includes('[their private link]') && !read.includes(asked.packet.url))
   await shot(owner, 'owner-after')
 
   await writing.getByRole('button', { name: 'Send my contribution' }).click()
@@ -170,6 +174,96 @@ test('an answer that came first stands, and a customer and an owner at the same 
     seen.add(state)
   }
   t.diagnostic('outcomes seen: ' + [...seen].join(', '))
+})
+
+test('a yes given to a mail after its request was cancelled sends nothing', async t => {
+  const f = await studio(t, { asks: true }), failure = 'com.runeditrun/error'
+  /** The agent's mail waits for the owner, who reads it and presses Yes. */
+  const waiting = async ({ requestId, linkId }, intent) => {
+    const send = () => f.invoke('proof.request.send', { requestId, linkId, key: intent, intent }, f.token, intent + '-' + requestId)
+    const { code, approval: { id } } = (await send()).result._meta[failure], path = '/agents/api/approvals/' + id
+    assert.equal(code, 'approval_required')
+    const { approval } = await (await f.request(path, { headers: { Cookie: f.cookie } })).json()
+    return { send, yes: async () => (await f.request(path + '/approve', { headers: { Cookie: f.cookie }, body: { revision: approval.revision, summary_sha256: approval.summary_sha256 } })).json() }
+  }
+  const [first, second, kept] = [await f.prepare('first'), await f.prepare('second'), await f.prepare('kept')]
+  const late = await waiting(first, 'initial')
+  assert.equal((await f.tool('proof.request.cancel', { requestId: first.requestId })).mail, 'not_sent')
+  assert.notEqual((await late.yes()).approval?.state, 'executed')
+  assert.notEqual((await late.send()).result?.structuredContent?.state, 'sent')
+
+  // The same for a reminder of a mail that had left.
+  assert.equal((await f.send(second)).state, 'sent')
+  await f.later(3 * DAY)
+  const token = await f.authorize('media-agent', 'studio:read studio:edit studio:proof studio:contact')
+  const held = await f.invoke('proof.request.send', { requestId: second.requestId, linkId: second.linkId, key: 'again', intent: 'follow_up' }, token, 'again')
+  const path = '/agents/api/approvals/' + held.result._meta[failure].approval.id
+  const { approval } = await (await f.request(path, { headers: { Cookie: f.cookie } })).json()
+  assert.equal((await f.call('proof.request.cancel', { requestId: second.requestId })).mail, 'sent')
+  const { approval: after } = await (await f.request(path + '/approve', { headers: { Cookie: f.cookie }, body: { revision: approval.revision, summary_sha256: approval.summary_sha256 } })).json()
+  assert.notEqual(after?.state, 'executed')
+  await f.scheduled()
+  assert.equal(f.mail.length, 1)
+  const { results } = await f.storage().prepare("SELECT request_id FROM proof_links WHERE revoked_at IS NULL").all()
+  assert.deepEqual(results.map(row => row.request_id), [kept.requestId])
+})
+
+test('a link that an earlier version made for a cancelled request opens no question here', async t => {
+  const f = await studio(t), [asked, answered] = [await f.prepare('dana'), await f.prepare('omar')], db = f.storage()
+  for (const request of [asked, answered]) {
+    assert.equal((await f.send(request)).state, 'sent')
+    assert.equal((await f.call('proof.request.cancel', { requestId: request.requestId })).outcome, 'cancelled')
+    // 0.1.31 does not know the cancellation and gives the same request a new link. This one keeps the key of the old one.
+    const linkId = crypto.randomUUID()
+    await db.prepare(`INSERT INTO proof_links (id,request_id,review_id,token_hash,packet,packet_digest,issued_at,expires_at)
+      SELECT ?,request_id,review_id,token_hash,packet,packet_digest,issued_at+1,expires_at FROM proof_links WHERE id=?`).bind(linkId, request.linkId).run()
+    request.packet.url = request.packet.url.replace(request.linkId, linkId)
+    request.linkId = linkId
+  }
+  const page = f.page(asked)
+  const { calledOff, prompts } = await page('view')
+  assert.deepEqual([!!calledOff, prompts], [true, undefined])
+  assert.equal((await page('answer', f.yes)).status, 410)
+  await f.later(3 * DAY)
+  for (const intent of ['initial', 'follow_up']) assert.ok((await f.send(asked, 'late-' + intent, intent)).status >= 400)
+  assert.equal((await f.call('proof.request.packet', { requestId: asked.requestId, linkId: asked.linkId })).status, 409)
+  assert.equal(f.mail.length, 2)
+  // Cancelling it again closes the link itself, so that an earlier version does not open it either.
+  assert.equal((await f.call('proof.request.cancel', { requestId: asked.requestId })).outcome, 'already_cancelled')
+  assert.equal(await db.prepare('SELECT count(*) AS n FROM proof_links WHERE request_id=? AND revoked_at IS NULL').bind(asked.requestId).first('n'), 0)
+
+  // An answer the earlier version took counts, and its customer can take everything back on that page.
+  await db.prepare(`INSERT INTO proof_answers (id,request_id,link_id,review_id,fingerprint,outcome,evidence,original,created_at)
+    SELECT ?,request_id,id,NULL,'x','returned',?,NULL,? FROM proof_links WHERE id=?`).bind(crypto.randomUUID(), JSON.stringify({ participant: 'Dana Okafor', actor: { method: 'scoped_link_self_attestation', name: 'Dana Okafor' },
+    choices: [], recordingTerms: 'Private until you choose a use.', originalText: 'It works.', cameraOperator: '', comment: '' }), Date.now() + 3 * DAY, answered.linkId).run()
+  const theirs = f.page(answered)
+  assert.equal((await f.call('proof.request.status', { requestId: answered.requestId })).state, 'returned')
+  assert.equal((await theirs('view')).response.originalText, 'It works.')
+  assert.equal((await f.call('proof.request.reissue', { requestId: answered.requestId, linkId: answered.linkId })).status, 200)
+})
+
+test('a request with a yes by mail is not cancelled, and a cancelled one takes no yes', async t => {
+  const f = await studio(t), [asked, gone] = [await f.prepare('dana'), await f.prepare('omar')]
+  const attach = ({ requestId }) => f.call('proof.source.attach', { requestId, key: 'mail', kind: 'business_evidence', text: 'The vans leave on time now.', speaker: 'Dana Okafor',
+    sourceRef: 'Mail 41', custodian: 'Owner', capturedAt: '2026-12-09T09:00:00.000Z', identityEvidence: 'Sent from the address on the order' })
+  const record = ({ requestId }, { sourceId }, outcome = 'granted') => f.call('rights.record_evidence', { requestId, subject: { kind: 'source', id: sourceId }, key: 'letter-' + outcome, expectedVersion: 0, outcome,
+    authority: { holder: 'Dana Okafor', capacity: 'Wrote it', evidence: 'Synthetic mail' }, language: 'On your website, yes.', scope })
+  for (const request of [asked, gone]) assert.equal((await f.send(request)).state, 'sent')
+  assert.equal((await record(asked, await attach(asked))).confirmed, true)
+  const refused = await f.call('proof.request.cancel', { requestId: asked.requestId })
+  assert.equal(refused.status, 409)
+  assert.match(refused.error, /A yes by mail.+not cancelled.+can end that yes on their private page/)
+  // That page still takes the no which ends it.
+  assert.equal((await f.page(asked)('answer', { outcome: 'declined', recordingAccepted: false, choices: [] })).status, 200)
+  assert.equal((await f.call('proof.request.status', { requestId: asked.requestId })).state, 'declined')
+
+  const words = await attach(gone)
+  assert.equal((await f.call('proof.request.cancel', { requestId: gone.requestId })).outcome, 'cancelled')
+  const late = await record(gone, words)
+  assert.equal(late.status, 409)
+  assert.match(late.error, /was cancelled.+Nothing was recorded\. Prepare a new request/)
+  // A no is written down all the same.
+  assert.equal((await record(gone, words, 'declined')).status, 200)
 })
 
 test('a restore does not open a cancelled request again, and an erasure takes the note of it along', async t => {

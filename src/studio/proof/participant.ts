@@ -1,7 +1,7 @@
 import type { PageLetters } from "../letters/page.ts"
 import { allowedUses } from "./allowed-uses.ts"
 import { answerView, getAnswer, requestWithdrawal, submitAnswer, withdrawalList } from "./answers.ts"
-import { linkCancelled, tooLate } from "./cancellation.ts"
+import { linkCancelled, tooLate, whenCancelled } from "./cancellation.ts"
 import {
   digest, id, invalid, linkOpen, missing, now, ProofError, secureOrigin, unpack,
   type Db, type LinkRow, type RequestRow, type ReviewRow,
@@ -61,10 +61,12 @@ async function authorize(db: Db, request: Request, linkId: string) {
   const authorization = request.headers.get("Authorization")
   const token = /^Bearer ([a-f0-9]{64})$/.exec(authorization ?? "")?.[1]
   if (!token) return missing()
-  const link = await db.prepare(`SELECT l.* FROM proof_links l
+  const found = await db.prepare(`SELECT l.*, ${whenCancelled("l.request_id")} AS cancelled_at FROM proof_links l
     WHERE l.id = ? AND l.token_hash = ? AND (${linkOpen} OR ${linkCancelled})`)
-    .bind(linkId, await digest(token)).first<LinkRow>()
-  if (!link) return missing()
+    .bind(linkId, await digest(token)).first<LinkRow & { cancelled_at: number | null }>()
+  if (!found) return missing()
+  // An earlier version of Muslin does not know a cancellation and can have made this link after it.
+  const { cancelled_at, ...row } = found, link: LinkRow = { ...row, revoked_at: row.revoked_at ?? cancelled_at }
   const owner = await db.prepare("SELECT * FROM proof_requests WHERE id = ?").bind(link.request_id).first<RequestRow>()
   if (!owner) return missing()
   const review = link.review_id
