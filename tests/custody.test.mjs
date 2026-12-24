@@ -539,7 +539,10 @@ test('a cancelled request stays cancelled in an older backup, and an answer alre
  assert.deepEqual([status.state,status.cancellation.cancelledAt,status.cancellation.mail],['cancelled',cancelledAt,'sent'])
  assert.ok(status.links.every(link=>link.revoked_at!==null))
  await assert.rejects(restored.operate('proof.request.reissue',{requestId:waits.requestId,linkId:waits.linkId}),{status:409})
- assert.equal((await submit(restored,waits.packet.url,'answer',{name,outcome:'declined',choices:[],recordingAccepted:false})).status,404)
+ // The link this backup still held open takes no answer any more and says why.
+ const late=await submit(restored,waits.packet.url,'answer',{name,outcome:'declined',choices:[],recordingAccepted:false})
+ assert.deepEqual([late.status,(await late.json()).code],[410,'cancelled'])
+ assert.equal(restored.sqlite.prepare('SELECT count(*) AS n FROM proof_answers WHERE request_id=?').get(waits.requestId).n,0)
  // The answer that was there is told of no second time.
  assert.equal((await restored.operate('proof.request.status',{requestId:told.requestId})).state,'declined')
  assert.deepEqual(restored.sqlite.prepare('SELECT state FROM studio_answer_notices').all().map(row=>row.state),['sent'])
