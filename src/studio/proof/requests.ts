@@ -285,7 +285,7 @@ export async function reserveSend(db: Db, actor: string, input: Record<string, u
   if (back) return conflict(backWords(back.less))
   await refuseCancelled(db, row.id)
   return conflict("This packet cannot be sent or followed up in its current state. Read the request status."
-    + (standing ? " If the owner has just taken back their lasting yes, nothing was sent and a new call waits for them." : ""))
+    + (standing ? " If the owner has just taken back their lasting yes, nothing was sent. A new call waits for them, unless company policy or a newer lasting yes decides it." : ""))
 }
 
 // The winning reservation is not a licence to dispatch later. Read from the
