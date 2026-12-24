@@ -112,7 +112,7 @@ function render(ctx){
  else if(view==='stories'){
   const open=query.get('request')
   query.delete('request')
-  stories(data.requests,refresh,open)
+  stories(data.requests,refresh,open,data.answers.says)
   desk.append(askedBy(refresh),el('p',data.withdrawals.says))
   if(!data.requests.length)desk.append(el('p','No customer stories yet. Choose Collect a story from + to prepare a private packet.'))
  }else if(view==='briefs'){

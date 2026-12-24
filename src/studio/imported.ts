@@ -12,6 +12,7 @@ import {isHolder,recordsOf} from './proof/records.ts'
 import {recordedPermissions,writtenUses} from './proof/rights.ts'
 import {onlyLess,tookAllBack} from './proof/data.ts'
 import {ownFile} from './vouch.ts'
+import {mailOf,type Mail} from './proof/cancellation.ts'
 import {cancelled} from './proof/requests.ts'
 import {field,Refusal,type Input,type Store} from './store.ts'
 
@@ -77,18 +78,19 @@ export async function lastNo(store:Store,address:string){
  return heard.reduce<typeof heard[number]|null>((last,row)=>!last||row.at>last.at?row:last,null)?.no??null
 }
 
-type Request={requestId:string;name:string;state:string}
-/** How far a request `r` has come. */
+type Request={requestId:string;name:string;state:string;mail?:Mail}
+/** How far a request `r` has come. An answer counts before a cancellation, and that before what was sent or opened. */
 export const requestStage=`COALESCE((SELECT outcome FROM proof_answers a WHERE a.request_id=r.id AND a.review_id IS NULL ORDER BY created_at LIMIT 1),
-   CASE WHEN EXISTS(SELECT 1 FROM proof_links l WHERE l.request_id=r.id AND l.review_id IS NULL AND l.opened_at IS NOT NULL) THEN 'opened'
-    WHEN EXISTS(SELECT 1 FROM proof_transport t WHERE t.request_id=r.id AND t.state='sent') THEN 'sent' WHEN ${cancelled} THEN 'cancelled' ELSE 'prepared' END)`
+   CASE WHEN ${cancelled} THEN 'cancelled' WHEN EXISTS(SELECT 1 FROM proof_links l WHERE l.request_id=r.id AND l.review_id IS NULL AND l.opened_at IS NOT NULL) THEN 'opened'
+    WHEN EXISTS(SELECT 1 FROM proof_transport t WHERE t.request_id=r.id AND t.state='sent') THEN 'sent' ELSE 'prepared' END)`
 export async function requestsByContact(store:Store){
  const {results}=await store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,json_extract(specification,'$.participant.contact') AS contact,
-  ${requestStage} AS state
-  FROM proof_requests r WHERE owner=? ORDER BY created_at`).bind(store.actor).all<{id:string;name:string;contact:string;state:string}>()
+  ${requestStage} AS state,${mailOf} AS mail
+  FROM proof_requests r WHERE owner=? ORDER BY created_at`).bind(store.actor).all<{id:string;name:string;contact:string;state:string;mail:Mail}>()
  const found=new Map<string,Request[]>()
- for(const {id,name,contact,state} of results)for(const key of contactKeys(contact))
-  found.set(key,[...found.get(key)??[],{requestId:id,name,state}])
+ // A cancelled request says whether its mail had left: then the person knows of it, and asking again is a second mail.
+ for(const {id,name,contact,state,mail} of results)for(const key of contactKeys(contact))
+  found.set(key,[...found.get(key)??[],{requestId:id,name,state,...(state==='cancelled'&&mail!=='not_sent'&&{mail})}])
  return (contact:string)=>{
   const theirs=contactKeys(contact).flatMap(key=>found.get(key)??[])
   return theirs.filter(({requestId},at)=>theirs.findIndex(other=>other.requestId===requestId)===at)

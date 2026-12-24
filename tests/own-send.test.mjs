@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { pages } from './studio-page.mjs'
-import { fixture, origin } from './studio-worker.mjs'
+import { fixture, origin, tellsOfAnswer } from './studio-worker.mjs'
 
 // Run after pnpm run build. The owner sends a request from the studio's own page. Only the mail provider is faked.
 const DAY = 86_400_000, FROM = 'stories@example.test'
@@ -15,6 +15,7 @@ async function studio(t, bindings = MAIL) {
     bindings, now: () => Date.now() + ahead, clock: () => new Response(String(ahead)),
     async fetch(call) {
       const message = await call.json()
+      if (tellsOfAnswer(message)) return Response.json({ id: 'answer' })
       if (provider.relay) return provider.relay(call.url, message)
       if (provider.status === 200 || provider.status >= 500) mail.push(message)
       return provider.status === 200 ? Response.json({ id: 'message-' + mail.length }) : new Response('{}', { status: provider.status })
@@ -77,9 +78,10 @@ test('the owner gives the company a name, reads the mail and sends it once from 
   assert.equal(f.mail.length, 1)
   assert.deepEqual([f.mail[0].to, f.mail[0].from], [['dana@customer.example'], FROM])
   assert.ok(f.mail[0].text.includes(asked.packet.url))
-  // Nothing invites a second press, and what left cannot be cancelled.
+  // Nothing invites a second press. What cancelling still does is said beside its button.
   await dialog.getByText('A reminder can go 3 days after it').waitFor()
-  assert.equal(await dialog.getByRole('button', { name: /^(Send|Cancel)/ }).count(), 0)
+  assert.equal(await dialog.getByRole('button', { name: /^Send/ }).count(), 0)
+  assert.match(await dialog.locator('.cancel').innerText(), /You cannot take back the mail\..+Cancel this request/s)
 
   const customer = await open(asked.packet.url, { viewport: { width: 390, height: 844 } })
   assert.match(await customer.locator('body').innerText(), /Brightline HVAC sent you this private link/)

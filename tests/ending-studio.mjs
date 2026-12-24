@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { chromium } from '@playwright/test'
-import { fixture, origin } from './studio-worker.mjs'
+import { fixture, origin, tellsOfAnswer } from './studio-worker.mjs'
 
 // The emitted Worker with customers whose uses have a last day, on a clock the journey moves. Only the mail provider is faked.
 export const DAY = 86_400_000, MAIL = { MAIL_PROVIDER: 'resend', MAIL_FROM: 'stories@example.test', MAIL_API_KEY: 'synthetic' }
@@ -28,6 +28,7 @@ export async function studio(t, bindings = MAIL) {
     },
     async fetch(call) {
       const message = await call.json()
+      if (tellsOfAnswer(message)) return Response.json({ id: 'answer' })
       await provider.before?.()
       if (provider.status === 200 || provider.status >= 500) mail.push(message)
       return provider.status === 200 ? Response.json({ id: 'message-' + mail.length }) : new Response('{}', { status: provider.status })

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import test from 'node:test'
 import { chromium } from '@playwright/test'
-import { fixture, origin } from './studio-worker.mjs'
+import { fixture, origin, tellsOfAnswer } from './studio-worker.mjs'
 
 // Run after pnpm run build. Customers withdraw on their own page of the emitted Worker. Only the mail provider is faked.
 const OWNER = 'owner@example.test', NOTICE = '0037_withdrawal_notices.sql'
@@ -17,6 +17,7 @@ async function studio(t, { migrated = true, bindings = MAIL } = {}) {
     async fetch(call) {
       assert.equal(call.url, 'https://api.resend.com/emails')
       const message = await call.json()
+      if (tellsOfAnswer(message)) return Response.json({ id: 'answer' })
       if (provider.status === 200 || provider.status >= 500) mail.push(message)
       return provider.status === 200 ? Response.json({ id: 'message-' + mail.length }) : new Response('{}', { status: provider.status })
     },
@@ -449,7 +450,7 @@ test('the status of any request names the newest answers to all of them', async 
   const f = await studio(t)
   const nadia = await f.customer('nadia'), omar = await f.customer('omar', { name: 'Omar Example', text: 'It held through the winter.' })
   const { latestAnswers } = await f.tool('proof.request.status', { requestId: nadia.requestId })
-  assert.deepEqual(latestAnswers.map(({ at, ...answer }) => [answer, new Date(at).toISOString() === at]), [
+  assert.deepEqual(latestAnswers.map(({ at, ownerMail, ...answer }) => [answer, new Date(at).toISOString() === at && ownerMail.state === 'sent']), [
     [{ requestId: omar.requestId, participant: 'Omar Example', outcome: 'returned' }, true],
     [{ requestId: nadia.requestId, participant: 'Nadia Example', outcome: 'returned' }, true],
   ])

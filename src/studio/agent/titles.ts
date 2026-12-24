@@ -31,7 +31,7 @@ export const titles: Record<string, string> = {
   'placement.remove': 'Close a link or ask for a copy’s removal',
   'project.edit': 'Change a version or film',
   'proof.erase': 'Erase a person’s or an original’s records',
-  'proof.request.cancel': 'Cancel a request that was not sent',
+  'proof.request.cancel': 'Cancel a request nobody answered',
   'proof.request.prepare':'Prepare a request to a customer',
   'proof.request.reconcile': 'Check whether an email went out',
   'proof.request.status': 'Follow requests to customers',

@@ -1,6 +1,7 @@
 import type { PageLetters } from "../letters/page.ts"
 import { allowedUses } from "./allowed-uses.ts"
 import { answerView, getAnswer, requestWithdrawal, submitAnswer, withdrawalList } from "./answers.ts"
+import { linkCancelled, tooLate } from "./cancellation.ts"
 import {
   digest, id, invalid, linkOpen, missing, now, ProofError, secureOrigin, unpack,
   type Db, type LinkRow, type RequestRow, type ReviewRow,
@@ -55,12 +56,13 @@ function decode(value: string): unknown {
   }
 }
 
+/** The link of a cancelled request opens as well, with `revoked_at` set. It serves only `calledOff`. */
 async function authorize(db: Db, request: Request, linkId: string) {
   const authorization = request.headers.get("Authorization")
   const token = /^Bearer ([a-f0-9]{64})$/.exec(authorization ?? "")?.[1]
   if (!token) return missing()
   const link = await db.prepare(`SELECT l.* FROM proof_links l
-    WHERE l.id = ? AND l.token_hash = ? AND ${linkOpen}`)
+    WHERE l.id = ? AND l.token_hash = ? AND (${linkOpen} OR ${linkCancelled})`)
     .bind(linkId, await digest(token)).first<LinkRow>()
   if (!link) return missing()
   const owner = await db.prepare("SELECT * FROM proof_requests WHERE id = ?").bind(link.request_id).first<RequestRow>()
@@ -126,6 +128,14 @@ async function view(db: Db, link: LinkRow, owner: RequestRow, review: ReviewRow 
   }
 }
 
+/** All that the page of a cancelled request still says: who asked, that it is over, and how to end all mail. No question, no terms. */
+async function calledOff(link: LinkRow, owner: RequestRow, studio: Studio, company?: string) {
+  return {
+    calledOff: new Date(link.revoked_at!).toISOString(), requester: company ?? unpack<Packet>(link.packet).requester,
+    letters: await studio.letters?.said(unpack<Specification>(owner.specification).participant.contact),
+  }
+}
+
 async function getOriginal(db: Db, binding: D1Database, link: LinkRow) {
   const answer = await getAnswer(db, link.request_id, null)
   if (!answer?.original) return missing()
@@ -163,6 +173,8 @@ export async function participant(request: Request, db: D1Database, origin: stri
     }
     const session = db.withSession("first-primary")
     const { link, owner, review } = await authorize(session, request, linkId)
+    if (link.revoked_at !== null && endpoint !== "stop") return endpoint === "view" ? response(await calledOff(link, owner, studio, await company()))
+      : endpoint === "answer" ? tooLate() : missing()
     // Past the time to answer the link is for the receipt and a withdrawal, never the recorded media.
     if ((endpoint === "original" || endpoint === "excerpt") && !answering(link)) return missing()
     if (endpoint === "original") {
@@ -173,7 +185,7 @@ export async function participant(request: Request, db: D1Database, origin: stri
     if (endpoint === "excerpt") {
       if (!isClipReview) return missing()
       const { media, bytes } = await readReviewClip(session, review)
-      await authorize(db.withSession("first-primary"), request, linkId)
+      if ((await authorize(db.withSession("first-primary"), request, linkId)).link.revoked_at !== null) return missing()
       return new Response(bytes, { headers: {
         ...headers,
         "Content-Type": media.type,

@@ -29,6 +29,9 @@ before(async () => {
   bindProofMedia(db, originals)
   const migration = await readFile(new URL("../migrations/core/0022_proof.sql", import.meta.url), "utf8")
   await db.batch(migration.trim().split(/\n(?=CREATE )/).map(sql => db.prepare(sql.trim())))
+  // A cancelled request keeps its record among the studio's own.
+  const studio = await readFile(new URL("../migrations/core/0021_studio.sql", import.meta.url), "utf8")
+  await db.prepare(/CREATE TABLE studio_records \([^;]+;/.exec(studio)[0]).run()
 })
 
 after(async () => { await runtime?.dispose() })
@@ -144,7 +147,7 @@ test("dispatch checks the exact reserved packet after revocation and expiry", as
   }
 })
 
-test("a request that never left can be cancelled, and nothing else can", async () => {
+test("a request can be cancelled until it is answered, and says whether its mail left", async () => {
   const state = async requestId => (await operate("proof.request.status", { requestId })).state
   const cancel = requestId => operate("proof.request.cancel", { requestId })
   const send = ({ requestId, linkId }, key) => operate("proof.request.send", { requestId, linkId, key, intent: "initial", transport: "synthetic-transport" })
@@ -154,23 +157,37 @@ test("a request that never left can be cancelled, and nothing else can", async (
   await assert.rejects(operate("proof.request.cancel", { requestId: wrong.requestId }, "Unrelated operator"), { status: 404 })
   // One that failed for sure never arrived either.
   await receipt(wrong.requestId, (await send(wrong, "failed")).attemptId, "not_sent")
-  assert.deepEqual(await cancel(wrong.requestId), { requestId: wrong.requestId, state: "cancelled" })
-  assert.deepEqual([await state(wrong.requestId), (await cancel(wrong.requestId)).state], ["cancelled", "cancelled"])
-  await assert.rejects(send(wrong, "after"), { status: 409 })
+  const first = await cancel(wrong.requestId)
+  assert.deepEqual([first.requestId, first.outcome, first.state, first.mail, first.opened], [wrong.requestId, "cancelled", "cancelled", "not_sent", false])
+  assert.match(first.means, /^No mail left\./)
+  // Again says the same, with the time of the first.
+  const { outcome, ...same } = await cancel(wrong.requestId), { outcome: _outcome, ...before } = first
+  assert.deepEqual([outcome, same, await state(wrong.requestId)], ["already_cancelled", before, "cancelled"])
+  for (const again of [() => send(wrong, "after"), () => operate("proof.request.reissue", wrong), () => operate("proof.request.packet", wrong)])
+    await assert.rejects(again(), { status: 409, message: /was cancelled/ })
+  const { requestId, state: found, packet } = await operate("proof.request.prepare", specification("cancel-wrong"))
+  assert.deepEqual([requestId, found, packet], [wrong.requestId, "cancelled", undefined])
 
-  // It may have arrived until somebody knows better.
-  const unsure = await operate("proof.request.prepare", specification("cancel-unsure")), { attemptId } = await send(unsure, "first")
-  await assert.rejects(cancel(unsure.requestId), { status: 409, message: /may have been sent/ })
-  await receipt(unsure.requestId, attemptId, "uncertain")
-  await assert.rejects(cancel(unsure.requestId), { status: 409 })
+  // It may have arrived until somebody knows better, and what is learned later is told from then on.
+  const unsure = await operate("proof.request.prepare", specification("cancel-unsure")), { attemptId, packetSha256 } = await send(unsure, "first")
+  assert.equal((await cancel(unsure.requestId)).mail, "unknown")
+  assert.equal(await dispatchable(db, actor, attemptId, packetSha256), false)
   await receipt(unsure.requestId, attemptId, "sent")
-  await assert.rejects(cancel(unsure.requestId), { status: 409 })
-  assert.equal(await state(unsure.requestId), "sent")
+  const { cancellation } = await operate("proof.request.status", { requestId: unsure.requestId })
+  assert.equal(cancellation.mail, "sent")
+  assert.match(cancellation.means, /nobody can take it back/)
 
   const opened = await operate("proof.request.prepare", specification("cancel-opened"))
   await db.prepare("UPDATE proof_links SET opened_at=1 WHERE id=?").bind(opened.linkId).run()
-  await assert.rejects(cancel(opened.requestId), { status: 409, message: /opened/ })
-  assert.equal(await state(opened.requestId), "opened")
+  assert.equal((await cancel(opened.requestId)).opened, true)
+  assert.equal(await state(opened.requestId), "cancelled")
+
+  // One that an earlier version cancelled has no record of it. It still reads cancelled, and cancelling it again makes that final.
+  const old = await operate("proof.request.prepare", specification("cancel-old"))
+  await operate("proof.request.expire", old)
+  assert.equal(await state(old.requestId), "cancelled")
+  assert.equal((await cancel(old.requestId)).outcome, "cancelled")
+  await assert.rejects(operate("proof.request.reissue", old), { status: 409, message: /was cancelled/ })
 })
 
 test("a lasting yes taken back first stops the reservation and the dispatch", async () => {

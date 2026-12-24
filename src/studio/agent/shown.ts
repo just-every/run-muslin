@@ -51,7 +51,7 @@ async function answered(store: Store, requestId: string) {
 }
 
 const stopped = { withdrawals: 'withdrawn permissions', answersWithdrawn: 'withdrawals by customers', declined: 'requests declined', letters: 'uses refused by letter', dates: 'uses that end earlier',
-  closed: 'uses of customers\' pieces to close', closedLinks: 'private links to close', removals: 'placements taken down', sent: 'earlier mails to put on record', takenBack: 'lasting yeses to agents to end', noMail: 'people who want no more mail' }
+  closed: 'uses of customers\' pieces to close', closedLinks: 'private links to close', removals: 'placements taken down', sent: 'earlier mails to put on record', takenBack: 'lasting yeses to agents to end', cancelled: 'requests to customers to cancel', noMail: 'people who want no more mail' }
 /** A stop list also ends permissions and links for good, so the page says how much it would change here. */
 async function stopsAgain(store: Store, list: Input) {
   const found = await newHere(store, list)

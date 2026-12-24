@@ -235,8 +235,18 @@ ${withdrawScript}
 ${takenBackScript}
 ${lettersScript}
 
+  // The company cancelled the request before this person answered it.
+  function calledOff(data) {
+    open.hidden = true;
+    byId("title").textContent = "This question was called off";
+    byId("intro").textContent = data.requester + " took it back on " + day(data.calledOff) + ". You need not do anything. This page takes no answer any more, and you get no reminder.";
+    content.before(status);
+    content.replaceChildren(...(data.letters ? [letters(data)] : []));
+  }
+
   open.addEventListener("click", () => busy(open, async () => {
-    render(await api("view"));
+    const data = await api("view");
+    (data.calledOff ? calledOff : render)(data);
     byId("title").tabIndex = -1;
     byId("title").focus();
   }));

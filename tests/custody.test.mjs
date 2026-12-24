@@ -512,6 +512,47 @@ test('everything a customer took back stays closed when an older backup returns,
  for(const id of [whole.cutId,cut.id])await assert.rejects(current(restored.store,id),{status:410})
 })
 
+test('a cancelled request stays cancelled in an older backup, and an answer already there stands',async t=>{
+ const f=await fixture(t),secret=crypto.randomUUID()
+ const waits=await prepare(f,'waits'),told=await prepare(f,'told')
+ assert.equal((await submit(f,told.packet.url,'answer',{name,outcome:'declined',choices:[],recordingAccepted:false})).status,200)
+ const file=join(await mkdtemp(join(tmpdir(),'muslin-cancelled-')),'backup.sqlite')
+ t.after(()=>rm(dirname(file),{recursive:true}))
+ f.sqlite.prepare('VACUUM INTO ?').run(file)
+ // After the backup its link was replaced, a mail left with the new one and the request was cancelled.
+ const next=await f.operate('proof.request.reissue',{requestId:waits.requestId,linkId:waits.linkId})
+ const {attemptId}=await f.operate('proof.request.send',{requestId:waits.requestId,linkId:next.linkId,key:'first',intent:'initial',transport:'synthetic'})
+ await f.operate('proof.request.receipt',{requestId:waits.requestId,attemptId,key:'sent',reference:'message-1',observation:'sent',actualSender:'studio@example.test',evidence:'accepted'})
+ const {cancelledAt}=await f.operate('proof.request.cancel',{requestId:waits.requestId})
+ f.sqlite.prepare("INSERT INTO studio_answer_notices SELECT id,'sent',1,created_at,NULL FROM proof_answers").run()
+ const {stops}=await transfer(f.store,'archive.export',{stops:true})
+
+ const restored=fixtureOn(new DatabaseSync(file,{enableForeignKeyConstraints:true}))
+ t.after(()=>restored.sqlite.close())
+ const put=stops=>transfer(restored.store,'archive.restore',{stops},secret)
+ // Lists saved by earlier versions name neither, and the approval page counts what this one does.
+ const {cancelled:_cancelled,answerMail:_answerMail,...earlier}=stops
+ assert.equal((await put(earlier)).added.cancelled,0)
+ assert.match((await approvalSummary(restored.store,'archive.restore',{stops},{kind:'archive',id:'stops'})).items.join(),/requests to customers to cancel 1/)
+ assert.equal((await put(stops)).added.cancelled,1)
+ const status=await restored.operate('proof.request.status',{requestId:waits.requestId})
+ assert.deepEqual([status.state,status.cancellation.cancelledAt,status.cancellation.mail],['cancelled',cancelledAt,'sent'])
+ assert.ok(status.links.every(link=>link.revoked_at!==null))
+ await assert.rejects(restored.operate('proof.request.reissue',{requestId:waits.requestId,linkId:waits.linkId}),{status:409})
+ assert.equal((await submit(restored,waits.packet.url,'answer',{name,outcome:'declined',choices:[],recordingAccepted:false})).status,404)
+ // The answer that was there is told of no second time.
+ assert.equal((await restored.operate('proof.request.status',{requestId:told.requestId})).state,'declined')
+ assert.deepEqual(restored.sqlite.prepare('SELECT state FROM studio_answer_notices').all().map(row=>row.state),['sent'])
+ const again=await put(stops)
+ assert.deepEqual([again.notHere.cancelled,Object.values(again.added).some(Boolean)],[0,false])
+ // A list that somebody made elsewhere does not cancel what was answered here.
+ const wrong={...stops,cancelled:[{id:'cancelled_'+told.requestId,requestId:told.requestId,at:Date.now()}]}
+ assert.equal((await put(wrong)).added.cancelled,0)
+ // An erasure takes the note along.
+ assert.equal((await restored.studio('proof.erase',{requestId:waits.requestId})).erased,true)
+ assert.equal(restored.sqlite.prepare("SELECT count(*) AS n FROM studio_records WHERE kind='cancellation'").get().n,0)
+})
+
 test('a no by letter holds for its source after an older backup, until a newer letter allows the use again',async t=>{
  const f=await fixture(t),person=await contribute(f,'writes',wav(16))
  // This one answered, and nothing was attached yet when the backup was made.

@@ -121,7 +121,9 @@ test('a later backup joins an older one only when nobody took anything back and 
   for (const key of ['withdraws', 'refuses', 'shortens', 'quiet']) people[key] = await answer(await ask(key))
   for (const key of ['returns', 'agrees']) people[key] = await quoted(await answer(await ask(key)))
   const waiting = await review(people.returns, 'first')
-  for (const key of ['declines', 'closes', 'renews', 'asked']) people[key] = await ask(key)
+  for (const key of ['declines', 'closes', 'renews', 'asked', 'called-off', 'closed-before']) people[key] = await ask(key)
+  // Its link is closed in both backups. Only the cancellation comes after the first.
+  await f.native('proof.request.expire', { requestId: people['closed-before'].requestId, linkId: people['closed-before'].linkId })
   for (const key of ['ends', 'answers', 'confirms']) people[key] = await mailed(await ask(key))
   for (const key of ['ends', 'answers', 'confirms']) people[key].record = await letter(people[key], 0)
   const ended = await picture(40), removed = await picture(70)
@@ -140,6 +142,7 @@ test('a later backup joins an older one only when nobody took anything back and 
   await wall('latecomer', 2, 'allowed')
   const closed = await ask('brief'), taken = await answer(await ask('changed')), shown = await picture(100)
   await f.native('proof.request.expire', { requestId: closed.requestId, linkId: closed.linkId })
+  await f.tool('proof.request.cancel', { requestId: (await ask('passing')).requestId })
   await taken.post('withdraw', { key: 'all', choice: 'private_intake', type: 'withdraw' })
   await (await ask('stranger')).post('answer', { outcome: 'declined', recordingAccepted: false, choices: [] })
   await shown.withdraw(shown.grant.id)
@@ -152,8 +155,8 @@ test('a later backup joins an older one only when nobody took anything back and 
   const restores = wholeRestores({ import: async ({ path, journal }) => importArchive(await createPortability({ db, policy }), path, [], journal) })
   assert.equal((await restores.import({ path: first, journal: latest })).laterArchive, true)
   const count = async (from, table) => (await from.prepare('SELECT count(*) AS n FROM ' + table).first()).n
-  assert.equal(await count(db, 'proof_requests'), 13)
-  assert.equal(await count(f.storage(), 'proof_requests'), 17)
+  assert.equal(await count(db, 'proof_requests'), 15)
+  assert.equal(await count(f.storage(), 'proof_requests'), 20)
 
   const noMail = async at => {
     const { result } = await f.rpc(f.token, 'tools/call', { name: 'muslin.stops.take', arguments: { stops: [{ email: 'unknown@customer.example', at, said_to: 'The shop' }], idempotency_key: 'no-mail-' + at } })
@@ -176,6 +179,8 @@ test('a later backup joins an older one only when nobody took anything back and 
     'a removed page': () => f.tool('placement.remove', { placementId: removed.page.id }),
     'a closed link': () => f.native('proof.request.expire', { requestId: people.closes.requestId, linkId: people.closes.linkId }),
     'a replaced link': () => f.native('proof.request.reissue', { requestId: people.renews.requestId, linkId: people.renews.linkId }),
+    'a cancelled request': () => f.tool('proof.request.cancel', { requestId: people['called-off'].requestId }),
+    'a cancelled request whose link was closed before': () => f.tool('proof.request.cancel', { requestId: people['closed-before'].requestId }),
     'an import that turned to no': () => wall('imported', 3, 'allowed', 'withdrawn'),
     'a lasting yes taken back from agents': () => takeBack('first'),
     'a wish for no more mail on the page': () => people.agrees.post('stop', {}),

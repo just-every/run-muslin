@@ -1,6 +1,6 @@
 # Private contributions and evidence
 
-This module covers PROOF-001 through PROOF-004. Apply `migrations/core/0022_proof.sql` to the core D1 binding. Before dispatch, register the deployment's private uploads binding with `bindProofMedia(db, bucket)` from `index.ts`. Pass the same D1 binding object to both entry points. The studio uses D1 for records and private recording chunks. The tests also exercise the storage interface against R2.
+This module covers PROOF-001 through PROOF-004. Apply `migrations/core/0022_proof.sql` to the core D1 binding, beside `studio_records` from `0021_studio.sql`, which keeps the cancelled requests. Before dispatch, register the deployment's private uploads binding with `bindProofMedia(db, bucket)` from `index.ts`. Pass the same D1 binding object to both entry points. The studio uses D1 for records and private recording chunks. The tests also exercise the storage interface against R2.
 
 ## Worker entry points
 
@@ -14,7 +14,7 @@ A packet URL ends in `/contribute/<linkId>#<capability>`. The page asks the part
 
 | Route under `/contribute/<linkId>` | Schema |
 | --- | --- |
-| `GET /view` | Participant and requester names, relevant prompts or review revision, offered terms, scoped response and scoped withdrawal receipts. |
+| `GET /view` | Participant and requester names, relevant prompts or review revision, offered terms, scoped response and scoped withdrawal receipts. For a cancelled request only `calledOff`, the requester's name and the wish for no more mail, until the link would have expired. `POST /answer` then answers 410 with the code `cancelled`. |
 | `POST /answer` | JSON or a multipart `payload` JSON field with one optional `original` file for a contribution. Provide `name`, `outcome`, a list of accepted term `choices` and optional `comment`. A contribution outcome is `returned` or `declined`. For `returned`, provide `recordingAccepted: true` and `text`, an original, or both. Optional video `cameraOperator` identifies another person who filmed it. Optional `durationMs` is supplied timing where the container gives no duration. A review outcome is `confirmed`, `declined` or `changes_requested`. The last requires a comment. Review choices apply to its exact revision. |
 | `POST /withdraw` | JSON with `key`, `name`, `choice`, `type: "withdraw" \| "narrow"` and `note` when narrowing. Choose an accepted option ID or `private_intake` for a returned contribution. Returns a withdrawal request receipt. After ten changes to one permission a further change is refused. A withdrawal never is. |
 | `GET /original` | Streams the link holder's own submitted original through their contribution link, until the time to answer is over. The page names that day and says so afterwards. |
@@ -37,7 +37,7 @@ An agent has `muslin.proof.request.prepare`, `send`, `cancel`, `status` and `rec
 | `proof.request.prepare` | `key, participant: {name, contact}, prompts[], filmingNotes?, recordingTerms, choices[], disclosure?, ttlSeconds?`. Returns `requestId`, the active `linkId`, `expiresAt`, exact `packet` and `packetSha256`. Through the agent door the packet is left out, because it holds the customer's private link. Use the same key to recover a prepared request. |
 | `proof.request.packet` | `requestId, linkId`. Reads the packet for the named recipient and its digest while the link still opens. |
 | `proof.request.status` | `requestId`. Reads prepared, cancelled, sent, observed-open, declined or returned state, and refused when the owner said no to an agent's send, link history, review responses, transport receipts and withdrawal requests. `staleOriginals` counts private objects still staged after 15 minutes. |
-| `proof.request.cancel` | `requestId`. Takes back a request that was neither sent nor opened: every link closes and its state reads `cancelled`. An attempt that is `pending` or `uncertain` may have arrived, so it refuses that too. |
+| `proof.request.cancel` | `requestId`. Calls a request off for good until its contribution is answered, whether or not it was sent or opened. Closes every link without an answer, and no new link or dispatch follows. Returns `outcome` (`cancelled`, `already_cancelled` or `already_answered`), `state`, and for a cancelled request `cancelledAt`, `mail` (`sent`, `unknown` or `not_sent`), `opened` and `means`. The record is one row of `studio_records`, and the status returns it as `cancellation`. |
 | `proof.request.expire` | `requestId, linkId`. Revokes the link immediately, also for withdrawal. For an answered request reissue it instead. |
 | `proof.request.reissue` | `requestId, linkId, ttlSeconds?`. Replaces the link while retaining the original contribution or review and its answers. |
 | `proof.request.send` | `requestId, linkId, key, transport, intent: "initial" \| "follow_up"`. Reserves dispatch and returns a disposition, attempt and packet digest. `send` includes the exact packet and `transportIdempotencyKey`. `recheck` identifies the existing attempt and receipt history. |

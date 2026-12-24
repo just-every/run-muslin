@@ -1,5 +1,6 @@
 import type { StandingGuard } from "../../modules/agent-door/index.ts"
 import { withdrawalView, type WithdrawalRow } from "./answers.ts"
+import { cancellation, isCancelled, refuseCancelled } from "./cancellation.ts"
 import { readReviewClip } from "./clip-media.ts"
 import {
   backWords, conflict, digest, id, integer, invalid, json, key, linkOpen, missing, now, onlyLess, owned, plainName, rows, sqlNow, text, tookAllBack, unpack,
@@ -53,7 +54,7 @@ export async function issueLink(db: Db, row: RequestRow, origin: string, ttl: nu
   const tokenHash = await digest(secret)
   return db.prepare(`INSERT INTO proof_links
     (id, request_id, review_id, token_hash, packet, packet_digest, issued_at, expires_at)
-    SELECT ?, id, ?, ?, ?, ?, ?, ? FROM proof_requests WHERE id = ?
+    SELECT ?, id, ?, ?, ?, ?, ?, ? FROM proof_requests WHERE id = ? AND NOT ${isCancelled("proof_requests.id")}
       AND (? IS NULL OR EXISTS (SELECT 1 FROM proof_reviews WHERE id = ? AND request_id = proof_requests.id))
     ON CONFLICT DO NOTHING`)
     .bind(linkId, review?.id ?? null, tokenHash, serialized, hash, issued, expires, row.id, review?.id ?? null, review?.id ?? null)
@@ -101,6 +102,8 @@ export async function prepareRequest(db: Db, actor: string, input: Record<string
   return {
     requestId: saved.id,
     ...activePacket(active),
+    // The same key finds the request that was called off, and does not open it again.
+    ...(!active && await cancellation(db, saved.id) && { state: "cancelled" }),
   }
 }
 
@@ -134,9 +137,13 @@ export async function manageLink(db: Db, actor: string, action: string, input: R
   }
   const review = await availableReview(db, old)
   if (action === "packet") {
-    if (!await db.prepare(`SELECT 1 FROM proof_links l WHERE l.id = ? AND ${linkOpen}`).bind(old.id).first()) return conflict("Issue a current link before preparing a packet.")
+    if (!await db.prepare(`SELECT 1 FROM proof_links l WHERE l.id = ? AND ${linkOpen}`).bind(old.id).first()) {
+      await refuseCancelled(db, row.id)
+      return conflict("Issue a current link before preparing a packet.")
+    }
     return { requestId: row.id, ...packetView(old) }
   }
+  await refuseCancelled(db, row.id)
   const link = await issueLink(db, row, origin, lifetime(input.ttlSeconds), review, requester)
   // Only replace the specified link. A concurrent reissue of it must keep the winner.
   await db.batch([
@@ -144,27 +151,18 @@ export async function manageLink(db: Db, actor: string, action: string, input: R
     link,
   ])
   const active = await currentLink(db, row.id, old.review_id)
-  if (!active) return conflict("The link was revoked. Reissue it to obtain a current link.")
+  if (!active) {
+    await refuseCancelled(db, row.id)
+    return conflict("The link was revoked. Reissue it to obtain a current link.")
+  }
   return { requestId: row.id, ...activePacket(active) }
 }
 
-/** Holds for a request that never left and whose links were all closed, so nothing can leave any more. */
-export const cancelled = `(EXISTS(SELECT 1 FROM proof_links l WHERE l.request_id=r.id AND l.review_id IS NULL)
+/** Holds for a request somebody cancelled, and for one that never left and whose links were all closed, as an earlier version cancelled it. */
+export const cancelled = `(${isCancelled("r.id")} OR EXISTS(SELECT 1 FROM proof_links l WHERE l.request_id=r.id AND l.review_id IS NULL)
   AND NOT EXISTS(SELECT 1 FROM proof_links l WHERE l.request_id=r.id AND l.review_id IS NULL AND (l.revoked_at IS NULL OR l.opened_at IS NOT NULL))
   AND NOT EXISTS(SELECT 1 FROM proof_transport t WHERE t.request_id=r.id AND t.state<>'not_sent')
   AND NOT EXISTS(SELECT 1 FROM proof_answers a WHERE a.request_id=r.id))`
-
-/** Takes back a request nobody has received. One statement, so a send that starts at the same moment either wins or finds no link. */
-export async function cancelRequest(db: Db, actor: string, input: Record<string, unknown>) {
-  const row = await owned(db, actor, input.requestId)
-  await db.prepare(`UPDATE proof_links SET revoked_at=COALESCE(revoked_at,?1) WHERE request_id=?2
-    AND NOT EXISTS(SELECT 1 FROM proof_links l WHERE l.request_id=?2 AND l.opened_at IS NOT NULL)
-    AND NOT EXISTS(SELECT 1 FROM proof_transport t WHERE t.request_id=?2 AND t.state<>'not_sent')
-    AND NOT EXISTS(SELECT 1 FROM proof_answers a WHERE a.request_id=?2)`).bind(now(), row.id).run()
-  if (!await db.prepare(`SELECT 1 FROM proof_requests r WHERE r.id=? AND ${cancelled}`).bind(row.id).first())
-    return conflict("This request was sent, may have been sent, or was already opened, so it cannot be cancelled. The customer can still answer it or say no. Read the request status.")
-  return { requestId: row.id, state: "cancelled" }
-}
 
 interface TransportRow {
   id: string
@@ -209,12 +207,12 @@ async function attemptReceipt(db: Db, attempt: TransportRow) {
 /** The ten newest answers to any request of this operator, so nobody has to ask for each request to find a new one.
  *  `named` adds who answered, for a reader who may also read the answers. */
 export async function latestAnswers(db: Db, actor: string, named: boolean) {
-  const found = await rows<{ requestId: string; participant: string; reviewId: string | null; outcome: string; at: number }>(db,
-    `SELECT r.id AS requestId, json_extract(r.specification, '$.participant.name') AS participant, a.review_id AS reviewId, a.outcome, a.created_at AS at
+  const found = await rows<{ receiptId: string; requestId: string; participant: string; reviewId: string | null; outcome: string; at: number }>(db,
+    `SELECT a.id AS receiptId, r.id AS requestId, json_extract(r.specification, '$.participant.name') AS participant, a.review_id AS reviewId, a.outcome, a.created_at AS at
     FROM proof_answers a JOIN proof_requests r ON r.id = a.request_id
     WHERE r.owner = ? ORDER BY a.created_at DESC, a.rowid DESC LIMIT 10`, actor)
-  return found.map(({ requestId, participant, reviewId, outcome, at }) => ({
-    requestId, ...(named && { participant }), ...(reviewId && { reviewId }), outcome, at: new Date(at).toISOString(),
+  return found.map(({ receiptId, requestId, participant, reviewId, outcome, at }) => ({
+    receiptId, requestId, ...(named && { participant }), ...(reviewId && { reviewId }), outcome, at: new Date(at).toISOString(),
   }))
 }
 
@@ -243,11 +241,11 @@ export async function requestStatus(db: Db, actor: string, input: Record<string,
   const sent = transport.some(attempt => attempt.state === "sent" &&
     links.some(link => link.id === attempt.link_id && link.review_id === null))
   const opened = links.some(link => link.opened_at !== null && link.review_id === null)
-  const closed = !response && !opened && !sent
-    && !!await db.prepare(`SELECT 1 FROM proof_requests r WHERE r.id=? AND ${cancelled}`).bind(row.id).first()
+  const closed = !response && !!await db.prepare(`SELECT 1 FROM proof_requests r WHERE r.id=? AND ${cancelled}`).bind(row.id).first()
+  const calledOff = closed ? await cancellation(db, row.id) : null
   return {
     requestId: row.id, requester: row.owner, specification: unpack<Specification>(row.specification),
-    state: response?.outcome ?? (opened ? "opened" : sent ? "sent" : closed ? "cancelled" : "prepared"),
+    state: response?.outcome ?? (closed ? "cancelled" : opened ? "opened" : sent ? "sent" : "prepared"), ...(calledOff && { cancellation: calledOff }),
     links, answers, withdrawals: withdrawals.map(withdrawalView), staleOriginals: unattached?.count ?? 0,
     transport: transport.map(attempt => transportView(attempt, attempt.packet_digest, unpack<ReceiptRow[]>(attempt.observed))),
   }
@@ -292,6 +290,7 @@ export async function reserveSend(db: Db, actor: string, input: Record<string, u
   const back = await db.prepare(`SELECT ${onlyLess("r.id")} AS less FROM proof_requests r WHERE r.id = ? AND ${tookAllBack("r.id")}`)
     .bind(row.id).first<{ less: number }>()
   if (back) return conflict(backWords(back.less))
+  await refuseCancelled(db, row.id)
   return conflict("This packet cannot be sent or followed up in its current state. Read the request status."
     + (standing ? " If the owner has just taken back their lasting yes, nothing was sent and a new call waits for them." : ""))
 }
