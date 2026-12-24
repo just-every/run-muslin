@@ -28,7 +28,15 @@ export function answered({ structuredContent: { _notice, ...answer } }) {
 export async function fixture(t, extraScopes = [], initialBuild, controller) {
   const dir = await mkdtemp(join(process.env.HOME, 'muslin-'))
   let worker, db
-  t.after(async () => { await worker?.dispose(); await rm(dir, { recursive: true }) })
+  const answers = new Set()
+  /** A Worker does not close while somebody still has an answer of it to read. A test that only looked at a status never
+   *  reads the rest, and then the run waited for the garbage collector, for minutes or for good. */
+  async function close() {
+    await Promise.all([...answers].map(({ body, bodyUsed }) => !bodyUsed && body?.cancel().catch(() => {})))
+    answers.clear()
+    await worker?.dispose()
+  }
+  t.after(async () => { await close(); await rm(dir, { recursive: true }) })
   const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
   const bindings = {
     ...controller?.bindings,
@@ -49,7 +57,7 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
       contents: await readFile(new URL('./agent-write-edge.mjs', import.meta.url), 'utf8') })
     if (controller?.clock) modules.unshift({ type: 'ESModule', path: join(root, 'clock-edge.mjs'),
       contents: await readFile(new URL('./agent-clock-edge.mjs', import.meta.url), 'utf8') })
-    await worker?.dispose()
+    await close()
     worker = new Miniflare(convertV4MiniflareOptions({
       upstream: origin, cf: false, unsafeLocalExplorer: false, telemetry: { enabled: false },
       modulesRoot: root, modules,
@@ -90,11 +98,14 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
   // A journey that moves the Worker's clock passes the same time to what it signs and seeds here.
   function now() { return controller?.now?.() ?? Date.now() }
   const cookie = await sessionFor('owner-native')
-  const request = (path, { body, raw, method = body || raw ? 'POST' : 'GET', headers = {}, redirect } = {}) =>
-    worker.dispatchFetch(origin + path, {
+  const request = async (path, { body, raw, method = body || raw ? 'POST' : 'GET', headers = {}, redirect } = {}) => {
+    const answer = await worker.dispatchFetch(origin + path, {
       method, redirect, headers: { Host: new URL(origin).host, Origin: origin, 'Content-Type': 'application/json', ...headers },
       ...(raw !== undefined ? { body: raw } : body && { body: JSON.stringify(body) }),
     })
+    answers.add(answer)
+    return answer
+  }
   /** A form a browser posts as a page load. fetch keeps the Sec-Fetch headers for itself, so this one goes out by hand. */
   const navigate = async (path, fields, headers) => {
     const url = new URL(path, await worker.ready)
