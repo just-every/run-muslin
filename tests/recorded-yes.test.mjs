@@ -83,6 +83,25 @@ test('a yes given by mail carries a card for exactly what it states once a perso
   await tab.getByRole('button', { name: 'This is their yes' }).click()
   await tab.getByText('You confirmed this yes. Nothing is online yet.').waitFor()
   await tab.locator('#stories').getByText('You confirmed their yes').waitFor()
+  // A no by mail stands in the list as their answer, also to a request that was opened.
+  const other = await f.prepare('letter-no'), { sourceId: refusal } = await f.mailed(other.requestId, 'refusal', { text: 'No, thank you.' })
+  await f.customer(other, 'view')
+  await f.record(other.requestId, refusal, { outcome: 'declined', language: 'No, thank you.' })
+  assert.equal((await listed()).find(row => row.state === 'opened').writtenYes, 'no')
+  // An agent reads the same beside the state, before it sends a reminder.
+  for (const [id, answer] of [[requestId, 'confirmed'], [other.requestId, 'no']])
+    assert.equal((await f.tool('proof.request.status', { requestId: id })).writtenAnswer, answer)
+  await tab.goto(`${origin}/app?view=stories&request=${other.requestId}`)
+  await tab.locator('#stories').getByText('Said no in a mail or a call').waitFor()
+  // A yes kept without words is read and confirmed too. The studio then promises no card.
+  const picture = await f.prepare('picture'), kept = await f.mailed(picture.requestId, 'picture', { text: undefined, sourceRef: 'Mail of 9 December, with the picture' })
+  await f.record(picture.requestId, kept.sourceId)
+  await tab.goto(`${origin}/app?view=stories&request=${picture.requestId}`)
+  await tab.getByText('no card can show anything from it').waitFor()
+  await tab.getByRole('button', { name: 'This is their yes' }).click()
+  await tab.getByText('You confirmed this yes. Nothing is online yet.').waitFor()
+  assert.deepEqual(await tab.locator('dialog').getByRole('button', { name: /^(Prepare a card|Make a quote card)/ }).allInnerTexts(), [])
+  assert.equal((await f.native('proof.erase', { requestId: picture.requestId })).erased, true)
   await browser.close()
 
   const asset = await f.tool('asset.ingest', { requestId, sourceId })
@@ -236,9 +255,11 @@ test('a no in a letter about nothing else ends the yes from the page, and a late
   const f = await studio(t), { requestId, page, view, sourceId } = await shown(f, 'letter')
   const { sourceId: letter } = await f.mailed(requestId, 'letter', { text: 'Please take my words off your website.' })
   await f.record(requestId, letter, { outcome: 'declined', language: 'Please take my words off your website.', scope: { ...scope, channel: 'organic' } })
-  assert.deepEqual([await f.open(page), (await view()).allowed], [200, ['website']])
+  assert.deepEqual([await f.open(page), (await view()).allowed, (await f.tool('proof.response.read', { requestId })).stillAllowed], [200, ['website'], ['website']])
   await f.record(requestId, letter, { outcome: 'declined', language: 'Please take my words off your website.' })
   assert.deepEqual([await f.open(page), (await view()).allowed], [410, []])
+  // Stories offers no card or text for it any more, so the answer says what still stands.
+  assert.deepEqual((({ endedUses, stillAllowed }) => [endedUses, stillAllowed])(await f.tool('proof.response.read', { requestId })), ['all', []])
   // Somebody else's yes in the same letter is not theirs.
   await f.record(requestId, letter, { authority: { holder: 'Bo Example', capacity: 'Photographer', evidence: 'The same mail' } }, 'native')
   assert.equal(await f.open(page), 410)
@@ -382,6 +403,8 @@ test('a customer who declined and then said yes by mail sees that yes on their p
   await browser.close()
   assert.equal(await f.open(page), 410)
   assert.deepEqual([(await f.customer(request, 'view')).everythingEnded, (await withdraw()).status], [true, 200])
+  const { subjects: [ended] } = await f.native('rights.check', { requestId, use, subjects: [{ kind: 'source', id: sourceId }] })
+  assert.deepEqual(ended.issues, ['The participant requested withdrawal of the private intake.'])
 })
 
 test('an end date given later keeps the card up until that day and closes it then', async t => {
@@ -451,7 +474,15 @@ test('a customer says on their page how to name them, and only that name stands 
   const plain = await f.prepare('plain')
   const saved = await f.customer(plain, 'answer', { outcome: 'returned', recordingAccepted: true, choices: ['website'], text: WORDS, nameAs: '  ' })
   assert.deepEqual([Object.hasOwn(saved, 'nameAs'), saved.choices[0].scope.attribution], [false, NAME])
-  await assert.rejects(f.customer(await f.prepare('no'), 'answer', { outcome: 'declined', nameAs: 'N.' }), /answer 400/)
+  const no = await f.prepare('no')
+  await assert.rejects(f.customer(no, 'answer', { outcome: 'declined', nameAs: 'N.' }), /answer 400/)
+
+  // A no asks for nothing but the press.
+  await tab.goto(new URL((await f.native('proof.request.packet', { requestId: no.requestId, linkId: no.linkId })).packet.url).href)
+  await tab.getByRole('button', { name: 'Open private request' }).click()
+  await tab.getByRole('button', { name: 'Decline' }).click()
+  await tab.getByRole('heading', { name: 'Declined' }).waitFor({ timeout: 10_000 })
+  assert.equal((await f.tool('proof.request.status', { requestId: no.requestId })).state, 'declined')
 })
 
 test('an owner who approves the call reads the words and the yes first, and then it counts', async t => {
@@ -477,6 +508,7 @@ test('an owner who approves the call reads the words and the yes first, and then
   const { revision, summary_sha256 } = approval
   const done = await (await f.request(`/agents/api/approvals/${id}/approve`, { headers, body: { revision, summary_sha256 } })).json()
   assert.equal(done.approval.state, 'executed')
+  assert.equal(done.approval.did, 'This is written down and counts. Nothing is online yet.')
   // The one who asked is the one who may use it, and the owner reads whose words go out before they do.
   const asset = await f.native('asset.ingest', { requestId, sourceId })
   const cut = await f.native('variant.make', { assetId: asset.id, ...use, format: 'contribution' })

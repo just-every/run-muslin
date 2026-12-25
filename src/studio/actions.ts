@@ -23,6 +23,7 @@ import {mailAnswers} from './request-state.ts'
 import {importStates} from './import-consent.ts'
 import {noesHere} from './closed-uses.ts'
 import {ownFile} from './vouch.ts'
+import {overview} from './overview.ts'
 import {noteVersion,shownVersions,withVersion} from './product-version.ts'
 import {checkPiece,clearPiece,inParts,takePiece,type Waiting} from './parts.ts'
 
@@ -182,6 +183,7 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
    return (await trace(store)).find(item=>item.id===id)!
   }
   case 'placement.find':{
+   if(input.overview===true)return overview(store,input)
    if(input.copies!==undefined||input.horizon!==undefined||input.cursor!==undefined||input.limit!==undefined)return placementHorizon(store,input)
    if(input.sequenceId!==undefined){
     if(input.assetId!==undefined||input.requestId!==undefined)throw new Refusal('Find a walkthrough by sequenceId alone')

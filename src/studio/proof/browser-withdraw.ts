@@ -45,7 +45,7 @@ export const withdrawScript = String.raw`
       control.hidden = false;
       control.textContent = back() ? (everything() ? "Take everything back" : "Take back this use") : "Allow less for " + (everything() ? "everything" : "this use");
       question.textContent = back() ? "Take back everything you sent?" : "End every use until you agree again?";
-      means.textContent = (back() ? data.requester + " may then not use your words, your recording or your name any more." : "Every use ends now. " + data.requester + " then has to ask you anew for what you still allow.")
+      means.textContent = (back() ? data.requester + " may then not use your words, your pictures, your recording or your name any more." : "Every use ends now. " + data.requester + " then has to ask you anew for what you still allow.")
         + " It counts at once, and you cannot undo it here.";
       yes.textContent = back() ? "Yes, take everything back" : "Yes, end every use";
     }

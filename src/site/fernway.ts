@@ -46,7 +46,7 @@ export function recording(){
 
 export function placements(){
  const rows=[
-  ['LinkedIn post','Marketing · Posts you do not pay for','Move a whole day at once · <span>Cut 7dc02ffd</span>','Available','Shows 4.2, the current version'],
+  ['LinkedIn post','Marketing · Posts you do not pay for','Move a whole day at once · <span>Cut 7dc02ffd</span>','Link works','Shows 4.2, the current version'],
   ['Reels ad','Ad agency · Paid ads','Move a whole day at once · <span>Cut d775162a</span>','Recorded','Shows 4.1, current is 4.2'],
   ['December newsletter','Marketing · newsletter','Omar Reyes · quote card','Removal required',''],
  ]
@@ -60,7 +60,7 @@ export function placements(){
    <div class="stamp">On<br>record</div>
    <p>Invented example</p>
    <p><b>2 of 3 places show 4.2 · 1 out of date</b></p>
-   <details open><summary><span>fernway.com homepage</span><b>Available</b></summary>
+   <details open><summary><span>fernway.com homepage</span><b>Link works</b></summary>
     <div class="trace"><span>Fernway Web Desk · Your website</span>
      <strong>Bulk reschedule</strong>
      <span>Cut 77031c4e · Your website · landscape</span>

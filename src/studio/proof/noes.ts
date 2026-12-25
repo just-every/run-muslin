@@ -44,7 +44,8 @@ export async function knownOf(db: Db, requestIds: string[], noes: Noes): Promise
   return requestId => ({ words: words(requestId), page: page(requestId), closed: closed(requestId), elsewhere: elsewhere(requestId) })
 }
 
-const everythingBack = (page: PageAnswer | null) => (page?.withdrawn ?? []).filter(({ choice }) => choice === "private_intake").map(({ at }) => at)
+/** When the customer took back everything they gave for this request. */
+export const everythingBack = (page: PageAnswer | null) => (page?.withdrawn ?? []).filter(({ choice }) => choice === "private_intake").map(({ at }) => at)
 
 /** When the customer took this use back on their page. */
 export const takenBack = (page: PageAnswer | null, use: Use) => (page?.withdrawn ?? []).filter(({ choice }) => choice === "private_intake" ||

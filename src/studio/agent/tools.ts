@@ -5,6 +5,7 @@ import {
 import surface from '../../../agent-surface.json' with { type: 'json' }
 import { paused, isStudioRole } from '../access.ts'
 import { sends, type SendKind } from '../proof/sending.ts'
+import { whatItDid } from './did.ts'
 import { eventRef, type StudioEvent } from './events.ts'
 import { payloadFields, payloadSchema } from './inputs.ts'
 import { isStopCall, stopTools } from './letter-stops.ts'
@@ -145,7 +146,8 @@ export function studioTools(execute: Execute, origin = 'this installation\'s ori
           if (event) ctx.emit(event.type, resourceUri(event.resource))
         }
         if (response.picture) show?.(response.picture as Shown)
-        return { result: response.result, resources }
+        const did = whatItDid(action, response.result)
+        return { result: response.result, resources, ...(did && { did }) }
       },
     }
 

@@ -26,7 +26,7 @@ const letters:Record<string,string>={ł:'l',ø:'o',đ:'d',ß:'ss',æ:'ae',œ:'oe
 const fold=(value:string)=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[łøđßæœþð]/g,letter=>letters[letter])
 
 // What the old records say, judged today. It describes supplied evidence and never authorizes a use here.
-function permissionOf(state:ImportState,company:boolean,now:string):Permission{
+export function permissionOf(state:ImportState,company:boolean,now:string):Permission{
  const {source}=state,found=new Set<Permission>()
  for(const entry of standing(state.permissions)){
   // A yes that has run out is over, whether or not its original came along.

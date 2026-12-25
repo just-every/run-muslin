@@ -59,5 +59,6 @@ for(const event of ['click','focusin'])document.addEventListener(event,e=>{
 },true)
 export const count=n=>n+(n===1?' place':' places')
 export function status(value){
- return el('span',value,'pill '+(['ready','available','delivered','placed','permitted'].includes(value)?'ok':['removed','recorded','unplaced'].includes(value)?'off':'blocked'))
+ // A working link says nothing about the page that should show it.
+ return el('span',value==='available'?'link works':value,'pill '+(['ready','available','delivered','placed','permitted'].includes(value)?'ok':['removed','recorded','unplaced'].includes(value)?'off':'blocked'))
 }

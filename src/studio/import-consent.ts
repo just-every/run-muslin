@@ -5,8 +5,23 @@ import {hash,Refusal,type Input,type Store} from './store.ts'
 
 export const isNo=({decision}:PermissionEvidence)=>decision==='declined'||decision==='withdrawn'
 // What a collector's consent column holds when the person did not agree. Any other word settles nothing.
-const collectorNo=/^\W*(no|false|declined?|denied|refused?|rejected|withdrawn|revoked|opt(ed)?[ -]?out)\W*$/i
+// The words of the index of migration 0039 (no-elsewhere.ts) have to find each of these.
+const collectorNo=/^\W*(no(pe)?(\W+(thanks|thank you))?|not (allowed|given|granted|agreed)|false|declined?|denied|refused?|rejected|withdrawn|revoked|opt(ed)?[ -]?out)\W*$/i
 export const collectorSaysNo=({legacyConsent}:SourceAsset)=>collectorNo.test(legacyConsent?.choice??'')
+
+/** What the consent column of a batch holds, word by word, and which of it counts as a no here. A word nobody reads as
+ *  a no is where a refusal gets lost, so whoever imports sees them all. */
+export function consentWords(sources:SourceAsset[]){
+ const found=new Map<string,{said:string;records:number;countsAsNo:boolean}>()
+ for(const source of sources){
+  const said=source.legacyConsent?.choice?.trim()
+  if(!said)continue
+  const known=found.get(said)
+  if(known)known.records++
+  else found.set(said,{said,records:1,countsAsNo:collectorSaysNo(source)})
+ }
+ return [...found.values()].sort((a,b)=>b.records-a.records)
+}
 
 export async function importStates(store:Store){
  const {results}=await store.db.prepare('SELECT body FROM studio_import').all<{body:string}>()

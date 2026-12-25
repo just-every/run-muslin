@@ -60,7 +60,7 @@ export const responseScript = String.raw`
         beside(file);
         say(refused);
       });
-      block.append(label("Write in your own words (optional with a recording)", entered));
+      block.append(label("Write in your own words. If you add a recording, you can leave this empty", entered));
       block.append(label("Add sound or film if you like, no photos (WAV, WebM or MP4, up to " + megabytes(limit) + ")", file));
       stopRecording = recorder(block, (take, duration) => { file.value = ""; selectOriginal(take, duration); },
         active => { recording = active; });
@@ -80,7 +80,9 @@ export const responseScript = String.raw`
       checkbox.type = "checkbox";
       return checkbox;
     });
-    terms.append(...uses(data.choices, boxes));
+    // Beside a first question they can choose the name, so the terms do not say that their full name is settled.
+    terms.append(...uses(data.review ? data.choices : data.choices.map(({ scope, ...choice }) =>
+      ({ ...choice, scope: { ...scope, attribution: scope.attribution + ", or the name you write below" } })), boxes));
     section.append(terms);
     const nameAs = node("input");
     nameAs.maxLength = 200;
@@ -100,7 +102,8 @@ export const responseScript = String.raw`
       }
       saving = true;
       try {
-        const payload = { name: name.value, outcome, choices: [], comment: note.value };
+        // A no needs no more than the press, as taking something back does.
+        const payload = { name: outcome === "declined" ? data.participant : name.value, outcome, choices: [], comment: note.value };
         if (outcome === "confirmed" || outcome === "returned") {
           payload.choices = data.choices.filter((_, i) => boxes[i]?.checked).map(({ id }) => id);
         }
@@ -190,19 +193,19 @@ export const responseScript = String.raw`
   function whereWordsStand(data) {
     const title = node("h3", "Where your words stand");
     if (!data.places) return [title, paragraph("This list cannot be shown right now. Open this page again later, or ask " + data.requester + ".")];
-    if (!data.places.length) return [title, paragraph(data.requester + " has written down no place so far. That is not proof that there is none: a copy nobody wrote down is not known here.")];
+    if (!data.places.length) return [title, paragraph(data.requester + " has not noted any place where your words are shown. If you find them somewhere, please tell " + data.requester + ": this page knows only the places they noted.")];
     const says = {
       shown: "Can be seen there.",
       recorded: "Written down as put there. Whether it is still up was not checked.",
       unknown: "Planned or sent there. Whether it can be seen is not known.",
-      closed: "Closed. The picture no longer loads. Text around it on that page may still be there until somebody takes it out.",
+      closed: "Closed. What was shown there no longer loads. Text around it on that page may still be there until somebody takes it out.",
       to_remove: "It is to go. It still has to be taken down there.",
       asked: "It is to go. They were asked to take it down and have not confirmed.",
       removed: "Taken down.",
     };
     const list = node("ul");
     for (const place of data.places) {
-      const item = node("li", place.where + " (" + channelWord(place.channel) + "), since " + day(place.since) + ". " + (says[place.state] || says.unknown));
+      const item = node("li", place.where + " (" + channelWord(place.channel) + "), since " + day(place.since) + ". " + (place.channel === "print" && place.state === "to_remove" ? "No more of it may be handed out. Copies already given away cannot be called back." : says[place.state] || says.unknown));
       if (place.url && !["closed", "removed"].includes(place.state)) {
         const link = node("a", "Look at it");
         link.href = place.url;

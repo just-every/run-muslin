@@ -119,8 +119,13 @@ test('a colleague hears of answers to their own questions, and the owner once th
   await second.post('answer', f.yes)
   const { to, subject, text } = await f.settled(2)
   assert.deepEqual([to, subject], [[OWNER], 'A customer answered a question from a colleague'])
-  assert.match(text, /colleague who asked has no access to this Muslin any more.+give them access again/)
-  assert.ok(!text.includes(second.requestId))
+  assert.match(text, /colleague who asked has no access to this Muslin any more/)
+  // Nobody has to let them in again: the owner reads what was answered, and can change nothing there.
+  const at = new URL(text.match(/https:\S+/)[0]), left = await open(at.pathname + at.search, { cookie: f.cookie })
+  assert.equal(at.searchParams.get('request'), second.requestId)
+  await left.locator('dialog').getByText('Every crew was covered on time.').waitFor()
+  await left.locator('dialog').getByText('Nadia Example · asked by Colleague').waitFor()
+  assert.equal(await left.locator('dialog button:visible').count(), 1)
 })
 
 test('a colleague who loses access while a run is sending hears of no further answer', async t => {

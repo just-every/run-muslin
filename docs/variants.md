@@ -16,7 +16,7 @@ A customer’s answer can become a picture: their exact words, a quotation mark 
 
 If they allowed their words in parts, mark a part in the box and press **Use only the marked part**. The words cannot be typed over. A card holds up to 512 characters, and fewer when the name or disclosure is long. The studio says when there is no room, and finished shapes stay.
 
-There is no button when the customer did not allow their words to be fitted in size, sound or format. The studio says so there, with what to ask for in a new request.
+There is no button when the customer did not allow their words to be shown as a picture of the words. The studio says so there, with what to ask for in a new request.
 
 When the customer takes the permission back, cards on Muslin links close at once. Ask for copies elsewhere to be taken down, as with any [placement](/docs/placements).
 

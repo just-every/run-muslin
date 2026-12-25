@@ -135,6 +135,60 @@ test('a permission of the company\'s own with an end date is told of while somet
   assert.deepEqual([state, left.find(({ kind }) => kind === 'download').status], ['ended', 'removal required'])
 })
 
+test('one read tells an agent what may be shown, what is new and what must come down', async t => {
+  const f = await studio(t, { MAIL_PROVIDER: 'none' }), soon = stops(31), later = stops(90), over = stops(5)
+  const dana = await f.customer('dana', { website: null, organic: soon, paid: null }, ['website', 'organic'])
+  const back = await f.customer('back', { organic: null }), past = await f.customer('past', { website: over }), idle = await f.customer('idle', { website: soon, organic: later })
+  await f.share(await dana.make('website'), { destination: 'Home page' })
+  const post = await f.post(await dana.make('organic')), gone = await f.post(await back.make('organic'))
+  await f.share(await past.make('website'), { destination: 'Old page' })
+  const { grant } = await swatch(f.tool, {})
+  const until = endsAt => said(endsAt) + ' (UTC)', place = (id, destination, observedState) => ({ uses: [{ id, destination, observedState }] })
+  const mail = (decision, terms) => ({ permissions: [{ sourceId: 'mail', version: 1, action: 'publication', decision, terms }] })
+  await f.native('import.apply', { product: 'senja', sourceSet: 'wall', asOf: new Date().toISOString(), items: [
+    { sourceId: 'ada', text: 'It paid for itself.', contributor: { name: 'Ada' }, ...place('a', 'Shop window', 'live'), ...mail('allowed', 'On your website') },
+    { sourceId: 'bo', text: 'Never cold again.', contributor: { name: 'Bo' }, ...place('b', 'Brochure', 'live'), ...mail('declined', 'Please do not') },
+    { sourceId: 'cy', text: 'So quiet.', contributor: { name: 'Cy' }, ...place('c', 'Old landing page', 'unknown') },
+    { sourceId: 'di', text: 'Lovely.', contributor: { name: 'Di' }, ...place('d', 'Taken down before', 'removed') }] })
+
+  await f.on(10)
+  await back.withdraw('organic')
+  const all = await f.authorize('friday', 'studio:read studio:evidence:response studio:evidence:source studio:evidence:grant'), read = (more, key = all, refusal) => f.tool('placement.find', { overview: true, ...more }, key, refusal)
+  const told = await read()
+  assert.deepEqual(told.mustComeDown.map(row => [row.place, row.why]).sort(), [['Bluesky', 'taken back'], ['Brochure', 'they said no'], ['Old page', 'its last day is over']])
+  const down = told.mustComeDown.find(({ placementId }) => placementId === gone.id)
+  assert.deepEqual([down.who, down.requestId, down.use, down.looksAfter], [NAME, back.requestId, 'organic', 'Social desk'])
+  assert.match(down.next, /Take it down/)
+  assert.deepEqual(told.shown.map(row => [row.place, row.use, row.who, row.lastDay]), [['Bluesky', 'organic', NAME, until(soon)], ['Home page', 'website', NAME, 'no end date']])
+  // Within 30 days, wherever it is shown or not shown at all.
+  assert.deepEqual(told.endsSoon.map(row => [row.requestId, row.place, row.use, row.lastDay]).sort(),
+    [[dana.requestId, 'Bluesky', 'organic', until(soon)], [idle.requestId, 'nowhere yet', 'website', until(soon)]].sort())
+  assert.deepEqual((await read({ days: 5 })).endsSoon, [])
+  // An old yes is told in its own words and never as a permission for that place.
+  assert.deepEqual(told.unclear.map(({ place, who, oldPermission }) => [place, who, oldPermission?.[0].terms]), [['Shop window', 'Ada', 'On your website'], ['Old landing page', 'Cy', undefined]])
+  // A use nobody allowed is not there, one that nothing shows has no place.
+  const uses = id => told.mayShow.find(({ requestId }) => requestId === id)?.uses.map(({ use, shownAt }) => [use, ...shownAt]).sort()
+  assert.deepEqual([uses(dana.requestId), uses(idle.requestId), uses(back.requestId), uses(past.requestId)], [[['organic', 'Bluesky'], ['website', 'Home page']], [['organic'], ['website']], undefined, undefined])
+  assert.deepEqual(told.allowNothing.map(({ requestId }) => requestId).sort(), [back.requestId, past.requestId].sort())
+  assert.deepEqual(told.new.ended.map(({ requestId, use, lastDay }) => [requestId, use, lastDay]), [[past.requestId, 'website', until(over)]])
+  assert.equal(told.mayShow.find(({ grantId }) => grantId === grant.id).who, grant.holder)
+  assert.deepEqual([told.new.answers, told.new.places, told.new.takenBack.map(({ requestId, use, stillUp }) => [requestId, use, stillUp])], [[], [], [[back.requestId, 'organic', 1]]])
+  assert.equal((await read({ since: new Date().toISOString().slice(0, 10) })).new.answers.length, 4)
+  await read({ since: 'last week' }, all, 'studio_refused')
+
+  // Without the scopes that open names it still tells every place Muslin made, and says what it leaves out.
+  const narrow = await read({}, await f.authorize('library', 'studio:read'))
+  assert.deepEqual([narrow.mustComeDown.length, narrow.shown.length, narrow.withheld], [2, 2, 3])
+  assert.equal(narrow.mayShow.at(-1).who, 'a rights holder')
+  assert.doesNotMatch(JSON.stringify(narrow), new RegExp(`${NAME}|Ada|${dana.requestId}|customer\\.example`))
+  // A colleague in the studio sees every place and what the company wrote down, and not whose customer it is.
+  await f.storage().prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('bram','bram@example.test','Bram','admin','active',2)").run()
+  const theirs = await (await f.request('/api/studio/placement.find', { headers: { Cookie: await f.sessionFor('bram') }, body: { overview: true } })).json()
+  assert.deepEqual([theirs.shown.length, theirs.mayShow.map(({ who }) => who), theirs.askedByColleagues[0].requests], [2, [grant.holder], 4])
+  assert.ok(theirs.shown.some(({ placementId }) => placementId === post.id))
+  assert.doesNotMatch(JSON.stringify({ ...theirs, unclear: [] }), new RegExp(`${NAME}|${dana.requestId}|customer\\.example`))
+})
+
 test('the customer reads which use has ended and takes back only what still runs, and the studio names what is left', async t => {
   const f = await studio(t, { MAIL_PROVIDER: 'none' }), end = stops(5)
   const dana = await f.customer('dana', { organic: end, website: null }), other = await f.customer('omar', { organic: end })

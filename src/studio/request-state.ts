@@ -1,5 +1,7 @@
 import type { Db } from './proof/data.ts'
 import { requestStatus } from './proof/requests.ts'
+import { writtenYes } from './proof/rights.ts'
+import type { Noes } from './proof/terms.ts'
 
 /** The latest time the owner was asked to let this request's mail go, and what they said. */
 async function lastAsked(db: Db, actor: string, requestId: string) {
@@ -19,9 +21,11 @@ export async function mailAnswers(db: Db, actor: string) {
 }
 
 /** A request the owner would not let go says so, and one that still waits for them names where they answer.
- *  Without this both would read `prepared`, as if nobody had tried to send them. */
-export async function requestState(db: Db, actor: string, input: Record<string, unknown>) {
-  const status = await requestStatus(db, actor, input)
+ *  Without this both would read `prepared`, as if nobody had tried to send them. An answer by mail or in a call leaves
+ *  `state` as it is, so `writtenAnswer` names it, or a reminder would go to somebody who has answered. */
+export async function requestState(db: Db, actor: string, input: Record<string, unknown>, known: Noes) {
+  const page = await requestStatus(db, actor, input), writtenAnswer = (await writtenYes(db, actor, known, page.requestId)).get(page.requestId)
+  const status = { ...page, ...writtenAnswer && { writtenAnswer } }
   const asked = ['prepared', 'cancelled'].includes(status.state) ? await lastAsked(db, actor, status.requestId) : null
   // Cancelling does not end the owner's no. The next agent has to find it, and the reason, before it asks this person again.
   if (asked?.state === 'rejected')

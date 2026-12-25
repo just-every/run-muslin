@@ -16,8 +16,8 @@ function compose(env: Bindings, company: string, requestId: string, gone: boolea
     subject: gone ? 'A customer answered a question from a colleague' : 'A customer answered your question',
     text: [
       `A customer answered on the private page that ${company} asked them to open.`,
-      gone ? `The colleague who asked has no access to this Muslin any more, so this mail comes to you. Only the person who asked can open the answer in Muslin. If you need it, give them access again and have them read it.`
-        : `Read the answer in Muslin, after you sign in:\n${env.AUTH_ORIGIN}/app?view=stories&request=${requestId}`,
+      (gone ? 'The colleague who asked has no access to this Muslin any more, so this mail comes to you. ' : '')
+        + `Read the answer in Muslin, after you sign in:\n${env.AUTH_ORIGIN}/app?view=stories&request=${requestId}`,
       'This mail leaves out who answered and what they said, on purpose. An answer can also be a no.',
       'Nothing goes online by itself. Muslin writes once for each answer.',
     ].join('\n\n'),

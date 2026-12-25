@@ -77,8 +77,9 @@ export function releaseButton(ctx){
       const latest=await call('studio')
       const recorded=latest.placements.find(x=>x.id===saved.id)
       if(!recorded)throw Error('Link status unknown.')
-      result.textContent=recorded.status
-      result.className=status(recorded.status).className
+      const now=status(recorded.status)
+      result.textContent=now.textContent
+      result.className=now.className
       if(recorded.status==='available')created++
      }catch(e){
       result.className='pill blocked'

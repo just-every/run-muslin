@@ -15,7 +15,7 @@ function name(value,then){
 
 /** Who asks, above the requests. */
 export function askedBy(refresh){
- const line=el('p',read.company?'Customers read your requests as coming from '+read.name+'. ':'Your requests come from “'+read.name+'”. Customers may not know who that is. ')
+ const line=el('p',read.company?'Customers read your requests as coming from '+read.name+'. ':'Your requests come from “'+read.name+'”. Nobody has confirmed yet that customers know the company by that name. ')
  if(read.change)line.append(button(read.company?'Change the name':'Give your company’s name',()=>name(companyName(),refresh)))
  return line
 }

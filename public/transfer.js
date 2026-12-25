@@ -69,7 +69,7 @@ export function moveIn(refresh){
   modal.querySelector('[type=submit]').hidden=true
   modal.scrollTop=0
   return action
- })
+ },{title:'Did your agent hand you a .json file?',detail:'Add that file and press Preview import. It says itself where things come from, so leave the other fields as they are.'})
  modal.querySelector('[name=files]').multiple=true
 }
 export async function archive(){

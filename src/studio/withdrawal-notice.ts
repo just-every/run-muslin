@@ -22,7 +22,7 @@ async function compose(env: Bindings, w: Withdrawal, asked: number[]) {
   const text = [
     w.type === 'narrow' ? `${name} ${narrower}. Until you agree on new terms, Muslin treats the old permission as ended. What they ask for is in Muslin, under Stories.`
       : `${name} took back their permission on ${day(w.at)}.${asked.length ? ` Before that they ${narrower}. What they asked for is in Muslin, under Stories.` : ''}`,
-    'What it is about\n' + (w.everything ? 'Everything they gave you, and every use of it.' : `“${line(w.language ?? '')}” (${w.channel})`),
+    'What it is about\n' + (w.everything ? 'Everything they gave you, pictures and recordings too, and every use of it.' : `“${line(w.language ?? '')}” (${w.channel})`),
     'Muslin is the studio where you and your agent keep what customers gave you and what they allow.',
     ...part('Still up, until somebody takes it down', uses(outside, use => `${address(use)}\n  Looked after by ${line(use.controller)}.`
       + (use.status === 'removal requested' ? ' They were asked and have not confirmed.' : ''))),

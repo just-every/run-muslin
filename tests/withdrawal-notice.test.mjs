@@ -148,6 +148,12 @@ test('a customer takes everything back on their page with one question in betwee
   const nadia = await f.customer('nadia')
   await site(f)(await nadia.cut('website'))
   await posted(f)(await nadia.cut('organic'))
+  // Two pictures for the same story: one the customer allowed in a mail, one a photographer allowed.
+  const website = { ...use, channel: 'website', publisher: origin }
+  for (const [id, holder] of [['oven', 'Nadia Example'], ['hall', 'Pat Photo']]) await f.native('rights.record_evidence', { requestId: nadia.requestId, subject: { kind: 'supporting', id }, key: id, expectedVersion: 0, outcome: 'granted',
+    authority: { holder, capacity: 'Took the picture', evidence: 'Mail 42' }, language: 'Yes, on your website', scope: { ...website, edits: ['verbatim', 'technical'], attribution: holder } })
+  const pictures = async () => (await f.native('rights.check', { requestId: nadia.requestId, use: website, subjects: ['oven', 'hall'].map(id => ({ kind: 'supporting', id })) })).subjects.map(item => !!item.grantId)
+  assert.deepEqual(await pictures(), [true, true])
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   t.after(() => browser.close())
   const tab = await browser.newPage()
@@ -191,11 +197,12 @@ test('a customer takes everything back on their page with one question in betwee
   await tab.getByText('Taken back: everything').waitFor({ timeout: 10_000 })
   const receipt = await tab.locator('#content').innerText()
   assert.match(receipt, /It counts from this moment/)
+  assert.deepEqual(await pictures(), [false, true])
   // First comes what changed, since when, which links are closed and what somebody still has to take down.
   const confirmed = tab.locator('.taken-back')
   for (const come of ['pressed', 'opened again']) {
     const said = await confirmed.innerText()
-    assert.match(said, /Everything you sent is taken back\s+In effect since .+ may not use your words, your recording or your name any more\. Nobody has to agree\./, come)
+    assert.match(said, /Everything you sent is taken back\s+In effect since .+ may not use your words, your pictures, your recording or your name any more\. Nobody has to agree\./, come)
     assert.match(said, /Closed, it no longer loads: Customer page \(website\)\.\s+Still to be taken down by .+: Bluesky \(posts that are not ads\)\./, come)
     if (come === 'pressed') {
       assert.ok(await confirmed.evaluate(box => box === document.activeElement))
@@ -265,7 +272,7 @@ test('a customer reads on their own page where their words stand, and nothing ab
   }
   const text = await read()
   assert.match(text, /Bluesky \(posts that are not ads\), since .+\. Taken down\./)
-  assert.match(text, /Customer page \(website\), since .+ Closed\. The picture no longer loads/)
+  assert.match(text, /Customer page \(website\), since .+ Closed\. What was shown there no longer loads/)
   assert.match(text, /Our newsletter .+ still has to be taken down there\. No address was written down/)
   // A list that cannot be read is said to be missing and never looks empty.
   broken = true

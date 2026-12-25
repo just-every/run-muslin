@@ -1,4 +1,5 @@
 import {heldCallErasure} from '../modules/agent-door/index.ts'
+import {isOwner} from './access.ts'
 import {eraseCopies} from './agent/erase.ts'
 import {agentAdmission} from './agent/native.ts'
 import {custodyAsset} from './custody-source.ts'
@@ -22,7 +23,6 @@ async function check(store:Store,id:string){
  if(await custodyAsset(store,id))throw new Refusal('Use the participant request ID to erase a proof-bound source',409)
  if((await trace(store,id)).some(p=>p.kind!=='managed'&&p.status!=='removed'))throw new Refusal('Reconcile external copies before erasing placement details',409)
 }
-const isOwner=(store:Store)=>store.db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(store.actor).first()
 const libraryCopy=async(store:Store,record:string)=>
  (await store.db.prepare("SELECT id FROM studio_library_assets WHERE source='import:'||?").bind(record).first<{id:string}>())?.id
 
@@ -88,7 +88,7 @@ async function erasePerson(store:Store,input:Input,secret?:string){
   const said=await stopOf(store.db,email)
   const named=may('studio:evidence:source'),requests=(await requestsByContact(store))(email)
   return {erased:false,...(said&&{saidStop:{...said,after:'An erasure keeps that they said stop, without their address.'}}),records:theirs.map(state=>listed(state,named)),possible:possible.map(({state,because})=>({...listed(state,named),because})),
-   requests:may('studio:evidence:status')?requests:requests.map(({requestId})=>({requestId})),...elsewhere,...(!named&&{namesNeed:'studio:evidence:source'}),
+   requests:may('studio:evidence:status')?requests:requests.map(({requestId})=>({requestId})),...elsewhere,...(!named&&{namesNeed:'studio:evidence:source, which a grant for the job muslin-erasure cannot hold. To see whose these records are, call asset.search with the address or the name, using a grant for muslin-studio that has it'}),
    next:'Nothing is erased yet. Check the list with the person you work for. Then send email and recordIds with every recordId under records. Add one from possible only when you know it is the same person. Each request needs its own call with requestId.'}
  }
  if(!Array.isArray(recordIds)||recordIds.some(id=>typeof id!=='string'))throw new Refusal('Check recordIds: a list of recordId values')

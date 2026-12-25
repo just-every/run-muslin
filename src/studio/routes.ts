@@ -35,6 +35,7 @@ import {outgoing} from './outgoing.ts'
 import {mailed,noMail,openWithdrawals,tellOwner} from './withdrawal-notice.ts'
 import {saysAnswers,tellAnswers} from './answer-notice.ts'
 import {endingUses,saysEndings,tellEndings} from './ending-notice.ts'
+import {cancelLeft,endLeftLinks,leftLinks,readFrom} from './left-links.ts'
 import {agentHears,agentMailbox,tellAgent} from './agent-notice.ts'
 
 async function execute(env:Bindings,actor:string,action:string,input:Input){
@@ -68,8 +69,13 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
    const mail=!!outgoing(env),agent=mail&&agentMailbox(env)
    const says=(mail?mailed:noMail)+(agent?` It tells your agent at ${agent} only that something changed, also after an answer.`:'')
    const view=await studioView(store,await managedIssue())
-   return {...view,customersRead:await readName(store,env),answers:{mail,says:saysAnswers(mail)},withdrawals:{mail,says,open:await openWithdrawals(store,mail)},
+   return {...view,left:await leftLinks(store),customersRead:await readName(store,env),answers:{mail,says:saysAnswers(mail)},withdrawals:{mail,says,open:await openWithdrawals(store,mail)},
     endings:{mail,says:saysEndings(mail),open:await endingUses(store,mail,undefined,{grants:view.grants,uses:view.placements})}}
+  }
+  if(action==='links.left.end')return endLeftLinks(store,input)
+  if(action==='proof.request.cancel'){
+   const ended=await cancelLeft(store,input)
+   if(ended)return ended
   }
   if(action==='company.name')return saveCompanyName(store,env,input)
   if(action==='job.status')return renderJob(store,field(input,'jobId'))
@@ -90,7 +96,7 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
    }
    requireManagedScope((await current(store,field(input,'cutId'))).use,names,env.AUTH_ORIGIN)
   }
-  if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId&&!input.grantId)return contribution(store,env,action,input,managedIssue)
+  if(action.startsWith('proof.')&&action!=='proof.erase'||action==='rights.request'||action.startsWith('rights.')&&input.requestId&&!input.grantId)return contribution(await readFrom(store,action,input),env,action,input,managedIssue)
   if(action==='proof.erase'&&(input.requestId!==undefined||input.recordIds!==undefined)){
    const request=await store.db.prepare("SELECT json_extract(specification,'$.participant.contact') AS contact FROM proof_requests WHERE id=?").bind(String(input.requestId)).first<{contact:string}>()
    await toldBeforeErasure(env,request?.contact??String(input.email))

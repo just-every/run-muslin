@@ -13,9 +13,11 @@ import {ProofError} from './proof/data.ts'
 import {saysAnswers,withMail} from './answer-notice.ts'
 import {latestAnswers} from './proof/requests.ts'
 import {requestState} from './request-state.ts'
+import {noesHere} from './closed-uses.ts'
 import {describeSend} from './proof/sending.ts'
 import {refuseAfterNo} from './import-consent.ts'
 import {refuseSpent} from './own-send.ts'
+import {noSender} from './outgoing.ts'
 import {lastSaidNo} from './imported.ts'
 import {refuseStopped} from './letters/stops.ts'
 import {permissions} from './permissions.ts'
@@ -29,6 +31,7 @@ import surface from '../../agent-surface.json' with {type:'json'}
 
 import {mailed,noMail,openWithdrawals} from './withdrawal-notice.ts'
 import {endingUses} from './ending-notice.ts'
+import {leftOpen} from './left-links.ts'
 import {active,paused} from './access.ts'
 export {active,paused}
 const named=['grantId','placementId','deliveryId','cutId','assetId','briefId','sequenceId','requestId','captureId','planId','jobId','recordId','key']
@@ -92,7 +95,7 @@ async function resource(store:Store,input:Input,scopes:readonly string[]){
  }
  if(kind==='proof-request'){
   try{
-   return await requestState(store.db.withSession('first-primary'),store.actor,{requestId:id})
+   return await requestState(store.db.withSession('first-primary'),store.actor,{requestId:id},noesHere(store.db))
   }catch(error){if(error instanceof ProofError&&error.status===404)return null;throw error}
  }
  if(kind==='source')return (await search(store.db)).find(a=>a.id===id)??null
@@ -183,6 +186,7 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
     await refuseAfterNo(store,input.payload as Input)
     await refuseStopped(store,input.payload as Input)
     await refuseSpent(store,input.payload as Input)
+    if(!mail)throw new Refusal(noSender)
    }
    return await inspect(store,name,input.payload as Input,estimate)
   }
@@ -202,11 +206,15 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    // What agents read each day starts with what customers withdrew, until every copy is down.
    // Without a scope that reads withdrawals, only copies to take down are told. The list by horizon names no request.
    const named=may('status')||may('rights')
-   const open=(await openWithdrawals(store,mail,store.actor)).filter(({left})=>named||left.length)
-   const ending=(await endingUses(store,mail,store.actor)).filter(({left})=>named||left.length)
+   // The overview holds both already, for every place and further ahead.
+   const all=action==='placement.find'&&input.overview===true
+   const open=all?[]:(await openWithdrawals(store,mail,store.actor)).filter(({left})=>named||left.length)
+   const ending=all?[]:(await endingUses(store,mail,store.actor)).filter(({left})=>named||left.length)
    done.result={...(open.length&&{openWithdrawals:open.map(({requestId,...item})=>({...(named&&input.horizon==null&&{requestId}),...item}))}),
     // Then come the uses that end by themselves soon, or did while an outside copy is still up.
     ...(ending.length&&{endingUses:ending.map(({requestId,...item})=>({...(named&&input.horizon==null&&requestId&&{requestId}),...item}))}),
+    // Then what a colleague who has gone left open. Only the owner's agent reads it.
+    ...(action!=='asset.search'&&may('status')&&await leftOpen(store,may('response')||may('source'))),
     ...done.result,...(action==='proof.request.status'&&{latestAnswers:await withMail(store.db,await latestAnswers(store.db.withSession('first-primary'),store.actor,may('response')||may('source')),mail),whenAnswered:saysAnswers(mail),whenWithdrawn:mail?mailed:noMail,...hears&&{agentMail:hears}})}
   }
   if(original){

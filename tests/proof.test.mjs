@@ -215,6 +215,10 @@ test("scoped packet, dropped transport acknowledgement, private recording, terms
   assert.match(packet.body, /Face the light/)
   assert.match(packet.body, /Sample Company has invited you/)
   assert.match(packet.body, /\n\nKind regards,\nSample Company\n\n/)
+  // The letter names a day on which the link surely still works, and says that they can choose their name.
+  const day = new Date(Date.parse(prepared.expiresAt) - 86_400_000).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })
+  assert.ok(packet.body.includes(`It takes an answer until ${day}:\n${packet.url}`))
+  assert.match(packet.body, /you can say on the page how to name you/)
   // A person reads the question and where to answer before any terms.
   const order = ["What", packet.url, "What happens with your answer", "(shown by: Synthetic Studio"].map(part => packet.body.indexOf(part))
   assert.deepEqual(order, order.toSorted((a, b) => a - b))
@@ -621,7 +625,7 @@ test("decline records no terms, and expiry is checked on the current link", asyn
   assert.equal((await capability(waiting.packet.url, "answer", { name: participantName, outcome: "declined" })).status, 404)
 })
 
-test("a yes stays proven by the mail it answered, as Muslin 0.1.28 worded it", () => {
+test("a yes stays proven by the mail it answered, as Muslin 0.1.28 and 0.1.29 worded it", () => {
   const sent = `Private intake terms
 Private until you choose a use.
 
@@ -642,12 +646,17 @@ Ends: 2027-03-31T22:59:59.000Z`
   const carried = changes => carriedChoice(sent, { id: "site", language: "You may use this on the website.", scope: { ...terms, ...changes } })
   assert.ok(carriedIntake(sent, "Private until you choose a use.") && carried({}))
   assert.ok(!carriedIntake(sent, "Public at once.") && !carried({ channel: "paid" }) && !carried({ endsAt: null }))
+  const later = `Optional uses
+You may use this on the website.
+(shown by: Sample Company; where: website, Worldwide; to whom: Public; what for: Launch; how: word for word, fitted in size, sound or format, for example as a picture; named as: Synthetic participant; from your yes until 2027-03-31 22:59:59 UTC, or until you take it back)`
+  const proven = changes => carriedChoice(later, { id: "site", language: "You may use this on the website.", scope: { ...terms, ...changes } })
+  assert.ok(proven({}) && !proven({ edits: ["excerpt", "technical"] }) && !proven({ endsAt: null }))
 })
 
 test("a mail names channels and the last day in plain words, and one prepared before stays as it was", async () => {
   const uses = [["website", null], ["paid", "2027-01-13T00:00:00.000Z"], ["organic", "2027-01-13T14:30:05.000Z"], ["trade-press", null]]
   const input = { ...specification("plain"), disclosure: null, choices: uses.map(([channel, endsAt]) => ({ id: channel, language: `You may use this on ${channel}.`,
-    scope: { ...scope, channel, startsAt: null, endsAt, disclosure: "", ...channel === "paid" && { handoffs: ["Ad desk/Kim Partner"] } } })) }
+    scope: { ...scope, channel, edits: ["verbatim", "technical"], startsAt: null, endsAt, disclosure: "", ...channel === "paid" && { handoffs: ["Ad desk/Kim Partner"] } } })) }
   const { requestId, packet } = await operate("proof.request.prepare", input)
   const said = Object.fromEntries(packet.body.split("\n").filter(line => line.startsWith("(")).map((line, i) => [uses[i][0], line]))
   assert.match(said.website, /where: website, US;.+from your yes until you take it back\)/)
@@ -658,8 +667,12 @@ test("a mail names channels and the last day in plain words, and one prepared be
   // The terms on record keep the ID.
   assert.deepEqual((await operate("proof.request.status", { requestId })).specification.choices, input.choices)
 
+  // As Muslin 0.1.33 wrote it, a yes to it stays proven too.
+  const in32 = packet.body.replaceAll("shown as a picture of the words, or changed only in size, sound level or file type", "fitted in size, sound or format, for example as a picture")
+  assert.ok(in32 !== packet.body && input.choices.every(choice => carriedChoice(in32, choice)))
+
   // As Muslin 0.1.29 wrote it. Preparing it again returns that letter, and a yes to it stays proven.
-  const before = { ...packet, body: packet.body.replace("where: paid ads,", "where: paid,").replace("who else gets the file:", "copies for:").replace(", last day January 12, 2027 (UTC),", " until 2027-01-13 00:00 UTC,")
+  const before = { ...packet, body: in32.replace("where: paid ads,", "where: paid,").replace("who else gets the file:", "copies for:").replace(", last day January 12, 2027 (UTC),", " until 2027-01-13 00:00 UTC,")
     .replace("where: posts that are not ads,", "where: organic,") }
   await db.prepare("UPDATE proof_links SET packet=? WHERE request_id=?").bind(JSON.stringify(before), requestId).run()
   const again = await operate("proof.request.prepare", input)

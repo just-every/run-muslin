@@ -61,6 +61,21 @@ async function given(store: Store, since: string, until: string, owner?: string)
       AND (d.ends>?2 OR r.id IN (SELECT c.request_id FROM studio_custody_assets c JOIN studio_ingredients i ON i.asset_id=c.asset_id
         JOIN studio_records p ON p.id=i.record_id WHERE p.kind='placement' AND ${up} AND ${outside})))`)
     .bind(owner ?? null, since, until).all<{ id: string; owner: string; specification: string }>()
+  return (await usesGiven(store, requests)).flatMap(({ requestId, owner, participant, given, now }) =>
+    given.filter(({ scope: { endsAt } }) => endsAt && endsAt <= until).map((use): Ending => ({
+      givenBy: use.givenBy, choice: use.choice, requestId, assetId: null, owner, participant, use, language: use.language,
+      channel: use.scope.channel, territory: use.scope.territory, purpose: use.scope.purpose, endsAt: use.scope.endsAt!,
+      others: given.filter(other => other !== use && (!other.scope.endsAt || other.scope.endsAt > now)).map(({ scope, source }) => ({
+        channel: scope.channel, endsAt: scope.endsAt,
+        ...source !== use.source ? { but: 'for other words of theirs' } : sameUse(scope, use.scope) && beside(scope) !== beside(use.scope) ? { but: 'on other terms' } : {},
+      })),
+      longer: given.some(other => outlives(other, use, now)),
+    })))
+}
+
+/** Every use each of these customers gave and has not taken back, also one whose last day is over. The same use until the
+ *  same day, said twice, is one use. */
+export async function usesGiven(store: Store, requests: { id: string; owner: string; specification: string }[]) {
   if (!requests.length) return []
   // One read for all of them: a day on which many uses end costs no more statements than another.
   const ids = requests.map(({ id }) => id), noes = noesHere(store.db), closed = await noes.closed(ids)
@@ -75,24 +90,15 @@ async function given(store: Store, since: string, until: string, owner?: string)
     ...[...new Set(requests.map(({ owner }) => owner))].map(async owner => [owner, await recordedFor(store.db, owner, ids, known)] as const),
   ])
   const written = new Map(recorded), shown = new Map(reviewed.results.map(row => [row.id, { piece: { id: row.revision, version: row.version }, source: row.source }]))
-  return requests.flatMap(({ id, owner, specification }) => {
+  return requests.map(({ id, owner, specification }) => {
     const { allowed, past } = uses(id), records = written.get(owner)!(id), about = new Map(records.map(record => [record.recordId, record.onPage ? null : record.sourceId]))
     const all: Yes[] = [
       ...[...allowed, ...past].map(({ answerId, choice }) => ({ givenBy: answerId, choice: choice.id, language: choice.language, scope: choice.scope, piece: null, source: null, ...shown.get(answerId) })),
       ...writtenUses(records).map(use => ({ givenBy: use.id, choice: '', language: use.language, scope: use.scope, piece: use.revision, source: about.get(use.id)! })),
     ]
-    // The same use until the same day, said twice, is one use.
     const given = all.filter((use, at) => !all.slice(0, at).some(one => alike(one, use) && one.scope.endsAt === use.scope.endsAt && (!one.piece || same(one.piece, use.piece))))
-    const { participant }: Specification = JSON.parse(specification), now = new Date().toISOString()
-    return given.filter(({ scope: { endsAt } }) => endsAt && endsAt <= until).map((use): Ending => ({
-      givenBy: use.givenBy, choice: use.choice, requestId: id, assetId: null, owner, participant, use, language: use.language,
-      channel: use.scope.channel, territory: use.scope.territory, purpose: use.scope.purpose, endsAt: use.scope.endsAt!,
-      others: given.filter(other => other !== use && (!other.scope.endsAt || other.scope.endsAt > now)).map(({ scope, source }) => ({
-        channel: scope.channel, endsAt: scope.endsAt,
-        ...source !== use.source ? { but: 'for other words of theirs' } : sameUse(scope, use.scope) && beside(scope) !== beside(use.scope) ? { but: 'on other terms' } : {},
-      })),
-      longer: given.some(other => outlives(other, use, now)),
-    }))
+    const { participant }: Specification = JSON.parse(specification)
+    return { requestId: id, owner, participant, given, now: new Date().toISOString() }
   })
 }
 

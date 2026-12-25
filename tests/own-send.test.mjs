@@ -47,7 +47,7 @@ test('the owner gives the company a name, reads the mail and sends it once from 
   // An account that nobody named does not sign a request.
   await f.storage().prepare("UPDATE oa_operators SET display_name='Owner' WHERE id='owner-native'").run()
   const page = await open('/app?view=stories', { cookie: f.cookie })
-  await page.getByText('Customers may not know who that is').waitFor()
+  await page.getByText('Nobody has confirmed yet that customers know the company by that name').waitFor()
   await page.getByRole('button', { name: 'Add media' }).click()
   await page.getByRole('button', { name: 'Collect a story' }).click()
   await page.getByLabel('Your company’s name, as customers know it').fill('Brightline HVAC')

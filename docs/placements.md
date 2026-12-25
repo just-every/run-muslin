@@ -8,9 +8,9 @@ Find the destination. The line below it names the recipient or custodian and the
 
 ## Read the status
 
-- **Available** means the managed link is active. **View link** still checks who can open it.
+- **Link works** means the managed link is active. It does not say that your page shows it already. **View link** still checks who can open it.
 - **Delivered** means a file was handed over from Muslin, or a copy was logged with its web address. Inspect the receipt where present.
-- **Recorded** means you logged a copy that is somewhere else. A log alone cannot confirm a publication.
+- **Recorded** means you logged a copy that is somewhere else. A log alone cannot confirm a publication: it can also stand for a leaflet or an ad that is still planned. If it never happens, record it as removed.
 - **Blocked** means a managed use is restricted. **Removal required** means an outside copy needs follow-up. **Removal requested** means you asked its custodian and are waiting for their confirmation.
 - **Removed** records that access ended or removal was confirmed. Expand the trace for evidence.
 
@@ -23,6 +23,10 @@ Every place with a screenshot or recording says which product version it shows, 
 3. Read the line at the top, such as “3 of 5 places show 4.2 · 1 out of date · 1 without a noted version”. **Out of date** shows only the places to renew.
 
 Write the version the same way each time. Muslin compares the words and does not guess which version is newer. A place without a note stays **Version not noted** and never counts as current. Removed places are not counted. There is one current version for the whole studio.
+
+## Ask your agent once a week
+
+Ask your agent “What may we show, what is new, and what must come down?” One read of Muslin gives it every place on record, what it is used for, who allowed it and the last day. It also names what ends in the next 30 days, what is allowed but shown nowhere yet, and places brought over from an old tool whose yes is missing or incomplete. A place nobody recorded is not in the answer, so say if you remember one.
 
 ## Count what a picture or post brings
 
@@ -57,4 +61,4 @@ You are not told about a use the customer already took back. If they allowed it 
 
 Under **Destinations**, choose **⋯ → Download** for a permitted handoff. Enter the exact destination and recipient covered by the grant. The permission must name them under **Allow copies for destination/recipient pairs**, such as `Partner newsletter/Kim Partner`. A customer allows it in their answer, if you asked under [**Who else may get the file**](/docs/sources). A refused download says what the permission lists and [what to add](/docs/rights). Use **Log external copy** to record an existing copy without sending it, with its web address if it has one.
 
-Choose **Remove** to disable an available managed link. For an outside copy, ask the named custodian to remove it and choose **Record request** with what you asked and how. The copy stays open as **Removal requested**. Use **Record removal** only with their confirmation. Muslin cannot discover unlogged reposts or recall someone else’s files.
+Choose **Remove** to disable an available managed link. For an outside copy, ask the named custodian to remove it and choose **Record request** with what you asked and how. The copy stays open as **Removal requested**. Use **Record removal** only with their confirmation. Paper that was given out cannot come back: record it as removed once nobody hands out any more, and write how many copies are out. Muslin cannot discover unlogged reposts or recall someone else’s files.

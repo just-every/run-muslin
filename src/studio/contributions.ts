@@ -13,7 +13,7 @@ import {requestState} from './request-state.ts'
 import {requester} from './company-name.ts'
 import {mayWrite,ownLetter,refuseSpent} from './own-send.ts'
 import type {Shown} from './viewer.ts'
-import {neverLeft,outgoing} from './outgoing.ts'
+import {neverLeft,noSender,outgoing} from './outgoing.ts'
 import {MailValidationError} from '../modules/mail/index.mjs'
 import type {Bindings} from '../auth.server.ts'
 import {Refusal,Store,type Input} from './store.ts'
@@ -58,7 +58,7 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
   const {uses,...read}=await ownLetter(store,env,input)
   return {...read,managedIssues:await issues(uses)}
  }
- if(action==='proof.request.status')return requestState(env.DB.withSession('first-primary'),store.actor,input)
+ if(action==='proof.request.status')return requestState(env.DB.withSession('first-primary'),store.actor,input,noesHere(env.DB))
  if(action==='proof.rights.inspect')return perform('rights.inspect',input)
  if(action==='rights.recorded'||action==='rights.confirm_evidence'){
   if(agentAdmission(input))throw new Refusal('Only a person signed in to the studio can say that a recorded yes is the customer\'s',403)
@@ -92,7 +92,7 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
  else await mayWrite(store,env,input)
  const mail=outgoing(env)
  await refuseStopped(store,input,mail?contact=>askRelay(env,contact):undefined)
- if(!mail)throw new Refusal('No eligible sender is configured. The packet is still private. The person you work for can copy its link from this request in the studio and send it to the participant themselves')
+ if(!mail)throw new Refusal(noSender)
  if(await paused(store))throw new Refusal('Sending is paused',403)
  const reservation=await perform(action,{...input,transport:env.MAIL_PROVIDER}) as {attemptId:string;requestId:string;disposition:string;packetSha256:string;packet?:{to:string;subject:string;body:string}}
  const {attemptId,requestId,packet}=reservation

@@ -77,9 +77,10 @@ export async function readAnswer(db: Db, actor: string, input: Record<string, un
     WHERE id = ?`).bind(reviewId).first<ReviewRow>() : null
   const withdrawals = await withdrawalList(db, answer.id)
   // An answer that an agent reads again under an earlier approval leaves out every withdrawal recorded since.
-  // `endedUses` is one word and always the present state, so the agent still learns that uses have ended.
+  // `endedUses` and `stillAllowed` are always the present state, so the agent still learns which uses have ended, also by letter.
+  const { endedUses, allowed } = await allowedUses(db, request.id, known)
   return {
-    requestId: request.id, endedUses: (await allowedUses(db, request.id, known)).endedUses, response: answerView(answer),
+    requestId: request.id, endedUses, stillAllowed: allowed.filter(use => use.answerId === answer.id).map(use => use.choice.id), response: answerView(answer),
     revision: review ? { id: review.revision_id, version: review.version, offered: unpack<Choice[]>(review.terms) } : null,
     // The door leaves a record out of an answer approved before it was made. The count still says that it exists.
     withdrawalCount: withdrawals.length, withdrawals,

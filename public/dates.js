@@ -15,4 +15,4 @@ export const inline=channel=>Object.hasOwn(places,channel)?places[channel][0].to
 /** Channels to choose from, in words. What is chosen stays the recorded name. */
 export const choices=channels=>channels.map(channel=>[where(channel),channel])
 /** What may be done with somebody's words. */
-export const edits={verbatim:'word for word',excerpt:'in parts',technical:'fitted in size, sound or format, for example as a picture'}
+export const edits={verbatim:'word for word',excerpt:'in parts',technical:'shown as a picture of the words, or changed only in size, sound level or file type'}

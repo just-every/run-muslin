@@ -1,3 +1,4 @@
+import {isOwner} from './access.ts'
 import {eraseCopies} from './agent/erase.ts'
 import {closedBy} from './closed-uses.ts'
 import {eraseParticipant} from './custody-erasure.ts'
@@ -56,7 +57,6 @@ type Stops=Record<Name,Row[]>&Partial<Record<Later,Row[]>>&{schema:string;madeAt
 /** A use as the records of the words name it, for every piece. */
 const useKey=({publisher,purpose,channel,territory,audience}:Use)=>json([publisher,purpose,channel,territory,audience,null])
 
-const isOwner=(store:Store)=>store.db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(store.actor).first()
 
 /** Everything that must still hold when an older archive is put back. */
 export async function readStops(store:Store):Promise<Stops>{

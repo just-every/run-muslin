@@ -153,7 +153,7 @@ export function ledger(ctx){
  const list=box('uses'),section=el('section')
  if(cut)list.append(go('Everywhere it went · '+placements.length,'placements',asset))
  if(ctx.targets.length)list.append(el('h2','New links'),pending(ctx))
- showUses(section,placements,cuts,cut,()=>refresh(asset?.id,cut?.id))
+ showUses(section,placements,cuts,ctx,()=>refresh(asset?.id,cut?.id))
  list.append(section)
  return list
 }

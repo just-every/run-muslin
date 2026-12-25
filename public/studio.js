@@ -11,6 +11,7 @@ import {edit,ledger,variants,versions} from './editor.js'
 import {format,cutLabel} from './placements.js'
 import {withdrawn} from './withdrawals.js'
 import {ending} from './endings.js'
+import {leftOpen,leftStories,readLeft} from './left-links.js'
 import {askedBy,learn} from './company-name.js'
 import {about,nameCustomers} from './customers.js'
 
@@ -113,8 +114,10 @@ function render(ctx){
  else if(view==='stories'){
   const open=query.get('request')
   query.delete('request')
-  stories(data.requests,refresh,open,data.answers.says)
-  desk.append(askedBy(refresh),el('p',data.withdrawals.says))
+  const left=data.left.find(row=>row.id===open)
+  stories(data.requests,refresh,left?null:open,data.answers.says)
+  if(left)readLeft(left)
+  desk.append(askedBy(refresh),el('p',data.withdrawals.says),leftStories(data.left))
   if(!data.requests.length)desk.append(el('p','No customer stories yet. Choose Collect a story from + to prepare a private packet.'))
  }else if(view==='briefs'){
   const briefs=privateBriefs(data.briefs)
@@ -146,6 +149,7 @@ async function refresh(assetId,cutId,page){
   notice.textContent=''
   withdrawn(document.querySelector('#withdrawn'),ctx)
   ending(document.querySelector('#ending'),ctx)
+  leftOpen(document.querySelector('#left'),ctx)
   if(editor&&(id&&!asset||selected&&!cut)){
    navigation(ctx);desk.replaceChildren(el('h1','Version unavailable'),go('Choose a version','cuts'));return
   }

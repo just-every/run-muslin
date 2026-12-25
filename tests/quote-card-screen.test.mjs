@@ -35,7 +35,7 @@ test('an exact part of an answer becomes a card in every shape, and closes when 
   }
   await inspect()
   assert.match(await tab.locator('dialog').innerText(),
-    /No quote card for paid ads: Dana Okafor did not allow their words to be fitted in size, sound or format, for example as a picture\. Ask them for that in a new request\./)
+    /No quote card for paid ads: Dana Okafor did not allow their words to be shown as a picture of the words, or changed only in size, sound level or file type\. Ask them for that in a new request\./)
   await shot(tab, 'dialog-inspect')
 
   await tab.getByRole('button', { name: 'Make a quote card for your website' }).click()
@@ -98,7 +98,7 @@ test('an exact part of an answer becomes a card in every shape, and closes when 
   // The card goes by the customer it is from, and a link that is up is not marked as something to act on.
   const own = tab.locator('.placement', { hasText: 'website page' })
   await tab.getByRole('heading', { name: 'Dana Okafor · quote card' }).waitFor()
-  await own.locator('.pill.ok', { hasText: 'available' }).waitFor()
+  await own.locator('.pill.ok', { hasText: 'link works' }).waitFor()
   await own.getByRole('button', { name: 'Copy link' }).click()
   await own.getByRole('button', { name: 'Link copied' }).waitFor()
   assert.equal(await tab.evaluate(() => navigator.clipboard.readText()), origin + site)
@@ -117,7 +117,7 @@ test('an exact part of an answer becomes a card in every shape, and closes when 
   await shot(tab, 'left')
   await left.getByRole('button', { name: 'Record removal' }).click()
   await dialog.getByLabel('Confirmation from Kim Partner').fill('Gone since noon')
-  await dialog.getByRole('button', { name: 'Record evidence' }).click()
+  await dialog.getByRole('button', { name: 'Record removal' }).click()
   await left.waitFor({ state: 'detached' })
 })
 

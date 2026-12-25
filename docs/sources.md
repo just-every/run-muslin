@@ -69,6 +69,14 @@ In **Stories**, select **Inspect request** to check the response and any withdra
 
 With a mail service connected, Muslin writes once to the person who asked when a customer answers. The mail does not say who answered or what they said, because others may read that mailbox. Its link opens the answer after you sign in. An answer can also be a no. Without a mail service look under **Stories**, or have your agent look every day.
 
+### When a colleague leaves
+
+Take away their access on the day they leave. The private links they made stay open for whoever has one. The owner then sees them at the top of the studio, with each customer’s name and whether the page was opened, and ends all of them with one button. A customer who has not opened the page then reads that the question was called off. One who has opened it can still finish within 24 hours. A page that was answered stays open, because its customer takes permission back there.
+
+Under **Stories**, the owner reads what customers answered to somebody who left. To use such an answer in something new, ask that customer in a request of your own.
+
+The owner’s agent reads the same list each day and can end one link at a time. Links to things you published, under `/share/`, belong to the company and stay: you see them in **Where it went** and can remove each one. An invitation that was not used yet and every key of somebody’s agent end with their access.
+
 ### Cancel a request
 
 Until the customer has answered, **Inspect request** has **Cancel this request**. Your agent can do the same. It cannot be undone, and Muslin sends nothing more about that request.

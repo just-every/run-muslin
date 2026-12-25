@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { autonomousPolicy } from './agent-crypto.mjs'
-import { fixture } from './studio-worker.mjs'
+import { pages } from './studio-page.mjs'
+import { fixture, origin } from './studio-worker.mjs'
 
 // Run after pnpm run build. Every removal here is one the emitted Worker makes itself.
 const mending = '0043_removed_people.sql'
@@ -118,4 +119,109 @@ test('the update closes what already waits for somebody who was removed before i
   assert.deepEqual(await people(), before)
   assert.deepEqual(await s.ended(theirs), ['refused', 'sponsor_unavailable'])
   assert.equal((await s.ended(ours))[0], 'pending')
+})
+
+test('the owner sees the private links a removed colleague left open and ends them in one act, and a customer who is writing keeps their answer', async t => {
+  let ahead = 0
+  const f = await fixture(t, [], undefined, { now: () => Date.now() + ahead, clock: () => new Response(String(ahead)) }), open = await pages(t, f)
+  await f.upgradeSchema()
+  const join = (id, name) => f.storage().prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES(?,?,?,'admin','active',2)").bind(id, id + '@example.test', name).run()
+  await join('bram', 'Bram'); await join('petra', 'Petra')
+  const call = as => async (action, body = {}) => {
+    const response = await f.request('/api/studio/' + action, { body, headers: { Cookie: as } })
+    return { status: response.status, ...await response.json() }
+  }
+  const [bram, petra] = [call(await f.sessionFor('bram')), call(await f.sessionFor('petra'))]
+  let owner = call(f.cookie)
+  const ask = async (who, name) => {
+    const { requestId, packet } = await who('proof.request.prepare', { key: 'ask-' + name.split(' ')[0], participant: { name, contact: name.split(' ')[0] + '@customer.example' }, prompts: ['How was the course?'],
+      recordingTerms: 'Private until you choose a use.', choices: [{ id: 'site', language: 'On our website.', scope: { publisher: origin, purpose: 'Launch', channel: 'website', audience: 'Public', territory: 'Worldwide', edits: ['verbatim'], attribution: name, disclosure: '' } }] })
+    const link = new URL(packet.url)
+    return { requestId, url: packet.url, page: async (path, body) => {
+      const response = await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body })
+      return { status: response.status, ...await response.json() }
+    } }
+  }
+  const yes = (name, text) => ({ name, outcome: 'returned', recordingAccepted: true, choices: ['site'], text })
+  const [unread, writing, silent, answered, ours] = [await ask(bram, 'Una Read'), await ask(bram, 'Will Writer'), await ask(bram, 'Sil Ent'), await ask(bram, 'Ann Swer'), await ask(owner, 'Our Own')]
+  const customer = await open(writing.url)
+  await customer.getByRole('button', { name: 'Open private request' }).click()
+  await customer.getByLabel(/Type your full name/).fill('Will Writer')
+  await customer.getByLabel(/Write in your own words/).fill('I bake every Sunday now.')
+  await customer.getByLabel('I agree to this').check()
+  assert.equal((await silent.page('view')).status, 200)
+  assert.equal((await answered.page('answer', yes('Ann Swer', 'My first good loaf.'))).status, 200)
+
+  // While the colleague is here their requests are theirs alone.
+  assert.deepEqual((await owner('studio')).left, [])
+  assert.equal((await owner('proof.response.read', { requestId: answered.requestId })).status, 404)
+  assert.equal((await f.request('/auth/operator/status', { headers: { Cookie: f.cookie }, body: { operatorId: 'bram', status: 'inactive' } })).status, 200)
+  const another = await petra('links.left.end')
+  assert.deepEqual([another.status, (await petra('studio')).left, (await petra('proof.response.read', { requestId: answered.requestId })).status], [403, [], 404])
+
+  const studio = await open('/app', { cookie: f.cookie }), left = studio.locator('#left'), dialog = studio.locator('dialog')
+  await left.getByRole('heading', { name: '3 private links of somebody who left are still open' }).waitFor()
+  await left.getByText('Will Writer · asked by Bram · not mailed, opened').waitFor()
+  await left.getByRole('button', { name: 'End 3 links' }).click()
+  await dialog.getByText('2 customers have opened it and may be writing. They can still send an answer for 24 hours.').waitFor()
+  await dialog.getByRole('button', { name: 'End 3 links' }).click()
+  await left.getByRole('heading').waitFor({ state: 'detached' })
+
+  assert.ok((await unread.page('view')).calledOff)
+  assert.equal((await unread.page('answer', yes('Una Read', 'Late.'))).status, 410)
+  await customer.getByRole('button', { name: 'Send my contribution' }).click()
+  await customer.getByText(/Your (answer|contribution)/).first().waitFor()
+  assert.equal((await answered.page('view')).allowed.length, 1)
+  assert.equal((await ours.page('view')).calledOff, undefined)
+
+  // The owner reads both answers, and changes nothing under the name of somebody who left.
+  const stories = await open('/app?view=stories', { cookie: f.cookie })
+  await stories.getByRole('button', { name: 'Read the answer: Will Writer' }).click()
+  await stories.locator('dialog').getByText('I bake every Sunday now.').waitFor()
+  assert.equal((await owner('proof.response.read', { requestId: answered.requestId })).response.originalText, 'My first good loaf.')
+  assert.equal((await owner('proof.request.reissue', { requestId: answered.requestId, key: 'again' })).status, 404)
+  // The customer can still take back what they allowed.
+  assert.equal((await answered.page('withdraw', { name: 'Ann Swer', key: 'back', choice: 'private_intake', type: 'withdraw' })).status, 200)
+
+  // A list for a restore carries the end. A day later nobody can answer any of them.
+  const stops = await owner('archive.export', { stops: true })
+  assert.deepEqual((stops.stops ?? stops).cancelled.map(row => row.requestId), [unread.requestId])
+  ahead = 25 * 3600_000
+  assert.equal((await silent.page('view')).status, 404)
+  owner = call(await f.sessionFor('owner-native'))
+  assert.equal((await owner('studio')).left.find(row => row.id === silent.requestId), undefined)
+})
+
+test('the owner’s agent reads which links a removed colleague left open and ends the one it is told to', async t => {
+  const f = await fixture(t, ['studio:proof', 'studio:evidence:status', 'studio:evidence:response'])
+  await f.upgradeSchema()
+  await f.storage().prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('bram','bram@example.test','Bram','admin','active',2)").run()
+  const cookie = await f.sessionFor('bram')
+  const ask = async name => {
+    const response = await f.request('/api/studio/proof.request.prepare', { headers: { Cookie: cookie }, body: { key: name, participant: { name, contact: name + '@customer.example' }, prompts: ['How was it?'],
+      recordingTerms: 'Private until you choose a use.', choices: [] } })
+    const { requestId, packet } = await response.json(), link = new URL(packet.url)
+    return { requestId, page: async (path, body) => (await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body })).status }
+  }
+  const [una, will, ann] = [await ask('Una'), await ask('Will'), await ask('Ann')]
+  assert.equal(await will.page('view'), 200)
+  assert.equal(await ann.page('answer', { name: 'Ann', outcome: 'returned', recordingAccepted: true, choices: [], text: 'My first good loaf.' }), 200)
+  assert.equal((await f.tool('placement.find', {})).leftOpen, undefined)
+  await f.tool('proof.request.cancel', { requestId: una.requestId }, undefined, 'not_found')
+  assert.equal((await f.request('/auth/operator/status', { headers: { Cookie: f.cookie }, body: { operatorId: 'bram', status: 'inactive' } })).status, 200)
+
+  const { requests } = (await f.tool('placement.find', {})).leftOpen
+  assert.deepEqual(requests.map(row => [row.requestId, row.participant, row.askedBy, row.mail, row.opened]).sort(),
+    [[una.requestId, 'Una', 'Bram', 'not_sent', false], [will.requestId, 'Will', 'Bram', 'not_sent', true]].sort())
+  assert.equal((await f.tool('placement.find', {}, await f.authorize('library', 'studio:read'))).leftOpen, undefined)
+  // What a customer already answered is not lost with the colleague's access.
+  assert.equal((await f.tool('proof.response.read', { requestId: ann.requestId })).response.originalText, 'My first good loaf.')
+
+  assert.equal((await f.tool('proof.request.cancel', { requestId: una.requestId })).outcome, 'cancelled')
+  const ending = await f.tool('proof.request.cancel', { requestId: will.requestId })
+  assert.equal(ending.outcome, 'ends_soon')
+  assert.ok(Date.parse(ending.until) - Date.now() <= 86_400_000)
+  assert.equal(await una.page('answer', { name: 'Una', outcome: 'returned', recordingAccepted: true, choices: [], text: 'Late.' }), 410)
+  assert.equal(await will.page('answer', { name: 'Will', outcome: 'returned', recordingAccepted: true, choices: [], text: 'I bake every Sunday now.' }), 200)
+  assert.equal((await f.tool('proof.request.status', { requestId: will.requestId })).leftOpen, undefined)
 })
