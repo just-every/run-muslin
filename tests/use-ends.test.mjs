@@ -159,6 +159,8 @@ test('one read tells an agent what may be shown, what is new and what must come 
   const down = told.mustComeDown.find(({ placementId }) => placementId === gone.id)
   assert.deepEqual([down.who, down.requestId, down.use, down.looksAfter], [NAME, back.requestId, 'organic', 'Social desk'])
   assert.match(down.next, /Take it down/)
+  // A page of this Muslin is given with its whole address, so the owner can open it from the answer.
+  assert.match(told.shown.find(({ place }) => place === 'Home page').url, new RegExp(`^${origin}/share/[0-9a-f]{40}$`))
   assert.deepEqual(told.shown.map(row => [row.place, row.use, row.who, row.lastDay]), [['Bluesky', 'organic', NAME, until(soon)], ['Home page', 'website', NAME, 'no end date']])
   // Within 30 days, wherever it is shown or not shown at all.
   assert.deepEqual(told.endsSoon.map(row => [row.requestId, row.place, row.use, row.lastDay]).sort(),

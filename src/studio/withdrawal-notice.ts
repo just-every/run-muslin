@@ -1,4 +1,6 @@
 import type { Bindings } from '../auth.server.ts'
+import { importStates } from './import-consent.ts'
+import { movedPlacesOf } from './moved-places.ts'
 import { called, day, line, ownerAddress, part, piece, short, without, type NamedCut } from './notice-words.ts'
 import { attempt, outgoing } from './outgoing.ts'
 import { Store } from './store.ts'
@@ -13,6 +15,7 @@ const MINUTE = 60_000, DAY = 86_400_000
 async function compose(env: Bindings, w: Withdrawal, asked: number[]) {
   const store = new Store(env.DB, 'withdrawal-notice')
   const cuts = new Map((await store.all<NamedCut>('cut')).map(cut => [cut.id, cut]))
+  const moved = movedPlacesOf(await importStates(store), w.participant.contact)
   const name = called(w.participant), hide = without(w.participant.contact)
   const uses = (list: Withdrawal['left'], tell: (use: Withdrawal['left'][number]) => string) =>
     list.map(use => `- ${piece(cuts.get(use.cutId))}\n  ${line(use.destination)}. ${tell(use)}`)
@@ -28,7 +31,8 @@ async function compose(env: Bindings, w: Withdrawal, asked: number[]) {
       + (use.status === 'removal requested' ? ' They were asked and have not confirmed.' : ''))),
     ...part('Closed by Muslin. The picture no longer loads', uses(closed, use => `${address(use)}\n  The page around it can still show its description or a caption with their words. ${line(use.controller)} has to take that out.`)),
     ...part('Already taken down', uses(w.down, address)),
-    ...w.left.length || w.down.length ? [] : ['Nothing recorded in Muslin shows it.'],
+    ...part('From before you moved to Muslin. It can show something of theirs, so look there too', moved.map(place => '- ' + place)),
+    ...w.left.length || w.down.length || moved.length ? [] : ['Nothing recorded in Muslin shows it.'],
     // A customer can end several uses in a row, and each one is its own mail.
     ...part('Not withdrawn when this mail was written. They still allowed', uses(w.allowed, address)),
     ...w.allowed.length ? ['Ask them once whether that may stay. People who take back one use often mean the others too.'] : [],
@@ -108,12 +112,15 @@ export async function openWithdrawals(store: Store, mail: boolean, owner?: strin
   // Without migration 0037 nothing was mailed. The withdrawals themselves are still told.
   const rows = await store.db.prepare(`SELECT n.*, ${gathered} AS gathered FROM studio_withdrawal_notices n WHERE n.withdrawal_id IN (SELECT value FROM json_each(?))`)
     .bind(Date.now() - DAY, JSON.stringify(found.map(w => w.id))).all<Notice>().catch(() => ({ results: [] }))
-  const notices = new Map(rows.results.map(row => [row.withdrawal_id, row]))
+  const notices = new Map(rows.results.map(row => [row.withdrawal_id, row])), states = await importStates(store)
+  const moved = new Map(found.map(w => [w.id, movedPlacesOf(states, w.participant.contact)]))
   return found.map(w => ({
     withdrawalId: w.id, requestId: w.requestId, type: w.type, withdrawnAt: new Date(w.at).toISOString(), channel: w.everything ? '*' : w.channel,
     ownerMail: told(notices.get(w.id), mail),
     left: w.left.map(use => ({ placementId: use.id, ...use.deliveryId && { deliveryId: use.deliveryId }, kind: use.kind, destination: use.destination,
       controller: use.controller, url: use.url, status: use.status, next: nextStep(use) })),
+    // A place from before the move has no version here, so nothing above names it.
+    ...moved.get(w.id)!.length && { movedIn: { places: moved.get(w.id), next: 'These came along from another tool and can show something of this person. Look there, have it taken down, then import the use again as removed.' } },
     takenDown: w.down.length, stillAllowed: w.allowed.map(use => use.id),
     ...w.allowed.length && { askAboutTheRest: 'They did not take these back, so they may stay up. Have somebody ask the customer once whether they should. If not, call rights.record_withdrawal for each.' },
   }))

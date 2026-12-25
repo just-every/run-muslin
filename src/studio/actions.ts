@@ -18,12 +18,11 @@ import {mailOf} from './proof/cancellation.ts'
 import {key,tookAllBack} from './proof/data.ts'
 import {publicLink} from './campaign.ts'
 import {filtered,requestStage,searchSources} from './imported.ts'
-import {writtenYes} from './proof/rights.ts'
+import {materialYes,writtenYes} from './proof/rights.ts'
 import {mailAnswers} from './request-state.ts'
 import {importStates} from './import-consent.ts'
 import {noesHere} from './closed-uses.ts'
 import {ownFile} from './vouch.ts'
-import {overview} from './overview.ts'
 import {noteVersion,shownVersions,withVersion} from './product-version.ts'
 import {checkPiece,clearPiece,inParts,takePiece,type Waiting} from './parts.ts'
 
@@ -106,14 +105,14 @@ export async function studioView(store:Store,managed?:(use:Cut['use'])=>string|n
  const [assets,briefs,cuts,placements]=await Promise.all([
   search(store.db),store.all<Brief>('brief'),store.all<Cut>('cut'),placementsWithCustody(store,undefined,grants)
  ])
- const [requests,written,mail]=await Promise.all([store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,
+ const [requests,written,files,mail]=await Promise.all([store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,
   (SELECT outcome FROM proof_answers a WHERE a.request_id=r.id AND review_id IS NULL) AS outcome,
   CASE WHEN ${requestStage}='prepared' AND EXISTS(SELECT 1 FROM proof_transport t WHERE t.request_id=r.id AND t.state<>'not_sent') THEN 'unclear' ELSE ${requestStage} END AS state,
   ${mailOf}<>'not_sent' AS mailed,${tookAllBack('r.id')} AS tookAllBack,
   (SELECT max(json_extract(w.request,'$.type')) FROM proof_answers a JOIN proof_withdrawals w ON w.answer_id=a.id
    WHERE a.request_id=r.id AND a.review_id IS NULL AND w.choice='private_intake') AS everything
-  FROM proof_requests r WHERE owner=? ORDER BY created_at DESC`).bind(store.actor).all<{id:string;state:string}>(),writtenYes(store.db,store.actor,noesHere(store.db)),mailAnswers(store.db,store.actor)])
- return {requests:requests.results.map(r=>({...r,state:r.state==='prepared'?mail.get(r.id)??r.state:r.state,writtenYes:written.get(r.id)??null})),assets,briefs,grants,placements,cuts:cuts.map(c=>({...c,recordedGrants:c.grantIds,managedIssue:managed?.(c.use),...availability(grants,c)}))}
+  FROM proof_requests r WHERE owner=? ORDER BY created_at DESC`).bind(store.actor).all<{id:string;state:string}>(),writtenYes(store.db,store.actor,noesHere(store.db)),materialYes(store.db,store.actor,noesHere(store.db)),mailAnswers(store.db,store.actor)])
+ return {requests:requests.results.map(r=>({...r,state:r.state==='prepared'?mail.get(r.id)??r.state:r.state,writtenYes:written.get(r.id)??null,...files.has(r.id)&&{fileWaits:true}})),assets,briefs,grants,placements,cuts:cuts.map(c=>({...c,recordedGrants:c.grantIds,managedIssue:managed?.(c.use),...availability(grants,c)}))}
 }
 
 export async function run(store:Store,action:string,input:Input,secret?:string,managed?:(use:Cut['use'])=>string|null){
@@ -183,7 +182,6 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
    return (await trace(store)).find(item=>item.id===id)!
   }
   case 'placement.find':{
-   if(input.overview===true)return overview(store,input)
    if(input.copies!==undefined||input.horizon!==undefined||input.cursor!==undefined||input.limit!==undefined)return placementHorizon(store,input)
    if(input.sequenceId!==undefined){
     if(input.assetId!==undefined||input.requestId!==undefined)throw new Refusal('Find a walkthrough by sequenceId alone')

@@ -1,4 +1,5 @@
 import { dispatchable } from "../src/studio/proof/requests.ts"
+import { confirmRecord } from "../src/studio/proof/rights.ts"
 import { carriedChoice, carriedIntake } from "../src/studio/proof/terms.ts"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
@@ -32,6 +33,9 @@ before(async () => {
   // A cancelled request keeps its record among the studio's own.
   const studio = await readFile(new URL("../migrations/core/0021_studio.sql", import.meta.url), "utf8")
   await db.prepare(/CREATE TABLE studio_records \([^;]+;/.exec(studio)[0]).run()
+  // A yes that was written down counts once a person has read it.
+  const recorded = await readFile(new URL("../migrations/core/0039_recorded_yes.sql", import.meta.url), "utf8")
+  await db.prepare(/CREATE TABLE proof_grant_confirmations \([^;]+;/.exec(recorded)[0]).run()
 })
 
 after(async () => { await runtime?.dispose() })
@@ -542,7 +546,11 @@ test("quotes retain omissions, stories keep grounded claims, and confirmation be
     authority: { holder: "Synthetic brand custodian", capacity: "Logo owner", evidence: "Synthetic license document" },
     language: "The logo may appear on the specified website.", scope,
   }
-  await operate("rights.record_evidence", grant)
+  const { id: recordId } = await operate("rights.record_evidence", grant)
+  const unread = await operate("rights.check", { ...check, subjects: [logo] })
+  assert.equal(unread.eligible, false)
+  assert.deepEqual(unread.subjects.at(-1).issues, ["A recorded yes waits for a person to read it."])
+  await confirmRecord(db, actor, { requestId: base.requestId, recordId }, actor)
   assert.equal((await operate("rights.check", { ...check, subjects: [logo] })).eligible, true)
   await operate("rights.record_evidence", {
     ...grant, expectedVersion: 1, key: "logo-paid-decline", outcome: "declined", scope: { ...scope, channel: "paid" },

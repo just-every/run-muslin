@@ -31,7 +31,7 @@ const participantScope = group('The use in full. Every field is required unless 
   channel: about(`Text. A key: ${id}.`, 'website'), territory: about('Text up to 200 characters. A managed link needs Worldwide or a two-letter country code.', 'Worldwide'),
   audience: about('Text up to 200 characters. A managed link needs Public or Studio editors.', 'Public'),
   edits: about('List of 1 to 4 of verbatim, excerpt, technical, exact_confirmation. A quote card needs technical. exact_confirmation means the exact revision must be confirmed.', ['verbatim', 'technical']),
-  attribution: about('Text up to 500 characters. The credit to show.'),
+  attribution: about('Text up to 500 characters. The credit to show. A yes to a name covers no job, company or town.'),
   disclosure: about('Optional text up to 750 characters. Must equal the request\'s disclosure.wording when it has one.'),
   handoffs: about('Optional list of 1 to 20 texts, each destination/recipient, up to 300 characters. Only for files sent with delivery.prepare or downloaded in the studio. A picture on a website or in a post does not need it.', ['press-desk/editor']),
   startsAt: about(`Optional, or null. ${zoned}.`), endsAt: about(`Optional, or null. ${zoned}. After startsAt. The use stops at this moment: the end of March is 2027-04-01T00:00:00.000Z.`),
@@ -415,7 +415,7 @@ export const extraFields: Record<string, Fields> = {
     revision: revision('Optional, with requestId. The exact saved revision.'), subjects: each('Optional list of up to 12, with requestId. Other items the use needs.', subject),
   },
   'rights.record_evidence': {
-    requestId: about('For material in a participant request. Send with subject, key, expectedVersion, outcome, authority, language and scope, and without the fields above. Write down only what the customer really said. A yes counts for a card once a person approved this call or confirmed it in the studio. A no, or an end date, counts at once.'),
+    requestId: about('For material in a participant request. Send with subject, key, expectedVersion, outcome, authority, language and scope, and without the fields above. Write down only what the customer really said. A yes, also to a logo or supporting material, counts once a person approved this call or confirmed it in the studio. A no, or an end date, counts at once.'),
     subject, key: operationKey('this record'), expectedVersion: about('Whole number. The latest version from proof.rights.inspect, or 0 for the first record.'),
     outcome: about('granted or declined.'),
     authority: group('Who decided.', { holder: about('Text up to 200 characters.'), capacity: about('Text up to 500 characters. Why they may decide.'), evidence: about('Text up to 4000 characters. Where the decision is written.') }),

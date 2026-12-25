@@ -1,6 +1,5 @@
 import { isOwner } from './access.ts'
 import { agentAdmission } from './agent/native.ts'
-import { noesHere } from './closed-uses.ts'
 import { trace } from './cuts.ts'
 import { usesGiven } from './endings.ts'
 import { importStates } from './import-consent.ts'
@@ -9,23 +8,20 @@ import { search } from './library/index.ts'
 import { firstLoss } from './managed.ts'
 import { movedPlaces, until } from './moved-places.ts'
 import { called, line, piece, type NamedCut } from './notice-words.ts'
+import { answersOf, day, givenAt, takenBack, writtenDown } from './overview-people.ts'
+import { companyUses, customerUses, reaches, requestOf } from './overview-uses.ts'
 import { permissions } from './permissions.ts'
 import { plainPlace } from './place-name.ts'
-import { recordedFor, waits, writtenYes } from './proof/rights.ts'
-import { dimensions, instant } from './rights/grant.ts'
+import { instant } from './rights/grant.ts'
 import { Refusal, type Input, type Store } from './store.ts'
-import { ended, nextStep, withdrawals } from './withdrawals.ts'
+import { ended, nextStep } from './withdrawals.ts'
 
 const DAY = 86_400_000, PAGE = 100
-type Copy = Awaited<ReturnType<typeof trace>>[number]
-type Grants = Awaited<ReturnType<typeof permissions>>
-type Request = { id: string; owner: string; specification: string; colleague: string | null; mine: number }
-type Person = (requestId: string) => { who: string; requestId?: string }
-type Holder = (grant: Grants[number]) => string
-
-const day = (at: string) => new Date(at).toISOString().slice(0, 10)
-const requestOf = (grant: Grants[number]) => 'custody' in grant ? grant.custody.requestId : null
-const reaches = ({ channel }: { channel: string }, use: string) => channel === '*' || channel === use
+export type Copy = Awaited<ReturnType<typeof trace>>[number]
+export type Grants = Awaited<ReturnType<typeof permissions>>
+export type Request = { id: string; owner: string; specification: string; colleague: string | null; mine: number }
+export type Person = (requestId: string) => { who: string; requestId?: string }
+export type Holder = (grant: Grants[number]) => string
 
 function asked(input: Input) {
   const since = input.since == null ? Date.now() - 7 * DAY : instant(String(input.since)), days = input.days ?? 30, offset = input.offset ?? 0
@@ -46,7 +42,7 @@ function whyDown(copy: Copy, grants: Grants, now: string) {
 
 /** One answer to “What may we show, what is new, and what must come down?”: every place on record with who allowed it and
  *  until when, every use somebody allows that nothing shows yet, and what changed since a day. It reads and changes nothing. */
-export async function overview(store: Store, input: Input) {
+export async function overview(store: Store, input: Input, origin: string) {
   const { since, end, offset } = asked(input), now = new Date().toISOString()
   const scopes = agentAdmission(input)?.scopes, may = (kind: string) => !scopes || scopes.includes('studio:evidence:' + kind)
   // The same scopes that open who answered and what they wrote.
@@ -76,7 +72,7 @@ export async function overview(store: Store, input: Input) {
     const bound = boundTo(copy), cut = byCut.get(copy.cutId)
     const [customer] = [...bound.map(requestOf), (cut?.custody as { requestId?: string } | undefined)?.requestId].filter(id => !!id) as string[]
     return {
-      place: line(plainPlace(copy.destination)), url: copy.url, use: copy.channel, purpose: copy.use.purpose,
+      place: line(plainPlace(copy.destination)), url: copy.url && new URL(copy.url, origin).href, use: copy.channel, purpose: copy.use.purpose,
       what: customer && !(named && readable(byRequest.get(customer))) ? 'Words of a customer' : piece(cut),
       ...customer ? person(customer) : { who: [...new Set(bound.map(holder))].join(', ') || 'nobody on record' },
       looksAfter: copy.controller, placementId: copy.id, ...copy.deliveryId && { deliveryId: copy.deliveryId },
@@ -92,31 +88,20 @@ export async function overview(store: Store, input: Input) {
         : { lastDay: until(endsAt), state: copy.status } } }
   })
 
-  const old = await movedPlaces(store, states, { origins: new Map(assets.map(asset => [asset.source, asset.origin])), source: may('source'), now })
-  const page = await usesGiven(store, own), answers = await answersOf(store, own), times = await givenAt(store, page.flatMap(({ given }) => given.map(({ givenBy }) => givenBy)))
+  const [old, page, answers, letters] = await Promise.all([
+    movedPlaces(store, states, { origins: new Map(assets.map(asset => [asset.source, asset.origin])), source: may('source'), now }),
+    usesGiven(store, own), answersOf(store, own), writtenDown(store, own, person),
+  ])
+  const times = await givenAt(store, page.flatMap(({ given }) => given.map(({ givenBy }) => givenBy)))
   const shownAt = (fits: (copy: Copy) => boolean) => [...new Set(placed.filter(({ copy, down }) => !down && fits(copy)).map(({ item }) => item.place))]
-  const customers = page.flatMap(({ requestId, given }) => {
-    const uses = given.filter(({ scope }) => !scope.endsAt || scope.endsAt > now).map(({ scope, givenBy }) => ({
-      use: scope.channel, purpose: scope.purpose, territory: scope.territory, lastDay: until(scope.endsAt), endsAt: scope.endsAt, given: times.get(givenBy) ?? null,
-      ...scope.startsAt && scope.startsAt > now && { notBefore: day(scope.startsAt) },
-      ...given.some(other => other.scope !== scope && dimensions.every(([one]) => other.scope[one] === scope[one]) && scope.endsAt && (!other.scope.endsAt || other.scope.endsAt > scope.endsAt)) && { allowedForLonger: true },
-      shownAt: shownAt(copy => boundTo(copy).some(grant => requestOf(grant) === requestId) && dimensions.every(([one]) => copy.use[one] === scope[one])),
-    }))
-    return uses.length ? [{ ...person(requestId), uses }] : []
-  })
-  const company = grants.flatMap(grant => {
-    if ('custody' in grant || !written(grant)) return []
-    const channels = grant.channels.filter(channel => !grant.withdrawals.some(row => reaches(row, channel)))
-    if (!channels.length || grant.endsAt && instant(grant.endsAt) <= instant(now)) return []
-    return [{ who: holder(grant), ...holders && { original: byAsset.get(grant.assetId)?.name, grantId: grant.id }, assetId: grant.assetId, uses: channels.map(channel => ({
-      use: channel, purpose: grant.purposes.join(', '), territory: grant.territories.join(', '), lastDay: until(grant.endsAt), endsAt: grant.endsAt ?? null, given: grant.recordedAt,
-      ...grant.startsAt && instant(grant.startsAt) > instant(now) && { notBefore: day(grant.startsAt) },
-      shownAt: shownAt(copy => copy.grantIds.includes(grant.id) && (channel === '*' || copy.channel === channel)),
-    })) }]
-  })
-  const allowed = [...customers, ...company]
+  const allowed = [...customerUses(page, { now, times, person, shownAt, bound: boundTo }),
+    ...companyUses(grants, { now, written, holder, holders, original: assetId => byAsset.get(assetId)?.name, shownAt })]
   const standing = new Set(page.flatMap(({ requestId, given }) => given.some(({ scope }) => !scope.endsAt || scope.endsAt > now) ? [requestId] : []))
-  const allowNothing = [...answers].filter(([requestId]) => !standing.has(requestId)).map(([requestId, { outcome }]) => ({ ...person(requestId), said: outcome === 'declined' ? 'no' : 'words, and allows no use today' }))
+  const allowNothing = own.flatMap(({ id }) => {
+    const answer = answers.get(id), letter = letters.states.get(id)
+    if (standing.has(id) || !answer && (!letter || letter === 'waits')) return []
+    return [{ ...person(id), said: answer?.outcome === 'declined' ? 'no' : answer ? 'words, and allows no use today' : letter === 'no' ? 'no, by mail or in a call' : 'yes, by mail or in a call, and that is over' }]
+  })
 
   const soon = (endsAt?: string | null) => !!endsAt && instant(endsAt) <= instant(end), lately = (endsAt?: string | null) => !!endsAt && instant(endsAt) >= instant(since) && instant(endsAt) <= instant(now)
   const mustComeDown = [...placed.filter(({ down }) => down).map(({ item }) => item), ...old.down]
@@ -141,54 +126,15 @@ export async function overview(store: Store, input: Input) {
       answers: [...answers].filter(([, { at }]) => at >= since).map(([requestId, { outcome, at }]) => ({ ...person(requestId), outcome, on: day(at) })),
       permissions: allowed.flatMap(({ uses, ...whose }) => uses.filter(({ given }) => given && given >= since).map(({ use, lastDay }) => ({ ...whose, use, lastDay }))),
       places: placed.filter(({ copy, down }) => copy.createdAt >= since && !down).map(({ item: { place, use, who } }) => ({ place, use, who })),
-      takenBack: await takenBack(store, grants, since, id => readable(byRequest.get(id)), person, holder),
+      takenBack: await takenBack(store, own, grants, since, person, holder, named || holders),
       ended: [...page.flatMap(({ requestId, given }) => given.filter(({ scope }) => lately(scope.endsAt)).map(({ scope }) => ({ ...person(requestId), use: scope.channel, lastDay: until(scope.endsAt) }))),
         ...grants.filter(grant => !('custody' in grant) && written(grant) && lately(grant.endsAt)).map(grant => ({ who: holder(grant), use: grant.channels.join(', '), lastDay: until(grant.endsAt) }))],
     },
-    ...traced && await waiting(store, person),
+    ...traced && letters.waiting.length && { waitsForOwner: letters.waiting },
     ...Object.values(old.unplaced).some(count => count) && { movedInAndShownNowhere: { ...old.unplaced, next: 'An old yes allows nothing new here. asset.search with imported:true and permission lists these people. Ask those with an old yes first.' } },
     ...others.size && { askedByColleagues: [...others].map(([colleague, requests]) => ({ colleague, requests })), theirs: 'What these customers allow is read by the colleague who asked them. The places that show it are in this answer.' },
     ...theirGrants && { permissionsOfColleagues: theirGrants, toReadThem: 'A colleague wrote down these permissions of photographers and others. Their own agent reads them, or a person in the studio.' },
     ...old.withheld && { withheld: old.withheld, withheldNeeds: 'studio:evidence:source' }, ...!named && { namesNeed: 'studio:evidence:response' }, ...!holders && { holdersNeed: 'studio:evidence:grant' },
     knows: 'Muslin knows only the places that were recorded in it. Ask whether anybody remembers another one.',
   }
-}
-
-/** When each yes came in here, on a page or written down from a mail or a call. */
-async function givenAt(store: Store, ids: string[]) {
-  const { results } = await store.db.prepare(`SELECT id, created_at AS at FROM proof_answers WHERE id IN (SELECT value FROM json_each(?1))
-    UNION ALL SELECT id, created_at FROM proof_grants WHERE id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).all<{ id: string; at: number }>()
-  return new Map(results.map(({ id, at }) => [id, new Date(at).toISOString()]))
-}
-
-/** The newest answer to each of these requests, newest first. */
-async function answersOf(store: Store, own: Request[]) {
-  const { results } = await store.db.prepare(`SELECT request_id AS requestId, outcome, created_at AS at FROM proof_answers
-    WHERE request_id IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC, rowid DESC`)
-    .bind(JSON.stringify(own.map(({ id }) => id))).all<{ requestId: string; outcome: string; at: number }>()
-  const newest = new Map<string, { outcome: string; at: string }>()
-  for (const { requestId, outcome, at } of results) if (!newest.has(requestId)) newest.set(requestId, { outcome, at: new Date(at).toISOString() })
-  return newest
-}
-
-/** What was taken back since a day, on a customer's page or as somebody recorded it here, and how much of it is still up. */
-async function takenBack(store: Store, grants: Grants, since: string, readable: (requestId: string) => boolean, person: Person, holder: Holder) {
-  const onPage = (await withdrawals(store, {})).filter(({ at, type, requestId }) => at >= Date.parse(since) && type === 'withdraw' && readable(requestId))
-    .map(row => ({ ...person(row.requestId), use: row.everything ? 'everything' : row.channel!, stillUp: row.left.length, on: day(new Date(row.at).toISOString()) }))
-  const recorded = (await store.all<{ grantId: string; channel: string; at: string }>('withdrawal')).filter(({ at }) => at >= since).flatMap(({ grantId, channel, at }) => {
-    const grant = grants.find(({ id }) => id === grantId), requestId = grant && requestOf(grant)
-    if (!grant || requestId && !readable(requestId)) return []
-    return [{ ...requestId ? person(requestId) : { who: holder(grant) }, use: channel === '*' ? 'everything' : channel, on: day(at) }]
-  })
-  return [...onPage, ...recorded]
-}
-
-/** A yes by mail or in a call that no person has read yet opens nothing. */
-async function waiting(store: Store, person: Person) {
-  const known = noesHere(store.db), held = [...await writtenYes(store.db, store.actor, known)].flatMap(([requestId, state]) => state === 'waits' ? [requestId] : [])
-  if (!held.length) return {}
-  const records = await recordedFor(store.db, store.actor, held, known)
-  return { waitsForOwner: held.map(requestId => ({ ...person(requestId),
-    uses: records(requestId).filter(waits).map(({ scope, period }) => ({ use: scope.channel, lastDay: until((period ?? scope).endsAt) })),
-    next: 'Somebody wrote down a yes by mail or in a call. The owner reads it under Stories and presses This is their yes. Until then it opens nothing.' })) }
 }

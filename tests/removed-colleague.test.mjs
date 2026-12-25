@@ -183,13 +183,53 @@ test('the owner sees the private links a removed colleague left open and ends th
   // The customer can still take back what they allowed.
   assert.equal((await answered.page('withdraw', { name: 'Ann Swer', key: 'back', choice: 'private_intake', type: 'withdraw' })).status, 200)
 
-  // A list for a restore carries the end. A day later nobody can answer any of them.
-  const stops = await owner('archive.export', { stops: true })
-  assert.deepEqual((stops.stops ?? stops).cancelled.map(row => row.requestId), [unread.requestId])
+  // A list for a restore carries the end. An older backup holds the later day, and the list brings the earlier one back.
+  const { stops } = await owner('archive.export', { stops: true }), closes = async () => (await owner('studio')).left.find(row => row.id === silent.requestId).link.until
+  assert.deepEqual(stops.cancelled.map(row => row.requestId), [unread.requestId])
+  const ended = await closes()
+  await f.storage().prepare('UPDATE proof_links SET expires_at=expires_at+864000000 WHERE request_id=?').bind(silent.requestId).run()
+  assert.notEqual(await closes(), ended)
+  assert.deepEqual([(await owner('archive.restore', { stops })).added.closedLinks, await closes()], [1, ended])
+  assert.equal((await owner('archive.restore', { stops })).added.closedLinks, 0)
+  // A day later nobody can answer any of them.
   ahead = 25 * 3600_000
   assert.equal((await silent.page('view')).status, 404)
   owner = call(await f.sessionFor('owner-native'))
   assert.equal((await owner('studio')).left.find(row => row.id === silent.requestId), undefined)
+})
+
+test('a customer whose yes came by mail keeps the page that ends it when the links of a removed colleague are ended', async t => {
+  const f = await fixture(t, []), open = await pages(t, f)
+  await f.upgradeSchema()
+  await f.storage().prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('bram','bram@example.test','Bram','admin','active',2)").run()
+  const call = as => async (action, body = {}) => {
+    const response = await f.request('/api/studio/' + action, { body, headers: { Cookie: as } })
+    assert.equal(response.status, 200, action)
+    return response.json()
+  }
+  const bram = call(await f.sessionFor('bram')), owner = call(f.cookie)
+  const scope = { publisher: origin, purpose: 'Launch', channel: 'website', audience: 'Public', territory: 'Worldwide', edits: ['verbatim'], attribution: 'Mai Letter', disclosure: '' }
+  const { requestId, packet } = await bram('proof.request.prepare', { key: 'mai', participant: { name: 'Mai Letter', contact: 'mai@customer.example' }, prompts: ['How was it?'],
+    recordingTerms: 'Private until you choose a use.', choices: [{ id: 'site', language: 'On our website.', scope }] })
+  const { sourceId } = await bram('proof.source.attach', { requestId, key: 'mail', kind: 'business_evidence', text: 'We come back every spring.', speaker: 'Mai Letter', sourceRef: 'Mail 7', custodian: 'Bram',
+    capturedAt: '2026-12-09T09:00:00.000Z', identityEvidence: 'Sent from the address on the order' })
+  await bram('rights.record_evidence', { requestId, subject: { kind: 'source', id: sourceId }, key: 'yes', expectedVersion: 0, outcome: 'granted',
+    authority: { holder: 'Mai Letter', capacity: 'Wrote it', evidence: 'Mail of 9 December' }, language: 'Yes, on your website.', scope })
+  await f.request('/auth/operator/status', { headers: { Cookie: f.cookie }, body: { operatorId: 'bram', status: 'inactive' } })
+
+  // Nothing waits for an answer here, and the owner can read what was allowed.
+  const [row] = (await owner('studio')).left
+  assert.deepEqual([row.id, row.answered, row.link], [requestId, true, null])
+  await owner('links.left.end')
+  const link = new URL(packet.url), page = async (path, body) => (await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body })).status
+  assert.equal(await page('view'), 200)
+  const stories = await open('/app?view=stories', { cookie: f.cookie }), dialog = stories.locator('dialog'), read = () => stories.getByRole('button', { name: 'Read the answer: Mai Letter' }).click()
+  await read()
+  await dialog.getByText('Yes, on your website.', { exact: true }).waitFor()
+  assert.equal(await page('answer', { name: 'Mai Letter', outcome: 'declined' }), 200)
+  await stories.reload()
+  await read()
+  await dialog.getByText('No longer allowed: Yes, on your website.').waitFor()
 })
 
 test('the owner’s agent reads which links a removed colleague left open and ends the one it is told to', async t => {

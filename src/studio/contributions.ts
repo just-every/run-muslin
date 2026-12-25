@@ -72,11 +72,14 @@ export async function contribution(store:Store,env:Bindings,action:string,input:
   if(saved.evidence.outcome!=='granted')return saved
   const db=env.DB.withSession('first-primary'),requestId=String(input.requestId)
   if(person)await confirmRecord(db,store.actor,{requestId,recordId:saved.id},person)
-  const [kind,sourceId]=saved.subject.split(/:(.*)/s)
-  const {refused,back}=kind==='source'?await against(db,requestId,sourceId,saved.evidence,noesHere(env.DB)):{refused:null,back:[]}
+  const [kind,id]=saved.subject.split(/:(.*)/s)
+  const {refused,back,another}=await against(db,requestId,{kind,id},saved.evidence,noesHere(env.DB))
+  if(another)return {...saved,confirmed:!!person,notTheirs:true,
+   next:`This opens nothing. Only ${another} can say yes to their own words, and this record can have ended what they allowed for the same use of these words before. If this is ${another}, record it again with the name exactly as in the request. If it is a photographer or somebody else, record it with subject kind supporting and an id of its own, and then record the yes of ${another} again`}
   if(refused)return {...saved,confirmed:!!person,refusedSince:true,
    next:refused==='final'?'This opens nothing. This person took back everything they gave for this request on their page, and that is final for it. If they said yes again since, prepare a new request for them with proof.request.prepare and record that yes there':'This opens nothing. This person said no after the date of these words, on this or another request, or in an imported record without a clear date. If they said yes again since, attach that newer mail or letter with proof.source.attach and its own capturedAt, and record the yes for it. If the no stands in an imported record without a clear date, import their yes as a later version of the same evidence first'}
-  return {...saved,confirmed:!!person,...(back.length&&{takenBack:`This person took this use back on ${new Date(Math.max(...back)).toISOString()}. Only a yes from after that counts. If this mail or letter is older, record outcome declined for the same use now`}),next:person?'With proof.source.attach\'s sourceId and no receiptId, asset.ingest takes these words for a card. Words from the customer\'s own page keep their receiptId'
+  return {...saved,confirmed:!!person,...(back.length&&{takenBack:`This person took this use back on ${new Date(Math.max(...back)).toISOString()}. Only a yes from after that counts. If this mail or letter is older, record outcome declined for the same use now`}),next:person&&kind!=='source'?'rights.check counts it from now on, for the uses it names. It puts no file anywhere'
+   :person?'With proof.source.attach\'s sourceId and no receiptId, asset.ingest takes these words for a card. Words from the customer\'s own page keep their receiptId'
    :'This is on record and opens no use yet. Ask the owner to read it: they open '+env.AUTH_ORIGIN+'/app?view=stories&request='+input.requestId+' and press This is their yes'}
  }
  if(action==='proof.story.edit'&&(input.kind==='clip'||input.kind==='quote'))return perform('proof.excerpt.edit',input)

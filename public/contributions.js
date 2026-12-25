@@ -1,7 +1,8 @@
 import {el,ask,button,call,modal} from './forms.js'
 import {cancelBox,newLink,sentMail,showPacket} from './request-letter.js'
 import {copyRequest} from './story-request.js'
-import {when,lastDay,until,where,inline,edits} from './dates.js'
+import {when,lastDay,where,inline} from './dates.js'
+import {confirmed,facts,fileYes,terms} from './written-yes.js'
 import {quoteCard} from './quote-card.js'
 import {tooLarge} from './recording.js'
 
@@ -24,31 +25,22 @@ export function stories(rows,refresh,open,says=''){
  for(const row of rows){
   const item=el('div','','tools'),look=button('Inspect request',()=>inspect(row,refresh))
   look.setAttribute('aria-label','Inspect request: '+row.name)
-  item.append(el('strong',row.name),el('span',stage(row),row.writtenYes==='waits'?'':'sub'),look)
+  item.append(el('strong',row.name),el('span',stage(row),row.writtenYes==='waits'?'':'sub'),...row.fileWaits?[el('span','A yes to a picture or another file waits for you to read it')]:[],look)
   section.append(item)
  }
  if(asked)inspect(asked,refresh)
 }
 // A yes that came by mail, on paper or in a call. It carries a card once a person signed in here says that it is real.
 function recorded(record,row,response,refresh){
- const box=el('section'),{scope,authority}=record,granted=record.outcome==='granted'
- const facts=el('dl')
- const fact=(name,value)=>value&&facts.append(el('dt',name),el('dd',value))
+ const box=el('section'),{scope,authority}=record,granted=record.outcome==='granted',{list,fact}=facts()
  fact(granted?'What they allowed, in their own words':'What they said',record.language)
  fact('Their words for the card',record.words||(record.recording?'A recording or file':''))
  fact('How this is known',authority.evidence)
  fact('Who gave it',authority.holder+', '+authority.capacity)
  fact('How the person was recognised',record.onPage?'The words for the card came from their private page. How the yes came stands under “How this is known”.':record.identityEvidence)
  fact('Where the words are kept',record.onPage?'':record.sourceRef)
- fact('Where',(granted?'Only ':'')+inline(scope.channel)+', '+scope.territory)
- fact('Shown by',scope.publisher===location.origin?scope.publisher+' (this Muslin, which serves the card to your pages)':scope.publisher)
- fact('How',scope.edits.map(edit=>edits[edit]||'only the exact version they confirmed').join(', '))
- fact('To whom and what for',scope.audience+', '+scope.purpose)
- fact('Who else may get the file',scope.handoffs?.join(', '))
- fact('Named as',scope.attribution)
- fact('Said beside it',scope.disclosure)
- fact('Until',granted?scope.endsAt?until(scope.endsAt):'They take it back':'')
- box.append(el('h3',granted?'A yes your agent or a colleague wrote down':'A no your agent or a colleague wrote down'),el('p','Written down on '+when(record.recordedAt),'sub'),facts)
+ terms(fact,record)
+ box.append(el('h3',granted?'A yes your agent or a colleague wrote down':'A no your agent or a colleague wrote down'),el('p','Written down on '+when(record.recordedAt),'sub'),list)
  for(const at of record.withdrawnAt)box.append(el('strong','They took this back on '+when(at)+'.'+(record.refusedSince?'':' Only a yes from after that counts.')))
  if(!granted)return box
  if(record.replaced){box.append(el('p','This yes no longer counts. Something later ended it.'));return box}
@@ -69,12 +61,7 @@ function recorded(record,row,response,refresh){
  if(record.confirmed){box.append(el('p','A person confirmed this yes.','sub'),prepare(),card());return box}
  const note=el('p',shown?'No card can use this yet. Look at the mail, letter or notes yourself first. If you press the button, cards may show these words as written above. Nothing goes online by itself, and '+row.name+' gets no mail. If they take it back later, tell your agent.':
   'Look at the mail, letter or notes yourself first. If you press the button, you say that this yes is real. No words for a card are kept with it, so no card can show anything from it, also not what is written above. '+row.name+' gets no mail. If they take it back later, tell your agent.')
- const yes=button('This is their yes',async()=>{
-  yes.disabled=true
-  try{await call('rights.confirm_evidence',{requestId:row.id,recordId:record.recordId});note.textContent='You confirmed this yes. Nothing is online yet.';yes.replaceWith(prepare(),card());modal.querySelector('.fields h3').textContent=row.name;await refresh()}
-  catch(error){yes.disabled=false;modal.querySelector('[role=alert]').textContent=error.message}
- })
- box.append(note,yes)
+ box.append(note,confirmed(row.id,record.recordId,async yes=>{note.textContent='You confirmed this yes. Nothing is online yet.';yes.replaceWith(prepare(),card());modal.querySelector('.fields h3').textContent=row.name;await refresh()}))
  return box
 }
 /** Saves the recording or file of an answer as it came. */
@@ -91,7 +78,7 @@ function inspect(row,refresh){
  ask('Customer story',[],'Read status',async()=>{
   const status=await call('proof.request.status',{requestId})
   const {response,stillAllowed}=await call('proof.response.read',{requestId})
-  const {records}=await call('rights.recorded',{requestId})
+  const {records,material}=await call('rights.recorded',{requestId})
   const list=area()
   const everything=status.withdrawals.find(w=>w.choice==='private_intake')
   const less=everything&&!status.withdrawals.some(w=>w.choice==='private_intake'&&w.request.type==='withdraw')
@@ -156,6 +143,7 @@ function inspect(row,refresh){
    list.append(el('strong',checks[outcome]+' · '+when(created_at)),...checked.comment?[el('p',checked.comment)]:[],...checked.choices.map(({language})=>el('p',language,'sub')))
   }
   for(const record of records)list.append(recorded(record,row,response,refresh))
+  for(const record of material)list.append(fileYes(record,row,refresh))
   if(response?.outcome!=='declined'&&!list.querySelector('.again'))list.append(copyRequest(requestId,refresh))
   modal.querySelector('[type=submit]').hidden=true
   return list

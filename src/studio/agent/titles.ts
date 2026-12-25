@@ -26,7 +26,7 @@ export const titles: Record<string, string> = {
   'job.status': 'Follow a job and look at a version',
   'placement.find': 'See where things are used',
   'placement.publish': 'Open a public link to a version',
-  'placement.reconcile': 'Check, or write down, whether an outside copy is up or gone',
+  'placement.reconcile': 'Write down that an outside copy is gone, or check a delivery',
   'placement.record': 'Note a copy used elsewhere',
   'placement.remove': 'Close a link or ask for a copy’s removal',
   'project.edit': 'Change a version or film',

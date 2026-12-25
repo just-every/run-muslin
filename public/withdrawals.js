@@ -43,7 +43,8 @@ export function withdrawn(place,{data,refresh}){
   card.append(el('h2',name+(w.type==='narrow'?' asked for a narrower use':' withdrew their permission')),
    el('p',when(w.withdrawnAt)+' · '+(w.channel==='*'?'Everything they gave you':where(w.channel))),
    el('p',mail[w.ownerMail.state]?.(w.ownerMail)??unsent),...w.left.map(use=>copy(use,{data,refresh})))
-  if(!w.left.length)card.append(el('p','Nothing recorded here shows it. If you know of another copy, have it taken down.'))
+  if(w.movedIn)card.append(el('p','From before you moved to Muslin, and it can show something of theirs: '+w.movedIn.places.join(', ')+'. Look there and have it taken down.'))
+  else if(!w.left.length)card.append(el('p','Nothing recorded here shows it. If you know of another copy, have it taken down.'))
   return card
  }))
 }

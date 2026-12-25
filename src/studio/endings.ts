@@ -40,7 +40,7 @@ const beside = ({ handoffs = [], attribution = '', disclosure = '' }: Pick<Grant
 const alike = (one: Yes, two: Yes) => one.source === two.source && sameUse(one.scope, two.scope) && beside(one.scope) === beside(two.scope)
 
 /** Whether one yes goes on for everything another allows once that one is over. One that is over by now does not. */
-function outlives(other: Yes, use: Yes, now: string) {
+export function outlives(other: Yes, use: Yes, now: string) {
   const { startsAt, endsAt, edits } = other.scope, end = use.scope.endsAt!
   return alike(other, use) && (!endsAt || endsAt > end && endsAt > now) && (!startsAt || startsAt <= end) && use.scope.edits.every(edit => edits.includes(edit))
     && (!other.piece || same(other.piece, use.piece))

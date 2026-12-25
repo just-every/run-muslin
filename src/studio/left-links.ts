@@ -1,6 +1,6 @@
 import { isOwner } from './access.ts'
 import { agentAdmission } from './agent/native.ts'
-import { cancellation, closeCancelled, mailOf, unanswered, type Mail } from './proof/cancellation.ts'
+import { cancellation, closeCancelled, mailOf, unanswered, written, type Mail } from './proof/cancellation.ts'
 import { now, sqlNow } from './proof/data.ts'
 import { Refusal, Store, type Input } from './store.ts'
 
@@ -9,17 +9,22 @@ const FINISH = 86_400_000
 
 /** Whether whoever made request `r` cannot open this studio any more. Their requests stay under their name. */
 export const left = `NOT EXISTS (SELECT 1 FROM oa_operators o WHERE o.id=r.owner AND o.status='active' AND o.role IN ('owner','admin'))`
-/** Whether link `l` still takes the answer it was made for. */
-const waits = `l.revoked_at IS NULL AND l.expires_at>${sqlNow}
+/** Whether link `l` still waits for the answer it was made for. Where a yes by mail or in a call is written down, the first
+ *  page is where its customer takes that back, so it stays like one that was answered. */
+const waits = `l.revoked_at IS NULL AND l.expires_at>${sqlNow} AND (l.review_id IS NOT NULL OR NOT ${written('l.request_id')})
   AND NOT EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id=l.request_id AND a.review_id IS l.review_id)`
 const theirs = `l.request_id IN (SELECT r.id FROM proof_requests r WHERE ${left} AND r.id IN (SELECT value FROM json_each(?)))`
+
+/** When each opened link of these requests closes, for a stop list: an older backup knows the later day from before the owner ended it. */
+export const linkEnds = `SELECT l.id, l.expires_at AS at FROM proof_links l JOIN proof_requests r ON r.id=l.request_id
+  WHERE l.revoked_at IS NULL AND l.opened_at IS NOT NULL AND ${left}`
 
 /** What the owner sees of requests whose maker has gone: who was asked, whether a link still takes an answer, and what can be read. */
 export async function leftLinks(store: Store) {
   if (!await isOwner(store)) return []
   const { results } = await store.db.prepare(`SELECT r.id, json_extract(r.specification,'$.participant.name') AS name,
       (SELECT display_name FROM oa_operators WHERE id=r.owner) AS askedBy, ${mailOf} AS mail,
-      EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id=r.id) AS answered,
+      (EXISTS (SELECT 1 FROM proof_answers a WHERE a.request_id=r.id) OR EXISTS (SELECT 1 FROM proof_grants g WHERE g.request_id=r.id)) AS answered,
       max(l.expires_at) AS until, max(l.opened_at IS NOT NULL) AS opened, max(l.opened_at IS NULL OR l.expires_at>?) AS ends
     FROM proof_requests r LEFT JOIN proof_links l ON l.request_id=r.id AND ${waits} WHERE ${left}
     GROUP BY r.id HAVING until IS NOT NULL OR answered ORDER BY r.created_at DESC, r.rowid DESC`).bind(now() + FINISH)

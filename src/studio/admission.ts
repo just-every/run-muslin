@@ -206,10 +206,9 @@ export async function admit(store:Store,action:string,input:Input,effect:()=>Pro
    // What agents read each day starts with what customers withdrew, until every copy is down.
    // Without a scope that reads withdrawals, only copies to take down are told. The list by horizon names no request.
    const named=may('status')||may('rights')
-   // The overview holds both already, for every place and further ahead.
-   const all=action==='placement.find'&&input.overview===true
-   const open=all?[]:(await openWithdrawals(store,mail,store.actor)).filter(({left})=>named||left.length)
-   const ending=all?[]:(await endingUses(store,mail,store.actor)).filter(({left})=>named||left.length)
+   const open=(await openWithdrawals(store,mail,store.actor)).filter(({left})=>named||left.length)
+   // The overview holds these already, for every place and further ahead.
+   const ending=action==='placement.find'&&input.overview===true?[]:(await endingUses(store,mail,store.actor)).filter(({left})=>named||left.length)
    done.result={...(open.length&&{openWithdrawals:open.map(({requestId,...item})=>({...(named&&input.horizon==null&&{requestId}),...item}))}),
     // Then come the uses that end by themselves soon, or did while an outside copy is still up.
     ...(ending.length&&{endingUses:ending.map(({requestId,...item})=>({...(named&&input.horizon==null&&requestId&&{requestId}),...item}))}),

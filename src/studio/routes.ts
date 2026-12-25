@@ -36,6 +36,7 @@ import {mailed,noMail,openWithdrawals,tellOwner} from './withdrawal-notice.ts'
 import {saysAnswers,tellAnswers} from './answer-notice.ts'
 import {endingUses,saysEndings,tellEndings} from './ending-notice.ts'
 import {cancelLeft,endLeftLinks,leftLinks,readFrom} from './left-links.ts'
+import {overview} from './overview.ts'
 import {agentHears,agentMailbox,tellAgent} from './agent-notice.ts'
 
 async function execute(env:Bindings,actor:string,action:string,input:Input){
@@ -73,6 +74,7 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
     endings:{mail,says:saysEndings(mail),open:await endingUses(store,mail,undefined,{grants:view.grants,uses:view.placements})}}
   }
   if(action==='links.left.end')return endLeftLinks(store,input)
+  if(action==='placement.find'&&input.overview===true)return overview(store,input,env.AUTH_ORIGIN)
   if(action==='proof.request.cancel'){
    const ended=await cancelLeft(store,input)
    if(ended)return ended

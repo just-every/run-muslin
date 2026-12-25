@@ -13,8 +13,9 @@ export const part = (title: string, rows: string[]) => rows.length ? [[title, ..
 
 export type NamedCut = Cut & { custody?: unknown }
 export function piece(cut?: NamedCut) {
-  if (!cut) return 'A version made from it'
-  const words = cut.custody && cut.format !== 'contribution' ? cut.alt.replace(cut.disclosure ? ' · ' + cut.disclosure : '', '') : cut.hook
+  // While an erasure waits for a copy outside to be gone, its version is on record without its words.
+  const held: Partial<NamedCut> = cut ?? {}, words = held.custody && held.format !== 'contribution' ? held.alt?.replace(held.disclosure ? ' · ' + held.disclosure : '', '') : held.hook
+  if (!cut || words === undefined) return 'A version made from it'
   return `${cut.manifest ? 'Film' : ['contribution', 'recording'].includes(cut.format) ? 'Page' : cut.custody ? 'Quote card' : 'Picture'} “${short(line(words))}”`
 }
 

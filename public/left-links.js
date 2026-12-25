@@ -43,22 +43,30 @@ export function leftStories(rows){
  return section
 }
 
+const said=(list,language,{channel,endsAt},stands)=>
+ list.append(el('p',(!stands||endsAt&&Date.parse(endsAt)<=Date.now()?'No longer allowed: ':'')+language),el('p',where(channel)+' · '+(endsAt?'Last day: '+lastDay(endsAt):'No end date'),'sub'))
+
 /** One answer to a request of somebody who left, to read only. */
 export function readLeft(row){
  const requestId=row.id
  ask('Customer story',[],'Read',async()=>{
-  const status=await call('proof.request.status',{requestId}),list=modal.querySelector('.fields')
+  const status=await call('proof.request.status',{requestId}),{records,material}=await call('rights.recorded',{requestId}),list=modal.querySelector('.fields')
   list.append(el('h3',row.name+' · asked by '+by(row)))
   for(const {review_id:reviewId,outcome,created_at:at} of status.answers){
-   const {response}=await call('proof.response.read',{requestId,...reviewId&&{reviewId}})
-   const back=status.withdrawals.filter(w=>w.receiptId===response.receiptId)
+   const {response,stillAllowed}=await call('proof.response.read',{requestId,...reviewId&&{reviewId}})
    list.append(el('strong',(outcome==='declined'?'Said no':outcome==='changes_requested'?'Asked for changes to a piece':reviewId?'Confirmed a piece':'Answered')+' · '+when(at)))
    for(const words of [response.originalText,response.comment])if(words)list.append(el('p',words))
    for(const term of response.choices){
-    const {channel,endsAt}=term.scope,over=endsAt&&Date.parse(endsAt)<=Date.now()||back.some(w=>[term.id,'private_intake'].includes(w.choice))
-    list.append(el('p',(over?'No longer allowed: ':'')+term.language),el('p',where(channel)+' · '+(endsAt?'Last day: '+lastDay(endsAt):'No end date'),'sub'))
+    // A use also ends by a letter or a call that somebody wrote down, not only on their page.
+    said(list,term.language,term.scope,stillAllowed.includes(term.id))
    }
    if(response.original)list.append(original(requestId,response))
+  }
+  for(const {outcome,language,scope,period,recordedAt,authority,confirmed,shortens,replaced,refusedSince,about} of [...records,...material]){
+   const yes=outcome==='granted'
+   list.append(el('strong',(yes?'A yes':'A no')+' somebody wrote down'+(about?' for '+about:'')+' · '+when(recordedAt)),el('p','From '+authority.holder+'. '+authority.evidence,'sub'))
+   said(list,language,{...scope,...period},!yes||!replaced&&!refusedSince)
+   if(yes&&!confirmed&&!shortens)list.append(el('p','Nobody has read this yes, so it opens nothing.'))
   }
   modal.querySelector('[type=submit]').hidden=true
   return list

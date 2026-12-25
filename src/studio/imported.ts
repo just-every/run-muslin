@@ -68,14 +68,18 @@ async function heardIn(db:D1Database,{id,owner,name,at,declined,back,less}:Heard
  *  gave for it, or refused the last of its uses in a mail or a call. A story or a yes given since counts for more. */
 export const lastSaidNo=async(store:Store,address:string)=>!!await lastNo(store,address)
 /** The same, apart from a wish to allow less for everything: that is no no, and asks for new terms in a new request. */
-export async function lastNo(store:Store,address:string){
+export const lastNo=async(store:Store,address:string)=>(await (await lastWords(store))(address))?.no??null
+/** When each address was last heard here and whether that was a no, with one read of the requests for all of them. */
+export async function lastWords(store:Store){
  const {results}=await store.db.prepare(`SELECT r.id,r.owner,json_extract(r.specification,'$.participant.name') AS name,json_extract(r.specification,'$.participant.contact') AS contact,a.created_at AS at,
    coalesce(a.outcome='declined',0) AS declined,(SELECT MAX(created_at) FROM proof_withdrawals w WHERE w.answer_id=a.id AND w.choice='private_intake') AS back,${onlyLess('r.id')} AS less
   FROM proof_requests r LEFT JOIN proof_answers a ON a.request_id=r.id AND a.review_id IS NULL
   WHERE a.id IS NOT NULL OR EXISTS(SELECT 1 FROM proof_grants g WHERE g.request_id=r.id) ORDER BY a.created_at DESC,a.rowid DESC`).all<Heard>()
- const wanted=contactKeys(address),theirs=results.filter(({contact})=>contactKeys(contact).some(key=>wanted.includes(key)))
- const heard=(await Promise.all(theirs.map(row=>heardIn(store.db,row)))).filter(row=>row!==null)
- return heard.reduce<typeof heard[number]|null>((last,row)=>!last||row.at>last.at?row:last,null)?.no??null
+ return async(address:string)=>{
+  const wanted=contactKeys(address),theirs=results.filter(({contact})=>contactKeys(contact).some(key=>wanted.includes(key)))
+  const heard=(await Promise.all(theirs.map(row=>heardIn(store.db,row)))).filter(row=>row!==null)
+  return heard.reduce<typeof heard[number]|null>((last,row)=>!last||row.at>last.at?row:last,null)
+ }
 }
 
 type Request={requestId:string;name:string;state:string;mail?:Mail;opened?:true}

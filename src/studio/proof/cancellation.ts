@@ -4,7 +4,7 @@ import { conflict, missing, now, owned, ProofError, sqlNow, type Db } from "./da
  *  look for what ended. Its links are closed in the same moment. */
 const record = (request: string) => `SELECT json_extract(c.body, '$.at') FROM studio_records c WHERE c.id = 'cancelled_' || ${request} AND c.kind = 'cancellation'`
 /** Whether a yes that came by mail, on paper or in a call is written down, and no later no to the same use. The customer can end it on their page, so that page stays. */
-const written = (request: string) => `EXISTS (SELECT 1 FROM proof_grants g WHERE g.request_id = ${request} AND g.subject LIKE 'source:%' AND json_extract(g.evidence, '$.outcome') = 'granted'
+export const written = (request: string) => `EXISTS (SELECT 1 FROM proof_grants g WHERE g.request_id = ${request} AND g.subject LIKE 'source:%' AND json_extract(g.evidence, '$.outcome') = 'granted'
   AND NOT EXISTS (SELECT 1 FROM proof_grants n WHERE n.request_id = g.request_id AND n.subject = g.subject AND n.scope_key = g.scope_key AND n.version > g.version AND json_extract(n.evidence, '$.outcome') = 'declined'))`
 /** Whether this request can be cancelled: its customer has neither answered on a page of it nor said yes in another way.
  *  A yes to a quote or clip they checked counts too, and its page is where they can take it back. */

@@ -3,6 +3,7 @@ import { against } from '../proof/rights.ts'
 import type { describeSend } from '../proof/sending.ts'
 import { noesHere } from '../closed-uses.ts'
 import { custodyGrants } from '../custody-rights.ts'
+import { byCustomer } from '../proof/material.ts'
 import type { Evidence } from '../proof/records.ts'
 import type { Scope } from '../proof/terms.ts'
 import type { Input, Store } from '../store.ts'
@@ -99,15 +100,19 @@ async function describeRecord(store: Store, input: Input) {
   const { results: back } = await store.db.prepare(`SELECT w.choice, w.created_at AS at, a.evidence FROM proof_withdrawals w
     JOIN proof_answers a ON a.id=w.answer_id WHERE a.request_id=? ORDER BY w.created_at`).bind(String(input.requestId))
     .all<{ choice: string; at: number; evidence: string }>()
-  const no = input.outcome !== 'granted', use = scope as unknown as Scope, requestId = String(input.requestId), sourceId = String(about.id)
-  const saysYes = !no && about.kind === 'source'
-  const { refused, back: taken } = saysYes ? await against(store.db, requestId, sourceId, { scope: use, revision: (input.revision ?? null) as Evidence['revision'] }, noesHere(store.db)) : { refused: null, back: [] }
+  const no = input.outcome !== 'granted', requestId = String(input.requestId), file = about.kind !== 'source'
+  const evidence = { authority: { holder: String(authority.holder ?? ''), capacity: '', evidence: '' }, scope: scope as unknown as Scope, revision: (input.revision ?? null) as Evidence['revision'] }
+  const { refused, back: taken, another } = no ? { refused: null, back: [], another: undefined }
+    : await against(store.db, requestId, { kind: String(about.kind), id: String(about.id) }, evidence, noesHere(store.db))
   // What they took back on their page is told with its terms.
   const elsewhere = taken.filter(at => !back.some(row => row.at === at))
+  // A photographer can say yes to a picture in the story of a customer, so neither is taken for the other.
+  const who = file ? 'somebody' : 'a customer', what = file ? 'the file named below' : 'their words'
   const text = [
-    no ? 'An agent wants to write down that a customer does not allow something.'
-      : 'An agent wants to write down that a customer said yes. Your yes here makes it count, and their words can then go out as described. Check it against the mail, letter or call yourself.',
-    ['Customer: ' + shown(person.name), 'Their words: ' + (from.originalText ? shown(from.originalText) : 'a recording or file, or not on record'),
+    no ? `An agent wants to write down that ${who} does not allow something.`
+      : `An agent wants to write down that ${who} said yes. Your yes here makes it count, and ${what} can then go out as described. Check it against the mail, letter or call yourself.`,
+    [(file ? 'For the story of: ' : 'Customer: ') + shown(person.name), file ? (about.kind === 'logo' ? 'The logo: ' : 'The picture or other file: ') + shown(about.id)
+      : 'Their words: ' + (from.originalText ? shown(from.originalText) : 'a recording or file, or not on record'),
       (no ? 'What they said about its use: ' : 'What they allowed, as they wrote or said it: ') + shown(input.language ?? '')].join('\n'),
     ['How this is known: ' + shown(authority.evidence ?? 'not said'), 'Who gave it: ' + shown(authority.holder ?? 'not said'),
       ...from.sourceRef ? ['Where the words are kept: ' + shown(from.sourceRef)] : [],
@@ -116,11 +121,12 @@ async function describeRecord(store: Store, input: Input) {
       'To whom: ' + shown(scope.audience ?? ''), 'What for: ' + shown(scope.purpose ?? ''), 'Named as: ' + shown(scope.attribution ?? ''),
       ...Array.isArray(scope.handoffs) ? ['Who else may get the file: ' + shown(scope.handoffs.join(', '))] : [],
       ...scope.disclosure ? ['Said beside it: ' + shown(scope.disclosure)] : [], ...no ? [] : ['Until: ' + until(scope.endsAt)]].join('\n'),
-    ...back.map(({ at, choice, evidence }) => {
+    ...(file && !byCustomer(evidence, String(person.name)) ? [] : back).map(({ at, choice, evidence }) => {
       const terms = (JSON.parse(evidence).choices as { id: string; language: string }[]).find(item => item.id === choice)
       return `This customer took something back on their own page on ${until(new Date(at).toISOString())}: ${terms ? shown(terms.language) : 'everything they gave'}. A yes from before that no longer counts.`
     }),
     ...elsewhere.map(at => `This customer took this use back in a mail or a call. It was closed here on ${until(new Date(at).toISOString())}. Say yes only if the words above are from after that.`),
+    ...another ? [`This yes will not count. Only ${shown(another)} can say yes to their own words, and this record can end what they allowed before. Say no, and have your agent record a photographer or somebody else apart.`] : [],
     ...refused === 'final' ? ['This yes will not count. This person took back everything they gave for this request, and that is final for it. A yes from after that belongs to a new request.']
       : refused ? ['This yes will not count. This person said no after the date of these words, or in an imported record without a clear date.'] : [],
   ].join('\n\n')

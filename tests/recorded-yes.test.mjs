@@ -5,6 +5,7 @@ import test from 'node:test'
 import { chromium } from '@playwright/test'
 import { refusals } from '../src/studio/no-elsewhere.ts'
 import { heldPolicy } from './agent-crypto.mjs'
+import { pages } from './studio-page.mjs'
 import { fixture, origin } from './studio-worker.mjs'
 
 // Run after pnpm run build. A yes that came by mail carries a card through the agent door of the emitted Worker.
@@ -485,6 +486,41 @@ test('a customer says on their page how to name them, and only that name stands 
   assert.equal((await f.tool('proof.request.status', { requestId: no.requestId })).state, 'declined')
 })
 
+test('a yes to a picture or a logo that an agent wrote down opens nothing until a person has read it', async t => {
+  const f = await studio(t), request = await f.prepare('files'), { requestId } = request
+  const subject = { kind: 'supporting', id: 'shop-window' }, logo = { kind: 'logo', id: 'bakery-mark' }, studioOf = async () => (await f.native('studio', {})).requests.find(row => row.id === requestId)
+  const write = (about, key, expectedVersion, more = {}) => f.tool('rights.record_evidence', { ...f.terms(requestId, about.id, more), subject: about, key, expectedVersion })
+  const check = async about => {
+    const { subjects } = await f.tool('rights.check', { requestId, use, subjects: [about] })
+    const found = subjects.at(-1)
+    return found.issues.length ? found.issues : 'allowed'
+  }
+  const waits = ['A recorded yes waits for a person to read it.']
+  const saved = await write(subject, 'window', 0)
+  await write(logo, 'mark', 0, { authority: { holder: 'Pat Painter', capacity: 'Drew the logo', evidence: 'Licence of 9 December' }, language: 'Put the mark on your website.' })
+  assert.deepEqual([saved.confirmed, await check(subject), await check(logo)], [false, waits, waits])
+  assert.match(saved.next, /This is their yes/)
+  assert.equal((await studioOf()).fileWaits, true)
+  const waiting = (await f.tool('placement.find', { overview: true })).waitsForOwner
+  assert.deepEqual(waiting.map(row => [row.requestId, row.about, row.uses.map(({ use }) => use)]), [[requestId, 'a picture, a logo or another file for this story', ['website', 'website']]])
+
+  const tab = await (await pages(t, f))(`/app?view=stories&request=${requestId}`, { cookie: f.cookie }), dialog = tab.locator('dialog')
+  await dialog.getByRole('heading', { name: 'A yes to a picture or another file your agent or a colleague wrote down' }).waitFor()
+  assert.match(await dialog.innerText(), /shop-window[\s\S]+Sure, put it on your website\.[\s\S]+Mail of 9 December[\s\S]+This does not count yet/)
+  await tab.locator('#stories').getByText('A yes to a picture or another file waits for you to read it').waitFor()
+  await dialog.locator('section', { hasText: 'shop-window' }).getByRole('button', { name: 'This is their yes' }).click()
+  await dialog.getByText('You confirmed this yes. Nothing is online yet.').waitFor()
+  assert.deepEqual([await check(subject), await check(logo)], ['allowed', waits])
+  await dialog.locator('section', { hasText: 'bakery-mark' }).getByRole('button', { name: 'This is their yes' }).click()
+  await tab.locator('#stories').getByText('A yes to a picture or another file waits for you to read it').waitFor({ state: 'detached' })
+  assert.equal(await check(logo), 'allowed')
+
+  // A no counts at once. It ends what the same person allowed and leaves another holder's yes.
+  await write(subject, 'window-no', 1, { outcome: 'declined', language: 'Please leave the window out.' })
+  assert.notEqual(await check(subject), 'allowed')
+  assert.equal(await check(logo), 'allowed')
+})
+
 test('an owner who approves the call reads the words and the yes first, and then it counts', async t => {
   const f = await studio(t)
   const request = await f.prepare('asked'), { requestId } = request
@@ -508,7 +544,7 @@ test('an owner who approves the call reads the words and the yes first, and then
   const { revision, summary_sha256 } = approval
   const done = await (await f.request(`/agents/api/approvals/${id}/approve`, { headers, body: { revision, summary_sha256 } })).json()
   assert.equal(done.approval.state, 'executed')
-  assert.equal(done.approval.did, 'This is written down and counts. Nothing is online yet.')
+  assert.equal(done.approval.did, 'This is written down and counts. It puts nothing online by itself.')
   // The one who asked is the one who may use it, and the owner reads whose words go out before they do.
   const asset = await f.native('asset.ingest', { requestId, sourceId })
   const cut = await f.native('variant.make', { assetId: asset.id, ...use, format: 'contribution' })
