@@ -71,11 +71,15 @@ test('the read stays open while an erasure waits for a copy outside, and names e
   const f = await studio(t, none), gone = await f.customer('gone', { organic: null }), omar = await f.customer('omar', { website: null, organic: null }), { requestId: third } = await asked(f, 'third')
   await f.post(await gone.make('organic'))
   assert.equal((await f.native('proof.erase', { requestId: gone.requestId })).erased, false)
+  await f.share(await omar.make('organic'))
   await omar.page('withdraw', { key: 'less', choice: 'organic', type: 'narrow', note: 'Only this month.' })
   await (await letter(f, omar.requestId, 'omar-mail'))('declined')
   await (await letter(f, third, 'third'))('declined')
   const all = await f.authorize('friday', 'studio:read studio:evidence:status studio:evidence:response studio:evidence:source'), told = await f.tool('placement.find', { overview: true }, all)
-  assert.deepEqual(told.mustComeDown.map(({ place, what, now }) => [place, what, now]), [['Bluesky', 'A version made from it', 'still up as far as Muslin knows']])
+  assert.deepEqual(told.mustComeDown.map(({ place, what, now }) => [place, what, now]).sort(), [['Bluesky', 'A version made from it', 'still up as far as Muslin knows'],
+    ['Customer page', 'Page “Customer contribution”', 'Muslin closed it. Its code is still on the page']])
+  // A link that Muslin closed is not up any more, though its code still has to go.
+  assert.equal(told.new.takenBack.find(({ use }) => use === 'organic').stillUp, 0)
   assert.deepEqual(told.new.takenBack.map(row => [row.requestId, row.use, row.asked ? 'less' : row.how]).sort(),
     [[omar.requestId, 'organic', 'less'], [omar.requestId, 'website', 'by mail or in a call'], [third, 'website', 'by mail or in a call']].sort())
   assert.deepEqual(told.allowNothing.map(row => [row.requestId, row.said]).sort(), [[omar.requestId, 'words, and allows no use today'], [third, 'no, by mail or in a call']].sort())

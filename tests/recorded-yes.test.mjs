@@ -502,7 +502,8 @@ test('a yes to a picture or a logo that an agent wrote down opens nothing until 
   assert.match(saved.next, /This is their yes/)
   assert.equal((await studioOf()).fileWaits, true)
   const waiting = (await f.tool('placement.find', { overview: true })).waitsForOwner
-  assert.deepEqual(waiting.map(row => [row.requestId, row.about, row.uses.map(({ use }) => use)]), [[requestId, 'a picture, a logo or another file for this story', ['website', 'website']]])
+  assert.deepEqual(waiting.map(row => [row.requestId, row.about, row.uses.map(({ use, writtenDownOn }) => [use, writtenDownOn])]),
+    [[requestId, 'a picture, a logo or another file for this story', Array(2).fill(['website', new Date().toISOString().slice(0, 10)])]])
 
   const tab = await (await pages(t, f))(`/app?view=stories&request=${requestId}`, { cookie: f.cookie }), dialog = tab.locator('dialog')
   await dialog.getByRole('heading', { name: 'A yes to a picture or another file your agent or a colleague wrote down' }).waitFor()

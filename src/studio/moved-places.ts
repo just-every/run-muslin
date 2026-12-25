@@ -52,7 +52,7 @@ export async function movedPlaces(store: Store, states: States, { origins, sourc
       const about = { place: line(use.destination), what: short(line(source.title ?? source.text ?? source.source.sourceId)), who: source.contributor?.name ?? (said === 'company' ? 'your own company' : 'nobody on record'),
         from: source.source.product, recordId: source.id, seen: use.observedState === 'unknown' ? 'Nobody has noted what is there now. Open it and look.' : `${use.observedState}${use.observedAt ? ' on ' + day(use.observedAt) : ''}`,
         ...here.length && { askedHere: here } }
-      const remove = 'Take it down there, or have whoever looks after it do so, then import the use again as removed.'
+      const remove = 'Take it down there, or have whoever looks after it do so. Then note it: import the same record again, with this use as removed.'
       if (no) down.push({ ...about, why: said === 'withdrawn' ? 'taken back' : 'they said no', ...refused && { since: day(refused) }, next: remove })
       else if (said === 'expired') down.push({ ...about, why: 'its last day is over', ...ended && { lastDay: until(ended) }, next: remove })
       else if (['documented', 'company'].includes(said) && last?.no !== 'less' && !partly) shown.push({ endsAt: next ?? null, item: { ...about, lastDay: until(next), ...compare } })

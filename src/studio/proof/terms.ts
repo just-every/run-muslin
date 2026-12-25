@@ -155,23 +155,24 @@ const day = (at: number) => {
 const runs = ({ startsAt, endsAt }: Scope) => "from " + (!startsAt ? "your yes" : midnight(startsAt) ? day(Date.parse(startsAt)) : minute(startsAt))
   + (!endsAt ? " until you take it back" : (midnight(endsAt) ? ", last day " + day(Date.parse(endsAt) - 1) : " until " + minute(endsAt)) + ", or until you take it back")
 
-/** How mails prepared by Muslin 0.1.29 to 0.1.33 said that words may be fitted. */
-const wordsIn32: typeof editWords = { ...editWords, technical: "fitted in size, sound or format, for example as a picture" }
+/** How a mail says it. A yes counts only while the mail it answers is read as carrying its terms, and an earlier Muslin on the
+ *  same data reads for exactly these words. Other ones here would close every card of a newer request there. */
+const mailWords: typeof editWords = { ...editWords, technical: "fitted in size, sound or format, for example as a picture" }
+/** What stands below the terms in the mail, where they hold the words that need it. */
+export const fittedMeans = (terms: Choice[]) => terms.some(({ scope }) => scope.edits.includes("technical"))
+  ? ["“Fitted” means: " + editWords.technical + "."] : []
 
-const printed = (choice: Choice, where: string, when: string, files: string, how = wordsIn32) => {
+const printed = (choice: Choice, where: string, when: string, files: string) => {
   const s = choice.scope
   return choice.language + "\n(" + [
     "shown by: " + s.publisher, "where: " + where + ", " + s.territory, "to whom: " + s.audience, "what for: " + s.purpose,
-    "how: " + s.edits.map(edit => how[edit]).join(", "),
+    "how: " + s.edits.map(edit => mailWords[edit]).join(", "),
     ...(s.handoffs ? [files + ": " + s.handoffs.join(", ")] : []),
     "named as: " + s.attribution, ...(s.disclosure ? ["said beside it: " + s.disclosure] : []),
     when,
   ].join("; ") + ")"
 }
-export const printedChoice = (choice: Choice, how = editWords) => printed(choice, channelWord(choice.scope.channel), runs(choice.scope), "who else gets the file", how)
-
-/** What a mail prepared by Muslin 0.1.31 to 0.1.33 said for the same terms. */
-const printedIn32 = (choice: Choice) => printedChoice(choice, wordsIn32)
+export const printedChoice = (choice: Choice) => printed(choice, channelWord(choice.scope.channel), runs(choice.scope), "who else gets the file")
 
 /** What a mail prepared by Muslin 0.1.29 or 0.1.30 said for the same terms. */
 const printedIn30 = (choice: Choice) => printed(choice, choice.scope.channel, "from " + (choice.scope.startsAt ? minute(choice.scope.startsAt) : "your yes")
@@ -192,5 +193,5 @@ function printedBefore(choice: Choice): string {
 export const intakeHeading = "What happens with your answer"
 
 /** Whether the mail a customer answered carried exactly these terms. */
-export const carriedChoice = (body: string, choice: Choice) => [printedChoice, printedIn32, printedIn30, printedBefore].some(words => body.includes(words(choice)))
+export const carriedChoice = (body: string, choice: Choice) => [printedChoice, printedIn30, printedBefore].some(words => body.includes(words(choice)))
 export const carriedIntake = (body: string, terms: string) => [intakeHeading, "Private intake terms"].some(heading => body.includes(heading + "\n" + terms))

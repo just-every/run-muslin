@@ -65,6 +65,7 @@ function studioDoor(env: Bindings, execute: Execute, show?: (picture: Shown) => 
       + 'When somebody asks what you may show, what is new or what must come down, call placement.find with overview:true. That one answer holds every place, who allowed it and until when, and each use that is allowed and shown nowhere. Tell them what stands under unclear, and that Muslin knows only recorded places. '
       + 'When permission is withdrawn, managed links close by themselves, but the code around them on a page stays until somebody takes it out; then placement.remove. For every other copy work through placement.find with the customer\'s requestId, or copies:external and horizon, take each one down with the tool that posted it, then placement.reconcile with what it confirmed. If they took back only one use, have them asked once about the others in stillAllowed. Their own page lists where their words stand, so write destinations they understand. '
       + 'When somebody asks for everything about them to go: proof.erase with their email lists it, then again with recordIds. '
+      + 'A tool named here that tools/list does not hold is not open to this grant: tell the person you work for what you would need it for. '
       + 'Looking makes nothing public. A returned url is relative to this origin and anyone can open it. Compare versions with placement.find and serves:true. Each tool lists its payload fields in inputSchema.',
     origin: env.AUTH_ORIGIN, db: env.DB, trust: agentTrust(env), people,
     capabilities: surface.capabilities as Capability[],

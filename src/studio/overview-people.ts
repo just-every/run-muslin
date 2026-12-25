@@ -36,7 +36,8 @@ export async function takenBack(store: Store, own: Request[], grants: Grants, si
   const mine = new Map(own.map(row => [row.id, row])), from = Date.parse(since)
   const onPage = (await withdrawals(store, {})).filter(({ at, requestId }) => at >= from && mine.has(requestId)).map(row => ({
     ...person(row.requestId), use: row.everything ? 'everything' : row.channel!, ...row.type === 'narrow' && { asked: 'to allow less. The old terms are over until they agree to new ones' },
-    stillUp: row.left.length, on: day(iso(row.at)) }))
+    // A link of Muslin's own closed at once. Only what stands elsewhere is still up.
+    stillUp: row.left.filter(({ kind }) => kind !== 'managed').length, on: day(iso(row.at)) }))
   const { results } = await store.db.prepare(`SELECT request_id AS requestId, subject, evidence, created_at AS at FROM proof_grants
     WHERE request_id IN (SELECT value FROM json_each(?)) AND created_at>=? AND json_extract(evidence,'$.outcome')='declined' ORDER BY created_at DESC, rowid DESC`)
     .bind(ids(own), from).all<{ requestId: string; subject: string; evidence: string; at: number }>()
@@ -63,7 +64,8 @@ export async function writtenDown(store: Store, own: Request[], person: Person) 
     const records = await recordedFor(store.db, owner, held, known)
     const next = owner === store.actor ? 'The owner reads it under Stories and presses This is their yes. Until then it opens nothing.'
       : 'Whoever wrote it down has no access here any more, so nobody can confirm it and it opens nothing. Ask this person again.'
-    const uses = (waiting: { scope: { channel: string }; period: { endsAt: string | null } }[]) => waiting.map(({ scope, period }) => ({ use: scope.channel, lastDay: until(period.endsAt) }))
+    const uses = (waiting: { recordedAt: string; scope: { channel: string }; period: { endsAt: string | null } }[]) =>
+      waiting.map(({ recordedAt, scope, period }) => ({ use: scope.channel, lastDay: until(period.endsAt), writtenDownOn: day(recordedAt) }))
     return { states: [...states].filter(([requestId]) => mine.has(requestId)), waiting: [
       ...held.map(requestId => ({ ...person(requestId), uses: uses(records(requestId).filter(waits)), next: 'Somebody wrote down a yes by mail or in a call. ' + next })),
       ...[...files].filter(([requestId]) => mine.has(requestId)).map(([requestId, waiting]) => ({ ...person(requestId), about: FILE, uses: uses(waiting), next: 'Somebody wrote down a yes to it. ' + next }))] }

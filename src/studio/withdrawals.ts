@@ -82,7 +82,7 @@ export type Withdrawal = Awaited<ReturnType<typeof withdrawals>>[number]
 export const open = ({ left, down, at }: Withdrawal) => left.length > 0 || !down.length && at > Date.now() - NEWS
 
 export function nextStep(use: Use) {
-  if (use.kind === 'managed') return 'The picture no longer loads. What the page says about it, such as its description or a caption, stays until its code is taken out there. '
+  if (use.kind === 'managed') return 'Muslin closed it, and it no longer loads. What the page says about it, such as its description or a caption, stays until its code is taken out there. '
     + 'Once it is out, call placement.remove with this placementId.'
   if (use.deliveryId) return 'Call placement.remove with this deliveryId, then placement.reconcile until the controller confirms.'
   if (use.status === 'removal requested') return `${use.controller} was asked and has not confirmed. Look yourself or ask again. When it is gone, call placement.reconcile with this placementId and custodianReceipt.`

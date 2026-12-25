@@ -675,12 +675,13 @@ test("a mail names channels and the last day in plain words, and one prepared be
   // The terms on record keep the ID.
   assert.deepEqual((await operate("proof.request.status", { requestId })).specification.choices, input.choices)
 
-  // As Muslin 0.1.33 wrote it, a yes to it stays proven too.
-  const in32 = packet.body.replaceAll("shown as a picture of the words, or changed only in size, sound level or file type", "fitted in size, sound or format, for example as a picture")
-  assert.ok(in32 !== packet.body && input.choices.every(choice => carriedChoice(in32, choice)))
+  // Muslin 0.1.31 to 0.1.33 on the same data finds a yes proven only by these very words. What they mean stands below.
+  const read = `You may use this on website.\n(shown by: ${scope.publisher}; where: website, US; to whom: ${scope.audience}; what for: ${scope.purpose}; how: word for word, fitted in size, sound or format, for example as a picture; named as: ${scope.attribution}; from your yes until you take it back)`
+  assert.ok(packet.body.includes(read), packet.body)
+  assert.match(packet.body, /“Fitted” means: shown as a picture of the words, or changed only in size, sound level or file type\./)
 
   // As Muslin 0.1.29 wrote it. Preparing it again returns that letter, and a yes to it stays proven.
-  const before = { ...packet, body: in32.replace("where: paid ads,", "where: paid,").replace("who else gets the file:", "copies for:").replace(", last day January 12, 2027 (UTC),", " until 2027-01-13 00:00 UTC,")
+  const before = { ...packet, body: packet.body.replace("where: paid ads,", "where: paid,").replace("who else gets the file:", "copies for:").replace(", last day January 12, 2027 (UTC),", " until 2027-01-13 00:00 UTC,")
     .replace("where: posts that are not ads,", "where: organic,") }
   await db.prepare("UPDATE proof_links SET packet=? WHERE request_id=?").bind(JSON.stringify(before), requestId).run()
   const again = await operate("proof.request.prepare", input)

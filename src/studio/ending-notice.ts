@@ -10,6 +10,8 @@ type Notice = { given_by: string; choice: string; state: 'due' | 'sending' | 'se
 type Copies = Awaited<ReturnType<typeof copiesUnder>>[number]
 
 const MINUTE = 60_000, AT_ONCE = 5
+/** A new version saves nothing that is up. Only a link of Muslin's own closes by itself. */
+const ALL_THE_SAME = 'A link of Muslin closes all the same, and a copy anywhere else still has to be taken down by somebody.'
 const isOver = ({ endsAt }: Ending) => endsAt <= new Date().toISOString()
 /** Nobody has to be asked again about a permission of the company's own, or a use allowed for longer since. Those are told
  *  of only when a copy ends with them. */
@@ -118,7 +120,7 @@ function told(use: Ending, notice: Notice | undefined, mail: boolean) {
 
 function next(copy: Copies[number], use: Ending) {
   if (isOver(use)) return nextStep(copy)
-  if (copy.kind === 'managed') return 'The picture stops loading by itself when the last day is over. What the page says about it, such as its description or a caption, stays until its code is taken out there.'
+  if (copy.kind === 'managed') return 'Muslin closes it by itself when the last day is over. What the page says about it, such as its description or a caption, stays until its code is taken out there.'
   return `It has to be down when the last day is over. Plan that with the tool that posted it, or tell ${copy.controller} the day.`
 }
 
@@ -140,8 +142,8 @@ export async function endingUses(store: Store, mail: boolean, owner?: string, kn
     // A use without an end date says so. It never stands here as a guess.
     ...use.requestId && { stillAllowed: use.others.map(({ channel, endsAt, but }) => ({ channel, ...but && { but }, lastDay: endsAt ? lastDay(endsAt) : 'no end date' })) },
     ...use.longer && { allowedForLonger: true },
-    toGoOn: use.longer ? 'The customer has allowed this use for longer since, so do not ask again. Make and publish a new version under that newer yes. What is up now closes all the same.'
-      : use.requestId ? 'Ask the customer for a new yes in a new request, then make and publish a new version under it. What is up now closes all the same.'
-      : 'Record the new permission, unless it is there already, then make and publish a new version under it. What is up now closes all the same.',
+    toGoOn: use.longer ? 'The customer has allowed this use for longer since, so do not ask again. Make and publish a new version under that newer yes. ' + ALL_THE_SAME
+      : use.requestId ? 'Ask the customer for a new yes in a new request, then make and publish a new version under it. ' + ALL_THE_SAME
+      : 'Record the new permission, unless it is there already, then make and publish a new version under it. ' + ALL_THE_SAME,
   }))
 }
