@@ -1,6 +1,6 @@
 import {el,ask,call,button} from './forms.js'
 import {box,go,status} from './controls.js'
-import {link} from './placements.js'
+import {copyDetails,link} from './placements.js'
 import {canRemove,removalSteps} from './removal.js'
 import {when,where} from './dates.js'
 
@@ -27,8 +27,14 @@ export function copy(use,{data,refresh},soon=false){
   await call('placement.remove',{placementId:use.placementId});await refresh()
  },{title:use.destination,detail:'Look at the page first. This closes the link for good and ends this reminder.'})))
  else{
+  const details=place&&copyDetails(place)
+  if(details){
+   row.append(el('p',details.label,'sub'))
+   tools.setAttribute('role','group')
+   tools.setAttribute('aria-label',use.destination+' · '+use.controller+' · Placement '+place.id)
+  }
   if(use.url)tools.append(link('Look at it',use.url))
-  if(!soon&&place&&canRemove(place))tools.append(...removalSteps(place,refresh))
+  if(!soon&&place&&canRemove(place))tools.append(...removalSteps(place,refresh,details?.label))
   else if(cut&&!soon)tools.append(go('Where this version went','placements',{id:cut.use.assetIds[0]},cut,'link'))
  }
  row.append(tools)

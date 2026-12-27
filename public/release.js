@@ -6,25 +6,31 @@ import {collect} from './story-request.js'
 
 export function deliveryMenu({asset,cuts,refresh},cut){
  const actions=[['Share link','placement.publish'],['Download','download'],['Log external copy','placement.record']]
- return menu('Destination options',actions.map(([label,action])=>button(label,()=>ask(label,[
+ // A lost reply can be retried in this dialog. Opening Download again issues another copy.
+ const open=(label,action,key=action==='download'?crypto.randomUUID():undefined)=>ask(label,[
   ['destination',cut.custody?'Destination (the customer reads it on their page)':'Destination'],['controller','Recipient or custodian'],
   ...action==='placement.record'?[
    ['url','Its web address, starting with https://','','url',true],
    ['campaignId','Public campaign ID','','text',true],
    ['','','',el('p','Repeating the same details finds the original copy. If it went up again after removal, choose Log repost in Where it went.','sub')]
+  ]:action==='download'?[
+   ['','','',el('p','Each new download records a separate copy. If the reply is lost, retry in this dialog. Keep the placement ID in the file name.','sub')]
   ]:[]
  ],label,async({url,campaignId,...values})=>{
   const input={...values,cutId:cut.id,...url&&{url},...campaignId&&{campaignId}}
   if(action==='download'){
-   const r=await fetch('/api/studio/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})
+   const r=await fetch('/api/studio/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...input,key})})
    if(!r.ok)throw Error((await r.json()).error)
+   const id=r.headers.get('X-Muslin-Placement-Id')
+   if(!id)throw Error('Missing download ID. Check Where it went before trying again.')
    const a=link('Save',URL.createObjectURL(await r.blob()))
-   a.download=cut.id+(cut.mime==='video/mp4'?'.mp4':cut.mime?.startsWith('text/html')?'.html':'.png')
+   a.download=cut.id+'-'+id+(cut.mime==='video/mp4'?'.mp4':cut.mime?.startsWith('text/html')?'.html':'.png')
    a.click()
    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
   }else await call(action,input)
   await refresh(asset.id,cut.id,'placements')
- },{title:cutTitle(cut,cuts),detail:format(cut)+' · Cut '+cut.id}))))
+ },{title:cutTitle(cut,cuts),detail:format(cut)+' · Cut '+cut.id})
+ return menu('Destination options',actions.map(([label,action])=>button(label,()=>open(label,action))))
 }
 
 // A new link never changes the bytes served by an earlier one. Only propose

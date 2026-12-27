@@ -29,13 +29,14 @@ function copyLink(url){
  })
  return copy
 }
-function loggedCopy(p){
- if(p.kind!=='external'||p.deliveryId||p.href||!p.url)return
+export function copyDetails(p){
+ const file=p.kind==='download'
+ if(!file&&(p.kind!=='external'||p.deliveryId||p.href))return
  const tags=Object.entries(p.utm??{}).map(([key,value])=>key+'='+value).join(' · ')
  const fields=[['URL',p.url],['Campaign',p.campaignId],['UTM',tags]]
  const details=[...fields,['Cut',p.cutId]].filter(([,value])=>value).map(([key,value])=>key+' '+value).join(' · ')
- const label=[details,'Placement '+p.id,p.repostOf&&'Repost of '+p.repostOf].filter(Boolean).join(' · ')
- return {fields,tags,details,label}
+ const label=[file&&'Download recorded '+when(p.createdAt),details,'Placement '+p.id,p.repostOf&&'Repost of '+p.repostOf].filter(Boolean).join(' · ')
+ return {fields,tags,details,label,canRepost:!file&&!!p.url}
 }
 function logRepost({id,cutId,destination,controller,url,campaignId,utm},refresh,copy){
  const action=button('Log repost',()=>ask('Log repost',[],'Log repost',async()=>{
@@ -96,8 +97,7 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh){
   const row=el('div','','placement'),info=el('div'),version=byId.get(p.cutId)
   row.dataset.shows=p.shows?.state??''
   info.append(el('strong',p.destination.replace(/ · [a-f0-9-]{36} · /,' · Step ')),el('p',p.controller+' · '+where(p.channel),'sub'))
-  const logged=loggedCopy(p)
-  if(logged)info.append(el('p',logged.label,'sub'))
+  const logged=copyDetails(p)
   if(!cut){
    const name=version?cutLabel('strong',version,cuts):el('strong','Version unresolved')
    name.className='version-name'
@@ -105,6 +105,7 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh){
    if(version)info.append(go('Open cut','edit',{id:version.use.assetIds[0]},version))
   }
   row.append(info,status(p.status),placeVersion(p,refresh))
+  if(logged)row.append(el('p',logged.label,'sub'))
   for(const reason of plain(p.reasons))row.append(el('p',reason,'sub'))
   if(p.removal)row.append(el('p','Removal · '+p.removal,'sub'))
   if(p.request&&p.status!=='removed')row.append(el('p','Asked '+p.controller+' · '+p.request.text,'sub'))
@@ -120,7 +121,7 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh){
     catch(e){notice.textContent=e.message}
    }))
    row.append(links)
-  }else if(logged&&p.status==='removed'&&!reposted.has(p.id)){
+  }else if(logged?.canRepost&&p.status==='removed'&&!reposted.has(p.id)){
    row.append(choice(logRepost(p,refresh,logged)))
   }else if(canRemove(p)||logged&&p.status==='delivered'){
    const links=el('div','','tools')
