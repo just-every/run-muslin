@@ -30,10 +30,17 @@ export async function saveSequence(store:Store,input:Input){
 function content(id:string,tour:Sequence,cuts:Awaited<ReturnType<typeof current>>[]):Tour{
  return {...tour,steps:cuts.map((c,i)=>({media:'/share/'+id+'/media/'+i,caption:[c.hook,c.disclosure].filter(Boolean).join(' · '),alt:c.alt}))}
 }
+// A page has no placement of its own. Only the published record fixes which
+// picture links belong together and in what order, even for repeated cuts.
+export async function studioTours(store:Store){
+ return (await store.all<Release>('tour')).map(({id,sequenceId,title,cta,href,frameOrigins,parts,cuts,destination,controller,actor,createdAt})=>({
+  sequenceId,url:'/share/'+id.slice(5),title,cta,href,frameOrigins,parts,cuts,destination,controller,actor,createdAt
+ }))
+}
 export async function publishedTours(store:Store,sequenceId:string){
- return (await store.all<Release>('tour')).filter(r=>r.sequenceId===sequenceId)
-  .map(({id,parts,destination,controller,actor,createdAt})=>({
-   sequenceId,url:'/share/'+id.slice(5),parts,destination,controller,actor,createdAt
+ return (await studioTours(store)).filter(r=>r.sequenceId===sequenceId)
+  .map(({url,parts,destination,controller,actor,createdAt})=>({
+   sequenceId,url,parts,destination,controller,actor,createdAt
   }))
 }
 

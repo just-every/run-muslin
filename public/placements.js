@@ -22,8 +22,8 @@ export function link(text,href){
  a.rel='noopener'
  return a
 }
-function copyLink(url){
- const copy=button('Copy link',async()=>{
+export function copyLink(url,label='Copy link'){
+ const copy=button(label,async()=>{
   try{await navigator.clipboard.writeText(new URL(url,location.href).href);copy.textContent='Link copied'}
   catch{notice.textContent='Your browser did not let Muslin copy. Open the link and copy its address.'}
  })
@@ -58,12 +58,13 @@ function logRepost({id,cutId,destination,controller,url,campaignId,utm},refresh,
  },{title:destination+' · '+controller,detail:'Log only if this cut appeared here again. The earlier removal stays on record. This sends nothing. '+copy.label}))
  return action
 }
-function trace(p,cut,copy){
+function trace(p,cut,copy,step){
  const details=el('section','','trace')
  details.dataset.evidence='placement:'+p.id
- details.append(el('h3',p.destination),el('p',p.status))
+ details.append(el('h3',step?step.page.destination+' · Step '+step.number+' picture':p.destination),el('p',p.status))
  for(const [label,value] of [
   ['Placement',p.id],['Cut',p.cutId],['Destination',p.destination],['Custodian',p.controller],['Channel',where(p.channel)],['Publisher',p.use.publisher],['Territory',p.use.territory],['Kind',p.kind],['Source',p.use.assetIds.join(', ')],['File',p.digest],['Purpose',p.use.purpose],['Audience',p.use.audience],['Grant',p.grantIds.join(', ')],['Recorded',when(p.createdAt)],['Product version',p.shows?.state==='no product'?'':p.shows?.versions.join(', ')||'Not noted'],
+  ...(step?[['Walkthrough',step.page.url],['Sequence',step.page.sequenceId],['Picture link',p.url]]:[]),
   ...(copy?.fields??[]),['Repost of',p.repostOf],['Delivery',p.deliveryId],['Controller placement',p.receipt?.placement?.id],['Version',p.receipt?.placement?.version],
   ['Why it is closed',p.reasons.join(' · ')],['Delivery issue',p.issue],['Predecessor delivery',p.predecessor?.deliveryId],['Superseded by',p.supersededBy],
   ...(p.replacements??[]).map(r=>['Replacement delivery',r.deliveryId+' · '+(r.removal??r.issue??r.status)]),
@@ -84,7 +85,7 @@ function trace(p,cut,copy){
   drawer.showModal()
  },'trace-open')
 }
-export function showUses(uses,placements,cuts,{asset,cut,data},refresh){
+export function showUses(uses,placements,cuts,{asset,cut,data},refresh,pictures){
  const byId=new Map(cuts.map(c=>[c.id,c]))
  const here=cut?placements.filter(p=>p.cutId===cut.id):placements
  const reposted=new Set(here.map(p=>p.repostOf))
@@ -95,8 +96,16 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh){
  uses.append(versionSummary(here,state=>{for(const row of uses.querySelectorAll('.placement'))row.hidden=!!state&&row.dataset.shows!==state},refresh))
  for(const p of here){
   const row=el('div','','placement'),info=el('div'),version=byId.get(p.cutId)
+  row.id='placement-'+p.id
+  row.tabIndex=-1
   row.dataset.shows=p.shows?.state??''
-  info.append(el('strong',p.destination.replace(/ · [a-f0-9-]{36} · /,' · Step ')),el('p',p.controller+' · '+where(p.channel),'sub'))
+  const step=pictures?.get(p.id)
+  info.append(el('strong',step?step.page.destination+' · Step '+step.number+' picture':p.destination),el('p',p.controller+' · '+where(p.channel),'sub'))
+  if(step){
+   const page=el('a','Walkthrough details · '+step.page.title+' · '+step.page.url,'sub')
+   page.href=step.anchor
+   info.append(page)
+  }
   const logged=copyDetails(p)
   if(!cut){
    const name=version?cutLabel('strong',version,cuts):el('strong','Version unresolved')
@@ -113,11 +122,16 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh){
    if(logged)control.setAttribute('aria-label',[control.textContent,p.destination,logged.tags,'Placement '+p.id].filter(Boolean).join(' · '))
    return control
   }
-  row.append(choice(trace(p,version,logged)))
+  row.append(choice(trace(p,version,logged,step)))
   if(p.status==='available'){
    const links=el('div','','tools')
-   links.append(link('View link',p.url),copyLink(p.url),button('Remove',async()=>{
-    try{await call('placement.remove',{placementId:p.id});await refresh()}
+   const remove=async()=>{await call('placement.remove',{placementId:p.id});await refresh()}
+   links.append(link(step?'View picture':'View link',p.url),copyLink(p.url,step?'Copy picture link':'Copy link'),button('Remove',async()=>{
+    if(step)return ask('Remove picture link',[],'Remove picture link',remove,{
+     title:step.page.title+' · Step '+step.number,
+     detail:'This closes the picture link and the whole walkthrough at '+step.page.url+'. Other picture links and outside copies stay as they are. Placement '+p.id
+    })
+    try{await remove()}
     catch(e){notice.textContent=e.message}
    }))
    row.append(links)

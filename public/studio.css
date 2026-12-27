@@ -123,6 +123,12 @@ main{margin-left:var(--rail);padding:28px clamp(20px,2.2vw,48px) 80px;overflow-w
 #withdrawn,#ending,#left{display:grid;gap:14px}:is(#withdrawn,#ending,#left):not(:empty){margin-bottom:26px}
 #withdrawn .card,#ending .over{border-color:var(--ink);background:var(--soft)}
 .uses h2{margin:18px 0}
+.tour-choices{margin:0;padding-left:1.6em;max-height:26vh;overflow:auto}
+.tour-choices li+li,.walkthrough li+li{margin-top:8px}
+.tour-choices small{display:block;color:#72626a}
+.walkthrough,.walkthrough .line,.placement a.sub{overflow-wrap:anywhere}
+.walkthrough details p{margin-top:6px}
+.walkthrough:target,.placement:focus{outline:2px solid var(--ink);outline-offset:4px;scroll-margin:12px}
 .placement{padding:20px 0;align-items:start}
 .placement strong{display:block}.placement .version-name{font-weight:500}
 .placement>:nth-child(n+3){grid-column:1/-1}

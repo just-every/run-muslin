@@ -1,4 +1,4 @@
-import {publishedTours} from './tours.ts'
+import {publishedTours,studioTours} from './tours.ts'
 import {placementHorizon} from './horizon.ts'
 import {linkVisits,originDelivery} from './origin.ts'
 import {agentAdmission} from './agent/native.ts'
@@ -102,8 +102,8 @@ async function makeVersion(store:Store,input:Input){
 
 export async function studioView(store:Store,managed?:(use:Cut['use'])=>string|null){
  const grants=await permissions(store)
- const [assets,briefs,cuts,placements]=await Promise.all([
-  search(store.db),store.all<Brief>('brief'),store.all<Cut>('cut'),placementsWithCustody(store,undefined,grants)
+ const [assets,briefs,cuts,placements,tours]=await Promise.all([
+  search(store.db),store.all<Brief>('brief'),store.all<Cut>('cut'),placementsWithCustody(store,undefined,grants),studioTours(store)
  ])
  const [requests,written,files,mail]=await Promise.all([store.db.prepare(`SELECT id,json_extract(specification,'$.participant.name') AS name,
   (SELECT outcome FROM proof_answers a WHERE a.request_id=r.id AND review_id IS NULL) AS outcome,
@@ -112,7 +112,7 @@ export async function studioView(store:Store,managed?:(use:Cut['use'])=>string|n
   (SELECT max(json_extract(w.request,'$.type')) FROM proof_answers a JOIN proof_withdrawals w ON w.answer_id=a.id
    WHERE a.request_id=r.id AND a.review_id IS NULL AND w.choice='private_intake') AS everything
   FROM proof_requests r WHERE owner=? ORDER BY created_at DESC`).bind(store.actor).all<{id:string;state:string}>(),writtenYes(store.db,store.actor,noesHere(store.db)),materialYes(store.db,store.actor,noesHere(store.db)),mailAnswers(store.db,store.actor)])
- return {requests:requests.results.map(r=>({...r,state:r.state==='prepared'?mail.get(r.id)??r.state:r.state,writtenYes:written.get(r.id)??null,...files.has(r.id)&&{fileWaits:true}})),assets,briefs,grants,placements,cuts:cuts.map(c=>({...c,recordedGrants:c.grantIds,managedIssue:managed?.(c.use),...availability(grants,c)}))}
+ return {requests:requests.results.map(r=>({...r,state:r.state==='prepared'?mail.get(r.id)??r.state:r.state,writtenYes:written.get(r.id)??null,...files.has(r.id)&&{fileWaits:true}})),assets,briefs,grants,placements,tours,cuts:cuts.map(c=>({...c,recordedGrants:c.grantIds,managedIssue:managed?.(c.use),...availability(grants,c)}))}
 }
 
 export async function run(store:Store,action:string,input:Input,secret?:string,managed?:(use:Cut['use'])=>string|null){

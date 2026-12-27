@@ -40,7 +40,18 @@ Choose **Versions → Create version**. Enter a title and what the video shows a
 
 ## Build a walkthrough
 
-In **Versions**, choose **Walkthrough** for a permitted version. Enter the step numbers in order, separated by commas. Check the title, call to action, HTTPS destination, placement and custodian before **Create link**. Only use steps cleared for that same use.
+1. Make a permitted picture version from each capture. Check the headline, accessible description and any required credit on each one. The walkthrough uses those versions as stills. It needs the same channel, publisher, purpose, audience, territory and edits throughout.
+2. In **Versions**, choose **Walkthrough** on one picture. The numbered list includes matching pictures from other originals. Check each file name and, for matching headlines, the cut ID. Enter the numbers in the order visitors should see them, such as `3, 2, 1`. You can use a picture twice.
+3. Check the public title, button words and HTTPS address. Enter the placement and custodian. Every picture must be cleared for that placement. Choose **Create link** and keep the page address and sequence ID.
+4. In [**Where it went**](/docs/placements#check-a-walkthrough), choose **View walkthrough**. Check in a separate browser as the intended visitor. Press **Start walkthrough**, then use **Next** and **Previous** to check the pictures, captions and button. Use **Copy walkthrough link** to share the whole page.
+
+If the reply is lost, the studio checks for that page by sequence ID. If the check also fails, retry with the same details in the open dialog. After closing or restarting, check **Where it went** before making another link. A new walkthrough can publish a second page even with the same title and placement.
+
+## Correct one step
+
+Make the corrected picture first. In **Where it went**, find the active walkthrough by its address and choose **New walkthrough version**. The old order is filled in using today's list. Replace just the number for the changed step. Check the other pictures, placement, custodian and button before **Create link**.
+
+The new page gets a separate address. Check it before changing the link or embed on your site. The earlier page keeps its own pictures and permissions. A new walkthrough made in the studio opens on its own page. For an existing embed, a correction keeps its listed sites and any campaign tags. Use the agent to set different embed sites.
 
 ## Release a new version
 

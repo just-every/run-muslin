@@ -14,6 +14,17 @@ Find the destination. The line below it names the recipient or custodian and the
 - **Blocked** means a managed use is restricted. **Removal required** means an outside copy needs follow-up. **Removal requested** means you asked its custodian and are waiting for their confirmation.
 - **Removed** records that access ended or removal was confirmed. Expand the trace for evidence.
 
+## Check a walkthrough
+
+Under **Walkthroughs**, match the page address, placement and custodian. Open **steps and placement IDs** to check the sequence ID, button and ordered cuts. Each occurrence of a picture has its own placement ID. Select a step’s headline to go to that exact placement.
+
+- **Page active** means all the recorded steps are available for the stated audience and territory. **View walkthrough** opens the page. **View picture** opens one direct image link. **Trace placement** shows both addresses.
+- **Page closed** names the steps that closed it. When [permission ends](/docs/rights#restrict-use) for one picture, visitors opening the old page see **This link is closed**. All the page’s step paths and the affected picture links close. Other permitted picture links can still work. Check the [corrected page](/docs/variants#correct-one-step) separately.
+- If Muslin says **Check records**, the saved steps and placements do not match. Keep the page address and check the placement history before sharing or creating another link.
+- To close the page yourself, choose **Remove** on one of its picture links and check the address and placement ID before confirming. To retire every direct picture link from that page, remove each remaining one by its own ID.
+
+An outside copy of the same cut has a separate record. Follow the link for a copy that needs attention and match its placement ID, destination and custodian to [check that copy](/docs/placements#account-for-outside-copies). Closing a page cannot recall a file someone already saved.
+
 ## Find places that show an old product version
 
 Every place with a screenshot or recording says which product version it shows, such as **Shows 4.1, current is 4.2**. A customer’s written words show no product, so their quotes have no version and are not counted.
