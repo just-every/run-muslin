@@ -75,10 +75,15 @@ export const original=(requestId,{receiptId})=>button('Download original',async(
 })
 function inspect(row,refresh){
  const requestId=row.id
- ask('Customer story',[],'Read status',async()=>{
+ ask('Customer story',[],'Read status',async(_,current)=>{
   const status=await call('proof.request.status',{requestId})
   const {response,stillAllowed}=await call('proof.response.read',{requestId})
   const {records,material}=await call('rights.recorded',{requestId})
+  if(!current())return
+  async function packet(link,options){
+   const result=await call('proof.request.packet',{requestId,linkId:link.id})
+   if(current())return showPacket(result,refresh,options)
+  }
   const list=area()
   const everything=status.withdrawals.find(w=>w.choice==='private_intake')
   const less=everything&&!status.withdrawals.some(w=>w.choice==='private_intake'&&w.request.type==='withdraw')
@@ -122,7 +127,7 @@ function inspect(row,refresh){
    }
    if(response.original)list.append(el('p',tooLarge(response.original)),original(requestId,response))
    const own=status.links.find(l=>!l.review_id&&!l.revoked_at)
-   if(own&&response.outcome==='returned')list.append(button('Find their private link',async()=>showPacket(await call('proof.request.packet',{requestId,linkId:own.id}),refresh,{answered:true})))
+   if(own&&response.outcome==='returned')list.append(button('Find their private link',()=>packet(own,{answered:true})))
   }else if(!records.some(record=>record.outcome==='granted'&&!record.replaced)){
    // After a no by letter there is nothing left to send, but the request can still be called off.
    const link=records.length?undefined:status.links.find(l=>!l.review_id&&!l.revoked_at)
@@ -130,9 +135,15 @@ function inspect(row,refresh){
    if(status.cancellation){
     const mailed=status.transport.findLast(({state})=>state!=='not_sent')
     list.append(el('p','You or your agent cancelled this on '+when(status.cancellation.cancelledAt)+'.'),el('p',status.cancellation.means))
-    if(mailed)list.append(sentMail(await call('proof.request.letter',{requestId,linkId:mailed.linkId})))
-   }else if(link?.expires_at>Date.now())await showPacket(await call('proof.request.packet',{requestId,linkId:link.id}),refresh,{cancel})
-   else{
+    if(mailed){
+     const letter=await call('proof.request.letter',{requestId,linkId:mailed.linkId})
+     if(!current())return
+     list.append(sentMail(letter))
+    }
+   }else if(link?.expires_at>Date.now()){
+    await packet(link,{cancel})
+    if(!current())return
+   }else{
     if(link)list.append(newLink(requestId,link.id,refresh))
     if(cancel)list.append(cancelBox(requestId,refresh,status.transport.some(({state})=>state!=='not_sent')))
    }
@@ -140,6 +151,7 @@ function inspect(row,refresh){
   // The mail about an answer to a finished piece leads here as well.
   for(const {review_id:reviewId,outcome,created_at} of status.answers.filter(answer=>answer.review_id)){
    const {response:checked}=await call('proof.response.read',{requestId,reviewId})
+   if(!current())return
    list.append(el('strong',checks[outcome]+' · '+when(created_at)),...checked.comment?[el('p',checked.comment)]:[],...checked.choices.map(({language})=>el('p',language,'sub')))
   }
   for(const record of records)list.append(recorded(record,row,response,refresh))

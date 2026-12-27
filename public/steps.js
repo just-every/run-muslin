@@ -136,7 +136,6 @@ export function guide(form,subject,steps,make,button){
  const ready=event=>current===last&&event.submitter===submit&&!controls.some(problem)
  function done(){
   form.classList.remove('guided')
-  fields.replaceChildren()
   fields.hidden=false
   form.noValidate=false
   form.onkeydown=form.oninput=null

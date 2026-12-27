@@ -19,6 +19,8 @@ export async function call(action,input={}){
  return data
 }
 export const modal=document.querySelector('dialog')
+// The same dialog can reopen for another task before a reply arrives.
+export const inDialog=part=>modal.open&&modal.contains(part)
 export const notice=document.querySelector('#notice')
 const form=modal.querySelector('form'),fields=form.querySelector('.fields'),submit=form.querySelector('[type=submit]'),error=form.querySelector('[role=alert]')
 form.querySelector('.close').onclick=()=>modal.close()
@@ -70,7 +72,8 @@ export function ask(title,definitions,verb,handle,context){
   submit.disabled=true
   error.textContent=''
   try{
-   const result=await handle(Object.fromEntries(new FormData(form)))
+   // A handler that shows its own result needs this check before it writes to the dialog.
+   const result=await handle(Object.fromEntries(new FormData(form)),current)
    if(!current())return
    endSteps()
    if(typeof result==='string'){
@@ -86,6 +89,8 @@ export function ask(title,definitions,verb,handle,context){
  modal.onclose=()=>{
   if(modal.open)return
   endSteps()
+  // A guided task can replace its inputs with a result that stays until close.
+  if(steps)fields.replaceChildren()
   submit.disabled=false
   // Native focus return precedes the queued close event. Respect the next Tab or selection.
   if(document.activeElement!==document.body)return

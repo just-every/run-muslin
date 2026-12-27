@@ -1,4 +1,4 @@
-import {el,button,call,modal} from './forms.js'
+import {el,button,call,modal,inDialog} from './forms.js'
 import {when} from './dates.js'
 import {copyRequest} from './story-request.js'
 
@@ -56,6 +56,7 @@ function settle(letter,refresh){
 /** Every word of the mail, whom it goes to and the one button that sends it once. */
 async function show(place,{requestId,linkId},refresh){
  const letter=await call('proof.request.letter',{requestId,linkId}),{stop}=letter
+ if(!inDialog(place))return
  place.replaceChildren(el('h3',letter.intent==='initial'?'Send it by mail':stop?'Sent by mail':'Remind them by mail'))
  for(const mail of letter.sent)place.append(el('p',left[mail.state]+' · '+when(mail.at)+(mail.state==='not_sent'&&mail.evidence?'. '+mail.evidence:''),mail.state==='sent'?'done':'sub'))
  // Cancelling does something else once a mail left, so the words beside it change.
@@ -116,9 +117,14 @@ export function cancelBox(requestId,refresh,mailed=false){
   try{
    const {outcome}=await call('proof.request.cancel',{requestId})
    await refresh()
+   if(!inDialog(cancel))return
    if(outcome!=='already_answered'){modal.close();return}
    area().replaceChildren(el('h3','They answered first'),el('p','Nothing was cancelled. Their answer is kept, and you can read it under Stories.'))
-  }catch(error){cancel.disabled=false;fail(error)}
+  }catch(error){
+   if(!inDialog(cancel))return
+   cancel.disabled=false
+   fail(error)
+  }
  })
  box.append(note,cancel)
  return box
@@ -148,7 +154,7 @@ export async function showPacket(result,refresh,{answered=false,cancel=false}={}
  }else{
   // Only a mail that carried this link can be read again. Without one there is nothing to show.
   const letter=await call('proof.request.letter',{requestId,linkId:result.linkId})
-  if(letter.intent==='follow_up')area().append(sentMail(letter))
+  if(inDialog(link)&&letter.intent==='follow_up')area().append(sentMail(letter))
  }
  return link
 }

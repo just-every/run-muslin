@@ -1106,7 +1106,7 @@
       "executable": false
     },
     "public/contributions.js": {
-      "sha256": "9dce4678b782e9709a564d5fc8b88fd633381ec502f382640f7119a56ba3c8b9",
+      "sha256": "ed5afb57ad43cb6e9aa1a88b05efef270f2a5e1476d9b535263fd7a69f1ac37c",
       "executable": false
     },
     "public/controls.js": {
@@ -1174,7 +1174,7 @@
       "executable": false
     },
     "public/forms.js": {
-      "sha256": "b5c3181fa5cd638f08882bed83c511d9bb82bd70a5e363e51eeff5d7a00d1da0",
+      "sha256": "562ca1ffe22b41321eddef20a30ba4ec4054fb2c3719d61ed428781fd69f2894",
       "executable": false
     },
     "public/left-links.js": {
@@ -1222,7 +1222,7 @@
       "executable": false
     },
     "public/request-letter.js": {
-      "sha256": "e36596df0a4abd3a30c27973cad55009bab1e5e68df8a142436e4f9a78317d12",
+      "sha256": "eaeba21bc40975e950343a676380df19c1e8b62ac49bedb087eb0158dec1f252",
       "executable": false
     },
     "public/requests.css": {
@@ -1246,11 +1246,11 @@
       "executable": false
     },
     "public/steps.js": {
-      "sha256": "5b00ad12aa42b1f7422edac528aeeb5e60bd5c256cec9ea90ecfd43993075f97",
+      "sha256": "a9ae4256b919d60ec128c83fb1413baf92f5e646cb1d6bbdc9266db80217f42b",
       "executable": false
     },
     "public/story-request.js": {
-      "sha256": "b55318b5f2ea45d93b8622207afc7c0453102a417b41785f4f953d6a5d5700fe",
+      "sha256": "e24e7acf89f57771ae6f63b8b43fa313b411ca7a2491c1ec2dc02ccf766388c6",
       "executable": false
     },
     "public/studio.css": {
