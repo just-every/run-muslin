@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server.ts'
-import { importStates } from './import-consent.ts'
+import { contactKeys, importStates } from './import-consent.ts'
 import { movedPlacesOf } from './moved-places.ts'
 import { called, day, line, ownerAddress, part, piece, short, without, type NamedCut } from './notice-words.ts'
 import { attempt, outgoing } from './outgoing.ts'
@@ -105,15 +105,30 @@ function told(notice: Notice | undefined, mail: boolean) {
     : 'No mail was recorded for this withdrawal.') + ' Tell the owner yourself.' }
 }
 
+/** The places of each person from before the move. It reads the address of each record once, however many people withdrew.
+ *  A record without an address is nobody's here. */
+async function movedPlacesBy(store: Store) {
+  const states = await importStates(store), found = new Map<string, typeof states>()
+  for (const state of states) for (const key of contactKeys(state.source.contributor?.email ?? '').filter(Boolean)) {
+    const theirs = found.get(key)
+    if (theirs) theirs.push(state)
+    else found.set(key, [state])
+  }
+  return (contact: string) => movedPlacesOf([...new Set(contactKeys(contact).flatMap(key => found.get(key) ?? []))], contact)
+}
+
 /** Withdrawals somebody still has to act on, newest first, with what is left to do and whether the owner was told. */
 export async function openWithdrawals(store: Store, mail: boolean, owner?: string) {
-  const found = (await withdrawals(store, { owner })).filter(open)
+  const all = await withdrawals(store, { owner })
+  if (!all.length) return []
+  // A place from before the move keeps a withdrawal open too, so it is read before anything counts as settled.
+  const places = await movedPlacesBy(store), moved = new Map(all.map(w => [w.id, places(w.participant.contact)]))
+  const found = all.filter(w => open(w, moved.get(w.id)!))
   if (!found.length) return []
   // Without migration 0037 nothing was mailed. The withdrawals themselves are still told.
   const rows = await store.db.prepare(`SELECT n.*, ${gathered} AS gathered FROM studio_withdrawal_notices n WHERE n.withdrawal_id IN (SELECT value FROM json_each(?))`)
     .bind(Date.now() - DAY, JSON.stringify(found.map(w => w.id))).all<Notice>().catch(() => ({ results: [] }))
-  const notices = new Map(rows.results.map(row => [row.withdrawal_id, row])), states = await importStates(store)
-  const moved = new Map(found.map(w => [w.id, movedPlacesOf(states, w.participant.contact)]))
+  const notices = new Map(rows.results.map(row => [row.withdrawal_id, row]))
   return found.map(w => ({
     withdrawalId: w.id, requestId: w.requestId, type: w.type, withdrawnAt: new Date(w.at).toISOString(), channel: w.everything ? '*' : w.channel,
     ownerMail: told(notices.get(w.id), mail),

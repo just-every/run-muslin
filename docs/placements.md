@@ -26,7 +26,7 @@ Write the version the same way each time. Muslin compares the words and does not
 
 ## Ask your agent once a week
 
-Ask your agent “What may we show, what is new, and what must come down?” One read of Muslin gives it every place on record, what it is used for, who allowed it and the last day. It also names what ends in the next 30 days, what is allowed but shown nowhere yet, and places brought over from an old tool whose yes is missing or incomplete. A place nobody recorded is not in the answer, so say if you remember one.
+Ask your agent “What may we show, what is new, and what must come down?” One read of Muslin gives it every place on record, what it is used for, who allowed it and the last day. It also names what ends in the next 30 days, what is allowed but shown nowhere yet, and places brought over from an old tool whose yes is missing or incomplete. For a copy outside Muslin it says when the permission names other places than the one you recorded, or names none, so that somebody checks. Such a copy is not forbidden by that alone: read the exact terms or ask the holder. A place nobody recorded is not in the answer, so say if you remember one.
 
 ## Count what a picture or post brings
 

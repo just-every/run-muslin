@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import test from 'node:test'
 import { chromium } from '@playwright/test'
+import { NAME, studio as clocked } from './ending-studio.mjs'
 import { fixture, origin, tellsOfAnswer } from './studio-worker.mjs'
 
 // Run after pnpm run build. Customers withdraw on their own page of the emitted Worker. Only the mail provider is faked.
@@ -535,4 +536,98 @@ test('a person who opens a closed link reads a sentence, also once the customer 
   await both()
   // A page that shows the picture gets no page in its place.
   assert.equal((await (await f.request(page.url)).json()).error, 'Unavailable')
+})
+
+/** Places that came along from another tool, brought in by an agent. `places` gives each its state, as somebody saw it that day. */
+async function mover(f) {
+  const auth = await f.authorize('mover', 'studio:transfer')
+  return async (...records) => {
+    const at = new Date(f.now()).toISOString()
+    const { result } = await f.invoke('import.apply', { product: 'senja', sourceSet: 'wall', asOf: at, items: records.map(([sourceId, email, places]) => ({
+      sourceId, text: 'It paid for itself.', contributor: { name: sourceId, ...email && { email } },
+      uses: Object.entries(places).map(([destination, observedState]) => ({ id: destination.toLowerCase().replaceAll(' ', '-'), destination, observedState, observedAt: at })) })) }, auth, 'batch-' + at)
+    assert.ok(result.structuredContent?.receipts.every(({ status }) => ['applied', 'reconciled'].includes(status)), JSON.stringify(result))
+  }
+}
+const timed = async t => {
+  const f = await clocked(t, { MAIL_PROVIDER: 'none' })
+  let days = 0
+  const open = async (auth, input = {}) => (await f.tool('placement.find', input, auth)).openWithdrawals
+  return { ...f, now: () => Date.now() + days * 86_400_000, on: ahead => f.on(days = ahead), open }
+}
+
+test('a withdrawal stays open after the last native copy is down while a place from an older tool is not', async t => {
+  const f = await timed(t), move = await mover(f)
+  const dana = await f.customer('dana', { website: null }), page = await f.share(await dana.make('website'))
+  const omar = await f.customer('omar', { website: null }), other = await f.share(await omar.make('website'))
+  await move(['dana', 'Dana@customer.example', { 'Old shop wall': 'live', 'Old leaflet': 'unknown', 'Old fair': 'expired' }], ['someone', 'someone@customer.example', { 'Old poster': 'live' }], ['nobody', undefined, { 'Old banner': 'live' }])
+  await dana.withdraw('private_intake')
+  await omar.withdraw('private_intake')
+  const library = await f.authorize('library', 'studio:read'), rights = await f.authorize('rights', 'studio:read studio:evidence:rights')
+  const places = found => found?.map(({ requestId, left, movedIn, takenDown }) => [requestId, left.map(use => use.placementId), movedIn?.places.toSorted(), takenDown])
+  // Whoever may not read withdrawals hears of them only while a copy of Muslin's own is to come down.
+  assert.equal((await f.open(library)).length, 2)
+
+  await f.tool('placement.remove', { placementId: page.id })
+  await f.tool('placement.remove', { placementId: other.id })
+  const waits = [[dana.requestId, [], ['Old leaflet', 'Old shop wall'], 1]]
+  assert.deepEqual(places(await f.open()), waits)
+  assert.deepEqual(places(await f.open(rights)), waits)
+  assert.equal(await f.open(library), undefined)
+  // The list by horizon still names no request.
+  assert.deepEqual((await f.open(undefined, { horizon: new Date(f.now() + 86_400_000).toISOString() })).map(row => ['requestId' in row, row.movedIn.places.length]), [[false, 2]])
+  assert.deepEqual(places((await f.tool('proof.request.status', { requestId: dana.requestId })).openWithdrawals), waits)
+  // Muslin does not say that anything is live there. Somebody has to look.
+  assert.ok((await f.open())[0].movedIn.next)
+
+  await f.start()
+  assert.deepEqual(places(await f.open()), waits)
+  await f.on(8)
+  assert.deepEqual(places(await f.open()), waits)
+
+  // One place after the other is noted as down, and the last one ends it, also over a restart.
+  const again = await mover(f)
+  await again(['dana', 'Dana@customer.example', { 'Old shop wall': 'removed' }])
+  assert.deepEqual(places(await f.open()), [[dana.requestId, [], ['Old leaflet'], 1]])
+  await again(['dana', 'Dana@customer.example', { 'Old leaflet': 'removed' }])
+  assert.equal(await f.open(), undefined)
+  await f.start()
+  assert.equal(await f.open(), undefined)
+})
+
+test('a withdrawal that only a place from an older tool shows outlasts the week, for nobody but its own reader', async t => {
+  const f = await timed(t), move = await mover(f)
+  const [dana, settled, gone, none] = [await f.customer('dana', { website: null }), await f.customer('settled', { website: null }), await f.customer('gone', { website: null }), await f.customer('none', { website: null })]
+  // A colleague asked this one, so the owner's agent does not read it.
+  await f.storage().prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('bram','bram@example.test','Bram','admin','active',2)").run()
+  const cookie = await f.sessionFor('bram')
+  const bram = async (action, body) => (await f.request('/api/studio/' + action, { headers: { Cookie: cookie }, body })).json()
+  const { requestId, linkId } = await bram('proof.request.prepare', { key: 'theirs', participant: { name: NAME, contact: 'theirs@customer.example' }, prompts: ['What changed?'], recordingTerms: 'Private until you choose a use.', choices: [] })
+  const link = new URL((await bram('proof.request.packet', { requestId, linkId })).packet.url)
+  for (const [path, body] of [['answer', { outcome: 'returned', recordingAccepted: true, choices: [], text: 'It helps.' }], ['withdraw', { key: 'stop', choice: 'private_intake', type: 'withdraw' }]])
+    assert.equal((await f.request(link.pathname + '/' + path, { headers: { Authorization: 'Bearer ' + link.hash.slice(1) }, body: { name: NAME, ...body } })).status, 200)
+
+  await move(...['dana', 'settled', 'gone', 'theirs'].map(key => [key, key + '@customer.example', { ['Old wall of ' + key]: 'live' }]), ['nobody', undefined, { 'Old banner': 'live' }])
+  for (const customer of [dana, settled, gone, none]) await customer.withdraw('private_intake')
+  const read = async auth => (await f.open(auth))?.map(row => [row.requestId, row.movedIn?.places]).sort()
+  const sorted = (...rows) => rows.sort()
+  assert.deepEqual(await read(), sorted([dana.requestId, ['Old wall of dana']], [settled.requestId, ['Old wall of settled']], [gone.requestId, ['Old wall of gone']], [none.requestId, undefined]))
+
+  await f.on(1)
+  await (await mover(f))(['settled', 'settled@customer.example', { 'Old wall of settled': 'removed' }])
+  // In the first week it is still news. It names no place any more.
+  assert.deepEqual((await read()).find(([id]) => id === settled.requestId), [settled.requestId, undefined])
+  await f.on(8)
+  assert.deepEqual(await read(), sorted([dana.requestId, ['Old wall of dana']], [gone.requestId, ['Old wall of gone']]))
+  assert.equal((await f.native('proof.erase', { requestId: gone.requestId })).erased, true)
+  assert.deepEqual(await read(), [[dana.requestId, ['Old wall of dana']]])
+  assert.equal(await read(await f.authorize('library', 'studio:read')), undefined)
+  // The studio's own screen shows every colleague's, as it does for copies made here.
+  const { withdrawals } = await f.native('studio', {})
+  assert.deepEqual(withdrawals.open.map(row => row.requestId).sort(), [dana.requestId, requestId].sort())
+
+  await f.start()
+  assert.deepEqual(await read(), [[dana.requestId, ['Old wall of dana']]])
+  await (await mover(f))(['dana', 'dana@customer.example', { 'Old wall of dana': 'removed' }])
+  assert.equal(await read(), undefined)
 })

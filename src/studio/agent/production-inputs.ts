@@ -407,12 +407,13 @@ export const extraFields: Record<string, Fields> = {
   },
   'rights.check': {
     cardFormat: about('For participant material: landscape, square or portrait checks a quote card.'),
-    requestId: about('Checks a participant request. Send with use and without assetId or cutId. Needs studio:evidence:rights.'),
-    use: group('With requestId. The proposed use.', {
+    requestId: about('Checks one use of what a participant gave. Send with use and with subjects or revision, and without assetId or cutId. Needs studio:evidence:rights. To see what the person answered, call proof.request.status and proof.response.read instead.'),
+    use: group('Required with requestId. The proposed use. Every field is required unless marked optional.', {
       publisher: about('Text up to 200 characters.'), purpose: about('Text up to 200 characters.'), channel: about(`Text: ${id}.`),
       territory: about('Text up to 200 characters.'), audience: about('Text up to 200 characters.'), edit: about('Optional. verbatim, excerpt, technical or exact_confirmation.'),
     }),
-    revision: revision('Optional, with requestId. The exact saved revision.'), subjects: each('Optional list of up to 12, with requestId. Other items the use needs.', subject),
+    revision: revision('With requestId. The exact saved revision the use shows. It brings its own sources.'),
+    subjects: each('With requestId. List of up to 12 items the use shows. Required without revision: the source by its sourceId, and each logo or supporting item. With a revision only what it does not bring itself.', subject),
   },
   'rights.record_evidence': {
     requestId: about('For material in a participant request. Send with subject, key, expectedVersion, outcome, authority, language and scope, and without the fields above. Write down only what the customer really said. A yes, also to a logo or supporting material, counts once a person approved this call or confirmed it in the studio. A no, or an end date, counts at once.'),

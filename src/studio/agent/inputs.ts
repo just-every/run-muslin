@@ -93,7 +93,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
       },
     },
     'rights.check': {
-      description: 'Either cutId, or assetId with channel, publisher, purpose, audience and territory. managedIssue says why this use could not be a managed link, or is null.',
+      description: 'One of three. cutId for a saved version. assetId with channel, publisher, purpose, audience and territory. requestId with use, and with subjects or revision, for what a participant gave. The first two answer allowed, and managedIssue says why this use could not be a managed link, or is null. The third answers eligible for this one use. It never says what the person answered.',
       fields: Object.fromEntries(Object.entries<JsonSchema>({
         cutId: text('A saved version.'), assetId: text('An original, to check a use before making a version.'), ...use,
         audience: text('Public or Studio editors for a managed link.'),
@@ -138,7 +138,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
     'placement.find': {
       description: 'overview:true answers what may we show, what is new and what must come down in one call, with every place, its use, who allowed it and its last day. Otherwise assetId, placementId, url, campaignId, sequenceId or horizon, or nothing for every placement. openWithdrawals, if a customer withdrew and a copy is still to deal with, comes first in every answer, then endingUses, if a use ends within 14 days or ended with a copy still up, then leftOpen, if somebody who was removed left private links open and you work for the owner. Add serves:true for what each one brought: loads of the picture, and visits through its visitUrl. shows says which product version each place shows: versions, current, and state, one of current, out of date, not noted, no current version, no product or removed. not noted is unknown, not current. no product is a piece of written words alone, such as a quote card.',
       fields: {
-        overview: { type: ['boolean', 'null'], description: 'true, with nothing but since, days and offset. mustComeDown and why, with the next step; endsSoon; unclear, moved-in places with no yes or an incomplete old one; shown, every other place; mayShow, every use somebody allows, with shownAt empty where nothing shows it yet; allowNothing, who answered and allows no use; new, since a day: answers, permissions, places, what was taken back and what ended.' },
+        overview: { type: ['boolean', 'null'], description: 'true, with nothing but since, days and offset. mustComeDown and why, with the next step; endsSoon; unclear, copies outside Muslin whose permission names other places, and moved-in places with no yes or an incomplete old one; shown, every other place, with check where nobody has compared the place with the permission; mayShow, every use somebody allows, with shownAt empty where nothing shows it yet; allowNothing, who answered and allows no use; new, since a day: answers, permissions, places, what was taken back and what ended.' },
         since: optional(text('With overview. The day from which something counts as new, such as 2027-01-08. Seven days ago without it.')),
         days: { type: ['number', 'null'], description: 'With overview. How many days ahead endsSoon looks, from 1 to 366. 30 without it.' },
         offset: { type: ['number', 'null'], description: 'With overview. nextOffset from the last page. shown, mayShow and allowNothing come 100 at a time.' },
