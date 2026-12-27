@@ -19,6 +19,15 @@ dialog[open]:has(.guided){width:min(920px,96vw);max-width:none;padding:0;overflo
 .shapes input{width:20px;height:20px;accent-color:var(--ink)}
 .shapes small{color:#175231}
 .guided .shapes:not(:has(label:not([hidden]))){display:none}
+.guided label:has([name=shape-layout]),.picture-framing{grid-column:1/-1}
+.guided [name=shape-layout]{text-overflow:ellipsis}
+.picture-framing.no-pictures{display:none}
+.picture-framing p{margin:4px 0 12px}
+.picture-framing>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:16px}
+.picture-framing>div>div{display:grid;align-content:start;gap:8px;min-width:0}
+.picture-framing canvas{max-width:100%;max-height:210px;justify-self:center;cursor:crosshair;touch-action:none;background:#e9ebec}
+.picture-framing button{font-size:.85rem;padding:8px 10px}
+.picture-framing input:invalid{border-color:#972446}
 .quote-words{display:grid;gap:10px;min-width:0}
 .quote-words p{margin:0}
 .quote-words blockquote{margin:0;padding:4px 0 4px 14px;border-left:4px solid var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto}

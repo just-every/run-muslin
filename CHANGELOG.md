@@ -1,5 +1,39 @@
 # Muslin releases
 
+## 0.1.36 — 2026-12-27
+
+You make one picture in three sizes, and the square needs a tighter crop. Now each size has its own framing: drag over the original or type four pixel values. Go back from the review to change one size, and the other two stay as you left them. A later edit starts from the crop you saved, and every finished picture keeps its own file. For video, the offline renderer moves its automatic captions out of the way when they would cover the button or a marked subject. A caption box you placed yourself stays where you put it. The renderer can also check all shapes of an edit in one go and says which files a replaced original affects. And when you collect a customer story, the prepared link stays on screen until you close it. If you close a story dialog early and start something else, a late answer no longer replaces what you are typing.
+
+### Update from 0.1.35
+
+Follow **Back up, restore, update and mend** in OPERATIONS.md. There are no migrations, dependency changes, new settings or new permissions. Migration 0045 stays the newest.
+
+Pause this work first:
+
+- Finish or close open dialogs in the studio, and have the owner answer or decline waiting approvals.
+- Let running offline renders end, and attach the verified ones. Muslin compares a verified render exactly with a replay. If one version made the file and the other replays it, a caption that moved makes the two differ, and the attachment is refused. Update the studio and the checkout on the trusted render host together. A render caught in between has to be made again.
+- Keep every edit JSON, original, finished file and `manifest.json`. Always render into a new folder.
+
+After updating, check that `/health` returns `ok: true` and reload any studio page that was open.
+
+- **Pictures:** existing versions keep their files and crops. **Edit as new version** now starts from the saved crop. A crop that an agent set shows as pixel values. Check the outline before you make the picture. `docs/variants.md` explains the steps.
+- **Automatic captions can move.** This applies to an edit without `captionStyle` whose caption used to cover other text or a marked subject. Finished files do not change. A new render of the same edit does. Run `inspect` and `preview` before you replace a published file. To keep the old position, put the caption box from the old manifest into `captionStyle.box` and set `background` to `"#111111"`. `scripts/render/README.md` shows the sums.
+- **Boxes you set yourself stay**, even over other text. Read `placement.overlaps` in the result. It is advice and does not stop a render.
+- **All shapes at once:** `inspect edit.json` without a variant lists every shape and ends with exit code 1 if one has an error. Scripts that name a variant still get one result.
+- **Stories:** if you close the dialog before the private link appears, look under **Stories** before you prepare the request again. It may have been saved.
+
+### The way back to 0.1.35
+
+Pause the same work: close dialogs, let renders end and attach the verified ones. Write down the cut IDs and crops you still want to change. Then follow **The way back** in OPERATIONS.md with the same store and bindings, and put the render host back to 0.1.35 too. Keep migration 0045 and all later records. Every version, file, crop and story request made on 0.1.36 stays and opens on 0.1.35.
+
+On 0.1.35:
+
+- The studio has no crop fields. **Edit as new version** starts again from the whole picture. To change words and keep a crop, have your agent use `muslin.project.edit` with the cut ID, or wait until you update again.
+- Automatic captions go back to their old place and can cover the button. An edit with `captionStyle.box` renders the same way on both versions. `inspect` needs a variant ID again.
+- Finish one story dialog before you open the next. A late answer can replace the new one with the private link of somebody else, so check the address on screen before you copy a link.
+
+Update again to 0.1.36 on the same store and reload open pages. Older versions still carry their crops, so open the right cut to use its framing. Keep all originals, edits and manifests throughout.
+
 ## 0.1.35 — 2026-12-27
 
 A customer takes back permission. You remove the last Muslin link, but an old export lists their story on a partner page. That page now stays on the withdrawal list, even after a week, until you record it as down. The weekly overview also shows who looked after an imported place when the export says so. For copies recorded outside Muslin, it flags places that need checking against the permission. And when an agent leaves part of a rights question out, Muslin explains what was missing so the agent can tell that apart from a customer's refusal. You can also say that the same version went up again at an address it was taken down from. The new copy gets its own ID, and the earlier removal stays on record. Copies that share an address now show their campaign tags and ID, so you can tell which one came down. And if you close a dialog before its answer arrives, that late answer no longer wipes what you are typing in the next one.

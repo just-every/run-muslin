@@ -1,4 +1,4 @@
-import {el,ask,button,call,modal} from './forms.js'
+import {el,ask,button,call,modal,inDialog} from './forms.js'
 import {showPacket} from './request-letter.js'
 import {named} from './company-name.js'
 import {uses,nameLabel,besideLabel} from './uses.js'
@@ -28,14 +28,14 @@ function request(refresh,participant,from){
   ...asked.apart?[]:[['attribution',nameLabel,shared?.attribution],['disclosure',besideLabel,shared?.disclosure,'text',true]],
   ['question','Open question',from?.prompts.join('\n\n')??'What did you try, and what changed?','textarea'],
   ['recordingTerms','Terms for recording and private review',from?.recordingTerms,'textarea']
- ],'Prepare private packet',async({name,contact,question,recordingTerms,attribution,disclosure})=>{
+ ],'Prepare private packet',async({name,contact,question,recordingTerms,attribution,disclosure},current)=>{
   const choices=asked.choices({attribution,disclosure})
   const result=await call('proof.request.prepare',{key,participant:{name,contact},recordingTerms,choices,
    // An agent can have asked several questions and said more. They stand in the mail, so the owner reads them before it goes.
    prompts:from?.prompts.length>1?question.split(/\n\s*\n/).filter(part=>part.trim()):[question],
    ...from&&{filmingNotes:from.filmingNotes},...from?.disclosure&&choices.every(({scope})=>scope.disclosure===from.disclosure.wording)&&{disclosure:{...from.disclosure,condition:'unconditional'}}})
   await refresh()
-  return showPacket(result,refresh,{cancel:true})
+  if(current())return showPacket(result,refresh,{cancel:true})
  },{subject:'Private packet',part:asked.list,steps:[['Participant','name'],['Private review','question'],['Uses',asked.first]]})
 }
 
@@ -45,10 +45,15 @@ export function copyRequest(requestId,refresh){
   copy.disabled=true
   try{
    const [{specification},{response}]=await Promise.all([call('proof.request.status',{requestId}),call('proof.response.read',{requestId})])
+   if(!inDialog(copy))return
    // The dialog tells its listeners that it closed a moment later. Only then can the next one open in it.
-   modal.addEventListener('close',()=>collect(refresh,'',{...specification,nameAs:response?.nameAs}),{once:true})
+   modal.addEventListener('close',()=>{if(!modal.open)collect(refresh,'',{...specification,nameAs:response?.nameAs})},{once:true})
    modal.close()
-  }catch(error){copy.disabled=false;modal.querySelector('[role=alert]').textContent=error.message}
+  }catch(error){
+   if(!inDialog(copy))return
+   copy.disabled=false
+   modal.querySelector('[role=alert]').textContent=error.message
+  }
  },'again')
  return copy
 }

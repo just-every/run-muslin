@@ -1,4 +1,4 @@
-import { contains, geometry, pixels, project, whole } from './layout.ts'
+import { captionBand, contains, geometry, intersects, pixels, project, whole } from './layout.ts'
 import type { Geometry } from './layout.ts'
 import { checkRange, Sources } from './local.ts'
 import type { Asset } from './local.ts'
@@ -40,7 +40,7 @@ export type Plan = {
   disclosures: string[]
   redactions: Redaction[]
   uses: Use[]
-  placement: Placement
+  placement: Placement & { overlaps?: { elements: [string, string]; range: Range }[] }
   stillMs: number
   previewMs: number
 }
@@ -69,6 +69,44 @@ function addRegion(placement: Placement, element: string, range: Range, box: Rec
   if (clipped) placement.issues.push({ code: 'CONTENT_CROPPED', element, message: 'Framing removes part of important content' })
   if (!contains(placement.safeArea, box)) {
     placement.issues.push({ code: 'SAFE_AREA', element, message: 'Content extends outside the destination safe area' })
+  }
+}
+
+// Match the renderer's half-open ranges. Two layers can intersect between frames only.
+function onScreenTogether(a: Range, b: Range, fps: number): Range | undefined {
+  const startMs = Math.max(a.startMs, b.startMs)
+  const endMs = Math.min(a.endMs, b.endMs)
+  if (Math.ceil(startMs * fps / 1000) < Math.ceil(endMs * fps / 1000)) return { startMs, endMs }
+}
+
+/** Respect an editor's explicit box. Only the default caption can move to make room. */
+export function placeCaption(plan: Plan, text: Text, height: number): void {
+  if (plan.variant.captionStyle) return
+  const { placement, fps } = plan
+  const simultaneous = placement.regions.filter(region =>
+    region.element !== text.element && onScreenTogether(region.range, text.range, fps))
+  const covered = simultaneous.find(region => intersects(region.box, text.box))
+  if (!covered) return
+  const free = captionBand(placement.safeArea, simultaneous.map(region => region.box), height)
+  if (free) {
+    // Text and its guide share this rectangle, including in the exported receipt.
+    Object.assign(text.box, free)
+  } else {
+    placement.issues.push({ code: 'TEXT_OVERFLOW', element: text.element,
+      message: `No clear ${height} px band for this caption. Move ${covered.element} or set captionStyle.box in ${plan.variant.id}.` })
+  }
+}
+
+/** Check final boxes, once per pair. Intentional layering is an editorial choice. */
+export function checkTextOverlaps({ text, placement, fps }: Plan): void {
+  const seen = new Set<string>()
+  for (const layer of text) {
+    seen.add(layer.element)
+    for (const region of placement.regions) {
+      if (seen.has(region.element) || !intersects(layer.box, region.box)) continue
+      const range = onScreenTogether(layer.range, region.range, fps)
+      if (range) (placement.overlaps ??= []).push({ elements: [layer.element, region.element], range })
+    }
   }
 }
 
@@ -145,7 +183,9 @@ export async function makePlan(timeline: Timeline, variant: Variant, sources: So
       const element = `scene.${scene.id}.shot`
       const asset = await sources.load(shot.source, ['video', 'image'])
       const override = variant.framing && Object.hasOwn(variant.framing, scene.id) ? variant.framing[scene.id] : undefined
-      const layout = geometry(asset.size!, whole(size), { ...shot, ...override }, element, 'cover')
+      const label = `${variant.id}, ${shot.source} revision ${asset.receipt.revision} (${asset.size!.width} × ${asset.size!.height} px)`
+      const field = override?.crop ? `framing.${scene.id}` : element
+      const layout = geometry(asset.size!, whole(size), { ...shot, ...override }, `${label} · ${field}`, 'cover')
       const trim = asset.kind === 'video' ? shift(local, shot.startMs ?? 0) : undefined
       requireValue(trim || (!shot.startMs && shot.volume === undefined), `${element} cannot trim or set audio volume on an image`)
       if (trim) checkRange(asset.video!, trim, asset.id, element, true)
@@ -159,7 +199,7 @@ export async function makePlan(timeline: Timeline, variant: Variant, sources: So
       planned.shot = { asset, geometry: layout, range: local, trim, redactions }
       use(asset, 'shot', element, range, trim ?? null, layout)
       for (const [index, box] of (shot.important ?? []).entries()) {
-        requireValue(contains(whole(asset.size!), box), `${element}.important[${index}] exceeds the original frame`)
+        requireValue(contains(whole(asset.size!), box), `${label} · ${element}.important[${index}] exceeds the original frame`)
         addRegion(placement, `${element}.important[${index}]`, range, project(box, layout), !contains(layout.crop, box))
       }
       if (trim && asset.audio && (shot.volume ?? 1) > 0) {

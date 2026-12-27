@@ -1,5 +1,6 @@
 import {el,button} from './forms.js'
 import {cutDialog} from './create-version.js'
+import {pictureSummary} from './picture-framing.js'
 import {box,go,menu,status,count} from './controls.js'
 import {showUses,format,cutLabel} from './placements.js'
 import {tour} from './production.js'
@@ -15,7 +16,7 @@ function changeCut(ctx,c){
  const grant=data.grants.find(g=>g.assetId===asset.id&&(!c||c.recordedGrants.includes(g.id)))
  const dialog={'image/png':cutDialog,'image/jpeg':cutDialog,'video/webm':recordingDialog,'video/mp4':recordingDialog}[asset.mime]
  if(!grant||['customer','unverified'].includes(asset.origin)||!dialog||asset.source.startsWith('proof:')||c?.manifest)return null
- return button(c?'Edit as new version':'Create version',()=>dialog(asset,grant,refresh,data.briefs.find(b=>b.id===(c||ctx.cut||ctx.cuts[0])?.briefId),c))
+ return button(c?'Edit as new version':'Create version',()=>dialog(asset,grant,refresh,data.briefs.find(b=>b.id===(c||ctx.cut||ctx.cuts[0])?.briefId),c,data))
 }
 export function versions({asset,cuts,cut,placements}){
  const items=[go('Private original','edit',asset)]
@@ -132,6 +133,7 @@ export function variants(ctx){
   head.append(go(format(c),'edit',asset,c))
   if(c.allowed)head.append(deliveryMenu(ctx,c))
   card.append(head,preview(asset,c,true),el('h2',c.hook),...c.cta?[el('p',c.cta)]:[],el('small','Cut '+c.id))
+  if(!c.manifest&&asset.mime.startsWith('image/'))card.append(el('p',pictureSummary(c),'sub'))
   const edit=changeCut(ctx,c)
   if(edit)card.append(edit)
   card.append(el('h3','Sources'))

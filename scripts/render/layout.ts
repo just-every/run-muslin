@@ -8,6 +8,36 @@ export function contains(outer: Rect, inner: Rect): boolean {
     && inner.y + inner.height <= outer.y + outer.height
 }
 
+export function intersects(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
+/** Prefer a clear band with breathing room below the text. Use a tight fit only when necessary. */
+export function captionBand(safe: Rect, occupied: Rect[], height: number): Rect | undefined {
+  let bottom = safe.y + safe.height
+  const gap = Math.ceil(height / 8)
+  const boxes = occupied.filter(box => intersects(safe, box)).sort((a, b) => (b.y + b.height) - (a.y + a.height))
+  let tight
+  for (const box of [...boxes, { y: safe.y, height: 0 }]) {
+    const space = bottom - (box.y + box.height)
+    if (space >= height + gap * 2) return { ...safe, y: bottom - height - gap, height }
+    if (space >= height) tight ??= { ...safe, y: bottom - height, height }
+    bottom = Math.min(bottom, box.y)
+  }
+  return tight
+}
+
+/** A box entirely outside the picture still needs a visible warning at the edge it crossed. */
+export function visibleGuide(box: Rect, size: Size): Rect {
+  function span(start: number, length: number, limit: number) {
+    const edge = Math.max(0, Math.min(start, limit - 4))
+    return [edge, Math.max(4, Math.min(limit, start + length) - edge)]
+  }
+  const [x, width] = span(box.x, box.width, size.width)
+  const [y, height] = span(box.y, box.height, size.height)
+  return { x, y, width, height }
+}
+
 export function pixels(box: Rect, canvas: Size): Rect {
   const x = Math.round(box.x * canvas.width)
   const y = Math.round(box.y * canvas.height)
