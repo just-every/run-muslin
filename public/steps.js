@@ -15,7 +15,7 @@ export function guide(form,subject,steps,make,button){
  const said=input=>input.type==='checkbox'?input.disabled?'Finished':input.checked?'Yes':'No':input.tagName==='SELECT'?input.selectedOptions[0].text:input.value
  const group=i=>starts.findLastIndex(start=>start<=i)
  const last=steps.length
- let current=0
+ let current=0,reviewed=false
  const back=button('Back',()=>display(current-1))
  const next=button('Continue',()=>display(current+1),'primary')
  for(const [i,name] of [...steps.map(([label])=>label),'Review'].entries()){
@@ -61,7 +61,7 @@ export function guide(form,subject,steps,make,button){
   return issue
  }
  function summarize(){
-  review.replaceChildren()
+  reviewed=true
   let firstError
   for(const [i,input] of controls.entries()){
    const issue=feedback(input,i)
@@ -100,6 +100,8 @@ export function guide(form,subject,steps,make,button){
   // Text without a field says itself which step it belongs to.
   for(const part of fields.querySelectorAll(':scope>[data-step]'))part.hidden=+part.dataset.step!==step
   fields.hidden=final
+  // Each Edit button also names its field. Keep those buttons only on Review.
+  review.replaceChildren()
   review.hidden=!final
   back.hidden=step===0
   next.hidden=final
@@ -118,11 +120,13 @@ export function guide(form,subject,steps,make,button){
   if(e.key==='Enter'&&e.target.tagName==='INPUT')e.preventDefault()
  }
  form.oninput=({target})=>{
-  if(review.childElementCount&&controls.includes(target))feedback(target,controls.indexOf(target))
+  if(reviewed&&controls.includes(target))feedback(target,controls.indexOf(target))
  }
  const show=()=>display(0)
  /** Fields came or went. `input` is where the person goes on. */
  const changed=input=>{
+  // A late result can arrive after the form has opened for another task.
+  if(!form.contains(review))return
   const top=fields.scrollTop
   read()
   display(current,input?controls.indexOf(input):undefined)
@@ -132,6 +136,7 @@ export function guide(form,subject,steps,make,button){
  const ready=event=>current===last&&event.submitter===submit&&!controls.some(problem)
  function done(){
   form.classList.remove('guided')
+  fields.replaceChildren()
   fields.hidden=false
   form.noValidate=false
   form.onkeydown=form.oninput=null
