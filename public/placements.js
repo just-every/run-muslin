@@ -68,7 +68,7 @@ function trace(p,cut,copy,step){
   ...(copy?.fields??[]),['Repost of',p.repostOf],['Delivery',p.deliveryId],['Controller placement',p.receipt?.placement?.id],['Version',p.receipt?.placement?.version],
   ['Why it is closed',p.reasons.join(' · ')],['Delivery issue',p.issue],['Predecessor delivery',p.predecessor?.deliveryId],['Superseded by',p.supersededBy],
   ...(p.replacements??[]).map(r=>['Replacement delivery',r.deliveryId+' · '+(r.removal??r.issue??r.status)]),
-  ['Evidence',p.evidence],['Receipt',p.receipt?.receiptId]
+  ['Link closed',p.removedAt&&when(p.removedAt)],['Evidence',p.evidence],['Receipt',p.receipt?.receiptId]
  ]){
   if(!value)continue
   const line=el('p','','sub')
@@ -84,6 +84,33 @@ function trace(p,cut,copy,step){
   drawer.addEventListener('close',()=>drawer.remove(),{once:true})
   drawer.showModal()
  },'trace-open')
+}
+function removePicture(p,step,row,refresh){
+ const input={placementId:p.id}
+ let uncertain=false
+ async function closed(){
+  const matches=await call('placement.find',input).catch(()=>null)
+  const saved=Array.isArray(matches)&&matches.length===1&&matches[0]
+  if(saved?.id!==p.id||saved.kind!=='managed'||saved.cutId!==p.cutId||saved.digest!==p.digest||!['available','removed'].includes(saved.status))
+   throw Error('Could not confirm removal. Check Where it went for placement '+p.id+'. Trying again checks the link first.')
+  return saved.status==='removed'
+ }
+ return ask('Remove picture link',[],'Remove picture link',async(_,current)=>{
+  // A lost reply can follow a permanent closure. Read the original ID before another attempt.
+  if(!uncertain||!await closed()){
+   if(!current())return
+   try{await call('placement.remove',input)}
+   catch(error){
+    uncertain=true
+    if(!await closed())throw Error(error.message+' Placement '+p.id+' is still marked available.')
+   }
+  }
+  await refresh()
+  if(row.isConnected)return 'Picture link closed. Reload Where it went to see placement '+p.id+'.'
+ },{
+  title:step.page.title+' · Step '+step.number,
+  detail:'This closes the picture link and the whole walkthrough at '+step.page.url+'. Other picture links and outside copies stay as they are. Placement '+p.id
+ })
 }
 export function showUses(uses,placements,cuts,{asset,cut,data},refresh,pictures){
  const byId=new Map(cuts.map(c=>[c.id,c]))
@@ -125,13 +152,9 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh,pictures)
   row.append(choice(trace(p,version,logged,step)))
   if(p.status==='available'){
    const links=el('div','','tools')
-   const remove=async()=>{await call('placement.remove',{placementId:p.id});await refresh()}
    links.append(link(step?'View picture':'View link',p.url),copyLink(p.url,step?'Copy picture link':'Copy link'),button('Remove',async()=>{
-    if(step)return ask('Remove picture link',[],'Remove picture link',remove,{
-     title:step.page.title+' · Step '+step.number,
-     detail:'This closes the picture link and the whole walkthrough at '+step.page.url+'. Other picture links and outside copies stay as they are. Placement '+p.id
-    })
-    try{await remove()}
+    if(step)return removePicture(p,step,row,refresh)
+    try{await call('placement.remove',{placementId:p.id});await refresh()}
     catch(e){notice.textContent=e.message}
    }))
    row.append(links)

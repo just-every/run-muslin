@@ -76,6 +76,28 @@ export async function linkState(store: Store, id: string) {
   return { latest, revision: latest?.revision ?? 1, removed: !!row.removed }
 }
 
+// A closed link cannot reopen. Concurrent operators and lost replies must all
+// find the first receipt, including one written by an earlier Worker.
+export async function removeManaged(store: Store, p: Row<Placement>) {
+  const id = crypto.randomUUID(), createdAt = new Date().toISOString()
+  const record = { placementId: p.id, evidence: 'Managed access disabled' }
+  const match = "kind='removal' AND json_extract(body,'$.placementId')=?"
+  const insert = store.db.prepare(`INSERT INTO studio_records(id,kind,actor,created_at,body)
+    SELECT ?,'removal',?,?,? FROM studio_records WHERE kind='placement' AND id=?
+    AND NOT EXISTS (SELECT 1 FROM studio_records WHERE ${match})`)
+    .bind(id, store.actor, createdAt, JSON.stringify(record), p.id, p.id)
+  const event = store.transition?.('removal', id, record, createdAt, true)
+  const ingredients = store.db.prepare(`INSERT INTO studio_ingredients(record_id,asset_id)
+    SELECT ?,asset_id FROM studio_ingredients WHERE record_id=? AND EXISTS(SELECT 1 FROM studio_records WHERE id=?)
+    ON CONFLICT(record_id,asset_id) DO NOTHING`).bind(id, p.id, id)
+  const [written] = await store.commit([insert, ...(event ? [event] : []), ingredients])
+  if (written.meta.changes) return { ...record, id, actor: store.actor, createdAt }
+  const first = await store.db.prepare(`SELECT id FROM studio_records WHERE ${match} ORDER BY created_at,rowid LIMIT 1`)
+    .bind(p.id).first<string>('id')
+  if (!first) throw new Refusal('The placement changed. Check placement.find before retrying.', 409)
+  return store.get<typeof record>('removal', first)
+}
+
 export async function managedTarget(store: Store, input: Input) {
   const id = field(input, 'placementId')
   const p = await store.get<Placement>('placement', id)

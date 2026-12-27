@@ -152,7 +152,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
       },
     },
     'placement.remove': {
-      description: 'placementId for a managed link, which closes at once and for good. deliveryId for a connected controller.',
+      description: 'A managed placementId closes that link permanently. For a walkthrough step this also closes the page and all its media. Other direct links keep their own permissions. Check placement.find by ID after an interrupted reply. An outside copy needs separate confirmation. Use deliveryId for a connected controller.',
       fields: { placementId: text('Link or outside copy.'), deliveryId: optional(text('Connected delivery.')),
         request: optional(text('For an outside copy: what you asked its custodian.')), replacementDeliveryId: text('Placed replacement for deliveryId.') },
     },

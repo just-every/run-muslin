@@ -1,5 +1,40 @@
 # Muslin releases
 
+## 0.1.39 — 2026-12-27
+
+You remove one picture from a shared walkthrough, and the answer gets lost. Did the link close? The studio now looks that picture link up by its own ID before it tries again. A link that has already closed keeps its first removal record, however often you or a colleague try, and your agent is not told a second time. If the studio cannot find out, it says so and names the ID to check in **Where it went**. **Trace placement** now shows when a link closed. A visitor who still has the old walkthrough open sees **This link is closed** as soon as the page asks for another step, and the old caption and button disappear. Until then the picture they already have stays on their screen, because Muslin notices a closed link but cannot call a picture back. Your agent now sees who each link is for, which walkthrough and step it belongs to, and whether every step of that page is still open. Links and embeds on your own sites still have to be changed by hand. Only the person who holds an outside copy can confirm that it is gone.
+
+### Update from 0.1.38
+
+Follow **Back up, restore, update and mend** in OPERATIONS.md. There are no migrations, dependency changes, new settings or new permissions. Migration 0045 stays the newest. All existing records, links and pages stay as they are. Closed links stay closed.
+
+**Pause publishing and downloads first.** Ask everyone who uses the studio to finish and close open dialogs, and pause agents that publish or remove. If a removal got no answer on 0.1.38, write down its placement ID and do not repeat it there: a repeat on 0.1.38 writes a second removal record. Have the owner answer or decline waiting approvals. Switch the Worker and the studio files together, as one deploy does. Check that `/health` returns `ok: true` and reload every open studio page. Walkthroughs that visitors opened before the update keep the old behaviour until they reload.
+
+**Then check what was interrupted.** In **Where it went**, open **Trace placement** on each placement ID you wrote down. **Removed** with **Link closed** confirms it. Two removal records for one link from 0.1.38 or earlier stay on record. The first one counts, and a new attempt returns it.
+
+**From now on:**
+
+- **A lost answer to a removal.** Press **Remove picture link** again in the dialog that is still open: the studio reads the original placement first. Once it is closed, look the same ID up in **Where it went**. An agent calls `muslin.placement.find` with the `placementId` before anything else, and keeps the original operation key.
+- **Two people at once.** Everybody gets the first removal record, with its ID, time and operator, and one `removal.acknowledged` event. An approval that waited while somebody else closed the link can end in `conflict`: read the placement and its `removedAt` before you act.
+- **A page that is closed is not a direct link that is closed.** Removing one picture closes the page and all its steps. The direct links to the other pictures stay open under their own permissions. Remove each one by its own placement ID if it has to go too.
+- **What an agent reads.** `muslin.placement.find` with `overview: true` now gives `audience` and `territory` for each managed link. A step also has `walkthrough` with the page `url`, `sequenceId`, `step` and `allStepsAvailable`. The steps come from the published order, not from the label. `place` names the destination without the step number.
+- **A 410 alone does not prove a removal.** A visitor outside the audience or territory gets the same answer. Check the record.
+- **Noticing is not recalling.** An open walkthrough learns that it is closed when it asks for its next step. What a visitor already loaded, saved or passed on stays with them.
+- **Your own sites.** Nothing forwards from a closed page. After a correction, check the new page as a visitor and replace the old links and embeds yourself.
+- **Outside copies.** Go through each one by placement ID with the custodian who holds it. Log the request with `muslin.placement.remove` and `request`, and call `muslin.placement.reconcile` only for the IDs their confirmation covers.
+
+### The way back to 0.1.38
+
+Pause publishing, removals and downloads again and close open dialogs. For every walkthrough save the page address, sequence ID, placement IDs in step order, embed sites and campaign tags. For every closed link save its placement ID, the ID of its removal record and the time. Save the ID, custodian and status of every outside copy. Then follow **The way back** in OPERATIONS.md with the same store and bindings, put the Worker and the studio files back together and reload every open page. Keep migration 0045 and all later records. Compare the pages, direct links, removals and copies with your list. Do not repeat a publication or a removal to test it. Open links stay open and closed ones stay closed.
+
+On 0.1.38:
+
+- **Do not repeat a removal.** Each new attempt on a closed link writes another removal record and another event. Look the placement ID up first.
+- A walkthrough that a visitor has open can keep its old caption and button after the page closed. Ask people you sent it to to close or reload it.
+- The agent's overview no longer shows the audience, the territory or whether all steps are open. Use `muslin.placement.find` with the `sequenceId` and match the ordered `parts`.
+
+Update again to 0.1.39 on the same store and reload open pages. Compare your saved list with **Where it went** before you allow publishing and downloads again.
+
 ## 0.1.38 — 2026-12-27
 
 You share a short walkthrough with your visitors, and then one step changes. In the studio you can now put pictures from different originals into one walkthrough, in the order you choose. **Where it went** shows each page with its address, its steps and what is still open. To correct a step, make a new version of the page. It gets a new address, so change the link or embed on your site yourself. The earlier page stays as it was until you close it or a permission ends. If the answer to **Create link** gets lost, the studio looks for the page before it publishes again. If you closed the dialog, check **Where it went** before you make another one. When the permission for one picture ends, the whole page closes. The direct links to its other pictures can stay open, because each has its own permission. Muslin cannot call back a file somebody has saved. Ask the person who holds it, and record the answer for that one copy.

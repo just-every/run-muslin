@@ -74,6 +74,36 @@ async function play(open, page, cuts) {
   await tab.close()
 }
 
+// A visitor can have the old page open while somebody closes it in the studio.
+async function startBeforeClosure(open, page, first, cookie) {
+  const tab = await open(page.url, { cookie })
+  await button(tab, 'Start walkthrough').press('Enter')
+  await tab.getByRole('img', { name: first.alt }).evaluate(img => img.decode())
+  assert.ok((await tab.locator('#caption').innerText()).includes(first.hook))
+  // A failed fetch shows no caption, but the visitor can still go back.
+  const media = origin + page.url + '/media/1'
+  await tab.route(media, route => route.abort(), { times: 1 })
+  await button(tab, 'Next').press('Enter')
+  await tab.getByText('This step’s media is unavailable.').waitFor()
+  assert.equal(await tab.locator('#caption').innerText(), '')
+  await button(tab, 'Previous').press('Enter')
+  await tab.getByRole('img', { name: first.alt }).evaluate(img => img.decode())
+  return async beforeImage => {
+    // A successful probe can be followed by a denied image request.
+    if (beforeImage) await tab.route(media, async route => {
+      if (route.request().resourceType() === 'image') await beforeImage()
+      await route.fallback()
+    })
+    const next = tab.waitForResponse(r => r.url() === media && (!beforeImage || r.request().resourceType() === 'image'))
+    await button(tab, 'Next').press('Enter')
+    assert.equal((await next).status(), 410)
+    await tab.getByRole('heading', { name: 'This link is closed' }).waitFor()
+    assert.equal(await tab.locator('body').innerText(), 'This link is closed')
+    assert.equal(await tab.locator('img, a, button, #caption:not(:empty)').count(), 0)
+    await tab.close()
+  }
+}
+
 test('two operators publish, recover and correct a walkthrough across originals, then one picture loses website use', async t => {
   const f = await fixture(t)
   await f.upgradeSchema()
@@ -159,9 +189,11 @@ test('two operators publish, recover and correct a walkthrough across originals,
   await checkPage(f, original, before)
   await checkPage(f, corrected, after)
 
+  const next = await startBeforeClosure(open, original, first.cut)
   const stop = await f.native('rights.record_withdrawal', { grantId: old.grant.id, channel: 'website', reason: 'Old store use ended' })
   assert.deepEqual(stop.pending.sort(), [outside.id, otherCopy.id].sort())
   await f.start()
+  await next()
   await checkPage(f, original, before, ['available', 'blocked', 'available'])
   await checkPage(f, corrected, after)
   await play(open, corrected, after)
@@ -247,10 +279,30 @@ test('repeated cuts and two destinations retain their separate links through rem
   assert.ok(warning.includes(one.url) && warning.includes(one.parts[2]))
   assert.match(warning, /whole walkthrough/)
   await checkPage(f, one, cuts)
+  // Here the interruption happens before the Worker receives the write.
+  await tab.route('**/api/studio/placement.remove', route => route.abort(), { times: 1 })
+  await button(dialog, 'Remove picture link').click()
+  await dialog.getByRole('alert').filter({ hasText: 'still marked available' }).waitFor()
+  assert.equal((await f.request(one.url)).status, 200)
   await button(dialog, 'Remove picture link').click()
   await card(tab, one).getByText(/Step 3 is removed/).waitFor()
   assert.equal(await card(tab, two).getByRole('link', { name: 'View walkthrough' }).count(), 1)
   assert.equal(await tab.getByRole('link', { name: 'View picture' }).count(), 5)
+
+  // A separate call after the studio closed the link must preserve the first receipt.
+  const removed = { placementId: one.parts[2] }
+  const originalTime = (await f.resource(removed.placementId)).removedAt
+  const again = await f.tool('placement.remove', removed, f.token, undefined, 'retire')
+  assert.equal(again.createdAt, originalTime)
+  assert.deepEqual(await f.tool('placement.remove', removed, f.token, undefined, 'retire'), again)
+  const report = await f.tool('placement.find', { overview: true })
+  const standalone = report.shown.find(row => row.placementId === independent.id)
+  assert.equal(standalone.place, label)
+  assert.equal(standalone.walkthrough, undefined)
+  for (const page of [one, two]) {
+    const first = report.shown.find(row => row.placementId === page.parts[0])
+    assert.deepEqual(first.walkthrough, { sequenceId, url: origin + page.url, step: 1, allStepsAvailable: page === two })
+  }
 
   // A correction of an existing embed keeps that page's exact sites, path and campaign.
   await button(card(tab, two), 'New walkthrough version').click()
@@ -345,4 +397,104 @@ test('a second interruption is recovered by reading, and expiry closes the page 
   await card(tab, saved).getByText(/Step 2 is blocked/).waitFor()
   assert.equal(await tab.getByRole('link', { name: 'View walkthrough' }).count(), 0)
   await checkPage(f, saved, [first.original, last.original], ['available', 'blocked'])
+})
+
+test('a lost removal reply closes just the chosen editor picture and its page, leaving the correction and outside copy distinct', async t => {
+  const f = await fixture(t)
+  await f.upgradeSchema()
+  await f.pair()
+  const { assetId, grant } = await swatch(f.tool, { audiences: ['Public', 'Studio editors'], placements: [target.destination] })
+  const scope = { ...use, audience: 'Studio editors', purpose: 'Launch' }
+  const brief = await f.native('brief.save', { ...scope, brand: 'Fir', product: 'Mug', colour: '#124838',
+    claimEvidence: 'Fictional shop', hook: 'Choose glaze', cta: words.cta })
+  const first = await f.native('variant.make', { ...scope, assetId, briefId: brief.id, format: 'landscape', alt: 'Green glaze' })
+  const changed = await f.native('project.edit', { cutId: first.id, hook: 'Choose a handle' })
+  async function publish(last) {
+    const { id: sequenceId } = await f.tool('walkthrough.edit', { ...words, cuts: [first.id, last.id] })
+    return f.tool('placement.publish', { ...target, sequenceId })
+  }
+  const original = await publish(first), corrected = await publish(changed)
+  const copy = await f.native('placement.record', { cutId: first.id, destination: 'Insert', controller: 'Print desk' })
+  const open = await pages(t, f), cookie = await f.sessionFor('admin')
+  const asAdmin = body => f.request('/api/studio/placement.remove', { body, headers: { Cookie: cookie } })
+  const next = await startBeforeClosure(open, original, first, cookie)
+  const tab = await open('/app?view=all', { cookie })
+  const [kept, retired] = original.parts
+  const writes = []
+  tab.on('request', req => {
+    if (req.url().endsWith('/placement.remove')) writes.push(req.postDataJSON().placementId)
+  })
+  await button(tab.locator('#placement-' + retired), 'Remove').click()
+  const dialog = tab.locator('dialog[open]')
+  assert.ok((await dialog.innerText()).includes(retired))
+  await tab.route('**/api/studio/placement.remove', async route => {
+    const response = await asAdmin(route.request().postDataJSON())
+    assert.equal(response.status, 200)
+    await response.body.cancel()
+    await f.start()
+    await route.abort()
+  }, { times: 1 })
+  await tab.route('**/api/studio/placement.find', route => route.abort(), { times: 1 })
+  await button(dialog, 'Remove picture link').click()
+  const warning = await dialog.getByRole('alert').filter({ hasText: /\S/ }).innerText()
+  assert.ok(warning.includes(retired) && warning.includes('Where it went'), warning)
+  await button(dialog, 'Remove picture link').click()
+  await card(tab, original).getByText(/Step 2 is removed/).waitFor()
+  assert.deepEqual(writes, [retired])
+  await next()
+  const [unchanged] = await f.native('placement.find', { placementId: copy.id })
+  assert.deepEqual([unchanged.status, unchanged.removal, unchanged.evidence], ['recorded', undefined, undefined])
+  await f.tool('placement.remove', { placementId: copy.id, request: 'Asked about this fictional insert' })
+  await f.start()
+  await tab.reload()
+  await card(tab, original).getByText(/Step 2 is removed/).waitFor()
+  await card(tab, corrected).getByText('Page active').waitFor()
+  assert.ok((await card(tab, original).innerText()).includes(scope.audience))
+  await button(tab.locator('#placement-' + retired), 'Trace placement').click()
+  const trace = tab.getByRole('dialog', { name: 'Trace placement' })
+  const details = await trace.innerText()
+  for (const value of [original.url, retired, first.id, grant.id, 'Link closed', 'Managed access disabled']) assert.ok(details.includes(value))
+  await button(trace, 'Close').click()
+  const { instructions } = (await f.rpc(f.token, 'initialize', {})).result
+  assert.doesNotMatch(instructions, /anyone can open it/)
+  assert.match(instructions, /audience and territory/)
+  const { tours, items } = await f.tool('placement.find', { sequenceId: original.sequenceId })
+  assert.deepEqual(tours[0].parts, original.parts)
+  assert.deepEqual(original.parts.map(id => {
+    const p = items.find(p => p.id === id)
+    return [p.status, p.cutId, p.grantIds, p.use.audience]
+  }), ['available', 'removed'].map(status => [status, first.id, [grant.id], scope.audience]))
+  const overview = await f.tool('placement.find', { overview: true })
+  const link = overview.shown.find(row => row.placementId === kept)
+  assert.deepEqual([link.url, link.audience, link.territory], [origin + '/share/' + kept, scope.audience, scope.territory])
+  assert.deepEqual(link.walkthrough, { sequenceId: original.sequenceId, url: origin + original.url, step: 1, allStepsAvailable: false })
+  assert.deepEqual(corrected.parts.map(id => overview.shown.find(row => row.placementId === id).walkthrough),
+    [1, 2].map(step => ({ sequenceId: corrected.sequenceId, url: origin + corrected.url, step, allStepsAvailable: true })))
+  assert.equal(overview.shown.some(row => row.placementId === retired), false)
+  assert.ok(overview.mustComeDown.some(row => row.placementId === copy.id))
+  const outside = await f.tool('placement.find', { copies: 'external', horizon: '2099-01-01T00:00:00Z' })
+  assert.equal(outside.retired, 0)
+  assert.deepEqual(outside.items.map(p => [p.id, p.cutId, p.removal]), [[copy.id, first.id, 'requested']])
+  for (const path of [original.url, original.url + '/media/0', original.url + '/media/1', '/share/' + retired])
+    assert.equal((await f.request(path, { headers: { Cookie: cookie } })).status, 410)
+  assert.equal((await f.request(corrected.url, { headers: { Cookie: cookie } })).status, 200)
+  assert.equal((await f.request(corrected.url)).status, 410)
+  for (const [path, cut] of [['/share/' + kept, first], [corrected.url + '/media/0', first], [corrected.url + '/media/1', changed]]) {
+    const response = await f.request(path, { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200)
+    assert.equal(sha(Buffer.from(await response.arrayBuffer())), cut.digest)
+    assert.equal((await f.request(path)).status, 410)
+  }
+
+  // Two operators retiring the same picture at once produce one receipt and one acknowledgement.
+  const placementId = corrected.parts[1]
+  const finish = await startBeforeClosure(open, corrected, first, cookie)
+  await finish(async () => {
+    const [response, right] = await Promise.all([asAdmin({ placementId }), f.native('placement.remove', { placementId })])
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).id, right.id)
+    const events = await f.storage().prepare(`SELECT event_id FROM rer_specialist_events
+      WHERE resource_id=? AND json_extract(body,'$.type')='removal.acknowledged'`).bind(placementId).all()
+    assert.deepEqual(events.results, [{ event_id: right.id }])
+  })
 })
