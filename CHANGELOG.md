@@ -1,5 +1,40 @@
 # Muslin releases
 
+## 0.1.37 — 2026-12-27
+
+You send a shop the same picture twice, and it tells you that one file is gone. Until now both downloads could share one record, so confirming the first removal also closed the reminder for the second. Now every new download from the studio has its own ID, at the end of the file name and in **Where it went**. You record a removal for each file, and the others stay open. If the answer to a download gets lost, press **Download** again in the same dialog: you get the same record, not a second one. Withdrawal reminders now show the ID as well, so a colleague can match each file with what the shop confirms. A download record says that Muslin issued a file. It cannot tell you whether the file arrived, was used or is really gone. Only the person who holds it can. Downloads from earlier versions may still share a record, so check those with the shop by hand.
+
+### Update from 0.1.36
+
+Follow **Back up, restore, update and mend** in OPERATIONS.md. There are no migrations, dependency changes, new settings or new permissions. Migration 0045 stays the newest. All existing records stay as they are.
+
+**Pause downloads first.** Ask everyone who uses the studio to stop downloading and close open dialogs. If a download got no answer, look at **Where it went** and ask the recipient what arrived. Have the owner answer or decline waiting approvals. Switch the Worker and the studio files together, as one deploy does. After updating, check that `/health` returns `ok: true` and reload every open studio page. Do the check below before anyone downloads again. An old page sends no retry key, so each repeat from it counts as another file. A new page on an old Worker shows `Missing download ID`: a file may be on record there although nothing was saved.
+
+**Check earlier downloads with whoever holds them.** On 0.1.36 and earlier, the same version downloaded again for the same person and place used one record. If its removal was confirmed, another file may still be out there. The update cannot separate these or find them for you.
+
+- List the downloads in **Where it went**, or with `muslin.placement.find`. Include removed ones and uses that have ended. Compare them with your own messages and handoffs, then ask each custodian how many files they got and which are still in use.
+- For a file that has no record of its own, call `muslin.placement.record` with its `cutId`, `destination`, `controller` and a distinct `campaignId`. This works after withdrawal too. It sends nothing and gives no permission. Keep the original record and its evidence.
+- Never download again to fill a gap. That issues one more file.
+
+**From now on:**
+
+- Keep the ID at the end of the file name when you pass a file on. Two files can have the same content, person and place, and only the ID tells them apart.
+- Retry a lost answer in the dialog that is still open, with the same details. Closing it and choosing **Download** again issues another file. So does a direct `POST /api/studio/download` without a `key`. With the same `key`, details and operator it returns the same `X-Muslin-Placement-Id`.
+- A retry is refused once removal of that file was requested or confirmed.
+- Call `muslin.placement.reconcile` only for the IDs that the custodian's confirmation covers. A logged request stays open as `removal requested`. Muslin writes to nobody and cannot see or delete a file somebody else holds.
+
+### The way back to 0.1.36
+
+Pause downloads again and close open dialogs. Save the placement ID, person, place, status and evidence of every download. Then follow **The way back** in OPERATIONS.md with the same store and bindings, put the Worker and the studio files back together and reload every open page. Keep migration 0045 and all later records. Downloads made on 0.1.37 stay separate there, each with its own status and evidence.
+
+On 0.1.36:
+
+- **Do not download.** A repeat for the same person and place can share a record again. If that record already says removed, the new file goes out and the record still says removed. If a file has to go out, write it down by hand and log it after you update again.
+- The studio shows the ID of a download only under **Trace placement**, not in the list or the withdrawal reminder. Open it before you record a removal, or have your agent use the `placementId`.
+- For a download that is still allowed, the studio offers no **Record request**. Your agent can log it with `muslin.placement.remove` and `request`.
+
+Update again to 0.1.37 on the same store and reload open pages. Compare your saved list and anything handed out in between with **Where it went** before you allow downloads again.
+
 ## 0.1.36 — 2026-12-27
 
 You make one picture in three sizes, and the square needs a tighter crop. Now each size has its own framing: drag over the original or type four pixel values. Go back from the review to change one size, and the other two stay as you left them. A later edit starts from the crop you saved, and every finished picture keeps its own file. For video, the offline renderer moves its automatic captions out of the way when they would cover the button or a marked subject. A caption box you placed yourself stays where you put it. The renderer can also check all shapes of an edit in one go and says which files a replaced original affects. And when you collect a customer story, the prepared link stays on screen until you close it. If you close a story dialog early and start something else, a late answer no longer replaces what you are typing.

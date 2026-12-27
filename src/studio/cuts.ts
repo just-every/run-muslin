@@ -114,10 +114,13 @@ export function requireDestination(grants:Grant[],destination:string){
 }
 /** The counted link of a placement that leads somewhere, relative to this installation like a managed url. */
 export const visitLink=(p:{id:string;href?:string})=>p.href?{visitUrl:'/share/'+p.id+'/go'}:{}
-export async function preparePlacement(cut:Row<Cut>,attribution:Campaign & {url?:string;href?:string;repostOf?:string},kind:Placement['kind'],destination:string,controller:string){
+export async function preparePlacement(cut:Row<Cut>,attribution:Campaign & {url?:string;href?:string;repostOf?:string},kind:Placement['kind'],destination:string,controller:string,
+ download?:{actor:string;key:string}){
  const record:Placement={cutId:cut.id,kind,destination,controller,channel:cut.use.channel,use:cut.use,grantIds:cut.grantIds,digest:cut.digest,...attribution}
- // Keep pre-campaign identities intact. Two copies at the same desk can have different URLs.
- const identity=[cut.id,kind,destination,controller,...(Object.keys(attribution).length?[attribution]:[])]
+ // Each download issues another file, even for the same desk. Only a retry by the same operator shares its ID.
+ // Keep the original identities for managed links and logged copies.
+ const identity=kind==='download'?[kind,download??crypto.randomUUID()]
+  :[cut.id,kind,destination,controller,...(Object.keys(attribution).length?[attribution]:[])]
  const key=await hash(new TextEncoder().encode(JSON.stringify(identity)))
  const id=key.slice(0,40)
  return {id,record}
@@ -146,13 +149,25 @@ export async function place(store:Store,input:Input,kind:Placement['kind']){
    throw new Refusal('Use repostOf for the same outside copy without a counted link. Match its cut, url, destination, controller and campaign')
   if(!(await linkState(store,prior.id)).removed)throw new Refusal('The earlier copy has no confirmed removal',409)
  }
- const {id,record}=await preparePlacement(cut,attribution,kind,destination,controller)
+ const download=kind==='download'&&input.key!==undefined?{actor:store.actor,key:field(input,'key',100)}:undefined
+ const {id,record}=await preparePlacement(cut,attribution,kind,destination,controller,download)
  // A copy recorded before it had an address keeps its first ID, so the same copy with its address is that record.
  const statement=kind==='external'
   ?store.db.prepare("SELECT id FROM studio_records WHERE kind='placement' AND (id=? OR json(body)=json(?)) ORDER BY created_at,rowid LIMIT 1").bind(id,JSON.stringify(record))
   :store.db.prepare("SELECT id FROM studio_records WHERE kind='placement' AND id=?").bind(id)
  async function existing(saved=id){
   const p=await store.get<Placement>('placement',saved)
+  if(kind==='download'){
+   if(p.kind!==kind||p.actor!==store.actor||p.cutId!==cut.id||p.destination!==destination||p.controller!==controller||
+    JSON.stringify(campaign({...p}))!==JSON.stringify(tags))
+    throw new Refusal('This download was recorded with different details. Check Where it went before starting another download.',409)
+   const stop=await store.db.prepare(`SELECT kind FROM studio_records WHERE kind IN ('removal-request','removal')
+    AND json_extract(body,'$.placementId')=? ORDER BY kind='removal' DESC LIMIT 1`).bind(p.id).first<{kind:string}>()
+   if(stop){
+    const state=stop.kind==='removal'?'confirmed':'requested and still unconfirmed'
+    throw new Refusal('Removal of placement '+p.id+' was '+state+'. Check Where it went before issuing another file.',409)
+   }
+  }
   if(kind!=='managed')return p
   const state=await linkState(store,id)
   if(state.removed)throw new Refusal('Managed link permanently removed',410)

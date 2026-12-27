@@ -173,9 +173,11 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
    try{
     const cut=await current(store,field(input,'cutId'))
     const data=await store.bytes(cut.id,cut.digest)
-    await placeForUse(store,input,'download')
+    const placement=await placeForUse(store,input,'download')
     await current(store,cut.id)
-    return privateFile(data,cut.mime??'image/png',cut.id)
+    const response=privateFile(data,cut.mime??'image/png',cut.id+'-'+placement.id)
+    response.headers.set('X-Muslin-Placement-Id',placement.id)
+    return response
    }catch(error){throw error instanceof Refusal?await refusedCopy(store,input,error):error}
   }
   const response=await execute(env,store.actor,action,input)

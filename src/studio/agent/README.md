@@ -906,11 +906,17 @@ Check for a distinct `id` and the expected `repostOf`. Keep the **same payload a
 
 Managed links stop serving by themselves. The page around one still has its description or a caption, so have that code taken out too. Then work through the outside copies:
 
-1. For one customer call `muslin.placement.find` with their `requestId` and take every `removal required`. For everything at once use `copies: "external"` with a `horizon`. Start with `withdrawn` and `expired`, and look up `unverified` ones by `requestId`, because that list cannot read a customer's private terms.
-2. Cancel or delete each post with the tool that posted it. A post that also shows other pieces has to go as a whole, though those pieces still read as allowed. If someone else runs it, ask them and log that with `muslin.placement.remove` and `request`.
-3. Call `muslin.placement.reconcile` only with what that tool or person confirmed, for each piece in the post. Until then report the copy as still up.
+1. On return, call `muslin.placement.find` with `overview: true`. Check `mustComeDown` and `looksAfter` across the studio. For your sponsor’s customer, use their `requestId` to check `openWithdrawals`, `left` and `stillAllowed`. Follow up both `removal required` and `removal requested`. Leave the still-permitted uses in place.
+2. Match each download by `placementId` at the end of its file name. Two files can have the same cut, digest, destination and recipient. Read `placement.find` by ID before acting. If somebody else holds the file, ask them to remove it and log that with `muslin.placement.remove`, `placementId` and `request`. This sends nothing. Keep a pending request open.
+3. Cancel or delete each post with the tool that posted it. A post that also shows other pieces has to go as a whole, though those pieces still read as allowed. Call `muslin.placement.reconcile` only for the IDs covered by actual confirmation. For a custodian supply `placementId` and `custodianReceipt`. For a controller use the original `deliveryId`. Read back the status and evidence for each. Until confirmed report the copy as still up.
+
+For your sponsor’s own cuts, follow every page of [`copies: "external"` with a UTC `horizon`](#find-outside-copies-before-rights-lapse). Start with `withdrawn` and `expired`. Check `unverified` entries by `requestId` when authorized because the forecast cannot read a customer’s private terms.
 
 If you find a post nobody recorded, record it now with its `url`. That is accepted after withdrawal, shows `removal required` and permits no new use. Each source has its own permission, so a photo with a separate release is not withdrawn when a quote is. After a person's record is erased, only `muslin.placement.reconcile` still works on its copies.
+
+Downloads on 0.1.36 could share a placement. Compare the custodian’s records with each handoff. Log a missing file with `muslin.placement.record`, its `cutId`, `destination`, `controller` and a distinct `campaignId` for the piece. Keep the returned ID and the original history. Never issue a new file to reconstruct a past handoff.
+
+The signed-in studio sends one `key` per Download dialog to `POST /api/studio/download`. Retrying that key with identical details as the same operator returns the same `X-Muslin-Placement-Id` while permitted and before any removal request or confirmation. A new key or a request without one records a separate file. A download alone proves neither receipt nor publication.
 
 ## Find outside copies before rights lapse
 
