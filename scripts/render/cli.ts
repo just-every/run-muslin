@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { buildBundle } from './bundle.ts'
 import { parseTimeline, RenderError, requireValue, selectVariant } from '../../src/studio/media/validate.ts'
-import type { Inspection, Manifest } from '../../src/studio/media/types.ts'
+import type { Variant } from '../../src/studio/media/types.ts'
 
-const usage = 'node --experimental-strip-types scripts/render/cli.ts (inspect|preview|render) TIMELINE VARIANT [OUTPUT_DIR] [--source-root DIR]'
+const usage = 'node --experimental-strip-types scripts/render/cli.ts (inspect TIMELINE [VARIANT] | (preview|render) TIMELINE VARIANT OUTPUT_DIR) [--source-root DIR]'
 
 async function ensureAbsent(path: string): Promise<void> {
   try {
@@ -50,7 +50,7 @@ async function main(raw: string[], signal: AbortSignal): Promise<void> {
   requireValue(flagIndex === -1 || (raw.length === flagIndex + 2 && raw[flagIndex + 1]), usage, 'USAGE')
   const [operation, timelinePath, variantId, outputPath] = args
   requireValue(((operation === 'render' || operation === 'preview') && args.length === 4)
-    || (operation === 'inspect' && args.length === 3), usage, 'USAGE')
+    || (operation === 'inspect' && (args.length === 2 || args.length === 3)), usage, 'USAGE')
 
   const inputPath = resolve(timelinePath)
   const inputStat = await stat(inputPath)
@@ -64,14 +64,13 @@ async function main(raw: string[], signal: AbortSignal): Promise<void> {
     throw new RenderError('INVALID_TIMELINE', 'Timeline must contain valid UTF-8 JSON')
   }
   const timeline = parseTimeline(json)
-  const variant = selectVariant(timeline, variantId)
+  const timelineSha256 = createHash('sha256').update(input).digest('hex')
   const root = await realpath(flagIndex === -1 ? dirname(inputPath) : resolve(raw[flagIndex + 1]))
   requireValue((await stat(root)).isDirectory(), 'Source root must be a directory', 'INVALID_SOURCE')
   const output = outputPath ? resolve(outputPath) : undefined
 
-  const result = await withWorkspace<Inspection | Manifest>(output, async work => {
-    const result = await buildBundle({ operation, timeline, timelineSha256: createHash('sha256').update(input).digest('hex'),
-      variant, root, work, signal })
+  const run = (variant: Variant) => withWorkspace(output, async work => {
+    const result = await buildBundle({ operation, timeline, timelineSha256, variant, root, work, signal })
     if (output) {
       signal.throwIfAborted()
       await ensureAbsent(output)
@@ -79,7 +78,23 @@ async function main(raw: string[], signal: AbortSignal): Promise<void> {
     }
     return result
   })
-  process.stdout.write(`${JSON.stringify(result)}\n`)
+  if (variantId !== undefined) {
+    process.stdout.write(`${JSON.stringify(await run(selectVariant(timeline, variantId)))}\n`)
+    return
+  }
+  // A bad crop on one shape must not hide the other shapes' source selections.
+  const variants = []
+  for (const variant of timeline.variants) {
+    try {
+      variants.push(await run(variant))
+    } catch (error) {
+      signal.throwIfAborted()
+      if (!(error instanceof RenderError)) throw error
+      variants.push({ variant: variant.id, error: { code: error.code, message: error.message, details: error.details } })
+      process.exitCode = 1
+    }
+  }
+  process.stdout.write(`${JSON.stringify({ project: timeline.project, revision: timeline.revision, timelineSha256, variants })}\n`)
 }
 
 const stop = new AbortController()

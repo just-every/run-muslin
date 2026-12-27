@@ -12,12 +12,13 @@ test('one review makes all three shapes, and a headline too long for one keeps t
   assert.equal((await versions()).length, 1)
   const tab = await screen(t, f)
   await tab.goto(`${origin}/app?view=variants&source=${assetId}`)
-  const create = async hook => {
+  const create = async (hook, squareCrop) => {
     await tab.getByRole('button', { name: 'Create version' }).click()
     await tab.getByLabel('Headline').fill(hook)
     await tab.getByRole('button', { name: 'Continue' }).click()
     await tab.getByLabel('Accessible description').fill('A colour gradient')
     for (const shape of ['Landscape', 'Square', 'Portrait']) assert.equal(await tab.getByLabel(shape).isChecked(), true)
+    if (squareCrop) await tab.getByLabel('1080 × 1080 crop').fill(squareCrop)
     if (process.env.SHAPES_SHOT) await tab.screenshot({ path: process.env.SHAPES_SHOT + '-pick.png' })
     await tab.getByRole('button', { name: 'Continue' }).click()
     await tab.getByRole('button', { name: 'Review' }).click()
@@ -29,7 +30,8 @@ test('one review makes all three shapes, and a headline too long for one keeps t
   if (process.env.SHAPES_SHOT) { await tab.waitForTimeout(500); await tab.screenshot({ path: process.env.SHAPES_SHOT + '-made.png', fullPage: true }) }
 
   // Two lines hold less than three or four.
-  await create('Extraordinarily comprehensive colour documentation for professional photographers and printers')
+  const rightHalf = '18, 0, 18, 32'
+  await create('Extraordinarily comprehensive colour documentation for professional photographers and printers', rightHalf)
   const alert = tab.locator('dialog [role=alert]')
   await alert.filter({ hasText: 'square' }).waitFor()
   const said = await alert.innerText()
@@ -41,6 +43,7 @@ test('one review makes all three shapes, and a headline too long for one keeps t
   await tab.getByRole('textbox', { name: 'Headline' }).fill('Colour documentation for printers')
   await tab.getByRole('button', { name: 'Continue' }).click()
   assert.equal(await tab.getByRole('checkbox', { name: 'Landscape' }).isDisabled(), true)
+  assert.equal(await tab.getByLabel('1080 × 1080 crop').inputValue(), rightHalf)
   await tab.getByRole('button', { name: 'Continue' }).click()
   await tab.getByRole('button', { name: 'Review' }).click()
   await tab.getByRole('button', { name: 'Make pictures' }).click()
@@ -55,6 +58,9 @@ test('one review makes all three shapes, and a headline too long for one keeps t
   assert.equal(await tab.getByLabel('Portrait').isChecked(), false)
   await tab.getByRole('button', { name: 'All three shapes' }).click()
   assert.equal(await tab.getByLabel('Portrait').isChecked(), true)
+  await tab.locator('[name=shape-crop-square]:enabled').waitFor()
+  assert.equal(await tab.getByLabel('1080 × 1080 crop').inputValue(), rightHalf)
+  assert.equal(await tab.getByLabel('1080 × 1920 crop').inputValue(), '')
 })
 
 test('an agent is told the shape, the text and how much has room', async t => {

@@ -2,7 +2,8 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ff } from './local.ts'
 import type { Asset } from './local.ts'
-import type { Plan, Text, Visual } from './plan.ts'
+import { checkTextOverlaps, placeCaption, type Plan, type Text, type Visual } from './plan.ts'
+import { visibleGuide } from './layout.ts'
 import type { Range, Rect } from '../../src/studio/media/types.ts'
 import { requireValue } from '../../src/studio/media/validate.ts'
 
@@ -59,8 +60,11 @@ export async function measureText(plan: Plan, work: string, signal: AbortSignal)
     if (width + margin > text.box.width || height + margin > text.box.height) {
       plan.placement.issues.push({ code: 'TEXT_OVERFLOW', element: text.element,
         message: `Text needs ${Math.ceil(width + margin)} × ${Math.ceil(height + margin)} pixels in its ${text.box.width} × ${text.box.height} box` })
+    } else if (text.element.startsWith('captions[')) {
+      placeCaption(plan, text, Math.ceil(height + margin))
     }
   }
+  checkTextOverlaps(plan)
 }
 
 function drawText(text: Text, index: number, fps: number): string {
@@ -135,9 +139,14 @@ export async function renderMedia(plan: Plan, work: string, signal: AbortSignal,
 
   const guide = [box(plan.placement.safeArea, '#00e5ff', '2')]
   const conflicting = new Set(plan.placement.issues.map(issue => issue.element))
+  for (const { elements, range } of plan.placement.overlaps ?? []) {
+    if (active(range, plan.previewMs)) for (const element of elements) conflicting.add(element)
+  }
   for (const region of plan.placement.regions) {
     if (active(region.range, plan.previewMs)) {
-      guide.push(box(region.box, conflicting.has(region.element) ? '#ff3344' : '#4cff69', '1'))
+      const conflict = conflicting.has(region.element)
+      const bounds = region.clipped ? visibleGuide(region.box, plan.size) : region.box
+      guide.push(box(bounds, conflict ? '#ff3344' : '#4cff69', conflict ? '3' : '1'))
     }
   }
   filters.push(`[preview]select='eq(n,${frames(plan.previewMs)})',format=rgb24,${guide.join(',')}[preview_png]`)

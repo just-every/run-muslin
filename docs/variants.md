@@ -4,11 +4,23 @@ Choose **Cuts** and open a version. The selector below the title lists related v
 
 ## Make a channel asset
 
-Muslin makes a PNG from a permitted company PNG or JPEG: your brand, a headline, the whole picture and a call to action. Shapes are landscape (1920×1080), square (1080×1080) and portrait (1080×1920). Choose **Versions → Create version**. Enter the brand, product, headline, call to action, claim source and accessible description. All three shapes are ticked: take away the ones you don’t want. Choose the channel, review the use once and press **Make pictures**. Each shape becomes a version of its own.
+Muslin makes a branded PNG from a permitted company PNG or JPEG. Choose **Versions → Create version** on the original. Enter the brand, product, headline and call to action once.
+
+1. Under **Claim and shapes**, give the claim source and an accessible description. Keep the shapes you need. Landscape is 1920×1080, square is 1080×1080 and portrait is 1080×1920.
+2. Scroll to **Frame each picture**. Each shape starts with the whole picture. Drag around the part you want to keep on one original, or enter four pixel values in order, measured from the top left. For example, `400, 0, 400, 600` keeps the right half of an 800×600 picture. The card fits the selection inside its picture panel. **Whole picture** clears that shape’s crop.
+3. Choose the channel. In **Review**, check the source ID, the wording and each selected size’s crop. Press **Make pictures**. Each shape gets its own cut ID. Compare the finished PNGs in **Versions**.
 
 If a headline is too long for one shape, Muslin names the shape and about how many characters have room. The finished shapes stay. Shorten the headline and press **Make pictures** again: only the missing shape is made.
 
-**Edit as new version** carries the selected image’s message into a new draft, with its own shape ticked. **All three shapes** ticks the rest. Check the scope again. **Brief** opens its saved claim evidence. For video edits, use the [timeline renderer](https://github.com/just-every/run-muslin/blob/main/scripts/render/README.md).
+## Change one shape or replace the picture
+
+For a different portrait headline, choose **Edit as new version** on the portrait. Only its shape is ticked. It keeps its saved crop and wording. **Restore crop** brings the saved selection back after an adjustment. **All three shapes** adds the other shapes. Older versions keep their own files. **Brief** opens the saved claim evidence.
+
+When you add another shape, look below the picture for its saved crop’s cut ID. A single match from the same original, brief, channel and wording carries over. If several versions match, the shape starts with the whole picture and asks you to check. Open the exact cut to use its crop.
+
+For a replacement, [add the new original](/docs/sources) and open **Versions → Create version** on it. Under **Reuse a layout from another original**, pick the old cut by name, shape and ID. Check the headline and button. Enter evidence and a description for the new picture and review its use. The old crop keeps the same proportions, so check that the subject is still inside the outline. Repeat for each distinct layout you need to update. Leave unrelated cuts alone.
+
+For a single editable timeline with both stills and clips, use the [offline renderer and three-shape exercise](https://github.com/just-every/run-muslin/blob/main/scripts/render/README.md#one-edit-in-three-shapes). It shows which source revision supplies each file and how to check a different frame.
 
 ## Make a quote card
 
