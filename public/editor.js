@@ -3,7 +3,7 @@ import {cutDialog} from './create-version.js'
 import {pictureSummary} from './picture-framing.js'
 import {box,go,menu,status,count} from './controls.js'
 import {showUses,format,cutLabel} from './placements.js'
-import {tour} from './production.js'
+import {canBeStep,tour,walkthroughs} from './production.js'
 import {recordingDialog} from './recording.js'
 import {preview} from './player.js'
 import {plain} from './reasons.js'
@@ -123,7 +123,7 @@ export function edit(ctx){
  return layout
 }
 export function variants(ctx){
- const {asset,cuts,data,refresh,placements}=ctx
+ const {asset,cuts,data,placements}=ctx
  const list=box('stack'),grid=box('comparison'),actions=box('tools')
  const make=changeCut(ctx)
  if(make)actions.append(make)
@@ -142,7 +142,7 @@ export function variants(ctx){
    const row=go(p.destination,'placements',asset,c,'row')
    row.append(status(p.status));card.append(row)
   }
-  if(c.allowed&&(!c.mime||c.mime.startsWith('image/')))card.append(button('Walkthrough',()=>tour(c,cuts,refresh)))
+  if(canBeStep(c))card.append(button('Walkthrough',()=>tour(c,ctx)))
   if(!c.allowed)card.append(restriction(data,c),fixes({...ctx,cut:c}))
   grid.append(card)
  }
@@ -155,7 +155,15 @@ export function ledger(ctx){
  const list=box('uses'),section=el('section')
  if(cut)list.append(go('Everywhere it went · '+placements.length,'placements',asset))
  if(ctx.targets.length)list.append(el('h2','New links'),pending(ctx))
- showUses(section,placements,cuts,ctx,()=>refresh(asset?.id,cut?.id))
+ const pictures=walkthroughs(list,ctx)
+ showUses(section,placements,cuts,ctx,()=>refresh(asset?.id,cut?.id),pictures)
  list.append(section)
+ // The studio reads placements after the browser first looks for the fragment.
+ if(location.hash.startsWith('#placement-'))queueMicrotask(()=>{
+  const row=document.getElementById(location.hash.slice(1))
+  if(!row)return
+  row.focus({preventScroll:true})
+  row.scrollIntoView()
+ })
  return list
 }
