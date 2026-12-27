@@ -6,6 +6,8 @@ class Element {
  constructor(tag){this.tagName=tag.toUpperCase()}
  dataset={}
  children=[]
+ get firstChild(){return this.children[0]}
+ get lastChild(){return this.children.at(-1)}
  append(...items){
   for(const item of items)if(item instanceof Element)item.parentElement=this
   this.children.push(...items)
@@ -47,7 +49,7 @@ function open(row,name,p){
  assert.ok(button['aria-label'].includes(p.id)&&button['aria-label'].includes(p.utm.utm_content))
  button.onclick()
 }
-export async function checkLedger(t,studio,cut,feed){
+async function ledgerPage(t,studio){
  const [body,modal,form,fields,submit,error]=['body','dialog','form','div','button','p'].map(tag=>new Element(tag))
  const nodes={h2:new Element('h2'),dialog:modal,form,'.fields':fields,'[type=submit]':submit,'[role=alert]':error}
  form.querySelector=modal.querySelector=key=>nodes[key]??new Element('div')
@@ -68,6 +70,61 @@ export async function checkLedger(t,studio,cut,feed){
  const {showUses}=await import('../public/placements.js')
  const list=new Element('section')
  body.append(list)
+ return {body,modal,form,fields,submit,error,nodes,writes,showUses,list}
+}
+export async function checkFileHandoff(t,data,first,corrected,portrait){
+ const {list,showUses,writes,fields,modal}=await ledgerPage(t)
+ const {deliveryMenu}=await import('../public/release.js')
+ const {where}=await import('../public/dates.js')
+ const cropFacts=element=>assert.deepEqual(element.textContent.match(/[\d.]+%/g),
+  ['x','y','width','height'].map(key=>corrected.cut.crop[key]*100+'%'))
+ const menu=deliveryMenu({cuts:data.cuts},data.cuts.find(c=>c.id===corrected.cut.id))
+ action(menu,'Download').onclick()
+ for(const fact of [corrected.cut.id,corrected.cut.format,corrected.cut.width+' × '+corrected.cut.height])
+  assert.ok(fields.textContent.includes(fact))
+ cropFacts(fields)
+ modal.close()
+
+ showUses(list,data.placements,data.cuts,{data})
+ const row=file=>list.children.find(item=>item.id==='placement-'+file.id)
+ for(const file of [first,corrected,portrait]){
+  const item=row(file)
+  assert.ok(item.textContent.includes(file.cut.format))
+  assert.ok(item.textContent.includes(file.cut.width+' × '+file.cut.height))
+  for(const id of [file.cut.id,file.id]){
+   assert.ok(item.textContent.includes(id))
+   assert.ok(item.querySelector('input')['aria-label'].includes(id))
+  }
+  assert.ok(!item.querySelector('input').checked)
+ }
+ cropFacts(row(corrected))
+ const toggle=file=>{
+  const box=row(file).querySelector('input')
+  box.checked=!box.checked
+  box.onchange()
+ }
+ const copy=action(list,'Copy handoff'),preview=list.querySelector('textarea')
+ assert.ok(copy.disabled)
+ toggle(portrait)
+ toggle(first)
+ toggle(first)
+ toggle(corrected)
+ let copied,selected
+ preview.select=()=>{selected=preview.value}
+ await copy.onclick()
+ assert.equal(selected,preview.value)
+ navigator.clipboard={writeText:text=>{copied=text}}
+ t.after(()=>{delete navigator.clipboard})
+ await copy.onclick()
+ assert.equal(copied,preview.value)
+ assert.equal(copied,[portrait,corrected].map(({cut,name})=>where(cut.use.channel)+' · '+cut.format+' · Cut '+cut.id+'\n'+name).join('\n\n'))
+ toggle(portrait)
+ toggle(corrected)
+ assert.ok(copy.disabled&&preview.hidden&&!preview.value)
+ assert.deepEqual(writes,[])
+}
+export async function checkLedger(t,studio,cut,feed){
+ const {body,modal,form,fields,submit,error,nodes,writes,showUses,list}=await ledgerPage(t,studio)
  const render=(places,refresh=async()=>{})=>{
   showUses(list,places.map(p=>({...p,createdAt:'2026-12-02T12:00:00Z'})),[cut],{cut},refresh)
   return list.children.filter(c=>c.className==='placement')

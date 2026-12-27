@@ -395,9 +395,8 @@ test('Base approval authorizes an exact native snapshot through the operator ses
   assert.equal(f.executions, 1)
 })
 
-test('sponsored brief to two channel assets, withdrawal, public readback and historical restore',async t=>{
+async function studioFixture(t){
  const {studioResponse}=await import('../src/studio/routes.ts')
- const {PNG}=await import('pngjs')
  const f=await fixture(t)
  const http=(path,body,extra={})=>studioResponse(new Request(origin+path,{
   method:body?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',Cookie:f.cookie,...extra},
@@ -409,6 +408,51 @@ test('sponsored brief to two channel assets, withdrawal, public readback and his
   assert.equal(response.status,200,JSON.stringify(value))
   return value
  }
+ return {f,http,call,studioResponse}
+}
+
+test('file handoff pairs a corrected landscape with the earlier portrait by cut ID',async t=>{
+ const {PNG}=await import('pngjs')
+ const {http,call}=await studioFixture(t)
+ const png=new PNG({width:32,height:16})
+ png.data.fill(255)
+ for(let i=0;i<png.data.length;i+=4)png.data[i]=(i/4%32)*8
+ const {id:assetId}=await call('asset.ingest',{name:'sample.png',mime:'image/png',origin:'company',source:'Test gradient',
+  rightsRef:'Exhibit A',bytesBase64:PNG.sync.write(png).toString('base64')})
+ await call('rights.record_evidence',{assetId,holder:'Studio',evidence:'Exhibit A',terms:'Website',channels:['website'],
+  publishers:['Muslin'],purposes:['Preview'],territories:['Worldwide'],audiences:['Public'],edits:['crop','text'],handoffs:['Home/Desk']})
+ const {id:briefId}=await call('brief.save',{brand:'Studio',product:'Palette',colour:'#691948',hook:'New colours',audience:'Public',
+  purpose:'Preview',channel:'website',cta:'See colours',claimEvidence:'Exhibit A'})
+ const make=format=>call('variant.make',{assetId,briefId,channel:'website',publisher:'Muslin',purpose:'Preview',territory:'Worldwide',format,alt:'Gradient'})
+ async function download(cut){
+  const response=await http('/api/studio/download',{cutId:cut.id,destination:'Home',controller:'Desk',key:crypto.randomUUID()})
+  assert.equal(response.status,200)
+  assert.equal(createHash('sha256').update(new Uint8Array(await response.arrayBuffer())).digest('hex'),cut.digest)
+  const id=response.headers.get('X-Muslin-Placement-Id')
+  const name=cut.id+'-'+id+'.png'
+  assert.equal(response.headers.get('Content-Disposition'),'attachment; filename="'+name+'"')
+  return {cut,id,name}
+ }
+ const portrait=await download(await make('portrait'))
+ const first=await download(await make('landscape'))
+ const crop={x:0.5,y:0,width:0.5,height:1}
+ const corrected=await download(await call('project.edit',{cutId:first.cut.id,crop}))
+ assert.notEqual(corrected.cut.digest,first.cut.digest)
+ const draft=await call('project.edit',{cutId:corrected.cut.id,hook:'Draft'})
+ const data=await call('studio')
+ assert.deepEqual(data.placements.map(p=>p.status),['delivered','delivered','delivered'])
+ assert.deepEqual(data.cuts.find(c=>c.id===corrected.cut.id).crop,crop)
+ assert.ok(data.cuts.some(c=>c.id===draft.id))
+ const {checkFileHandoff}=await import('./placement-ledger.mjs')
+ await checkFileHandoff(t,data,first,corrected,portrait)
+ const after=await call('studio')
+ assert.deepEqual(after.cuts,data.cuts)
+ assert.deepEqual(after.placements,data.placements)
+})
+
+test('sponsored brief to two channel assets, withdrawal, public readback and historical restore',async t=>{
+ const {PNG}=await import('pngjs')
+ const {f,http,call,studioResponse}=await studioFixture(t)
  const {grant}=await (await f.grant('studio:edit')).json()
  await f.request('/agents/api/policy',{method:'PUT',headers:{Cookie:f.cookie},body:{document:autonomousPolicy()}})
  const brief={brand:'Riverside',product:'Exhibit',colour:'#691948',hook:'The spring collection',audience:'Public',purpose:'Preview',channel:'website',cta:'See the collection',claimEvidence:'Exhibition programme'}

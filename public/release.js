@@ -1,6 +1,6 @@
 import {el,ask,call,button,modal} from './forms.js'
 import {box,menu,count,status,go} from './controls.js'
-import {cutTitle,format,link} from './placements.js'
+import {cutTitle,downloadDetails,downloadName,format,link} from './placements.js'
 import {plain} from './reasons.js'
 import {collect} from './story-request.js'
 
@@ -14,7 +14,7 @@ export function deliveryMenu({asset,cuts,refresh},cut){
    ['campaignId','Public campaign ID','','text',true],
    ['','','',el('p','Repeating the same details finds the original copy. If it went up again after removal, choose Log repost in Where it went.','sub')]
   ]:action==='download'?[
-   ['','','',el('p','Each new download records a separate copy. If the reply is lost, retry in this dialog. Keep the placement ID in the file name.','sub')]
+   ['','','',el('p','Each new download records a separate copy. Keep the cut ID at the start of the file name and the placement ID at the end. If the reply is lost, retry in this dialog.','sub')]
   ]:[]
  ],label,async({url,campaignId,...values})=>{
   const input={...values,cutId:cut.id,...url&&{url},...campaignId&&{campaignId}}
@@ -24,12 +24,13 @@ export function deliveryMenu({asset,cuts,refresh},cut){
    const id=r.headers.get('X-Muslin-Placement-Id')
    if(!id)throw Error('Missing download ID. Check Where it went before trying again.')
    const a=link('Save',URL.createObjectURL(await r.blob()))
-   a.download=cut.id+'-'+id+(cut.mime==='video/mp4'?'.mp4':cut.mime?.startsWith('text/html')?'.html':'.png')
+   a.download=downloadName(cut,id)
    a.click()
    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
   }else await call(action,input)
   await refresh(asset.id,cut.id,'placements')
- },{title:cutTitle(cut,cuts),detail:format(cut)+' · Cut '+cut.id})
+ },action==='download'?{title:cut.hook,detail:downloadDetails(cut)+' · Cut '+cut.id}:
+  {title:cutTitle(cut,cuts),detail:format(cut)+' · Cut '+cut.id})
  return menu('Destination options',actions.map(([label,action])=>button(label,()=>open(label,action))))
 }
 

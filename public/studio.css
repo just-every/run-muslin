@@ -123,6 +123,7 @@ main{margin-left:var(--rail);padding:28px clamp(20px,2.2vw,48px) 80px;overflow-w
 #withdrawn,#ending,#left{display:grid;gap:14px}:is(#withdrawn,#ending,#left):not(:empty){margin-bottom:26px}
 #withdrawn .card,#ending .over{border-color:var(--ink);background:var(--soft)}
 .uses h2{margin:18px 0}
+.handoff-files{field-sizing:content;max-height:18lh}
 .tour-choices{margin:0;padding-left:1.6em;max-height:26vh;overflow:auto}
 .tour-choices li+li,.walkthrough li+li{margin-top:8px}
 .tour-choices small{display:block;color:#72626a}
