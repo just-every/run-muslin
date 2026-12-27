@@ -1,5 +1,39 @@
 # Muslin releases
 
+## 0.1.38 — 2026-12-27
+
+You share a short walkthrough with your visitors, and then one step changes. In the studio you can now put pictures from different originals into one walkthrough, in the order you choose. **Where it went** shows each page with its address, its steps and what is still open. To correct a step, make a new version of the page. It gets a new address, so change the link or embed on your site yourself. The earlier page stays as it was until you close it or a permission ends. If the answer to **Create link** gets lost, the studio looks for the page before it publishes again. If you closed the dialog, check **Where it went** before you make another one. When the permission for one picture ends, the whole page closes. The direct links to its other pictures can stay open, because each has its own permission. Muslin cannot call back a file somebody has saved. Ask the person who holds it, and record the answer for that one copy.
+
+### Update from 0.1.37
+
+Follow **Back up, restore, update and mend** in OPERATIONS.md. There are no migrations, dependency changes, new settings or new permissions. Migration 0045 stays the newest. All existing records, links and pages stay as they are.
+
+**Pause publishing and downloads first.** Ask everyone who uses the studio to stop and close open dialogs, and pause agents that publish. If **Create link** got no answer, do not press it again on 0.1.37: a retry there can publish a second page. After the update, **Where it went** lists every page on record, with the ones whose answer got lost. Have the owner answer or decline waiting approvals. Switch the Worker and the studio files together, as one deploy does. Check that `/health` returns `ok: true` and reload every open studio page. An old page keeps the old behaviour, and a new page does not work with an old Worker.
+
+**Then check what is out.** Under **Walkthroughs** in **Where it went**, compare each page address with the links and embeds on your sites. Two pages with the same title and placement can come from a retry on 0.1.37 or earlier. Decide which address your sites use before you close the other.
+
+**From now on:**
+
+- Keep the page address, the sequence ID and the placement IDs in step order. A picture that appears twice has two placement IDs.
+- **A lost answer.** Press **Create link** again in the dialog that is still open, with the same details. Once it is closed, check **Where it went** first: a new dialog makes a new walkthrough. An agent reads `muslin.placement.find` with the `sequenceId` before anything else.
+- **A correction is a new page.** Choose **New walkthrough version** on the active page and change the step number. Every picture needs permission for that placement. The new page has its own address, sequence ID and placement IDs. Check it as a visitor, then change your existing links and embeds yourself. Nothing forwards from the old address.
+- **Embeds.** A correction keeps the sites that may embed the page and its campaign tags. A walkthrough started under **Versions** has no embed sites. Your agent can set them with `frameOrigins` in `muslin.walkthrough.edit`.
+- Make the correction while the earlier page is active. A closed page still shows its settings, but no longer offers a new version.
+- **Closing a page.** When one picture's permission ends or you remove one of its links, the page and all its steps close. The direct links to the other pictures can stay open. To end those too, remove each one by its own placement ID. Check the page and every direct link before you tell anyone that something is offline.
+- **Copies elsewhere.** In the studio, a walkthrough also lists copies of the same picture version that need attention. They did not necessarily come from its page. Go through every copy by placement ID with the custodian who holds it. Log what you asked with `muslin.placement.remove` and `request`, and call `muslin.placement.reconcile` only for the IDs their confirmation covers. Muslin writes to nobody and cannot see or delete a file somebody else holds.
+
+### The way back to 0.1.37
+
+Pause publishing and downloads again and close open dialogs. For every walkthrough save the page address, sequence ID, placement IDs in step order, embed sites and campaign tags. Save the ID, custodian and status of every outside copy. Then follow **The way back** in OPERATIONS.md with the same store and bindings, put the Worker and the studio files back together and reload every open page. Keep migration 0045 and all later records. Compare the pages, direct links and copies with your list. Open links stay open and closed ones stay closed.
+
+On 0.1.37:
+
+- The studio hides the page addresses and sequence IDs again. Use your saved list, or have your agent call `muslin.placement.find` with a saved `sequenceId`.
+- **Publish no walkthrough from the studio.** After a lost answer, a retry can publish a second page with its own placements. The studio also offers only pictures from the same original.
+- **Remove** on one picture still closes its whole page, without saying so first.
+
+Update again to 0.1.38 on the same store and reload open pages. Compare your saved list with **Where it went** before you allow publishing and downloads again.
+
 ## 0.1.37 — 2026-12-27
 
 You send a shop the same picture twice, and it tells you that one file is gone. Until now both downloads could share one record, so confirming the first removal also closed the reminder for the second. Now every new download from the studio has its own ID, at the end of the file name and in **Where it went**. You record a removal for each file, and the others stay open. If the answer to a download gets lost, press **Download** again in the same dialog: you get the same record, not a second one. Withdrawal reminders now show the ID as well, so a colleague can match each file with what the shop confirms. A download record says that Muslin issued a file. It cannot tell you whether the file arrived, was used or is really gone. Only the person who holds it can. Downloads from earlier versions may still share a record, so check those with the shop by hand.
