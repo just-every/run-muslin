@@ -75,7 +75,7 @@ MAIL_API_KEY=<the provider's key>
 - An original can hold 8,388,608 bytes. One call holds about 6 MB of files, or about 1.3 MB if a person has to approve it. [Send a larger one in parts](#send-a-large-file).
 - One `muslin.variant.make` makes one shape. For landscape, square and portrait send the same payload three times with another `format` and another `idempotency_key`. `text_overflow` names the shape, the `field` and about how many characters have room. The shapes you already have stay: send only the refused one again.
 - [Look at each version](#look-at-a-version) before you publish it, and publish only those that pass. To fix one, call `muslin.project.edit` with its `cutId` and the new `hook` or `crop`, then look again.
-- Publishing makes `<origin>` plus the returned `url` (`/share/<placement id>`) open to anyone. It answers 410 when permission ended or it was taken down. A page that shows it as a picture then gets an empty one with that 410, so visitors see a gap and no broken picture with its description. It answers 503 when the installation has a fault. It is listed nowhere.
+- The managed link is `<origin>` plus the returned `url` (`/share/<placement id>`). Check the version’s audience and territory. Only Public, Worldwide opens everywhere without signing in. A viewer outside those terms also gets the 410 for an ended or removed link. A page that shows it as a picture then gets an empty one with that 410, so visitors see a gap and no broken picture with its description. It answers 503 when the installation has a fault. It is listed nowhere.
 - `originDelivery` counts loads of each picture by revision and day. With `href`, `visits` counts how often its link was followed. Your own looks at a picture count as loads. Neither tells people apart, so give both versions the same exposure.
 - To drop a version call `muslin.placement.remove` with its `placementId`. The link closes for good.
 
@@ -834,6 +834,14 @@ A successful publish returns `sequenceId`, the page `url`, ordered `parts` and `
 4. If a match is missing, partial or ambiguous, check `placement.find` by each `assetId` for independent links left by earlier interrupted releases. Preserve the placement IDs and report the unresolved operation. Never infer a page from a label or automatically republish. Respect Stop and pending reviews. For authorized cleanup, remove each unwanted managed placement by its own ID and verify all affected paths. Removing one step closes the walkthrough while other direct placements can remain available.
 
 For an ordinary timeout, replay only the identical call and key when permitted. The saved receipt describes the original effect. A separately admitted call for the same sequence, destination and controller verifies the current records and returns `created: false` for an intact matching release, without a second change event. Conflicting campaign tags or closed links require inspection. A changed step needs a new sequence. Never refresh a walkthrough part in place.
+
+### Retire one picture after a correction
+
+Verify the correction separately by its sequence and ordered placement IDs. In the original release, match the step number to its own `parts` entry even if a picture appears twice. With authority to close it permanently, call `placement.remove` with that `placementId`. If the reply is lost, read that ID first. A status of `removed` confirms closure. A 410 alone can also mean the viewer is outside the permitted audience or territory. Keep the original operation key and receipt.
+
+When another operator closes that picture while approval waits, an installer call can return the first closure receipt. A paired Business approval can end in `conflict`. In either case check the original placement and its `removedAt` before taking any further action.
+
+The page and all its media paths close together. Check the other direct URLs individually. In `placement.find` with `overview:true`, a managed row describes the direct link, its audience and territory. Its optional `walkthrough` gives the page URL, sequence ID, step number and whether all steps still have status `available` (`allStepsAvailable`). Verify access as the intended viewer. Closing a link cannot recall an already loaded page, picture or download. Check [outside copies](#find-outside-copies-before-rights-lapse) separately and keep each request open until its custodian or controller confirms removal.
 
 ### Local Worker evidence, 2026-12-20 09:09 UTC
 

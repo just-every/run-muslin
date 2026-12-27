@@ -1,4 +1,5 @@
 import {publishedTours,studioTours} from './tours.ts'
+import {removeManaged} from './managed.ts'
 import {placementHorizon} from './horizon.ts'
 import {linkVisits,originDelivery} from './origin.ts'
 import {agentAdmission} from './agent/native.ts'
@@ -214,7 +215,7 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
     await store.save('removal-request',{placementId:p.id,controller:p.controller,destination:p.destination,request:field(input,'request',2000)},p.use.assetIds)
     return (await trace(store)).find(item=>item.id===p.id)!
    }
-   return store.save('removal',{placementId:p.id,evidence:'Managed access disabled'},p.use.assetIds)
+   return removeManaged(store,p)
   }
   case 'proof.erase':return eraseEvidence(store,input,secret)
   default:throw new Refusal('Unknown studio action',404)

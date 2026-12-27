@@ -12,9 +12,9 @@ import { called, line, piece, type NamedCut } from './notice-words.ts'
 import { answersOf, day, givenAt, takenBack, writtenDown } from './overview-people.ts'
 import { companyUses, customerUses, reaches, requestOf } from './overview-uses.ts'
 import { permissions } from './permissions.ts'
-import { plainPlace } from './place-name.ts'
 import { instant } from './rights/grant.ts'
 import { Refusal, type Input, type Store } from './store.ts'
+import { studioTours } from './tours.ts'
 import { ended, nextStep } from './withdrawals.ts'
 
 const DAY = 86_400_000, PAGE = 100
@@ -57,8 +57,21 @@ export async function overview(store: Store, input: Input, origin: string) {
     store.db.prepare(`SELECT r.id, r.owner, r.specification, (SELECT display_name FROM oa_operators WHERE id=r.owner) AS colleague, r.owner=?1 OR ${left} AS mine
       FROM proof_requests r ORDER BY r.created_at DESC, r.rowid DESC`).bind(store.actor).all<Request>().then(found => found.results), isOwner(store),
   ])
-  const copies = await trace(store, undefined, grants)
+  const [copies, tours] = await Promise.all([trace(store, undefined, grants), studioTours(store)])
   const byGrant = new Map(grants.map(grant => [grant.id, grant])), byCut = new Map(cuts.map(cut => [cut.id, cut])), byAsset = new Map(assets.map(asset => [asset.id, asset]))
+  // A direct picture can outlive its page. Only the release's ordered IDs
+  // identify its steps, even if a standalone link has an identical label.
+  const byId = new Map(copies.map(copy => [copy.id, copy]))
+  const steps = new Map(tours.flatMap(({ sequenceId, url, destination, controller, parts, cuts }) => {
+    const complete = parts.length === cuts.length && new Set(parts).size === parts.length
+    const allStepsAvailable = complete && parts.every((id, i) => {
+      const p = byId.get(id), cut = byCut.get(cuts[i])
+      return p?.kind === 'managed' && p.controller === controller && p.status === 'available' &&
+        cut && p.cutId === cut.id && p.digest === cut.digest && JSON.stringify(p.grantIds) === JSON.stringify(cut.grantIds)
+    })
+    const page = { sequenceId, url: new URL(url, origin).href, allStepsAvailable }
+    return parts.map((id, i) => [id, { destination, walkthrough: { ...page, step: i + 1 } }] as const)
+  }))
   const readable = (row?: Request) => !!row && (row.owner === store.actor || !!owns && !!row.mine)
   const byRequest = new Map(requests.map(row => [row.id, row])), own = requests.filter(readable)
 
@@ -71,9 +84,12 @@ export async function overview(store: Store, input: Input, origin: string) {
   const boundTo = (copy: Copy) => copy.grantIds.flatMap(id => byGrant.get(id) ?? [])
   function described(copy: Copy) {
     const bound = boundTo(copy), cut = byCut.get(copy.cutId)
+    const step = steps.get(copy.id)
     const [customer] = [...bound.map(requestOf), (cut?.custody as { requestId?: string } | undefined)?.requestId].filter(id => !!id) as string[]
     return {
-      place: line(plainPlace(copy.destination)), url: copy.url && new URL(copy.url, origin).href, use: copy.channel, purpose: copy.use.purpose,
+      place: line(step?.destination ?? copy.destination), url: copy.url && new URL(copy.url, origin).href, use: copy.channel, purpose: copy.use.purpose,
+      ...copy.kind === 'managed' && { audience: copy.use.audience, territory: copy.use.territory },
+      ...step && { walkthrough: step.walkthrough },
       what: customer && !(named && readable(byRequest.get(customer))) ? 'Words of a customer' : piece(cut),
       ...customer ? person(customer) : { who: [...new Set(bound.map(holder))].join(', ') || 'nobody on record' },
       looksAfter: copy.controller, placementId: copy.id, ...copy.deliveryId && { deliveryId: copy.deliveryId },

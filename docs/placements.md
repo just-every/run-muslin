@@ -22,6 +22,7 @@ Under **Walkthroughs**, match the page address, placement and custodian. Open **
 - **Page closed** names the steps that closed it. When [permission ends](/docs/rights#restrict-use) for one picture, visitors opening the old page see **This link is closed**. All the page’s step paths and the affected picture links close. Other permitted picture links can still work. Check the [corrected page](/docs/variants#correct-one-step) separately.
 - If Muslin says **Check records**, the saved steps and placements do not match. Keep the page address and check the placement history before sharing or creating another link.
 - To close the page yourself, choose **Remove** on one of its picture links and check the address and placement ID before confirming. To retire every direct picture link from that page, remove each remaining one by its own ID.
+- If the reply is interrupted, the dialog checks that placement before trying again. On return, reload **Where it went** and open **Trace placement** on the same ID. **Removed** and **Link closed** confirm the permanent change. A visitor can also see **This link is closed** because of their audience or territory. An already open walkthrough checks again when it requests another step.
 
 An outside copy of the same cut has a separate record. Follow the link for a copy that needs attention and match its placement ID, destination and custodian to [check that copy](/docs/placements#account-for-outside-copies). Closing a page cannot recall a file someone already saved.
 
