@@ -26,7 +26,7 @@ Write the version the same way each time. Muslin compares the words and does not
 
 ## Ask your agent once a week
 
-Ask your agent “What may we show, what is new, and what must come down?” One read of Muslin gives it every place on record, what it is used for, who allowed it and the last day. It also names what ends in the next 30 days, what is allowed but shown nowhere yet, and places brought over from an old tool whose yes is missing or incomplete. A place nobody recorded is not in the answer, so say if you remember one.
+Ask your agent “What may we show, what is new, and what must come down?” One read of Muslin gives it every place on record, what it is used for, who allowed it and the last day. It also names what ends in the next 30 days, what is allowed but shown nowhere yet, and places brought over from an old tool whose yes is missing or incomplete. For a copy outside Muslin it says when the permission names other places than the one you recorded, or names none, so that somebody checks. Such a copy is not forbidden by that alone: read the exact terms or ask the holder. A place nobody recorded is not in the answer, so say if you remember one.
 
 ## Count what a picture or post brings
 
@@ -62,3 +62,15 @@ You are not told about a use the customer already took back. If they allowed it 
 Under **Destinations**, choose **⋯ → Download** for a permitted handoff. Enter the exact destination and recipient covered by the grant. The permission must name them under **Allow copies for destination/recipient pairs**, such as `Partner newsletter/Kim Partner`. A customer allows it in their answer, if you asked under [**Who else may get the file**](/docs/sources). A refused download says what the permission lists and [what to add](/docs/rights). Use **Log external copy** to record an existing copy without sending it, with its web address if it has one.
 
 Choose **Remove** to disable an available managed link. For an outside copy, ask the named custodian to remove it and choose **Record request** with what you asked and how. The copy stays open as **Removal requested**. Use **Record removal** only with their confirmation. Paper that was given out cannot come back: record it as removed once nobody hands out any more, and write how many copies are out. Muslin cannot discover unlogged reposts or recall someone else’s files.
+
+## Log a repost at the same address
+
+Repeating **Log external copy** with the same details finds the original record, even if it was removed. If the same cut really went up again, open **Where it went** and find that cut’s removed copy. Check its address, campaign and custodian. If another cut ran in between, choose the cut that returned.
+
+Two copies can share all those details. Match the UTM tags on the row, such as `utm_content=card-blue` or `utm_content=card-red`. Use **Trace placement** to check the full placement ID and removal evidence. The ID distinguishes each use even when the tags and recorded time match.
+
+1. Use **Record removal** when the custodian confirms the copy is down. Check the placement ID and tags in the dialog. Include the date and their confirmation.
+2. Once the cut appears there again, choose **Log repost** on its removed row. Check the ID and tags again before confirming. This logs one new use and sends nothing. It is available for logged web addresses without a counted link.
+3. Check the returned ID and status. If the list fails to refresh after **Repost saved**, keep that ID and reload **Where it went**. Open **Trace placement** on that ID and check **Repost of**. The earlier evidence stays with the removed copy.
+
+Retrying the same repost gives the same ID. **Already removed** means that repost has also come down. Nothing was reopened. Only if the cut appeared again, choose **Log repost** on the latest matching removed copy.

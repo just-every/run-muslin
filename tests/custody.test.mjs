@@ -6,6 +6,8 @@ import {dirname,join} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 import test from 'node:test'
 import {placeForUse,run} from '../src/studio/actions.ts'
+import {admit} from '../src/studio/admission.ts'
+import {studioTools} from '../src/studio/agent/tools.ts'
 import {outsideRecords} from '../src/studio/agent/outside-records.ts'
 import {approvalSummary} from '../src/studio/agent/shown.ts'
 import {addressMarker,importedNo,saysNo} from '../src/studio/import-consent.ts'
@@ -240,6 +242,100 @@ test('participant evidence gates the exact bytes, declared use and warmed manage
  await f.studio('placement.reconcile',{placementId:scheduled.id,custodianReceipt:'Deleted, confirmed by the network'})
  assert.deepEqual((await f.studio('placement.find',{campaignId:'story'})).map(p=>[p.id,p.status]),[[late.id,'removal required'],[scheduled.id,'removed']])
  await assert.rejects(release(f,cut,{destination:'Another page'}),{status:410})
+})
+
+async function feedDesk(t){
+ const f=await fixture(t),{studio}=f
+ const {id:assetId}=await studio('asset.ingest',{name:'sample.png',mime:'image/png',origin:'company',source:'Synthetic swatch',rightsRef:'Exhibit A',
+  bytesBase64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC'})
+ const {id:briefId}=await studio('brief.save',{brand:'Sample',product:'Swatch',colour:'#691948',audience:'Public',channel:'organic',
+  purpose:'Launch',claimEvidence:'Exhibit A',hook:'B',cta:'See colours'})
+ await studio('rights.record_evidence',{assetId,holder:'Example',terms:'Organic',evidence:'Exhibit A',channels:['organic'],
+  publishers:['Desk'],purposes:['Launch'],audiences:['Public'],territories:['Worldwide'],edits:['crop','text']})
+ const make=hook=>studio('variant.make',{assetId,briefId,channel:'organic',publisher:'Desk',purpose:'Launch',territory:'Worldwide',format:'square',alt:'Swatch',hook})
+ const b=await make('B')
+ const feed={cutId:b.id,destination:'Feed',controller:'Editor',campaignId:'launch',utm:{utm_source:'desk',utm_content:'card'},url:'https://feed.example.com/17'}
+ return {f,studio,assetId,make,b,feed}
+}
+
+test('native external repost ledger distinguishes copies and preserves receipts',async t=>{
+ const {studio,b,feed}=await feedDesk(t)
+ const {checkLedger}=await import('./placement-ledger.mjs')
+ await checkLedger(t,studio,b,feed)
+})
+
+test('native external repost keeps the removed uses of the same address and retries each occurrence',async t=>{
+ const {f,studio,assetId,make,b,feed}=await feedDesk(t),c=await make('C')
+ const record=input=>studio('placement.record',input)
+ const retire=(placementId,custodianReceipt)=>studio('placement.reconcile',{placementId,custodianReceipt})
+ const other={...feed,url:'https://feed.example.com/18'},help={...feed,destination:'FAQ',url:'https://feed.example.com/faq'}
+ const first=await record(feed),next=await record(other),faq=await record(help)
+ const again={...feed,repostOf:first.id}
+ await assert.rejects(record(again),{status:409})
+ const result={source:'Exhibit B',observedAt:'2026-12-01T09:00:00Z',counts:{views:8}}
+ await record({placementId:first.id,result})
+ const downB='Exhibit B removed 2026-12-02',downC='Exhibit C removed 2026-12-03'
+ await studio('placement.remove',{placementId:first.id,request:'Exhibit B requested 2026-12-02'})
+ await assert.rejects(record(again),{status:409})
+ await retire(first.id,downB)
+ const middle=await record({...feed,cutId:c.id})
+ await retire(middle.id,downC)
+ for(const change of [{repostOf:middle.id},{placementId:first.id},{url:other.url},{url:undefined},{destination:'FAQ'},
+  {campaignId:'other'},{utm:undefined},{controller:'Other'},{href:'https://feed.example.com/next'}])
+  await assert.rejects(record({...again,...change}),{status:422})
+ const old=await record(feed)
+ assert.deepEqual([old.id,old.status,old.evidence],[first.id,'removed',downB])
+ const [repost,retry]=await Promise.all([record(again),record(again)])
+ assert.deepEqual(retry,repost)
+ const at17=await studio('placement.find',{url:feed.url})
+ assert.deepEqual([repost.status,at17.filter(p=>p.status!=='removed').length],['delivered',1])
+ assert.equal(new Set([first.id,middle.id,repost.id]).size,3)
+ assert.equal(repost.repostOf,first.id)
+ assert.deepEqual([repost.digest,repost.grantIds,repost.results,repost.evidence,repost.request],[b.digest,b.grantIds,undefined,undefined,undefined])
+ assert.deepEqual(at17.map(p=>[p.id,p.status,p.evidence]),[[repost.id,'delivered',undefined],[middle.id,'removed',downC],[first.id,'removed',downB]])
+ assert.deepEqual(at17[2].results[0].counts,result.counts)
+ assert.deepEqual(await record(feed),old)
+ assert.deepEqual(await record({...again,utm:{utm_content:'card',utm_source:'desk'}}),repost)
+ assert.deepEqual(await record(other),next)
+ assert.deepEqual(await record(help),faq)
+ const places=(await studio('studio',{})).placements
+ assert.equal(places.length,5)
+ assert.deepEqual(places.filter(p=>p.status==='delivered').map(p=>p.id),[repost.id,faq.id,next.id])
+ assert.equal(places.find(p=>p.id===repost.id).repostOf,first.id)
+
+ // Even after this copy comes down, neither request starts another occurrence.
+ await retire(repost.id,'Exhibit D removed 2026-12-04')
+ assert.deepEqual(await record(feed),old)
+ const retired=await record(again)
+ assert.deepEqual([retired.id,retired.status],[repost.id,'removed'])
+ // In-process agent input, help and receipt through the same native action.
+ const tools=studioTools((_actor,action,input)=>admit(f.store,action,input,()=>studio(action,input)))
+ const tool=tools.find(t=>t.name==='muslin.placement.record')
+ assert.ok(tool.inputSchema.properties.payload.properties.repostOf)
+ const context={person:{id:owner},agent:{id:'desk'},scopes:['studio:delivery','studio:resource:placement'],emit(){}}
+ const guide=await readFile(new URL('../src/studio/agent/README.md',import.meta.url),'utf8')
+ const example=JSON.parse(guide.split('\n').find(line=>line.includes('"muslin.placement.record"')&&line.includes('"repostOf"')))
+ assert.equal(example.name,tool.name)
+ const payload={...example.arguments.payload,cutId:b.id,repostOf:repost.id}
+ assert.deepEqual(payload,{...feed,repostOf:repost.id})
+ const {result:later,resources}=await tool.run({payload},context)
+ assert.equal(later.status,'delivered')
+ assert.equal(later.repostOf,repost.id)
+ assert.notEqual(later.id,repost.id)
+ assert.equal(resources[0].uri,'muslin://placement/'+later.id)
+ assert.equal((await record(payload)).id,later.id)
+ assert.equal((await studio('placement.find',{assetId})).length,6)
+
+ // A scheduled copy keeps its original ID when its URL is supplied later.
+ const scheduled={cutId:b.id,destination:'Scheduled',controller:'Editor'}
+ const initial=await record(scheduled),url='https://feed.example.com/post'
+ await record({placementId:initial.id,url})
+ await retire(initial.id,'Exhibit E removed 2026-12-05')
+ const fresh=await record({...scheduled,url,repostOf:initial.id})
+ assert.notEqual(fresh.id,initial.id)
+ assert.equal((await record(scheduled)).id,initial.id)
+ assert.equal((await record({...scheduled,url})).id,initial.id)
+ assert.deepEqual((await studio('placement.find',{url})).map(p=>p.status),['delivered','removed'])
 })
 
 test('changed terms, expiry, changed hashes and missing proof close current reads',async t=>{

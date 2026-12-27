@@ -78,8 +78,9 @@ export async function withdrawals(store: Store, only: { owner?: string; id?: str
 }
 export type Withdrawal = Awaited<ReturnType<typeof withdrawals>>[number]
 
-/** Somebody still has something to take down, or has only just been able to learn of it. */
-export const open = ({ left, down, at }: Withdrawal) => left.length > 0 || !down.length && at > Date.now() - NEWS
+/** Somebody still has something to take down, or has only just been able to learn of it. `moved` are the places that came
+ *  along from another tool and can still show something of this person. */
+export const open = ({ left, down, at }: Withdrawal, moved: string[]) => left.length > 0 || moved.length > 0 || !down.length && at > Date.now() - NEWS
 
 export function nextStep(use: Use) {
   if (use.kind === 'managed') return 'Muslin closed it, and it no longer loads. What the page says about it, such as its description or a caption, stays until its code is taken out there. '

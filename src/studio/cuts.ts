@@ -26,6 +26,8 @@ export interface Cut {
 }
 export interface Placement extends Campaign {
  url?:string|null
+ /** The removed external copy this occurrence follows. */
+ repostOf?:string
  /** Where the placement's own counted link leads. */
  href?:string
  deliveryId?:string;cutId:string;channel:string;destination:string;controller:string;use:Use;grantIds:string[]
@@ -112,7 +114,7 @@ export function requireDestination(grants:Grant[],destination:string){
 }
 /** The counted link of a placement that leads somewhere, relative to this installation like a managed url. */
 export const visitLink=(p:{id:string;href?:string})=>p.href?{visitUrl:'/share/'+p.id+'/go'}:{}
-export async function preparePlacement(cut:Row<Cut>,attribution:Campaign & {url?:string;href?:string},kind:Placement['kind'],destination:string,controller:string){
+export async function preparePlacement(cut:Row<Cut>,attribution:Campaign & {url?:string;href?:string;repostOf?:string},kind:Placement['kind'],destination:string,controller:string){
  const record:Placement={cutId:cut.id,kind,destination,controller,channel:cut.use.channel,use:cut.use,grantIds:cut.grantIds,digest:cut.digest,...attribution}
  // Keep pre-campaign identities intact. Two copies at the same desk can have different URLs.
  const identity=[cut.id,kind,destination,controller,...(Object.keys(attribution).length?[attribution]:[])]
@@ -132,8 +134,18 @@ export async function place(store:Store,input:Input,kind:Placement['kind']){
  }
  if(kind==='download'&&([destination,controller].some(s=>s.includes('/'))||!grants.length||grants.some(g=>!g.handoffs?.includes(destination+'/'+controller))))
   throw new Refusal('No permission for this destination and recipient',403)
- const attribution={...campaign(input),...(kind==='external'&&input.url!==undefined&&{url:publicLink(input,'url')}),
-  ...(kind!=='download'&&input.href!=null&&{href:publicLink(input,'href')})}
+ const tags=campaign(input)
+ const attribution={...tags,...(kind==='external'&&input.url!==undefined&&{url:publicLink(input,'url')}),
+  ...(kind!=='download'&&input.href!=null&&{href:publicLink(input,'href')}),
+  ...(kind==='external'&&input.repostOf!=null&&{repostOf:field(input,'repostOf',40)})}
+ // Only an explicit predecessor changes the ID. Retrying after another removal still finds this repost.
+ if(attribution.repostOf){
+  const prior=await store.get<Placement>('placement',attribution.repostOf)
+  if(prior.kind!=='external'||prior.deliveryId||prior.href||attribution.href||!attribution.url||prior.url!==attribution.url||
+   prior.cutId!==cut.id||prior.destination!==destination||prior.controller!==controller||JSON.stringify(campaign({...prior}))!==JSON.stringify(tags))
+   throw new Refusal('Use repostOf for the same outside copy without a counted link. Match its cut, url, destination, controller and campaign')
+  if(!(await linkState(store,prior.id)).removed)throw new Refusal('The earlier copy has no confirmed removal',409)
+ }
  const {id,record}=await preparePlacement(cut,attribution,kind,destination,controller)
  // A copy recorded before it had an address keeps its first ID, so the same copy with its address is that record.
  const statement=kind==='external'

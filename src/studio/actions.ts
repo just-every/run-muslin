@@ -174,6 +174,7 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
   case 'placement.publish':return placeForUse(store,input,'managed')
   case 'placement.record':{
    let id=input.placementId==null?null:field(input,'placementId')
+   if(id!==null&&input.repostOf!=null)throw new Refusal('Use repostOf with the cut and its address. Use placementId only to update a copy')
    const reading=input.result==null?null:readResult(input.result)
    if(id===null)id=(await placeForUse(store,input,'external')).id
    else if(input.url==null&&!reading)throw new Refusal('With placementId, give the url where the copy now is, or a result')

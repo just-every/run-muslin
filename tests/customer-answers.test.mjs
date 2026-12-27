@@ -73,6 +73,82 @@ test('taking everything back is a no to being asked again, and a no here ends a 
   assert.deepEqual(['nadia', 'Nadia', 'omar'].map(f.mailed), [0, 0, 1])
 })
 
+test('a rights check that leaves something out never reads as what the customer answered', async t => {
+  const f = await fixture(t, ['studio:proof', 'studio:evidence:status', 'studio:evidence:response', 'studio:evidence:rights'])
+  await f.upgradeSchema()
+  const name = 'Synthetic customer'
+  const use = { channel: 'website', purpose: 'Launch', territory: 'Worldwide', audience: 'Public', publisher: origin }
+  const asked = async (key, said) => {
+    const { requestId, linkId } = await f.tool('proof.request.prepare', { key, participant: { name, contact: key + '@customer.example' }, prompts: ['What changed?'],
+      recordingTerms: 'Private until you choose a use.', choices: ['website', 'organic'].map(channel => ({ id: channel, language: `You may use this on ${channel}.`,
+        scope: { ...use, channel, edits: ['verbatim', 'excerpt'], attribution: name } })) })
+    const page = pageOf(f, (await f.native('proof.request.packet', { requestId, linkId })).packet.url, name)
+    if (said) await page('answer', said)
+    return { requestId, page }
+  }
+  const yes = await asked('yes', { outcome: 'returned', recordingAccepted: true, choices: ['website'], text: words })
+  const no = await asked('no', { outcome: 'declined', choices: [] }), silent = await asked('silent')
+  const { sourceId, id, version } = await quoted(f, yes.requestId)
+  const subjects = [{ kind: 'source', id: sourceId }], revision = { id, version }
+  const check = more => f.tool('rights.check', { requestId: yes.requestId, use, ...more })
+  // Missing inputs and the tools to consult are identified by API name, regardless of the participant's answer.
+  const pointsTo = (message, ...fields) => {
+    for (const name of [...fields, 'proof.request.status', 'proof.response.read']) assert.ok(message.includes(name), name)
+  }
+  const incomplete = async () => {
+    const missingUse = new Set(), missingMaterial = new Set()
+    for (const { requestId } of [yes, no, silent]) {
+      for (const more of [{}, { use: null }, { subjects }, { ...use }]) {
+        const { reason } = await f.tool('rights.check', { requestId, ...more }, f.token, 'invalid_input')
+        pointsTo(reason, 'use')
+        missingUse.add(reason)
+      }
+      const unnamed = await f.tool('rights.check', { requestId, use })
+      assert.deepEqual([unnamed.eligible, unnamed.subjects, unnamed.issues.length], [false, [], 1])
+      pointsTo(unnamed.issues[0], 'subjects', 'revision')
+      missingMaterial.add(unnamed.issues[0])
+    }
+    assert.equal(missingUse.size, 1)
+    assert.equal(missingMaterial.size, 1)
+    assert.notEqual([...missingUse][0], [...missingMaterial][0])
+  }
+  const complete = async website => {
+    for (const shown of [{ subjects }, { revision }]) {
+      const { eligible, subjects: [item], issues } = await check(shown)
+      assert.deepEqual([eligible, !!item.grantId, item.issues.length, issues], [website, website, website ? 0 : 1, []])
+      // They were offered this one and did not allow it.
+      const other = await check({ ...shown, use: { ...use, channel: 'organic' } })
+      assert.deepEqual([other.eligible, other.subjects[0].grantId, other.subjects[0].issues.length, other.issues],
+        [false, null, 1, []])
+      if (!website) assert.deepEqual(other.subjects[0].issues, item.issues)
+    }
+  }
+  // The reads it points to tell the three apart.
+  const answers = async () => Promise.all([yes, no, silent].map(async ({ requestId }) =>
+    [(await f.tool('proof.request.status', { requestId })).state, (await f.tool('proof.response.read', { requestId })).response?.outcome]))
+
+  await incomplete()
+  await complete(true)
+  assert.deepEqual(await answers(), [['returned', 'returned'], ['declined', 'declined'], ['prepared', undefined]])
+  await f.start()
+  await incomplete()
+  await complete(true)
+  await yes.page('withdraw', { key: 'website', choice: 'website', type: 'withdraw' })
+  await incomplete()
+  await complete(false)
+
+  // Access comes first, as before.
+  await f.tool('rights.check', { requestId: yes.requestId }, await f.authorize('reader', 'studio:read'), 'insufficient_scope')
+  await f.tool('rights.check', { requestId: 'nobody' }, f.token, 'not_found')
+  // An agent reads in tools/list what each question needs.
+  const { payload } = (await f.rpc(f.token, 'tools/list', {})).result.tools.find(tool => tool.name === 'muslin.rights.check').inputSchema.properties
+  pointsTo(payload.properties.requestId.description, 'use', 'subjects', 'revision')
+  for (const name of ['requestId', 'use', 'subjects', 'revision']) {
+    assert.ok(payload.properties[name] && payload.description.includes(name))
+  }
+  assert.ok(payload.properties.subjects.description.includes('revision'))
+})
+
 test('every page tells the customer, the agent and the owner the same about what is still allowed', async t => {
   const f = await fixture(t, ['studio:proof', 'studio:evidence:status', 'studio:evidence:response', 'studio:evidence:rights'])
   await f.upgradeSchema()

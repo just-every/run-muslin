@@ -7,6 +7,7 @@ import { left } from './left-links.ts'
 import { search } from './library/index.ts'
 import { firstLoss } from './managed.ts'
 import { movedPlaces, until } from './moved-places.ts'
+import { namesOf, placeToCheck } from './named-places.ts'
 import { called, line, piece, type NamedCut } from './notice-words.ts'
 import { answersOf, day, givenAt, takenBack, writtenDown } from './overview-people.ts'
 import { companyUses, customerUses, reaches, requestOf } from './overview-uses.ts'
@@ -79,13 +80,20 @@ export async function overview(store: Store, input: Input, origin: string) {
     }
   }
 
+  /** What a permission lists is part of its terms, so it takes the scope that opens grant.find. */
+  function listed(grants: Grants) {
+    const theirs = grants.filter(grant => 'custody' in grant ? readable(byRequest.get(grant.custody.requestId)) : written(grant)).flatMap(namesOf)
+    return !theirs.length ? {} : may('grant') ? { permissionNames: theirs } : { permissionNamesNeed: 'studio:evidence:grant' }
+  }
+
   // A delivery that was only prepared, or that the controller does not have, shows nothing.
   const placed = copies.filter(({ status }) => !['removed', 'prepared', 'absent'].includes(status)).map(copy => {
     const bound = boundTo(copy), down = ended.includes(copy.status), endsAt = down ? null : firstLoss(bound, copy.use, instant(now), Infinity)?.until ?? null
-    return { copy, down, endsAt, item: { ...described(copy), recordedOn: day(copy.createdAt),
+    const doubt = down ? null : placeToCheck(copy, bound, now)
+    return { copy, down, unclear: !!doubt?.unclear, endsAt, item: { ...described(copy), recordedOn: day(copy.createdAt),
       // Muslin closes its own links. What stands elsewhere is up until somebody takes it down.
       ...down ? { ...whyDown(copy, bound, now), now: copy.kind === 'managed' ? 'Muslin closed it. Its code is still on the page' : 'still up as far as Muslin knows', next: nextStep(copy) }
-        : { lastDay: until(endsAt), state: copy.status } } }
+        : { lastDay: until(endsAt), state: copy.status, ...doubt && { ...doubt.says, ...listed(doubt.grants) } } } }
   })
 
   const [old, page, answers, letters] = await Promise.all([
@@ -111,7 +119,9 @@ export async function overview(store: Store, input: Input, origin: string) {
     ...allowed.flatMap(({ uses, ...whose }) => uses.filter(({ endsAt, shownAt }) => soon(endsAt) && !shownAt.length)
       .map(({ endsAt, use, purpose, lastDay }) => ({ endsAt: endsAt!, item: { ...whose, use, purpose, lastDay, place: 'nowhere yet' } }))),
   ].sort((a, b) => instant(a.endsAt) - instant(b.endsAt)).map(({ item }) => item)
-  const shown = [...placed.filter(({ down }) => !down).map(({ item }) => item), ...old.shown.map(({ item }) => item)].sort((a, b) => a.place.localeCompare(b.place))
+  // A permission runs for these, and the places it names are others. Nobody can call them allowed before somebody has looked.
+  const unclear = [...placed.filter(row => row.unclear).map(({ item }) => item), ...old.unclear]
+  const shown = [...placed.filter(row => !row.down && !row.unclear).map(({ item }) => item), ...old.shown.map(({ item }) => item)].sort((a, b) => a.place.localeCompare(b.place))
   const mayShow = allowed.map(({ uses, ...whose }) => ({ ...whose, uses: uses.map(({ endsAt: _endsAt, given, ...use }) => ({ ...use, given: given && day(given) })) }))
   const others = new Map<string, number>()
   for (const row of requests) if (!readable(row)) others.set(row.colleague ?? 'a colleague', (others.get(row.colleague ?? 'a colleague') ?? 0) + 1)
@@ -119,9 +129,9 @@ export async function overview(store: Store, input: Input, origin: string) {
   const part = <T>(rows: T[]) => rows.slice(offset, offset + PAGE), more = offset + PAGE < Math.max(shown.length, mayShow.length, allowNothing.length)
   return {
     asOf: now, newSince: since, endsSoonUntil: day(end),
-    counts: { mustComeDown: mustComeDown.length, endsSoon: endsSoon.length, unclear: old.unclear.length, shown: shown.length, mayShow: mayShow.length,
+    counts: { mustComeDown: mustComeDown.length, endsSoon: endsSoon.length, unclear: unclear.length, shown: shown.length, mayShow: mayShow.length,
       usesShownNowhere: mayShow.flatMap(({ uses }) => uses).filter(use => !use.shownAt.length).length, allowNothing: allowNothing.length },
-    mustComeDown, endsSoon, unclear: old.unclear, shown: part(shown), mayShow: part(mayShow), allowNothing: part(allowNothing), ...more && { nextOffset: offset + PAGE },
+    mustComeDown, endsSoon, unclear, shown: part(shown), mayShow: part(mayShow), allowNothing: part(allowNothing), ...more && { nextOffset: offset + PAGE },
     new: {
       answers: [...answers].filter(([, { at }]) => at >= since).map(([requestId, { outcome, at }]) => ({ ...person(requestId), outcome, on: day(at) })),
       permissions: allowed.flatMap(({ uses, ...whose }) => uses.filter(({ given }) => given && given >= since).map(({ use, lastDay }) => ({ ...whose, use, lastDay }))),

@@ -8,9 +8,13 @@ export function deliveryMenu({asset,cuts,refresh},cut){
  const actions=[['Share link','placement.publish'],['Download','download'],['Log external copy','placement.record']]
  return menu('Destination options',actions.map(([label,action])=>button(label,()=>ask(label,[
   ['destination',cut.custody?'Destination (the customer reads it on their page)':'Destination'],['controller','Recipient or custodian'],
-  ...action==='placement.record'?[['url','Its web address, starting with https:// (optional)','','url',true]]:[]
- ],label,async({url,...values})=>{
-  const input={...values,cutId:cut.id,...url&&{url}}
+  ...action==='placement.record'?[
+   ['url','Its web address, starting with https://','','url',true],
+   ['campaignId','Public campaign ID','','text',true],
+   ['','','',el('p','Repeating the same details finds the original copy. If it went up again after removal, choose Log repost in Where it went.','sub')]
+  ]:[]
+ ],label,async({url,campaignId,...values})=>{
+  const input={...values,cutId:cut.id,...url&&{url},...campaignId&&{campaignId}}
   if(action==='download'){
    const r=await fetch('/api/studio/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})
    if(!r.ok)throw Error((await r.json()).error)

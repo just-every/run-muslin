@@ -239,8 +239,12 @@ async function revisionSubjects(db: Db, requestId: string, material: Material) {
   })
 }
 
+// A question that leaves something out reads the same whether the person said yes, said no or never answered.
+const notTheirAnswer = "This says nothing about what the person answered. proof.request.status says whether they answered, and proof.response.read what they allow."
+
 export async function checkRights(db: Db, actor: string, input: Record<string, unknown>, known: Noes) {
   const request = await owned(db, actor, input.requestId)
+  if (input.use == null) return invalid("Nothing was checked, because use is missing. Send it as an object with publisher, purpose, channel, territory and audience, together with subjects or a revision. " + notTheirAnswer)
   const desired = object(input.use, "Proposed use")
   const use: Use = {
     publisher: text(desired.publisher, "Publisher"), purpose: text(desired.purpose, "Purpose"),
@@ -314,7 +318,8 @@ export async function checkRights(db: Db, actor: string, input: Record<string, u
     })
   }
   const issues = material?.kind === "story" && !material.factual.length ? ["No claims have sufficient grounding."] : []
-  if (!requested.length) issues.push("No source or ingredient permissions were selected.")
+  if (!requested.length) issues.push(revision ? "No source or ingredient permissions were selected."
+    : "No permission was checked, because subjects and revision are missing. Send the source, logo or supporting items the use shows as subjects, or a revision. " + notTheirAnswer)
   return {
     requestId: request.id, revision, at, use, subjects: results, issues,
     eligible: issues.length === 0 && results.every(result => !!result.grantId),

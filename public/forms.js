@@ -37,7 +37,14 @@ function inputs(fields,definitions){
   fields.append(wrap)
  }
 }
+let activeSteps
+function endSteps(){
+ activeSteps?.done()
+ activeSteps=null
+}
 export function ask(title,definitions,verb,handle,context){
+ // A new task can open before the previous dialog's close event runs.
+ endSteps()
  form.querySelector('h2').textContent=title
  fields.replaceChildren()
  if(context?.title)fields.append(el('strong',context.title),el('p',context.detail,'sub'))
@@ -51,34 +58,40 @@ export function ask(title,definitions,verb,handle,context){
  if(context?.part)fields.append(context.part)
  submit.textContent=verb
  submit.hidden=false
+ submit.disabled=false
  error.textContent=''
  const steps=context?.steps&&guide(form,context.subject,context.steps,el,button)
- form.onsubmit=async event=>{
+ activeSteps=steps
+ const current=()=>modal.open&&form.onsubmit===send
+ form.onsubmit=send
+ async function send(event){
   event.preventDefault()
-  if(submit.disabled||submit.hidden||steps&&!steps.ready(event))return
+  if(!current()||submit.disabled||submit.hidden||steps&&!steps.ready(event))return
   submit.disabled=true
   error.textContent=''
   try{
    const result=await handle(Object.fromEntries(new FormData(form)))
-   steps?.done()
+   if(!current())return
+   endSteps()
    if(typeof result==='string'){
     fields.replaceChildren(el('pre',result))
     submit.hidden=true
    }else if(!(result instanceof Element)) modal.close()
-  }catch(e){error.textContent=e.message}
-  finally{submit.disabled=false}
+  }catch(e){if(current())error.textContent=e.message}
+  finally{if(current())submit.disabled=false}
  }
  // Some browsers leave focus on the previous control after a pointer click.
  if(!context?.opener?.closest('.popup'))context?.opener?.focus({preventScroll:true})
  const opener=document.activeElement
- modal.addEventListener('close',()=>{
-  steps?.done()
+ modal.onclose=()=>{
+  if(modal.open)return
+  endSteps()
   submit.disabled=false
   // Native focus return precedes the queued close event. Respect the next Tab or selection.
   if(document.activeElement!==document.body)return
   if(opener.isConnected&&opener!==document.body)opener.focus({preventScroll:true})
   else document.querySelector('#bar .tabs [aria-current],#rail [aria-current]')?.focus()
- },{once:true})
+ }
  modal.showModal()
  if(steps)steps.show()
  else fields.querySelector('input,textarea,select')?.focus()

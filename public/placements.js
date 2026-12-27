@@ -1,6 +1,6 @@
 import {go,status} from './controls.js'
 import {when,where} from './dates.js'
-import {call,button,el,notice} from './forms.js'
+import {ask,call,button,el,notice} from './forms.js'
 import {canRemove,removalSteps} from './removal.js'
 import {plain} from './reasons.js'
 import {placeVersion,versionSummary} from './product-version.js'
@@ -29,13 +29,41 @@ function copyLink(url){
  })
  return copy
 }
-function trace(p,cut){
+function loggedCopy(p){
+ if(p.kind!=='external'||p.deliveryId||p.href||!p.url)return
+ const tags=Object.entries(p.utm??{}).map(([key,value])=>key+'='+value).join(' · ')
+ const fields=[['URL',p.url],['Campaign',p.campaignId],['UTM',tags]]
+ const details=[...fields,['Cut',p.cutId]].filter(([,value])=>value).map(([key,value])=>key+' '+value).join(' · ')
+ const label=[details,'Placement '+p.id,p.repostOf&&'Repost of '+p.repostOf].filter(Boolean).join(' · ')
+ return {fields,tags,details,label}
+}
+function logRepost({id,cutId,destination,controller,url,campaignId,utm},refresh,copy){
+ const action=button('Log repost',()=>ask('Log repost',[],'Log repost',async()=>{
+  const saved=await call('placement.record',{cutId,destination,controller,url,campaignId,utm,repostOf:id})
+  if(saved?.repostOf!==id||!saved.id||saved.id===id||!saved.status)
+   throw Error('No repost confirmed. Check the placement history and studio version.')
+  const message=saved.status==='removed'
+   ?'Repost '+saved.id+' was already removed. Nothing was reopened. For a later appearance, choose Log repost on the latest matching removed copy.'
+   :'Repost saved · '+saved.id+' · '+saved.status
+  const receipt=el('p',message,'sub')
+  receipt.setAttribute('role','status')
+  action.disabled=true
+  action.replaceWith(receipt)
+  // Studio can report a refresh error in its notice and leave this row in place.
+  let stale
+  try{await refresh();stale=receipt.isConnected}catch{stale=true}
+  if(stale)receipt.textContent+=' Reload Where it went to check the latest placements.'
+  return receipt.textContent+'\nRepost of '+id+'\n\n'+destination+' · '+controller+'\n'+copy.details
+ },{title:destination+' · '+controller,detail:'Log only if this cut appeared here again. The earlier removal stays on record. This sends nothing. '+copy.label}))
+ return action
+}
+function trace(p,cut,copy){
  const details=el('section','','trace')
  details.dataset.evidence='placement:'+p.id
  details.append(el('h3',p.destination),el('p',p.status))
  for(const [label,value] of [
   ['Placement',p.id],['Cut',p.cutId],['Destination',p.destination],['Custodian',p.controller],['Channel',where(p.channel)],['Publisher',p.use.publisher],['Territory',p.use.territory],['Kind',p.kind],['Source',p.use.assetIds.join(', ')],['File',p.digest],['Purpose',p.use.purpose],['Audience',p.use.audience],['Grant',p.grantIds.join(', ')],['Recorded',when(p.createdAt)],['Product version',p.shows?.state==='no product'?'':p.shows?.versions.join(', ')||'Not noted'],
-  ['Delivery',p.deliveryId],['Controller placement',p.receipt?.placement?.id],['Version',p.receipt?.placement?.version],
+  ...(copy?.fields??[]),['Repost of',p.repostOf],['Delivery',p.deliveryId],['Controller placement',p.receipt?.placement?.id],['Version',p.receipt?.placement?.version],
   ['Why it is closed',p.reasons.join(' · ')],['Delivery issue',p.issue],['Predecessor delivery',p.predecessor?.deliveryId],['Superseded by',p.supersededBy],
   ...(p.replacements??[]).map(r=>['Replacement delivery',r.deliveryId+' · '+(r.removal??r.issue??r.status)]),
   ['Evidence',p.evidence],['Receipt',p.receipt?.receiptId]
@@ -58,6 +86,7 @@ function trace(p,cut){
 export function showUses(uses,placements,cuts,{asset,cut,data},refresh){
  const byId=new Map(cuts.map(c=>[c.id,c]))
  const here=cut?placements.filter(p=>p.cutId===cut.id):placements
+ const reposted=new Set(here.map(p=>p.repostOf))
  uses.replaceChildren(el('h2',(cut?'Where this version went':'Everywhere it went')+' · '+here.length))
  if(!here.length)uses.append(el('p',cut?'No place is on record for this version.':asset?'No place is on record for this source.':'Nothing made here is on record in any place yet.'))
  if(!cut&&(asset?[asset]:data.assets).some(({source})=>source.startsWith('import:')))
@@ -67,6 +96,8 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh){
   const row=el('div','','placement'),info=el('div'),version=byId.get(p.cutId)
   row.dataset.shows=p.shows?.state??''
   info.append(el('strong',p.destination.replace(/ · [a-f0-9-]{36} · /,' · Step ')),el('p',p.controller+' · '+where(p.channel),'sub'))
+  const logged=loggedCopy(p)
+  if(logged)info.append(el('p',logged.label,'sub'))
   if(!cut){
    const name=version?cutLabel('strong',version,cuts):el('strong','Version unresolved')
    name.className='version-name'
@@ -77,7 +108,11 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh){
   for(const reason of plain(p.reasons))row.append(el('p',reason,'sub'))
   if(p.removal)row.append(el('p','Removal · '+p.removal,'sub'))
   if(p.request&&p.status!=='removed')row.append(el('p','Asked '+p.controller+' · '+p.request.text,'sub'))
-  row.append(trace(p,version))
+  const choice=control=>{
+   if(logged)control.setAttribute('aria-label',[control.textContent,p.destination,logged.tags,'Placement '+p.id].filter(Boolean).join(' · '))
+   return control
+  }
+  row.append(choice(trace(p,version,logged)))
   if(p.status==='available'){
    const links=el('div','','tools')
    links.append(link('View link',p.url),copyLink(p.url),button('Remove',async()=>{
@@ -85,9 +120,11 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh){
     catch(e){notice.textContent=e.message}
    }))
    row.append(links)
-  }else if(canRemove(p)){
+  }else if(logged&&p.status==='removed'&&!reposted.has(p.id)){
+   row.append(choice(logRepost(p,refresh,logged)))
+  }else if(canRemove(p)||logged&&p.status==='delivered'){
    const links=el('div','','tools')
-   links.append(...removalSteps(p,refresh))
+   links.append(...removalSteps(p,refresh,logged?.label).map(choice))
    row.append(links)
   }
   uses.append(row)
