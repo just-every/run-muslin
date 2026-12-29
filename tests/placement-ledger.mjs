@@ -49,17 +49,21 @@ function open(row,name,p){
  assert.ok(button['aria-label'].includes(p.id)&&button['aria-label'].includes(p.utm.utm_content))
  button.onclick()
 }
-async function ledgerPage(t,studio){
+async function ledgerPage(t,studio,reads){
  const [body,modal,form,fields,submit,error]=['body','dialog','form','div','button','p'].map(tag=>new Element(tag))
  const nodes={h2:new Element('h2'),dialog:modal,form,'.fields':fields,'[type=submit]':submit,'[role=alert]':error}
  form.querySelector=modal.querySelector=key=>nodes[key]??new Element('div')
- const document={body,createElement:tag=>new Element(tag),querySelector:form.querySelector,addEventListener(){}}
+ const document={body,defaultView:new EventTarget(),createElement:tag=>new Element(tag),querySelector:form.querySelector,addEventListener(){}}
  const writes=[]
  for(const [key,value] of Object.entries({document,Element,
   FormData:class {constructor(){return fields.querySelectorAll('textarea').map(input=>[input.name,input.value])}},
   fetch:async(path,{body})=>{
-   assert.match(path,/^\/api\/studio\/placement\.(record|reconcile)$/)
    const input=JSON.parse(body)
+   if(reads&&path==='/api/studio/studio'){
+    reads.push(input)
+    return Response.json(await studio('studio',input))
+   }
+   assert.match(path,/^\/api\/studio\/placement\.(record|reconcile)$/)
    writes.push(input)
    return Response.json(await studio(path.split('/').at(-1),input))
   }})){
@@ -72,8 +76,9 @@ async function ledgerPage(t,studio){
  body.append(list)
  return {body,modal,form,fields,submit,error,nodes,writes,showUses,list}
 }
-export async function checkFileHandoff(t,data,first,corrected,portrait){
- const {list,showUses,writes,fields,modal}=await ledgerPage(t)
+export async function checkFileHandoff(t,data,first,corrected,portrait,studio){
+ const reads=[]
+ const {list,showUses,writes,fields,modal}=await ledgerPage(t,studio,reads)
  const {deliveryMenu}=await import('../public/release.js')
  const {where}=await import('../public/dates.js')
  const cropFacts=element=>assert.deepEqual(element.textContent.match(/[\d.]+%/g),
@@ -109,15 +114,40 @@ export async function checkFileHandoff(t,data,first,corrected,portrait){
  toggle(first)
  toggle(first)
  toggle(corrected)
+ assert.ok(preview.hidden&&!preview.value)
+ assert.deepEqual(reads,[])
+ function checkList(text){
+  const stamp=text.split('\n')[0].split(' · ')[1]
+  assert.equal(new Date(stamp).toISOString(),stamp)
+  assert.equal(text,'File handoff snapshot · '+stamp+'\nRecheck each placement and permission in Studio. Match each file to its SHA-256 before use. This list proves neither approval nor delivery.\n\n'+
+   [portrait,corrected].map(({cut,id,name})=>where(cut.use.channel)+' · '+cut.format+' · Cut '+cut.id+'\n'+name+
+    '\nPlacement '+id+'\nDestination Home · Custodian Desk\nSHA-256 '+cut.digest).join('\n\n'))
+ }
  let copied,selected
  preview.select=()=>{selected=preview.value}
  await copy.onclick()
+ assert.deepEqual(reads,[{}])
+ assert.ok(!preview.hidden)
  assert.equal(selected,preview.value)
+ checkList(selected)
+ document.defaultView.dispatchEvent(new Event('blur'))
+ assert.ok(preview.hidden&&!preview.value&&!copy.disabled)
  navigator.clipboard={writeText:text=>{copied=text}}
  t.after(()=>{delete navigator.clipboard})
  await copy.onclick()
- assert.equal(copied,preview.value)
- assert.equal(copied,[portrait,corrected].map(({cut,name})=>where(cut.use.channel)+' · '+cut.format+' · Cut '+cut.id+'\n'+name).join('\n\n'))
+ assert.deepEqual(reads,[{},{}])
+ checkList(copied)
+ assert.ok(preview.hidden&&!preview.value)
+ // Even ticking the same copy again starts a new selection while Studio is reading.
+ copied=undefined
+ const pending=copy.onclick()
+ assert.ok(copy.disabled)
+ toggle(corrected)
+ toggle(corrected)
+ await pending
+ assert.deepEqual(reads,[{},{},{}])
+ assert.equal(copied,undefined)
+ assert.ok(!copy.disabled&&preview.hidden&&!preview.value)
  toggle(portrait)
  toggle(corrected)
  assert.ok(copy.disabled&&preview.hidden&&!preview.value)

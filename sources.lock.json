@@ -806,7 +806,7 @@
       "executable": false
     },
     "docs/placements.md": {
-      "sha256": "086aee27ecb5476bc49ee73886abf326b7c484a20781e5b6aa29e71febd03c82",
+      "sha256": "f6eff03bc84ce6d9f615be49093d5aa875217375b8cfa24410c5a317f30f2e98",
       "executable": false
     },
     "docs/rights.md": {
@@ -1030,7 +1030,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "b1e47b245a5122d75b5fff5a5c11ffda8dd8b7e16960f69c790592543a34fa17",
+      "sha256": "8ebcad73aa3062d7b777aa71cd5f05372ef5bdaa435203e8b37282f3cf6d28da",
       "executable": false
     },
     "package.json": {
@@ -1145,6 +1145,10 @@
       "sha256": "e926852e542848202d3dc33a8ab266b64ecb63a583ca0f4f34a3547f8c1757ef",
       "executable": false
     },
+    "public/file-handoff.js": {
+      "sha256": "9af6e6ae3a6e544d3be887255f00d9f72ae1a6b83cc77c60f314da2685468a46",
+      "executable": false
+    },
     "public/fonts/anton/latin.woff2": {
       "sha256": "d0fa07ff63dd60cbc0e2f58e29c802dca2a5ae0276c999f59c6111ab7bbaec3b",
       "executable": false
@@ -1186,7 +1190,7 @@
       "executable": false
     },
     "public/placements.js": {
-      "sha256": "a442cf0192763dc49ad6faea98098e748be5583a219b39ff0938791b8425538d",
+      "sha256": "20beaaab3da3f71f989afd12e157f4289d09c81c9ed910b4b4a3ed637bb480e8",
       "executable": false
     },
     "public/player.js": {
@@ -1254,7 +1258,7 @@
       "executable": false
     },
     "public/studio.css": {
-      "sha256": "6d3dd4233230ee9212ae286c8579a0104d3039ecbef15fa748fae4d2272bcbed",
+      "sha256": "9aa31557620f1ec5985d995d1cdd470c73ab8486b6bbf4bddce8b81a83e6ee81",
       "executable": false
     },
     "public/studio.js": {
@@ -4266,7 +4270,7 @@
       "executable": false
     },
     "tests/agent.test.mjs": {
-      "sha256": "2ac8148a7345860756c173d413cc710d2c74e8fad4ea0579cbabb137e39d34a6",
+      "sha256": "ac0aba7756971debe25639ffec06d5df19fec73531d655fb0cc516a271c55e93",
       "executable": false
     },
     "tests/answer-notices.test.mjs": {
@@ -4450,7 +4454,7 @@
       "executable": false
     },
     "tests/placement-ledger.mjs": {
-      "sha256": "3d4132056a12b6a501228b91ee5fffe647f4447cb27db627750005570e16b069",
+      "sha256": "bdeafcfdc0ab44bd0c3575fdf9d3ef971f795b22a5049a20610f28eaecb61eb8",
       "executable": false
     },
     "tests/policy-input.test.mjs": {
@@ -4482,7 +4486,7 @@
       "executable": false
     },
     "tests/refused-copy.test.mjs": {
-      "sha256": "ec3f7d09c59035698f80864ef40d048e77e8d46493ff3e5ba7ad9f36f4ee81ad",
+      "sha256": "995e036009829ec621e03939910708696cba0ad713bc7d149dc51609eff0b8e7",
       "executable": false
     },
     "tests/removed-colleague.test.mjs": {

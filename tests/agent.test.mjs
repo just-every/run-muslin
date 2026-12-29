@@ -444,7 +444,7 @@ test('file handoff pairs a corrected landscape with the earlier portrait by cut 
  assert.deepEqual(data.cuts.find(c=>c.id===corrected.cut.id).crop,crop)
  assert.ok(data.cuts.some(c=>c.id===draft.id))
  const {checkFileHandoff}=await import('./placement-ledger.mjs')
- await checkFileHandoff(t,data,first,corrected,portrait)
+ await checkFileHandoff(t,data,first,corrected,portrait,call)
  const after=await call('studio')
  assert.deepEqual(after.cuts,data.cuts)
  assert.deepEqual(after.placements,data.placements)

@@ -10,6 +10,63 @@ const ask = f => async body => {
   return { status: response.status, ...response.status === 200 ? {} : await response.json() }
 }
 
+test('an open file handoff stops on a lost check, a removal request and a withdrawn use', async t => {
+  const f = await fixture(t)
+  await f.upgradeSchema()
+  const { original, grant } = await swatch(f.native, { channels: ['website', 'organic'], handoffs: ['Partner newsletter/Kim Partner'] })
+  const portrait = await f.native('project.edit', { cutId: original.id, format: 'portrait', channel: 'organic' })
+  async function download(cut) {
+    const file = await f.request('/api/studio/download', { body: { cutId: cut.id, ...newsletter }, headers: { Cookie: f.cookie } })
+    assert.equal(file.status, 200)
+    await file.arrayBuffer()
+    return file.headers.get('X-Muslin-Placement-Id')
+  }
+  const first = await download(original), twin = await download(original), keep = await download(portrait)
+  const tab = await screen(t, f)
+  await tab.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+  await tab.goto(origin + '/app?view=all')
+  const box = id => tab.locator('#placement-' + id).getByRole('checkbox')
+  const copy = tab.getByRole('button', { name: 'Copy handoff' }), manual = tab.getByLabel('Files for handoff')
+  const clipboard = () => tab.evaluate(() => navigator.clipboard.readText())
+  await box(first).check()
+  await box(keep).check()
+  await tab.evaluate(() => navigator.clipboard.writeText('Unrelated text'))
+  await f.native('placement.remove', { placementId: first, request: 'Asked about the first copy alone' })
+  await tab.route('**/api/studio/studio', route => route.abort(), { times: 1 })
+  await copy.click()
+  await tab.getByText(/Could not check Studio/).waitFor()
+  assert.equal(await clipboard(), 'Unrelated text')
+  assert.equal(await manual.inputValue(), '')
+  assert.ok(await box(first).isChecked() && await box(keep).isChecked())
+
+  // The same cut, recipient and bytes cannot stand in for the requested copy.
+  await f.start()
+  await copy.click()
+  const warning = tab.getByRole('alert').filter({ hasText: 'removal requested' })
+  assert.ok((await warning.innerText()).includes(first))
+  assert.equal(await clipboard(), 'Unrelated text')
+  assert.equal(await manual.inputValue(), '')
+  assert.equal(await box(first).count(), 0)
+  assert.ok(await box(keep).isChecked() && !await box(twin).isChecked())
+  await copy.click()
+  await tab.getByText(/File list copied/).waitFor()
+  const list = await clipboard()
+  assert.ok(list.includes(portrait.id + '-' + keep + '.png') && list.includes(portrait.digest))
+  assert.ok(!list.includes(first) && !list.includes(twin) && !list.includes(original.digest))
+
+  await box(twin).check()
+  await f.native('rights.record_withdrawal', { grantId: grant.id, channel: 'website', reason: 'Website use ended' })
+  await copy.click()
+  assert.ok((await tab.getByRole('alert').filter({ hasText: /withdrawn/ }).innerText()).includes(twin))
+  assert.equal(await clipboard(), list)
+  assert.equal(await manual.inputValue(), '')
+  await tab.reload()
+  await box(keep).waitFor()
+  assert.ok(await copy.isDisabled() && !await box(keep).isChecked())
+  assert.equal(await tab.getByRole('checkbox', { name: /Include in handoff/ }).count(), 1)
+  assert.equal((await f.native('studio', {})).placements.length, 3)
+})
+
 test('a refused download says which pair to add, to which permission', async t => {
   const f = await fixture(t), download = ask(f)
   await f.upgradeSchema()

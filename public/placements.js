@@ -4,6 +4,7 @@ import {ask,call,button,el,notice} from './forms.js'
 import {canRemove,removalSteps} from './removal.js'
 import {plain} from './reasons.js'
 import {placeVersion,versionSummary} from './product-version.js'
+import {fileHandoff,format,downloadName} from './file-handoff.js'
 import {pictureSummary} from './picture-framing.js'
 
 const duplicate=(cut,cuts)=>cuts.some(c=>c.id!==cut.id&&c.hook===cut.hook)
@@ -15,49 +16,9 @@ export function cutLabel(tag,cut,cuts){
  if(duplicate(cut,cuts))label.append(el('small','Cut '+cut.id,'cut-id'))
  return label
 }
-export const format=cut=>where(cut.use.channel)+' · '+(cut.format==='contribution'?'page':cut.format)
+export {format,downloadName}
 export const downloadDetails=cut=>format(cut)+(cut.width&&cut.height?' · '+pictureSummary(cut):'')
-export const downloadName=(cut,id)=>cut.id+'-'+id+(cut.mime==='video/mp4'?'.mp4':cut.mime?.startsWith('text/html')?'.html':'.png')
 
-// Choose individual downloads. A correction to one shape says nothing about the others.
-function fileHandoff(panel,cut){
- const chosen=new Map(),list=el('textarea','','handoff-files'),tools=el('div','','tools'),message=el('span','','sub')
- const copy=button('Copy handoff',async()=>{
-  const text=list.value
-  try{
-   await navigator.clipboard.writeText(text)
-   if(list.value===text)message.textContent='File list copied.'
-  }catch{
-   if(list.value!==text)return
-   list.focus()
-   list.select()
-   message.textContent='Copy the selected file list by hand.'
-  }
- })
- copy.disabled=list.hidden=true
- list.readOnly=true
- list.setAttribute('aria-label','Files for handoff')
- message.setAttribute('role','status')
- tools.append(copy,message)
- panel.className='card'
- panel.append(el('h3','File handoff'),el('p',(cut?'For several cuts, open Everywhere it went first. ':'')+
-  'Tick the downloads your team approved. Match each cut ID to the start of the file name. Only the list is copied.'),list,tools)
- return (p,version)=>{
-  const label=el('label','Include in handoff','tick'),check=el('input')
-  const title=format(version)+' · Cut '+p.cutId
-  check.type='checkbox'
-  check.setAttribute('aria-label','Include in handoff · '+title+' · Placement '+p.id)
-  check.onchange=()=>{
-   if(check.checked)chosen.set(p.id,title+'\n'+downloadName(version,p.id))
-   else chosen.delete(p.id)
-   list.value=[...chosen.values()].join('\n\n')
-   copy.disabled=list.hidden=!chosen.size
-   message.textContent=chosen.size+' selected'
-  }
-  label.append(check)
-  return label
- }
-}
 export function link(text,href){
  const a=el('a',text,'link')
  a.href=href
@@ -164,10 +125,9 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh,pictures)
  if(!cut&&(asset?[asset]:data.assets).some(({source})=>source.startsWith('import:')))
   uses.append(el('p','Places from before you moved here are kept with what you imported. Ask your agent for the list.','sub'))
  uses.append(versionSummary(here,state=>{for(const row of uses.querySelectorAll('.placement'))row.hidden=!!state&&row.dataset.shows!==state},refresh))
- const handoff=el('div')
+ const handoff=el('div'),include=fileHandoff(handoff,cut,data?.grants)
  uses.append(handoff)
- let include
- for(const p of here){
+ function placementRow(p){
   const row=el('div','','placement'),info=el('div'),version=byId.get(p.cutId)
   row.id='placement-'+p.id
   row.tabIndex=-1
@@ -190,10 +150,14 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh,pictures)
   }
   row.append(info,status(p.status),placeVersion(p,refresh))
   if(logged)row.append(el('p',logged.label,'sub'))
-  if(file&&version.allowed&&p.status==='delivered'&&version.digest===p.digest){
-   include??=fileHandoff(handoff,cut)
-   row.append(include(p,version))
-  }
+  if(file)include(row,p,version,(latest,issue)=>{
+   if(latest?.kind==='download'&&latest.cutId===p.cutId&&['removal requested','removal required','removed'].includes(latest.status)
+    &&Array.isArray(latest.use?.assetIds)&&Array.isArray(latest.grantIds)&&Array.isArray(latest.reasons)){
+    const updated=placementRow(latest)
+    updated.hidden=row.hidden
+    row.replaceWith(updated)
+   }else row.replaceChildren(el('p','Placement '+p.id+' · '+issue),go('Reload Where it went','all'))
+  })
   for(const reason of plain(p.reasons))row.append(el('p',reason,'sub'))
   if(p.removal)row.append(el('p','Removal · '+p.removal,'sub'))
   if(p.request&&p.status!=='removed')row.append(el('p','Asked '+p.controller+' · '+p.request.text,'sub'))
@@ -217,7 +181,8 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh,pictures)
    links.append(...removalSteps(p,refresh,logged?.label).map(choice))
    row.append(links)
   }
-  uses.append(row)
+  return row
  }
+ for(const p of here)uses.append(placementRow(p))
  return here.length
 }
