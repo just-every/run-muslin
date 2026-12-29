@@ -141,6 +141,15 @@ test('locked brief, crop revision and three real channel PNGs from the same orig
   await assert.rejects(renderCardScene(replacement, original), { code: 'source_mismatch', field: 'source' });
 });
 
+function assertSquareHeadlineOverflow(error) {
+  assert.ok(error instanceof CardError);
+  assert.equal(error.name, 'CardError');
+  assert.equal(error.code, 'text_overflow');
+  assert.equal(error.field, 'hook');
+  assert.match(error.message, /\bsquare\b/i);
+  assert.match(error.message, /\bheadline\b/i);
+}
+
 test('keeps three headline lines on portrait and explains how to keep every word on square', async () => {
   const hook = 'One\nsmall\nstep';
   const portrait = decodeCard(await renderCard({ ...card, format: 'portrait', hook }));
@@ -152,10 +161,10 @@ test('keeps three headline lines on portrait and explains how to keep every word
 
   const square = { ...card, hook };
   await assert.rejects(renderCard(square), (error) => {
-    assert.ok(error instanceof CardError);
-    assert.equal(error.code, 'text_overflow');
-    assert.equal(error.field, 'hook');
-    assert.match(error.message, /square.*headline.*replace the line breaks with spaces/i);
+    assertSquareHeadlineOverflow(error);
+    assert.match(error.message, /\b(?:line[ -]?breaks?|newlines?)\b/i);
+    assert.match(error.message, /\b(?:replace|swap|change|remove|use)\b/i);
+    assert.match(error.message, /\b(?:with|for|to|use|insert|add)\s+(?:a\s+)?spaces?\b/i);
     assert.doesNotMatch(error.message, /shorten|characters/i);
     return true;
   });
@@ -168,9 +177,12 @@ test('keeps three headline lines on portrait and explains how to keep every word
 test('still advises shortening a square headline that overflows even without line breaks', async () => {
   const headline = 'Extraordinarily comprehensive colour documentation\nfor professional photographers and printers';
   for (const hook of [headline, headline.replace('\n', ' ')]) {
-    await assert.rejects(renderCard({ ...card, hook }), {
-      name: 'CardError', code: 'text_overflow', field: 'hook',
-      message: /square.*headline.*Shorten it to about \d+ characters/,
+    await assert.rejects(renderCard({ ...card, hook }), (error) => {
+      assertSquareHeadlineOverflow(error);
+      assert.match(error.message, /\bshorten\b/i);
+      const limit = Number(error.message.match(/(\d+)\s+characters?\b/i)?.[1]);
+      assert.ok(limit > 0 && limit < hook.length, 'suggest a shorter headline length');
+      return true;
     });
   }
 });

@@ -3550,7 +3550,7 @@
       "executable": false
     },
     "src/studio/creative/fit.ts": {
-      "sha256": "41e50db74397e9c38c6093a8a6f2cb7cdead5123bf563e84099014a3c35c360f",
+      "sha256": "b28bdd80c03b0a095dd7ff6d4c64a1582fb74893ef55918e5d64bdd3e8274f21",
       "executable": false
     },
     "src/studio/creative/FONT-LICENSE.txt": {
@@ -4310,7 +4310,7 @@
       "executable": false
     },
     "tests/creative.test.mjs": {
-      "sha256": "4471ea235cd95e63e499b825c4a5d6fffb249d83a550b60730de6d93f4d38029",
+      "sha256": "75ceb15adcbec3a0b0f5ede7bca5ad1a15b3dc87e1448febb41c0903640168e2",
       "executable": false
     },
     "tests/custody.test.mjs": {
