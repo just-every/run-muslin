@@ -1,5 +1,49 @@
 # Muslin releases
 
+## 0.1.42 — 2026-12-29
+
+You ask a desk to take a picture back. Later you have to restore an older backup. The stop list now carries that request, so the copy comes back as **Removal requested** and stays out of handoffs until the desk confirms it is gone. Muslin has also stopped calling a copy live because somebody downloaded the file or typed in an address: new archives say `unconfirmed` for both. Each download keeps the filename it was issued with, and a handoff uses that name or leaves the file out. When only the line breaks of a headline are in the way, Muslin asks you to replace them with spaces and every word stays.
+
+### Update from 0.1.41
+
+Follow **Back up, restore, update and mend** in OPERATIONS.md. Keep the same store and bindings. Migration 0045 remains the latest. There are no new migrations, dependencies, settings or permissions. Stops, erasures, removal requests, receipts, placements and keys stay as they are.
+
+1. Pause publishing, removals, downloads and handoffs. Finish open dialogs and note any unanswered operation with its IDs.
+2. Switch the Worker and Studio files together. Check that `/health` returns `ok: true` and reload every open Studio tab. Discard handoff lists copied earlier, including any still on a clipboard.
+3. Have the owner's agent save a new stop list as OPERATIONS.md describes, with a fresh `idempotency_key`. Compare its `removalRequests` with your own records. Save another after every removal request and every confirmation.
+
+**Keep the stop lists you saved on 0.1.41 or earlier.** They hold your other stops and erasures but no removal requests, and `inForce: true` does not tell you that. If you ever restored an older backup with one of them, a file that somebody asked to have back can still say **Delivered**. Hold those files until you have checked each one with its custodian.
+
+### Hand off files
+
+- **Check five things yourself before anyone uses a file:** the SHA-256 of the actual file, the cut your team approved, the placement ID, the custodian and the permission as it stands today.
+- **Downloads from 0.1.41 and earlier have no recorded filename.** You can trace them, but you cannot tick them for a handoff. Check the original handoff with the custodian. Do not download again just to get a name: that issues another copy.
+- **Delivered** means that Muslin issued a file or that somebody logged an address. It does not say that anybody received or published it.
+
+### Read what an archive says
+
+- In a new archive `live` is kept for a managed link that is available and for a placement that a connected controller confirmed when Muslin read it back. A confirmed removal reads `removed`. A removal request reads `unconfirmed` until the custodian confirms.
+- **Older archives keep their old labels and checksums.** They can call a download or a logged address `live`. In an otherwise empty studio with one restored history, **Export archive** returns that history as it was.
+- Search by the full placement ID. A search for `live` in Studio also finds the word `delivered`.
+- Only the operator who restored a history can search it. If another operator restores the same archive in that studio, the answer is `conflict`.
+- **A logged address cannot be changed.** Logging the copy again with another address, or with none, can create a second record and does not correct the first. Do not log a second copy to fix a typo. Keep the record, note the right address and ask the custodian which copies exist.
+
+### Headlines
+
+A headline can have four lines on landscape, three on portrait and two on square. If your line breaks do not fit a shape but the words do, choose **Edit Headline**, replace the breaks with spaces and make the missing shape. Finished shapes keep their wording and breaks. A headline that is too long still has to be shortened. A customer's quote is never shortened or reworded for you: choose an exact part that fits.
+
+Known, and older than this version: while agents are paused, the row of a key can still say **Can call**. The notice above it is right: no key can call until you resume.
+
+The recovery, the way back and the headline retry were tried with fictional data on local copies. A hosted recovery and a real delivery were not.
+
+### The way back to 0.1.41
+
+Pause publishing, removals, downloads and handoffs. Save a fresh stop list and keep it with your placement IDs, filenames, digests and receipts. Follow **The way back** in OPERATIONS.md and put the matching 0.1.41 Worker and Studio files back together on the current store. Keep migration 0045 and everything recorded since: stops, erasures, receipts, removal requests and placements. Never put an older database under it. Check health, reload every tab and compare the records by ID. Do not repeat a publication, download or removal to test it. Do not go back further than 0.1.41 for this: 0.1.33 misreads withdrawals.
+
+On 0.1.41 the old faults return. A stop list leaves out removal requests, an archive can call a download or a logged address `live`, and a handoff can name a file by a name it never had. Keep downloads and handoffs paused there. If a file cannot wait, check its digest, approved cut, placement, custodian and permission by hand.
+
+To return to 0.1.42, switch both parts forward on the same store, reload, save a new stop list and build every selection again from current records.
+
 ## 0.1.41 — 2026-12-29
 
 Your colleague asks for a picture back while you still have the old list open. **Copy handoff** now reads Studio again before it copies. If a chosen download was withdrawn, is waiting for removal or no longer matches its record, nothing is copied, **Left out** names it and says why, and the others stay ticked until you decide to copy them. Each entry now also gives the placement, destination, custodian and SHA-256 of the file. Connecting your own agent is safer too. The Claude Code block on `/agents/keys` no longer contains the key: it asks for it at a hidden prompt. Every connection has its own name, so you can tell an old key from its replacement. The page says that a new key is a new agent, which the rules for the old one do not cover.
