@@ -3,7 +3,16 @@ import {call,button,el} from './forms.js'
 import {plain} from './reasons.js'
 
 export const format=cut=>where(cut.use.channel)+' · '+(cut.format==='contribution'?'page':cut.format)
-export const downloadName=(cut,id)=>cut.id+'-'+id+(cut.mime==='video/mp4'?'.mp4':cut.mime?.startsWith('text/html')?'.html':'.png')
+// Check the name on the response or placement. Neither an ID nor a matching digest tells us what an older file was called.
+export function issuedFilename(cut,{id,filename}){
+ if(!cut||typeof filename!=='string')return
+ const parts=/^([a-zA-Z0-9_.-]+)-([a-f0-9]{40})\.(png|mp4|html)$/.exec(filename)
+ if(!parts||parts[1]!==cut.id||parts[2]!==id)return
+ const type=cut.mime??'image/png'
+ if(parts[3]==='png'&&type==='image/png')return filename
+ if(parts[3]==='mp4'&&type==='video/mp4')return filename
+ if(parts[3]==='html'&&typeof type==='string'&&type.startsWith('text/html'))return filename
+}
 
 // Treat ambiguous records like missing records. Two downloads of one cut are separate choices.
 function byUniqueId(rows){
@@ -21,10 +30,11 @@ function downloadIssue(p,version,grants,choice){
  if(!version?.use||version.id!==p.cutId)return 'Could not match the cut.'
  if(version.allowed!==true)return plain(version.reasons??[]).join(' ')||'This use is restricted.'
  if(!/^[a-f0-9]{64}$/i.test(p.digest)||p.digest!==version.digest)return 'The file digest does not match the cut.'
+ if(!issuedFilename(version,p))return 'Could not verify the issued filename. Check the file with its custodian.'
  if(choice){
   const {p:before,version:cut}=choice
   if(p.destination!==before.destination||p.controller!==before.controller)return 'The destination or custodian changed.'
-  if(p.digest!==before.digest||version.format!==cut.format||version.mime!==cut.mime)return 'The file changed.'
+  if(p.filename!==before.filename||p.digest!==before.digest||version.format!==cut.format||version.mime!==cut.mime)return 'The file changed.'
   if(!same(p.use,before.use)||!same(p.grantIds,before.grantIds))return 'The use or recorded permissions changed.'
  }
  if(p.channel!==version.use.channel||!same(p.use,version.use)||
@@ -48,7 +58,7 @@ function checkDownloads({placements,cuts,grants},selection){
 function fileList(checked){
  const line=value=>value.replace(/[\r\n\u2028\u2029]+/g,' ')
  const entries=checked.map(({p,version})=>[
-  line(format(version))+' · Cut '+p.cutId,downloadName(version,p.id),'Placement '+p.id,
+  line(format(version))+' · Cut '+p.cutId,p.filename,'Placement '+p.id,
   'Destination '+line(p.destination)+' · Custodian '+line(p.controller),'SHA-256 '+p.digest
  ].join('\n'))
  return 'File handoff snapshot · '+new Date().toISOString()+'\nRecheck each placement and permission in Studio. Match each file to its SHA-256 before use. This list proves neither approval nor delivery.\n\n'+entries.join('\n\n')

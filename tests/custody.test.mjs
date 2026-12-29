@@ -10,6 +10,7 @@ import {admit} from '../src/studio/admission.ts'
 import {studioTools} from '../src/studio/agent/tools.ts'
 import {outsideRecords} from '../src/studio/agent/outside-records.ts'
 import {approvalSummary} from '../src/studio/agent/shown.ts'
+import {newHere} from '../src/studio/stops.ts'
 import {addressMarker,importedNo,saysNo} from '../src/studio/import-consent.ts'
 import {lastSaidNo} from '../src/studio/imported.ts'
 import {transfer} from '../src/studio/transfer.ts'
@@ -492,6 +493,77 @@ test('an owner can still take the whole studio out after a contributor withdrew 
  assert.ok(!JSON.stringify(other).includes(bytes.toString('base64')))
  assert.equal((await f.studio('proof.erase',{requestId:person.requestId})).erased,true)
  assert.ok(!JSON.stringify(await transfer(f.store,'archive.export',{})).includes(bytes.toString('base64')))
+})
+
+test('stop lists carry each custodian request privately, separately from confirmation and erasure',async t=>{
+ const f=await fixture(t),person=await contribute(f,'files')
+ const asset=await f.studio('asset.ingest',assetRefs(person)),cut=await render(f,asset)
+ const pair={cutId:cut.id,destination:'files',controller:'Synthetic recipient'}
+ const download=()=>placeForUse(f.store,pair,'download')
+ const first=await download(),other=await download(),outside=await f.studio('placement.record',{...pair,url:'https://copy.example.org/page'})
+ const page=await release(f,cut)
+ const file=join(await mkdtemp(join(tmpdir(),'muslin-requests-')),'backup.sqlite')
+ t.after(()=>rm(dirname(file),{recursive:true}))
+ f.sqlite.prepare('VACUUM INTO ?').run(file)
+ const ask=({id})=>f.studio('placement.remove',{placementId:id,request:'Private message for the custodian'})
+ await ask(first)
+ await ask(first)
+ await ask(outside)
+ const later=await download()
+ await ask(later)
+ const {stops}=JSON.parse(JSON.stringify(await transfer(f.store,'archive.export',{stops:true})))
+ const events=await f.store.all('removal-request')
+ const byId=(a,b)=>a.id.localeCompare(b.id)
+ assert.deepEqual([...stops.removalRequests].sort(byId),events.map(({id,placementId,createdAt:at})=>({id,placementId,at})).sort(byId))
+ for(const value of [name,pair.controller,pair.destination,first.filename,cut.digest,cut.id,'Private message','copy.example.org'])
+  assert.ok(!JSON.stringify(stops).includes(value),value)
+ assert.deepEqual(stops.removals,[])
+ const restored=fixtureOn(new DatabaseSync(file,{enableForeignKeyConstraints:true}))
+ t.after(()=>restored.sqlite.close())
+ const put=list=>transfer(restored.store,'archive.restore',{stops:list},crypto.randomUUID())
+ const find=async id=>(await restored.studio('placement.find',{placementId:id}))[0]
+ const {removalRequests,...legacy}=stops
+ assert.equal((await put(legacy)).inForce,true)
+ assert.equal((await find(first.id)).status,'delivered')
+ await assert.rejects(put({...stops,removalRequests:[{id:removalRequests[0].id}]}),{status:422})
+ assert.equal((await newHere(restored.store,stops)).removalRequests,3)
+ const putBack=await put(stops)
+ assert.deepEqual([putBack.added.removalRequests,putBack.notHere.removalRequests],[3,1])
+ assert.equal((await newHere(restored.store,stops)).removalRequests,0)
+ assert.equal((await find(first.id)).request.restoredFrom,stops.madeAt)
+ assert.equal((await find(first.id)).request.text,undefined)
+ assert.equal((await find(other.id)).status,'delivered')
+ assert.equal((await find(outside.id)).status,'removal requested')
+ assert.equal(await find(later.id),undefined)
+ assert.equal((await publicRead(restored,page.id)).status,200)
+ const indexed=await restored.store.all('removal-request','proof:'+person.requestId)
+ assert.deepEqual(indexed.map(r=>r.id).sort(),events.filter(r=>r.placementId!==later.id).map(r=>r.id).sort())
+ // Reapplying the list cannot replace original wording, overwrite later evidence or reopen a removed copy.
+ assert.equal((await transfer(f.store,'archive.restore',{stops},crypto.randomUUID())).added.removalRequests,0)
+ assert.deepEqual(await f.store.all('removal-request'),events)
+ await restored.studio('placement.reconcile',{placementId:first.id,custodianReceipt:'Desk confirmed just this one'})
+ assert.equal((await put(stops)).added.removalRequests,0)
+ assert.deepEqual([(await find(first.id)).status,(await find(first.id)).evidence],['removed','Desk confirmed just this one'])
+ // A later list can carry both a request and the actual confirmation, alongside a separate page closure.
+ await ask(other)
+ await f.studio('placement.reconcile',{placementId:other.id,custodianReceipt:'Receipt for the second copy'})
+ await f.studio('placement.remove',{placementId:page.id})
+ const {stops:confirmed}=await transfer(f.store,'archive.export',{stops:true})
+ assert.ok(!JSON.stringify(confirmed).includes('Receipt for the second copy'))
+ const {added}=await put(confirmed)
+ assert.deepEqual([added.removalRequests,added.removals],[1,2])
+ assert.equal((await find(other.id)).status,'removed')
+ assert.equal((await find(other.id)).removal,'custodian_confirmed')
+ assert.equal((await find(first.id)).evidence,'Desk confirmed just this one')
+ await assert.rejects(publicRead(restored,page.id))
+ const pending=await restored.studio('proof.erase',{requestId:person.requestId})
+ assert.deepEqual(pending.pendingRemoval.map(p=>p.id),[outside.id])
+ assert.equal((await put(stops)).added.removalRequests,0)
+ assert.deepEqual(await restored.store.all('removal-request'),[])
+ assert.deepEqual(await restored.store.all('removal'),[])
+ assert.equal(await find(other.id),undefined)
+ assert.equal((await find(outside.id)).status,'removal required')
+ await assert.rejects(publicRead(restored,page.id))
 })
 
 test('an older backup put back stays closed to everyone erased, stopped or already written to since',async t=>{

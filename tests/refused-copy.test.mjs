@@ -67,6 +67,56 @@ test('an open file handoff stops on a lost check, a removal request and a withdr
   assert.equal((await f.native('studio', {})).placements.length, 3)
 })
 
+test('a file list never guesses a missing name or borrows one from another copy', async t => {
+  const f = await fixture(t)
+  await f.upgradeSchema()
+  const { original: cut } = await swatch(f.native, { handoffs: ['Partner newsletter/Kim Partner'] })
+  const save = key => f.request('/api/studio/download', { body: { cutId: cut.id, ...newsletter, key }, headers: { Cookie: f.cookie } })
+  async function download(key) {
+    const response = await save(key)
+    assert.equal(response.status, 200)
+    await response.arrayBuffer()
+    return response.headers.get('X-Muslin-Placement-Id')
+  }
+  const old = await download('first'), changed = await download('second'), keep = await download('third')
+  const tab = await screen(t, f)
+  await tab.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+  await tab.goto(origin + '/app?view=all')
+  const row = id => tab.locator('#placement-' + id), check = id => row(id).getByRole('checkbox')
+  for (const id of [old, changed, keep]) await check(id).check()
+  await tab.evaluate(() => navigator.clipboard.writeText('Unrelated text'))
+
+  // Older records have no stored filename, even when the ID, bytes, use and custodian all match.
+  const db = f.storage()
+  await db.batch([
+    db.prepare("UPDATE studio_records SET body=json_remove(body,'$.filename') WHERE id=?").bind(old),
+    db.prepare("UPDATE studio_records SET body=json_set(body,'$.filename',?) WHERE id=?").bind(cut.id + '-' + keep + '.png', changed),
+  ])
+  await f.start()
+  for (const key of ['first', 'second']) assert.equal((await save(key)).status, 409)
+  const retry = await save('third')
+  assert.equal(retry.status, 200)
+  assert.equal(retry.headers.get('X-Muslin-Placement-Id'), keep)
+  assert.equal(retry.headers.get('Content-Disposition'), 'attachment; filename="' + cut.id + '-' + keep + '.png"')
+  await retry.arrayBuffer()
+  await tab.getByRole('button', { name: 'Copy handoff' }).click()
+  const warning = tab.getByRole('alert').filter({ hasText: old })
+  assert.ok((await warning.innerText()).includes(changed))
+  assert.equal(await tab.evaluate(() => navigator.clipboard.readText()), 'Unrelated text')
+  assert.equal(await tab.locator('textarea.handoff-files').inputValue(), '')
+  assert.ok(await check(keep).isChecked())
+  await tab.reload()
+  await check(keep).waitFor()
+  for (const id of [old, changed]) {
+    assert.equal(await check(id).count(), 0)
+    await row(id).getByRole('button', { name: /Trace placement/ }).click()
+    const drawer = tab.getByRole('dialog'), trace = await drawer.innerText()
+    assert.ok(trace.includes(id) && trace.includes(cut.digest) && !trace.includes('.png'))
+    await drawer.getByRole('button', { name: 'Close' }).click()
+  }
+  assert.equal((await f.native('studio', {})).placements.length, 3)
+})
+
 test('a refused download says which pair to add, to which permission', async t => {
   const f = await fixture(t), download = ask(f)
   await f.upgradeSchema()

@@ -82,9 +82,15 @@ export async function fixture(t, extraScopes = [], initialBuild, controller) {
   const migrations = (await readdir('migrations/core')).filter(file => file.endsWith('.sql')).sort()
   const upgrade = '0032_managed_origin.sql'
   for (const file of migrations.filter(file => file < upgrade)) await migrate(file)
-  await db.prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at)
-    VALUES('owner-native','owner@example.test','Synthetic owner','owner','active',1)`).run()
-  await db.prepare("INSERT INTO oa_bootstrap VALUES(1,'owner-native',1)").run()
+  if (controller?.restore) {
+    // A full local archive brings its own owner into an empty, migrated database.
+    await upgradeSchema()
+    await controller.restore(db)
+  } else {
+    await db.prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at)
+      VALUES('owner-native','owner@example.test','Synthetic owner','owner','active',1)`).run()
+    await db.prepare("INSERT INTO oa_bootstrap VALUES(1,'owner-native',1)").run()
+  }
   /** A session as a mailed link makes it, which shows its person. `held` makes the one a setup link or `rer signin` leaves. */
   async function sessionFor(operatorId, held = false) {
     const session = held ? randomBytes(32).toString('base64url')

@@ -18,6 +18,8 @@ Find the destination. The line below it names the recipient or custodian and the
 
 In **Where it went**, tick **Include in handoff** on the agreed downloads. Match the shape and cut ID to each approved preview. Two downloads of the same cut can have identical bytes and different placement IDs. Check the destination and custodian for each. **File handoff** shows your choices in order, even when a filter hides a row. Use **Leave out** to untick it.
 
+**Trace placement** shows the filename Muslin issued. A browser or recipient can rename the file. If the name is missing or inconsistent, the trace stays available but you cannot tick that download. Older records can lack a filename even when you have the file. Check the original handoff, placement ID and digest with the custodian. Never add an ID to an old name or issue a fresh copy to fill the gap.
+
 Choose **Copy handoff**. Studio checks the selection again. If one copy changed or lost permission, nothing is copied. Read **Left out** for the placement and reason. Review what remains and copy again only if that smaller set is intended. A removal request still awaits confirmation. If Studio cannot check, reconnect and retry. Your clipboard may still hold an old list.
 
 If the browser refuses clipboard access, copy the selected text by hand immediately. If you switch windows, choose **Copy handoff** again. The list includes names, filenames and recorded SHA-256 values. Share it only with the intended people. Before use, check current status and [permission](/docs/rights) again and match each actual file’s SHA-256 to **File** in **Trace placement**. The list can go stale. It approves nothing and sends no files.

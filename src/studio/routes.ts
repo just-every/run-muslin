@@ -111,7 +111,7 @@ const emptyPicture='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4AWMA
 const privateFile=(data:ArrayBuffer,type:string,download?:string)=>new Response(data,{headers:{
  'Content-Type':type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
  'Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; media-src data:; style-src 'unsafe-inline'; sandbox",
- ...(download?{'Content-Disposition':'attachment; filename="'+download+(type==='video/mp4'?'.mp4':type.startsWith('text/html')?'.html':'.png')+'"'}:{})
+ ...(download?{'Content-Disposition':'attachment; filename="'+download+'"'}:{})
 }})
 export async function studioResponse(request:Request,bindings:Bindings,later?:(work:Promise<unknown>)=>void):Promise<Response|null>{
  const env=runtimeBindings(bindings)
@@ -175,7 +175,7 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
     const data=await store.bytes(cut.id,cut.digest)
     const placement=await placeForUse(store,input,'download')
     await current(store,cut.id)
-    const response=privateFile(data,cut.mime??'image/png',cut.id+'-'+placement.id)
+    const response=privateFile(data,cut.mime??'image/png',placement.filename)
     response.headers.set('X-Muslin-Placement-Id',placement.id)
     return response
    }catch(error){throw error instanceof Refusal?await refusedCopy(store,input,error):error}

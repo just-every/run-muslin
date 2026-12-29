@@ -4,7 +4,7 @@ import {ask,call,button,el,notice} from './forms.js'
 import {canRemove,removalSteps} from './removal.js'
 import {plain} from './reasons.js'
 import {placeVersion,versionSummary} from './product-version.js'
-import {fileHandoff,format,downloadName} from './file-handoff.js'
+import {fileHandoff,format,issuedFilename} from './file-handoff.js'
 import {pictureSummary} from './picture-framing.js'
 
 const duplicate=(cut,cuts)=>cuts.some(c=>c.id!==cut.id&&c.hook===cut.hook)
@@ -16,7 +16,7 @@ export function cutLabel(tag,cut,cuts){
  if(duplicate(cut,cuts))label.append(el('small','Cut '+cut.id,'cut-id'))
  return label
 }
-export {format,downloadName}
+export {format,issuedFilename}
 export const downloadDetails=cut=>format(cut)+(cut.width&&cut.height?' · '+pictureSummary(cut):'')
 
 export function link(text,href){
@@ -67,12 +67,13 @@ function trace(p,cut,copy,step){
  details.dataset.evidence='placement:'+p.id
  details.append(el('h3',step?step.page.destination+' · Step '+step.number+' picture':p.destination),el('p',p.status))
  for(const [label,value] of [
+  ['Issued filename',p.kind==='download'&&(issuedFilename(cut,p)??'Unknown. Check the original handoff with the custodian.')],
   ['Placement',p.id],['Cut',p.cutId],['Destination',p.destination],['Custodian',p.controller],['Channel',where(p.channel)],['Publisher',p.use.publisher],['Territory',p.use.territory],['Kind',p.kind],['Source',p.use.assetIds.join(', ')],['File',p.digest],['Purpose',p.use.purpose],['Audience',p.use.audience],['Grant',p.grantIds.join(', ')],['Recorded',when(p.createdAt)],['Product version',p.shows?.state==='no product'?'':p.shows?.versions.join(', ')||'Not noted'],
   ...(step?[['Walkthrough',step.page.url],['Sequence',step.page.sequenceId],['Picture link',p.url]]:[]),
   ...(copy?.fields??[]),['Repost of',p.repostOf],['Delivery',p.deliveryId],['Controller placement',p.receipt?.placement?.id],['Version',p.receipt?.placement?.version],
   ['Why it is closed',p.reasons.join(' · ')],['Delivery issue',p.issue],['Predecessor delivery',p.predecessor?.deliveryId],['Superseded by',p.supersededBy],
   ...(p.replacements??[]).map(r=>['Replacement delivery',r.deliveryId+' · '+(r.removal??r.issue??r.status)]),
-  ['Link closed',p.removedAt&&when(p.removedAt)],['Evidence',p.evidence],['Receipt',p.receipt?.receiptId]
+  ['Removal requested',p.request?.at&&when(p.request.at)],['Link closed',p.removedAt&&when(p.removedAt)],['Evidence',p.evidence],['Receipt',p.receipt?.receiptId]
  ]){
   if(!value)continue
   const line=el('p','','sub')
@@ -150,6 +151,7 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh,pictures)
   }
   row.append(info,status(p.status),placeVersion(p,refresh))
   if(logged)row.append(el('p',logged.label,'sub'))
+  if(file&&!issuedFilename(version,p))row.append(el('p','Filename unverified. Check the original handoff and file digest with the custodian. This copy cannot go in a file list.','sub'))
   if(file)include(row,p,version,(latest,issue)=>{
    if(latest?.kind==='download'&&latest.cutId===p.cutId&&['removal requested','removal required','removed'].includes(latest.status)
     &&Array.isArray(latest.use?.assetIds)&&Array.isArray(latest.grantIds)&&Array.isArray(latest.reasons)){
@@ -160,7 +162,7 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh,pictures)
   })
   for(const reason of plain(p.reasons))row.append(el('p',reason,'sub'))
   if(p.removal)row.append(el('p','Removal · '+p.removal,'sub'))
-  if(p.request&&p.status!=='removed')row.append(el('p','Asked '+p.controller+' · '+p.request.text,'sub'))
+  if(p.request&&p.status!=='removed')row.append(el('p','Asked '+p.controller+' · '+(p.request.text??'Restored from a stop list. The original wording is unavailable.'),'sub'))
   const choice=control=>{
    if(logged)control.setAttribute('aria-label',[control.textContent,p.destination,logged.tags,'Placement '+p.id].filter(Boolean).join(' · '))
    return control

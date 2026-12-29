@@ -1,6 +1,6 @@
 import {el,ask,call,button,modal} from './forms.js'
 import {box,menu,count,status,go} from './controls.js'
-import {cutTitle,downloadDetails,downloadName,format,link} from './placements.js'
+import {cutTitle,downloadDetails,issuedFilename,format,link} from './placements.js'
 import {plain} from './reasons.js'
 import {collect} from './story-request.js'
 
@@ -23,8 +23,10 @@ export function deliveryMenu({asset,cuts,refresh},cut){
    if(!r.ok)throw Error((await r.json()).error)
    const id=r.headers.get('X-Muslin-Placement-Id')
    if(!id)throw Error('Missing download ID. Check Where it went before trying again.')
+   const filename=r.headers.get('Content-Disposition')?.match(/^attachment; filename="([^"]+)"$/)?.[1]
+   if(!issuedFilename(cut,{id,filename}))throw Error('Could not verify the issued filename. Check Where it went before trying again.')
    const a=link('Save',URL.createObjectURL(await r.blob()))
-   a.download=downloadName(cut,id)
+   a.download=filename
    a.click()
    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
   }else await call(action,input)

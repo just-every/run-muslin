@@ -10,7 +10,8 @@ import { exportArchive, importArchive } from '@runeditrun/rer/modules/portabilit
 import { wholeRestores } from '../scripts/installer/backups.mjs'
 import { commandAdapter } from '../scripts/installer/local.mjs'
 import policy from '../src/studio/portability.json' with { type: 'json' }
-import { fixture, origin, swatch } from './studio-worker.mjs'
+import { screen } from './studio-screen.mjs'
+import { fixture, origin, sha, swatch } from './studio-worker.mjs'
 
 async function backups(t) {
   const root = await mkdtemp(join(tmpdir(), 'muslin-restore-'))
@@ -33,6 +34,93 @@ async function backups(t) {
   return { root, save, refused }
 }
 const erasure = /\(erasure_epoch\): somebody was erased between/, stop = /\(later_stops\): customers took something back or something was stopped between/
+
+test('a current backup and an older one with later stops both keep a requested download out of handoffs', async t => {
+  const f = await fixture(t), { save, refused } = await backups(t)
+  await f.upgradeSchema()
+  const desk = { destination: 'Autumn mailer', controller: 'Harbor Desk' }
+  const { assetId, original: cut } = await swatch(f.native, { handoffs: [desk.destination + '/' + desk.controller] })
+  const tab = await screen(t, f), dialog = tab.locator('dialog')
+  async function download() {
+    await tab.goto(origin + '/app?view=edit&source=' + assetId + '&cut=' + cut.id)
+    await tab.getByRole('button', { name: 'Destination options' }).click()
+    await tab.getByRole('button', { name: 'Download' }).click()
+    await dialog.getByLabel('Destination').fill(desk.destination)
+    await dialog.getByLabel('Recipient or custodian').fill(desk.controller)
+    const [file, reply] = await Promise.all([tab.waitForEvent('download'), tab.waitForResponse(r => r.url().endsWith('/api/studio/download')),
+      dialog.getByRole('button', { name: 'Download' }).click()])
+    await dialog.waitFor({ state: 'hidden' })
+    const id = await reply.headerValue('X-Muslin-Placement-Id'), filename = file.suggestedFilename()
+    const digest = sha(await readFile(await file.path()))
+    assert.equal(await reply.headerValue('Content-Disposition'), 'attachment; filename="' + filename + '"')
+    assert.equal(digest, cut.digest)
+    return { id, filename, digest, body: reply.request().postDataJSON() }
+  }
+  const first = await download(), twin = await download()
+  assert.notEqual(first.id, twin.id)
+  assert.notEqual(first.filename, twin.filename)
+  const earlier = await save(f, 'before.rer')
+  const request = 'Private message to the desk about the first copy only'
+  const asked = await f.native('placement.remove', { placementId: first.id, request })
+  const archivist = studio => studio.authorize('archive-agent', 'studio:archive', 'muslin-archive')
+  const { stops } = await f.tool('archive.export', { stops: true }, await archivist(f), undefined, 'after-request')
+  assert.deepEqual(stops.removalRequests.map(({ placementId, at }) => [placementId, at]), [[first.id, asked.request.at]])
+  assert.ok(!JSON.stringify(stops).includes(request))
+  const current = await save(f, 'after.rer')
+  const open = path => fixture(t, [], undefined, { restore: async db => importArchive(await createPortability({ db, policy }), path, []) })
+
+  // A current installation backup carries the original private record, without applying any list.
+  const latest = await open(current)
+  await latest.start()
+  const [kept] = await latest.native('placement.find', { placementId: first.id })
+  assert.deepEqual([kept.status, kept.request.text, kept.request.at], ['removal requested', request, asked.request.at])
+  const restored = await open(earlier)
+  assert.equal((await restored.native('placement.find', { placementId: first.id }))[0].status, 'delivered')
+  const put = await restored.tool('archive.restore', { stops }, await archivist(restored), undefined, 'put-back')
+  assert.equal(put.inForce, true)
+  await restored.start()
+  const [back] = await restored.native('placement.find', { placementId: first.id })
+  assert.deepEqual([back.status, back.removal, back.request?.at], ['removal requested', 'requested', asked.request.at])
+  assert.equal(back.request.text, undefined)
+  assert.equal(back.request.restoredFrom, stops.madeAt)
+  assert.equal(put.added.removalRequests, 1)
+  assert.equal(put.added.removals, 0)
+  assert.equal(put.notHere.removalRequests, 0)
+  assert.equal((await restored.request('/api/studio/download', { headers: { Cookie: restored.cookie }, body: first.body })).status, 409)
+  assert.equal((await restored.native('archive.restore', { stops })).added.removalRequests, 0)
+  assert.deepEqual((await restored.native('archive.export', { stops: true })).stops.removalRequests, stops.removalRequests)
+  await refused(earlier, current, stop)
+
+  for (const studio of [latest, restored]) {
+    const { placements } = await studio.native('studio', {})
+    assert.equal(placements.length, 2)
+    const { snapshot } = await studio.native('archive.export', {})
+    const historical = snapshot.placements.find(p => p.id === first.id)
+    assert.equal(historical.observedState, 'unconfirmed')
+    assert.deepEqual([historical.edit.id, historical.details.filename, historical.details.digest, historical.details.request.at],
+      [cut.id, first.filename, first.digest, asked.request.at])
+    const page = await screen(t, studio)
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+    await page.goto(origin + '/app?view=all')
+    const row = id => page.locator('#placement-' + id)
+    for (const { id, filename, digest } of [first, twin]) {
+      const p = placements.find(p => p.id === id)
+      assert.deepEqual([p.cutId, p.filename, p.digest], [cut.id, filename, digest])
+      await row(id).getByRole('button', { name: /Trace placement/ }).click()
+      const drawer = page.getByRole('dialog')
+      const trace = await drawer.innerText()
+      for (const fact of [id, cut.id, filename, digest]) assert.ok(trace.includes(fact))
+      await drawer.getByRole('button', { name: 'Close' }).click()
+    }
+    assert.equal(await row(first.id).getByRole('checkbox').count(), 0)
+    await row(twin.id).getByRole('checkbox').check()
+    await page.getByRole('button', { name: 'Copy handoff' }).click()
+    await page.getByRole('button', { name: 'Copy handoff', disabled: false }).waitFor()
+    const list = await page.evaluate(() => navigator.clipboard.readText())
+    for (const fact of [twin.id, cut.id, twin.filename, twin.digest, desk.controller, desk.destination]) assert.ok(list.includes(fact), fact)
+    assert.ok(!list.includes(first.id) && !list.includes(request))
+  }
+})
 
 /** A new installation: every table, and nothing in it. */
 async function empty(t) {

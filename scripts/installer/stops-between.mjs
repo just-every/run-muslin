@@ -65,7 +65,7 @@ async function additions(path, { held, stopped, people }) {
   if (table === 'studio_import') addresses.set(name, [...noByAddress([JSON.parse(row.body)]).keys()]);
   if (table === 'studio_library_assets' && row.source.startsWith('import:')) belongs.set(name, named('studio_import', row.source.slice(7)));
   if (table === 'proof_withdrawals') stop('proof_answers', row.answer_id, true);
-  if (table === 'studio_records' && row.kind === 'removal') stop(table, JSON.parse(row.body).placementId);
+  if (table === 'studio_records' && (row.kind === 'removal' || row.kind === 'removal-request')) stop(table, JSON.parse(row.body).placementId);
   if (table === 'studio_records' && row.kind === 'cancellation') stop('proof_requests', JSON.parse(row.body).requestId);
   if (table === 'studio_records' && row.kind === 'withdrawal') {
    const { grantId, assetId } = JSON.parse(row.body);

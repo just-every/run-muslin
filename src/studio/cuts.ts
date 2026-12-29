@@ -26,6 +26,8 @@ export interface Cut {
 }
 export interface Placement extends Campaign {
  url?:string|null
+ /** The attachment name issued with a download. Earlier placements did not record it. */
+ filename?:string
  /** The removed external copy this occurrence follows. */
  repostOf?:string
  /** Where the placement's own counted link leads. */
@@ -123,6 +125,12 @@ export async function preparePlacement(cut:Row<Cut>,attribution:Campaign & {url?
   :[cut.id,kind,destination,controller,...(Object.keys(attribution).length?[attribution]:[])]
  const key=await hash(new TextEncoder().encode(JSON.stringify(identity)))
  const id=key.slice(0,40)
+ if(kind==='download'){
+  const type=cut.mime??'image/png'
+  const extension=type==='video/mp4'?'mp4':type.startsWith('text/html')?'html':type==='image/png'?'png':null
+  if(!extension)throw new Refusal('Unsupported download type')
+  record.filename=cut.id+'-'+id+'.'+extension
+ }
  return {id,record}
 }
 export async function place(store:Store,input:Input,kind:Placement['kind']){
@@ -167,6 +175,8 @@ export async function place(store:Store,input:Input,kind:Placement['kind']){
     const state=stop.kind==='removal'?'confirmed':'requested and still unconfirmed'
     throw new Refusal('Removal of placement '+p.id+' was '+state+'. Check Where it went before issuing another file.',409)
    }
+   if(p.filename!==record.filename||p.digest!==cut.digest)
+    throw new Refusal('Could not verify the original filename and digest. Check Where it went and the file with its custodian.',409)
   }
   if(kind!=='managed')return p
   const state=await linkState(store,id)
@@ -224,7 +234,7 @@ export async function recordResult(store:Store,placementId:string,reading:Omit<P
 }
 export async function trace(store:Store,assetId?:string,known?:Grant[]){
  const [grants,cuts,uses,removed,requests,changes,readings]=await Promise.all([known??permissions(store),store.all<Cut>('cut',assetId),store.all<Placement>('placement',assetId),
-  store.all<{placementId:string;evidence:string}>('removal'),store.all<{placementId:string;request:string}>('removal-request'),store.all<LinkChange>('managed-revision',assetId),
+  store.all<{placementId:string;evidence:string}>('removal'),store.all<{placementId:string;request?:string;restoredFrom?:string}>('removal-request'),store.all<LinkChange>('managed-revision',assetId),
   store.all<PlacementResult>('placement-result',assetId)])
  const deliveryRows=await store.db.prepare('SELECT id,body FROM studio_delivery ORDER BY json_extract(body,\'$.preparedAt\') DESC,rowid DESC').all<{id:string;body:string}>()
  const deliveries=new Map(deliveryRows.results.map(r=>[r.id,JSON.parse(r.body) as DeliveryRecord]))
@@ -262,7 +272,7 @@ export async function trace(store:Store,assetId?:string,known?:Grant[]){
   const url=p.kind==='managed'?'/share/'+p.id:handoff?.status==='placed'?handoff.receipt?.placement?.url:p.url
   return {...p,status,removal,receipt:handoff?.receipt,evidence:evidence?.evidence??delivery?.removal?.receipt?.receiptId,
    ...(delivery&&{...links(delivery),issue:delivery.issue,removalReceipt:delivery.removal?.receipt}),
-   ...(request&&{request:{text:request.request,at:request.createdAt}}),
+   ...(request&&{request:{text:request.request,at:request.createdAt,restoredFrom:request.restoredFrom}}),
    ...(results.has(p.id)&&{results:results.get(p.id)!.map(({source,observedAt,counts,createdAt})=>({source,observedAt,counts,recordedAt:createdAt}))}),reasons:check?.reasons??[],url:url??null,...visitLink(p),
    ...(delivery?.manifest.campaignId&&{campaignId:delivery.manifest.campaignId}),
    ...(delivery?.manifest.utm&&{utm:delivery.manifest.utm}),

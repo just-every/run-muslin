@@ -40,6 +40,8 @@ const lists={
 // Older lists do not know all of these, and are accepted without them.
 const newer={
  letters,
+ // A request stops use of this copy while its custodian has yet to confirm removal. Keep the event, never the message.
+ removalRequests:`SELECT id,created_at AS at,json_extract(body,'$.placementId') AS placementId FROM studio_records WHERE kind='removal-request'`,
  takenBack:`SELECT id,revoked_at AS at FROM agent_door_standing_approvals WHERE revoked_at IS NOT NULL`,
  ownerMail:`SELECT withdrawal_id AS id,CASE state WHEN 'sent' THEN 'sent' ELSE 'uncertain' END AS state,at FROM studio_withdrawal_notices WHERE state<>'due'`,
  agentMail:`SELECT coalesce(answer_id,withdrawal_id) AS id,CASE state WHEN 'sent' THEN 'sent' ELSE 'uncertain' END AS state,since,at FROM studio_agent_notices WHERE state<>'due'`,
@@ -109,6 +111,7 @@ function checked(value:unknown):Stops{
  const whole=(rows?:Row[])=>Array.isArray(rows)&&rows.every(row=>row&&typeof row==='object'&&typeof row.id==='string')
  if(!list||typeof list!=='object'||list.schema!==schema||Number.isNaN(Date.parse(list.madeAt))
   ||!(Object.keys(lists) as Name[]).every(name=>whole(list[name]))||!later.every(name=>list[name]===undefined||whole(list[name]))||![...list.letters??[],...list.dates??[]].every(({scope})=>readable(scope))
+  ||!(list.removalRequests??[]).every(({id,placementId,at})=>id&&typeof placementId==='string'&&placementId&&typeof at==='string'&&!Number.isNaN(Date.parse(at)))
   ||!(list.dates??[]).every(({startsAt,endsAt})=>typeof endsAt==='string'&&!Number.isNaN(Date.parse(endsAt))&&(startsAt===null||typeof startsAt==='string'&&!Number.isNaN(Date.parse(startsAt)))))
   throw new Refusal('Check stops: send the whole list that archive.export with stops:true returned. Nothing was changed')
  return list
@@ -116,6 +119,9 @@ function checked(value:unknown):Stops{
 
 const each=(sql:string)=>`WITH s AS MATERIALIZED (SELECT value AS v FROM json_each(?)) ${sql}`
 const v=(name:string)=>`json_extract(s.v,'$.${name}')`
+// A custodian request cannot stand in for a managed closure or a controller receipt. An erasure keeps its own follow-up.
+const requestedCopy=`p.id=${v('placementId')} AND p.kind='placement' AND json_extract(p.body,'$.kind') IN ('download','external')
+ AND json_extract(p.body,'$.deliveryId') IS NULL AND NOT EXISTS(SELECT 1 FROM studio_custody_erasure_records WHERE record_id=p.id)`
 // A link issued since is not here. The newest one of the same request stands in for it.
 const link=`coalesce((SELECT id FROM proof_links WHERE id=${v('linkId')}),
   (SELECT id FROM proof_links WHERE request_id=${v('requestId')} ORDER BY issued_at DESC,rowid DESC LIMIT 1))`
@@ -144,6 +150,11 @@ export async function applyStops(store:Store,input:Input,secret?:string){
  if(!await isOwner(store))throw new Refusal('Only the installation owner can put stops into force',403)
  const kept='Kept from the stop list of '+list.madeAt
  const reasons=JSON.stringify({reason:kept}),evidence=JSON.stringify({evidence:kept})
+ // Both kinds of event belong to the placement's sources. A later erasure must find them too.
+ const indexRemoval=(kind:'removal'|'removal-request')=>db.prepare(each(`INSERT OR IGNORE INTO studio_ingredients
+   SELECT r.id,i.asset_id FROM s JOIN studio_records r ON r.id=${v('id')} AND r.kind=?
+   JOIN studio_ingredients i ON i.record_id=json_extract(r.body,'$.placementId')`))
+  .bind(rows(kind==='removal'?'removals':'removalRequests'),kind)
  const declined=(await db.prepare(each(`SELECT q.*,l.review_id AS reviewId FROM (
    SELECT ${v('id')} AS id,r.id AS requestId,${v('at')} AS at,${link} AS linkId,r.specification FROM s JOIN proof_requests r ON r.id=${v('requestId')}) q
   JOIN proof_links l ON l.id=q.linkId
@@ -164,6 +175,10 @@ export async function applyStops(store:Store,input:Input,secret?:string){
    WHERE EXISTS(SELECT 1 FROM studio_records WHERE id=${v('id')} AND kind='withdrawal')`)).bind(rows('withdrawals')),
   db.prepare(each(`INSERT OR IGNORE INTO studio_records SELECT ${v('id')},'removal',?,${v('at')},
    json_patch(json_object('placementId',p.id,'controller',json_extract(p.body,'$.controller')),?) FROM s JOIN studio_records p ON p.id=${v('placementId')} AND p.kind='placement'`)).bind(rows('removals'),store.actor,evidence),
+  indexRemoval('removal'),
+  db.prepare(each(`INSERT OR IGNORE INTO studio_records SELECT ${v('id')},'removal-request',?,${v('at')},
+   json_object('placementId',p.id,'restoredFrom',?) FROM s JOIN studio_records p ON ${requestedCopy}`)).bind(rows('removalRequests'),store.actor,list.madeAt),
+  indexRemoval('removal-request'),
   db.prepare(each(`INSERT OR IGNORE INTO proof_withdrawals SELECT ${v('id')},a.id,coalesce((SELECT id FROM proof_links WHERE id=${v('linkId')}),a.link_id),${v('key')},${v('choice')},
    json_object('type',${v('type')},'note',''),json_extract(a.evidence,'$.participant'),${v('at')} FROM s JOIN proof_answers a ON a.id=${v('answerId')}`)).bind(rows('answersWithdrawn')),
   db.prepare(each(`UPDATE proof_links SET revoked_at=(SELECT ${v('at')} FROM s WHERE ${v('id')}=proof_links.id)
@@ -176,8 +191,6 @@ export async function applyStops(store:Store,input:Input,secret?:string){
    FROM s JOIN proof_requests r ON r.id=${v('requestId')} WHERE ${link} IS NOT NULL`)).bind(rows('sent')),
   db.prepare(each(`INSERT OR IGNORE INTO proof_transport_receipts SELECT ${v('id')},t.id,'stops',${v('state')},${v('sender')},${v('id')},?,t.actor,${v('at')}
    FROM s JOIN proof_transport t ON t.id=${v('id')} AND t.state='pending' WHERE ${v('state')} IN ('sent','not_sent','uncertain')`)).bind(rows('sent'),kept),
-  db.prepare(`INSERT OR IGNORE INTO studio_ingredients SELECT r.id,i.asset_id FROM studio_records r
-   JOIN studio_ingredients i ON i.record_id=json_extract(r.body,'$.placementId') WHERE r.kind='removal' AND r.id IN (SELECT json_extract(value,'$.id') FROM json_each(?))`).bind(rows('removals')),
   // Agents ask again before they write to a customer, as they had to when the list was made.
   db.prepare(each(`UPDATE agent_door_standing_approvals SET revoked_at=(SELECT ${v('at')} FROM s WHERE ${v('id')}=agent_door_standing_approvals.id),revoked_by=?
    WHERE revoked_at IS NULL AND id IN (SELECT ${v('id')} FROM s)`)).bind(rows('takenBack'),store.actor),
@@ -200,7 +213,7 @@ export async function applyStops(store:Store,input:Input,secret?:string){
   db.prepare(each(`INSERT INTO studio_answer_notices(answer_id,state,attempts,at,reason) SELECT a.id,${v('state')},1,${v('at')},NULL
    FROM s JOIN proof_answers a ON a.id=${v('id')} WHERE true ON CONFLICT(answer_id) DO UPDATE SET state=excluded.state,at=excluded.at WHERE state='due'`)).bind(rows('answerMail')),
  ])
- const [withdrawn,,removed,stopped,closed,sooner,sent,,,takenBack]=done,cancelled=done.at(-3)!
+ const [withdrawn,,removed,,requested,,stopped,closed,sooner,sent,,takenBack]=done,cancelled=done.at(-3)!
  // What the lists above did not close is still open here, so it ends with a withdrawal of its own.
  const uses=await openUses(store,list)
  const [ended]=await db.batch([
@@ -217,10 +230,15 @@ export async function applyStops(store:Store,input:Input,secret?:string){
   :' notHere counts what this backup does not hold. That is right for things made after it. Keep this list too: a later backup may hold them.'
  return {
   inForce:left.requests+left.records===0,madeAt:list.madeAt,notHere,stillHere,
-  added:{withdrawals:withdrawn.meta.changes,removals:removed.meta.changes,participantStops:stopped.meta.changes,declined:answers.length,letters:refused.length,dates:shortened.length,closedLinks:closed.meta.changes+sooner.meta.changes,sentMail:sent.meta.changes,takenBack:takenBack.meta.changes,cancelled:cancelled.meta.changes,closedUses:ended.meta.changes},
+  added:{withdrawals:withdrawn.meta.changes,removals:removed.meta.changes,removalRequests:requested.meta.changes,
+   participantStops:stopped.meta.changes,declined:answers.length,letters:refused.length,dates:shortened.length,
+   closedLinks:closed.meta.changes+sooner.meta.changes,sentMail:sent.meta.changes,takenBack:takenBack.meta.changes,
+   cancelled:cancelled.meta.changes,closedUses:ended.meta.changes},
   erased:forgotten.erased,pendingRemoval:forgotten.pendingRemoval,left,queued,
   next:left.requests+left.records?'People erased since are still here. Send the same list again until inForce is true, and open nothing before.'
-   :'What was stopped and erased by madeAt and is in this backup holds here again.'+unknown
+   :'The stops and erasures this list names for records in this backup hold here again.'+unknown
+    +(!list.removalRequests?' This older list did not track removal requests. Check later records and ask custodians before handing off downloads.':'')
+    +(list.removalRequests?.length?' Check each removal request with placement.find. Only a separate confirmation establishes removal.':'')
     +(stillHere.length?' stillHere names requests to an address that was erased. Erase each with proof.erase and its requestId, unless the owner kept it on purpose.':'')
     +' Anything stopped later is not in this list: ask the owner. Work through pendingRemoval, then make a new backup and a new list.',
  }
@@ -231,6 +249,7 @@ const places={
  erasedRequests:`SELECT id FROM proof_requests UNION SELECT request_id FROM proof_erased_requests`,
  withdrawals:`SELECT id FROM studio_records WHERE kind='withdrawal'`,
  removals:`SELECT id FROM studio_records WHERE kind='removal'`,
+ removalRequests:`SELECT id FROM studio_records WHERE kind='removal-request'`,
  answersWithdrawn:`SELECT id FROM proof_withdrawals`,
  declined:`SELECT id FROM proof_answers`,
  closedLinks:`SELECT id FROM proof_links`,
@@ -252,7 +271,7 @@ export async function newHere(store:Store,value:Input){
  const fresh=(name:keyof typeof places)=>`${v('id')} NOT IN (${places[name]})`
  const count=(name:Name|Later,where:string)=>store.db.prepare(each(`SELECT count(*) AS n FROM s WHERE ${where}`)).bind(JSON.stringify(list[name]??[]))
  const closed=(await openUses(store,list)).length
- const [withdrawals,answersWithdrawn,declined,closedLinks,sooner,removals,sent,takenBack,cancelled,noMail,letters]=(await store.db.batch<{n:number}>([
+ const [withdrawals,answersWithdrawn,declined,closedLinks,sooner,removals,removalRequests,sent,takenBack,cancelled,noMail,letters]=(await store.db.batch<{n:number}>([
   count('withdrawals',`${fresh('withdrawals')} AND EXISTS(SELECT 1 FROM studio_library_assets WHERE id=${v('assetId')})`),
   count('answersWithdrawn',`${fresh('answersWithdrawn')} AND EXISTS(SELECT 1 FROM proof_answers WHERE id=${v('answerId')})`),
   count('declined',`${fresh('declined')} AND EXISTS(SELECT 1 FROM proof_links l WHERE l.id=${link} AND l.request_id=${v('requestId')}
@@ -260,6 +279,7 @@ export async function newHere(store:Store,value:Input){
   count('closedLinks',`EXISTS(SELECT 1 FROM proof_links WHERE id=${v('id')} AND revoked_at IS NULL)`),
   count('linkEnds',`EXISTS(SELECT 1 FROM proof_links WHERE id=${v('id')} AND revoked_at IS NULL AND expires_at>${v('at')})`),
   count('removals',`${fresh('removals')} AND EXISTS(SELECT 1 FROM studio_records WHERE id=${v('placementId')} AND kind='placement')`),
+  count('removalRequests',`${fresh('removalRequests')} AND EXISTS(SELECT 1 FROM studio_records p WHERE ${requestedCopy})`),
   count('sent',`${fresh('sent')} AND EXISTS(SELECT 1 FROM proof_requests WHERE id=${v('requestId')})`),
   count('takenBack',`EXISTS(SELECT 1 FROM agent_door_standing_approvals WHERE id=${v('id')} AND revoked_at IS NULL)`),
   count('cancelled',`${fresh('cancelled')} AND EXISTS(SELECT 1 FROM proof_requests r WHERE r.id=${v('requestId')} AND ${unanswered('r.id')})`),
@@ -267,7 +287,7 @@ export async function newHere(store:Store,value:Input){
   store.db.prepare(missingLetters).bind(await dueLetters(store,list)),
  ])).map(({results})=>results[0].n)
  const dates=(await newDates(store.db,JSON.stringify(list.dates??[]))).length
- return {withdrawals,answersWithdrawn,declined,letters,dates,closed,closedLinks:closedLinks+sooner,removals,sent,takenBack,cancelled,noMail}
+ return {withdrawals,answersWithdrawn,declined,letters,dates,closed,closedLinks:closedLinks+sooner,removals,removalRequests,sent,takenBack,cancelled,noMail}
 }
 async function erasedButHere(store:Store,list:Stops){
  const marks=new Set(list.erased.map(row=>row.id)),again=new Set(list.erasedRequests.map(row=>row.id))
