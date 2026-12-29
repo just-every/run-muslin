@@ -160,7 +160,7 @@ const planFields: Fields = {
 /** What the participant, import, generation, archive, capture and controller tools take. */
 export const productionFields: Record<string, { description: string; fields: Fields }> = {
   'archive.export': {
-    description: 'Send {} to export your sponsor\'s current studio. The reply holds archiveId, sha256 and the size, not the archive itself. Send {"stops":true} alone for the stop list to keep beside every installation backup.',
+    description: 'Send {} to export your sponsor\'s current studio. In an otherwise empty studio this can return the sole restored history with its original labels. The reply holds archiveId, sha256 and the size. Send {"stops":true} alone for the stop list to keep beside every installation backup.',
     fields: { historyId: about('Optional text from archive.search or archive.restore. Exports that restored archive instead.'),
       stops: about('true, alone. Returns erasures, withdrawals, removal requests and confirmations, refusals and sent mail as IDs and one-way marks without names, addresses or words. Save the whole list privately for archive.restore after an older backup. Owner\'s agent only.', true) },
   },
@@ -173,7 +173,7 @@ export const productionFields: Record<string, { description: string; fields: Fie
     },
   },
   'archive.search': {
-    description: 'Send {} to list restored histories. Then send historyId to search one, 20 results at a time.',
+    description: 'Send {} to list restored histories. Then send historyId to search one, 20 results at a time. Older archives can label a download or logged address live. Check the placement ID and publication receipt separately.',
     fields: {
       historyId: about('Text from the list or from archive.restore.'), query: about('Optional text up to 180 characters, matched against the kind, reference and summary shown in results.'),
       offset: about('Optional whole number from 0. Results to skip.'),
@@ -253,10 +253,10 @@ export const productionFields: Record<string, { description: string; fields: Fie
     },
   },
   'placement.record': {
-    description: 'For a new record: cutId, destination, controller. For a copy already recorded: placementId with url, result or both. Sends nothing. The answer has the copy\'s status and reasons.',
+    description: 'For a new record: cutId, destination, controller. For a copy already recorded: placementId with url, result or both. Sends nothing. The answer has the copy\'s status and reasons. A logged address can read delivered without proof of publication.',
     fields: {
-      cutId: about('Text. The version that was placed. A copy found after permission ended is still recorded, with status removal required.'), destination: about('Text up to 512 characters. Where it is, in words the customer understands: their own page shows it to them.'),
-      controller: about('Text up to 512 characters. Who can take it down.'), url: about(`Optional. Where the copy is live. Leave it out while the post is only scheduled, then add it with placementId. ${publicUrl}`), ...campaign,
+      cutId: about('Text. The version on the outside copy. A copy found after permission ended is still recorded, with status removal required.'), destination: about('Text up to 512 characters. Where it is, in words the customer understands: their own page shows it to them.'),
+      controller: about('Text up to 512 characters. Who can take it down.'), url: about(`Optional recorded address. Omit if unknown. Add it once with placementId. Changing or omitting an existing url with cutId can create a separate record and cannot correct the first. ${publicUrl}`), ...campaign,
       href: about(`Optional, for a new record. Where people should land. The answer then has visitUrl: put this studio's address in front and use it as the link in the post. It counts each visit and sends the visitor on to href. ${publicUrl}`),
       placementId: about('Text. An outside copy from placement.record or placement.find, instead of cutId, destination and controller.'),
       repostOf: about('Optional text. If the same cut appeared again after confirmed removal, give the removed placement ID and repeat cutId, url, destination, controller, campaignId and utm as recorded. No placementId, delivery or counted link. Use a fresh idempotency_key for a new occurrence. Keep both IDs unchanged on retries. Omit repostOf to recover the original copy.'),

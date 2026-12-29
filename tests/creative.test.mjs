@@ -6,6 +6,7 @@ import { PNG } from 'pngjs';
 import {
   CardError, createCardScene, getCardLayout, lockBrief, renderCard, renderCardScene, reviseCardScene,
 } from '../src/studio/creative/index.ts';
+import { renderQuote } from '../src/studio/creative/quote.ts';
 
 const red = [185, 46, 62];
 const blue = [32, 85, 197];
@@ -139,6 +140,67 @@ test('locked brief, crop revision and three real channel PNGs from the same orig
   assert.equal(replacement.crop, undefined);
   assert.equal(edited.source.revision, 2);
   await assert.rejects(renderCardScene(replacement, original), { code: 'source_mismatch', field: 'source' });
+});
+
+function assertSquareHeadlineOverflow(error) {
+  assert.ok(error instanceof CardError);
+  assert.equal(error.name, 'CardError');
+  assert.equal(error.code, 'text_overflow');
+  assert.equal(error.field, 'hook');
+  assert.match(error.message, /\bsquare\b/i);
+  assert.match(error.message, /\bheadline\b/i);
+}
+
+test('keeps three headline lines on portrait and explains how to keep every word on square', async () => {
+  const hook = 'One\nsmall\nstep';
+  const portrait = decodeCard(await renderCard({ ...card, format: 'portrait', hook }));
+  assertCard(portrait, 'portrait');
+  const box = getCardLayout('portrait').hook;
+  const inkRows = Array.from({ length: box.height }, (_, y) =>
+    inBox(portrait, { ...box, y: box.y + y, height: 1 }, ink) > 0);
+  assert.equal(inkRows.filter((painted, y) => painted && !inkRows[y - 1]).length, 3);
+
+  const square = { ...card, hook };
+  await assert.rejects(renderCard(square), (error) => {
+    assertSquareHeadlineOverflow(error);
+    assert.match(error.message, /\b(?:line[ -]?breaks?|newlines?)\b/i);
+    assert.match(error.message, /\b(?:replace|swap|change|remove|use)\b/i);
+    assert.match(error.message, /\b(?:with|for|to|use|insert|add)\s+(?:a\s+)?spaces?\b/i);
+    assert.doesNotMatch(error.message, /shorten|characters/i);
+    return true;
+  });
+  assert.equal(square.hook, hook);
+  const reflowed = square.hook.replaceAll('\n', ' ');
+  assert.equal(reflowed, 'One small step');
+  assertCard(decodeCard(await renderCard({ ...card, hook: reflowed })), 'square');
+});
+
+test('still advises shortening a square headline that overflows even without line breaks', async () => {
+  const headline = 'Extraordinarily comprehensive colour documentation\nfor professional photographers and printers';
+  for (const hook of [headline, headline.replace('\n', ' ')]) {
+    await assert.rejects(renderCard({ ...card, hook }), (error) => {
+      assertSquareHeadlineOverflow(error);
+      assert.match(error.message, /\bshorten\b/i);
+      const limit = Number(error.message.match(/(\d+)\s+characters?\b/i)?.[1]);
+      assert.ok(limit > 0 && limit < hook.length, 'suggest a shorter headline length');
+      return true;
+    });
+  }
+});
+
+test('a quote that would fit with spaces still needs an exact excerpt', async () => {
+  const lines = Array.from({ length: 17 }, (_, index) => String(index + 1));
+  const quote = (words) => renderQuote('square', words, 'Example', '', card);
+  // The same words fit on fewer lines. The renderer must not suggest rewriting a quote.
+  assert.equal(decodeCard(await quote(lines.join(' '))).width, getCardLayout('square').width);
+  await assert.rejects(async () => quote(lines.join('\n')), (error) => {
+    assert.ok(error instanceof CardError);
+    assert.equal(error.code, 'text_overflow');
+    assert.equal(error.field, 'hook');
+    assert.match(error.message, /\b(?:exact|verbatim)\b/i);
+    assert.doesNotMatch(error.message, /\b(?:line[ -]?breaks?|newlines?|spaces?)\b/i);
+    return true;
+  });
 });
 
 test('honours JPEG orientation before cropping and preserves the original panels', async () => {

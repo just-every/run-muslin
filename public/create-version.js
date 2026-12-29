@@ -19,7 +19,7 @@ export function cutDialog(asset,grant,refresh,brief,cut,data){
  steps=ask(cut?'Edit as new version':'Create a channel asset',[
   ...from.length?[['shape-layout','Reuse a layout from another original','',[['New layout',''],...from],true]]:[],
   ['brand','Brand',brief?.brand||one('publishers')],['product','Product',brief?.product],['colour','Brand colour',brief?.colour||'#691948','color'],
-  ['hook','Headline',cut?.hook||brief?.hook],['cta','Call to action',cut?.cta||brief?.cta],['claimEvidence','Claim source',brief?.claimEvidence,'textarea'],
+  ['hook','Headline',cut?.hook||brief?.hook,'textarea'],['cta','Call to action',cut?.cta||brief?.cta],['claimEvidence','Claim source',brief?.claimEvidence,'textarea'],
   ['alt','Accessible description',cut?.alt],['shapes','Shapes','',picker.field],['framing','Framing','',framing.field],
   ['channel','Channel',cut?.use.channel||one('channels'),choices([...new Set([...grant.channels.filter(v=>v!=='*'),...channels])])],
   ['publisher','Publisher',one('publishers')],['purpose','Purpose',one('purposes')],['territory','Territory',one('territories')],['audience','Audience',one('audiences')]

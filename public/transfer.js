@@ -108,6 +108,8 @@ export async function findHistory(){
    const show=async offset=>{
     const data=await call('archive.search',{historyId,query,offset})
     results.replaceChildren(el('p',data.total+' historical matches · No live permissions'))
+    if(data.matches.some(match=>match.kind==='placements'))
+     results.append(el('p','Older archives can label a download or a logged address “live”. Check each placement ID in Where it went for current permission and removal work. Verify publication with the publisher.','sub'))
     for(const match of data.matches){
      const entry=el('div','','row')
      entry.append(el('strong',match.kind),el('small',match.reference))

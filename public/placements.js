@@ -33,6 +33,11 @@ export function copyLink(url,label='Copy link'){
  })
  return copy
 }
+function publicationNote(p){
+ if(p.status==='recorded')return 'No address recorded. Publication unconfirmed.'
+ if(p.status==='delivered')return p.kind==='download'?'File issued. Receipt and publication unconfirmed.':'Address logged. Publication unconfirmed.'
+ if(p.status==='acknowledged')return 'Controller acknowledged the handoff. Publication unconfirmed.'
+}
 export function copyDetails(p){
  const file=p.kind==='download'
  if(!file&&(p.kind!=='external'||p.deliveryId||p.href))return
@@ -46,10 +51,10 @@ function logRepost({id,cutId,destination,controller,url,campaignId,utm},refresh,
  const action=button('Log repost',()=>ask('Log repost',[],'Log repost',async()=>{
   const saved=await call('placement.record',{cutId,destination,controller,url,campaignId,utm,repostOf:id})
   if(saved?.repostOf!==id||!saved.id||saved.id===id||!saved.status)
-   throw Error('No repost confirmed. Check the placement history and studio version.')
+   throw Error('Could not verify the repost record. Check the placement history and studio version.')
   const message=saved.status==='removed'
    ?'Repost '+saved.id+' was already removed. Nothing was reopened. For a later appearance, choose Log repost on the latest matching removed copy.'
-   :'Repost saved · '+saved.id+' · '+saved.status
+   :['Repost saved',saved.id,saved.status,publicationNote(saved)].filter(Boolean).join(' · ')
   const receipt=el('p',message,'sub')
   receipt.setAttribute('role','status')
   action.disabled=true
@@ -66,12 +71,14 @@ function trace(p,cut,copy,step){
  const details=el('section','','trace')
  details.dataset.evidence='placement:'+p.id
  details.append(el('h3',step?step.page.destination+' · Step '+step.number+' picture':p.destination),el('p',p.status))
+ const note=publicationNote(p)
+ if(note)details.append(el('p',note))
  for(const [label,value] of [
   ['Issued filename',p.kind==='download'&&(issuedFilename(cut,p)??'Unknown. Check the original handoff with the custodian.')],
   ['Placement',p.id],['Cut',p.cutId],['Destination',p.destination],['Custodian',p.controller],['Channel',where(p.channel)],['Publisher',p.use.publisher],['Territory',p.use.territory],['Kind',p.kind],['Source',p.use.assetIds.join(', ')],['File',p.digest],['Purpose',p.use.purpose],['Audience',p.use.audience],['Grant',p.grantIds.join(', ')],['Recorded',when(p.createdAt)],['Product version',p.shows?.state==='no product'?'':p.shows?.versions.join(', ')||'Not noted'],
   ...(step?[['Walkthrough',step.page.url],['Sequence',step.page.sequenceId],['Picture link',p.url]]:[]),
   ...(copy?.fields??[]),['Repost of',p.repostOf],['Delivery',p.deliveryId],['Controller placement',p.receipt?.placement?.id],['Version',p.receipt?.placement?.version],
-  ['Why it is closed',p.reasons.join(' · ')],['Delivery issue',p.issue],['Predecessor delivery',p.predecessor?.deliveryId],['Superseded by',p.supersededBy],
+  [p.kind==='managed'?'Why it is closed':'Use restrictions',p.reasons.join(' · ')],['Delivery issue',p.issue],['Predecessor delivery',p.predecessor?.deliveryId],['Superseded by',p.supersededBy],
   ...(p.replacements??[]).map(r=>['Replacement delivery',r.deliveryId+' · '+(r.removal??r.issue??r.status)]),
   ['Removal requested',p.request?.at&&when(p.request.at)],['Link closed',p.removedAt&&when(p.removedAt)],['Evidence',p.evidence],['Receipt',p.receipt?.receiptId]
  ]){
@@ -137,6 +144,8 @@ export function showUses(uses,placements,cuts,{asset,cut,data},refresh,pictures)
   const file=p.kind==='download'&&version
   const description=file?downloadDetails(version):where(p.channel)
   info.append(el('strong',step?step.page.destination+' · Step '+step.number+' picture':p.destination),el('p',p.controller+' · '+description,'sub'))
+  const note=publicationNote(p)
+  if(note)info.append(el('p',note,'sub'))
   if(step){
    const page=el('a','Walkthrough details · '+step.page.title+' · '+step.page.url,'sub')
    page.href=step.anchor

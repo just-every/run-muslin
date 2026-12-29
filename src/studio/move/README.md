@@ -181,11 +181,23 @@ record even though the portable view omits its permission URL and connector
 routing. The archive carries receipt evidence and redacts private capability
 URLs, URL credentials, query strings and fragments from native metadata.
 
+In a fresh native export, placement `observedState` is `live` for an available
+managed link or a controller's `placed` readback. A controller can name a
+placement in an acknowledgement before readback. That stays `unconfirmed`.
+
 For a download, `delivered` in `details.status` means Studio issued a file.
-Its `observedState` stays `unconfirmed` until the custodian confirms removal.
-Earlier archives may label a download `live` without evidence of publication.
-Keep those archives intact. Before passing a file on, match its placement ID,
-filename and digest to the [current handoff in Studio](../../../docs/placements.md#hand-off-approved-downloads).
+For a manually logged copy it means someone supplied an address. Without
+an address the log reads `recorded`. All three stay `unconfirmed` even when
+removal is required or requested. Confirmed removal reads `removed`.
+The trace's `url` is omitted from placement details. Recover a logged
+address by placement ID in Studio. Keep separate IDs even for identical files.
+Match `grants` to `rightsHistory` for withdrawals on the placement's channel.
+The grant can still allow other channels.
+
+Earlier archives may label a download or a logged address `live` without
+evidence of publication. Keep those archives intact. Before passing a file on,
+match its placement ID, filename and digest to the
+[current handoff in Studio](../../../docs/placements.md#hand-off-approved-downloads).
 Ask the named custodian about receipt and use.
 
 The archive holds private personal information and intact original media,

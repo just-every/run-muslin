@@ -12,7 +12,7 @@ export function deliveryMenu({asset,cuts,refresh},cut){
   ...action==='placement.record'?[
    ['url','Its web address, starting with https://','','url',true],
    ['campaignId','Public campaign ID','','text',true],
-   ['','','',el('p','Repeating the same details finds the original copy. If it went up again after removal, choose Log repost in Where it went.','sub')]
+   ['','','',el('p','A log cannot prove publication. Check Where it went before retrying. The same details find the original record. Changing or omitting an address can create another ID and cannot correct the first. For a new appearance after removal, choose Log repost.','sub')]
   ]:action==='download'?[
    ['','','',el('p','Each new download records a separate copy. Keep the cut ID at the start of the file name and the placement ID at the end. If the reply is lost, retry in this dialog.','sub')]
   ]:[]

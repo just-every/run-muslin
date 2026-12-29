@@ -14,7 +14,9 @@ import {newHere} from '../src/studio/stops.ts'
 import {addressMarker,importedNo,saysNo} from '../src/studio/import-consent.ts'
 import {lastSaidNo} from '../src/studio/imported.ts'
 import {transfer} from '../src/studio/transfer.ts'
+import {exportArchive} from '../src/studio/move/archive.ts'
 import {current,share} from '../src/studio/cuts.ts'
+import {observed} from '../src/studio/delivery/state.ts'
 import {customerPlaces} from '../src/studio/places.ts'
 import {privateStudioSource} from '../src/studio/permissions.ts'
 import {proof,participant,bindProofMedia} from '../src/studio/proof/index.ts'
@@ -259,6 +261,66 @@ async function feedDesk(t){
  return {f,studio,assetId,make,b,feed}
 }
 
+test('a past live label on a logged address stays in its original private history',async t=>{
+ const {f,studio,feed}=await feedDesk(t)
+ const logged=await studio('placement.record',feed)
+ const fresh=await transfer(f.store,'archive.export',{})
+ const [copy]=fresh.snapshot.placements
+ assert.deepEqual([copy.id,copy.details.status,copy.observedState],[logged.id,'delivered','unconfirmed'])
+ // Reproduce the old native projection with its own valid v1 checksum.
+ const archive=await exportArchive({...fresh.snapshot,placements:[{...copy,observedState:'live'}]})
+ assert.notEqual(archive.sha256,fresh.sha256)
+ const {db,store,studio:read}=await fixture(t),other=new Store(db,admin)
+ const restore=by=>transfer(by,'archive.restore',{archive,sha256:archive.sha256})
+ const {historyId}=await restore(store)
+ assert.equal((await restore(store)).status,'unchanged')
+ assert.equal((await restore(other)).status,'conflict')
+ assert.deepEqual((await transfer(other,'archive.search',{})).history,[])
+ assert.deepEqual(await transfer(store,'archive.export',{}),archive)
+ assert.deepEqual(await transfer(store,'archive.export',{historyId}),archive)
+ const {matches}=await transfer(store,'archive.search',{historyId,query:logged.id})
+ assert.match(matches.find(p=>p.reference===logged.id).summary,/\blive\b/)
+ assert.deepEqual(await read('placement.find',{placementId:logged.id}),[])
+})
+
+test('history needs a placed controller readback even if the acknowledgement names a placement',async t=>{
+ const {f:{store,sqlite},b:cut,assetId}=await feedDesk(t)
+ const deliveryId='quay-issue',destination='quay',controller='desk'
+ const manifest={deliveryId,revisionId:cut.id,destination:{kind:'http',id:destination},use:cut.use,
+  files:[{name:cut.id+'.png',sha256:cut.digest,type:'image/png'}]}
+ const manifestSha256=sha(JSON.stringify(manifest))
+ const record={manifest,manifestSha256,recipientId:'editor',destination:{id:destination,controllerId:controller,mode:'provider'},
+  permission:{bindings:[{assetId,grantId:cut.grantIds[0]}]},preparedAt:Date.now(),exportedAt:null,
+  handoff:{status:'unknown',receipt:null},removal:null,issue:null}
+ const placement={id:'quay-page',version:'v1',url:null}
+ const receipt={deliveryId,revisionId:cut.id,destinationId:destination,controllerId:controller,manifestSha256,
+  status:'placed',placement,receiptId:'publication-receipt',observedAt:new Date().toISOString(),evidence:null}
+ const copy=await store.save('placement',{kind:'external',cutId:cut.id,channel:cut.use.channel,use:cut.use,
+  grantIds:cut.grantIds,digest:cut.digest,deliveryId,destination,controller},[assetId])
+ // Replay local observations through the delivery state machine. No transport runs.
+ async function snapshot(handoff){
+  sqlite.prepare('INSERT INTO studio_delivery VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body')
+   .run(deliveryId,JSON.stringify({...record,handoff}),cut.id)
+  const {placements,deliveries}=(await transfer(store,'archive.export',{})).snapshot
+  const row=placements.find(p=>p.id===copy.id)
+  assert.deepEqual(row.details.receipt,handoff.receipt)
+  assert.equal(row.observedAt,handoff.receipt?.observedAt)
+  assert.equal(deliveries[0].observedState,'acknowledged')
+  return [row.details.status,row.observedState,row.externalVersion]
+ }
+ function update(action,observation){
+  Object.assign(record,observed(record,action,{observation},null))
+  return snapshot(record.handoff)
+ }
+ assert.deepEqual(await update('send',receipt),['acknowledged','unconfirmed','v1'])
+ assert.deepEqual(await update('readback',receipt),['placed','live','v1'])
+ // A status without the corresponding observation is insufficient.
+ assert.deepEqual(await snapshot({status:'placed',receipt:null}),['placed','unconfirmed',undefined])
+ const down={...receipt,receiptId:'removal-receipt',status:'removed'}
+ assert.deepEqual(await update('remove',down),['removal requested','unconfirmed','v1'])
+ assert.deepEqual(await update('readback',down),['removed','removed','v1'])
+})
+
 test('native external repost ledger distinguishes copies and preserves receipts',async t=>{
  const {studio,b,feed}=await feedDesk(t)
  const {checkLedger}=await import('./placement-ledger.mjs')
@@ -303,6 +365,11 @@ test('native external repost keeps the removed uses of the same address and retr
  assert.equal(places.length,5)
  assert.deepEqual(places.filter(p=>p.status==='delivered').map(p=>p.id),[repost.id,faq.id,next.id])
  assert.equal(places.find(p=>p.id===repost.id).repostOf,first.id)
+ const archive=await transfer(f.store,'archive.export',{})
+ const at=id=>archive.snapshot.placements.find(p=>p.id===id)
+ assert.deepEqual([at(repost.id).observedState,at(repost.id).details.repostOf],['unconfirmed',first.id])
+ assert.deepEqual([at(first.id).observedState,at(first.id).details.evidence],['removed',downB])
+ assert.deepEqual(at(first.id).details.results[0].counts,result.counts)
 
  // Even after this copy comes down, neither request starts another occurrence.
  await retire(repost.id,'Exhibit D removed 2026-12-04')

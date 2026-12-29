@@ -10,7 +10,7 @@ Muslin makes a branded PNG from a permitted company PNG or JPEG. Choose **Versio
 2. Scroll to **Frame each picture**. Each shape starts with the whole picture. Drag around the part you want to keep on one original, or enter four pixel values in order, measured from the top left. For example, `400, 0, 400, 600` keeps the right half of an 800×600 picture. The card fits the selection inside its picture panel. **Whole picture** clears that shape’s crop.
 3. Choose the channel. In **Review**, check the source ID, the wording and each selected size’s crop. Press **Make pictures**. Each shape gets its own cut ID. Compare the finished PNGs in **Versions**.
 
-If a headline is too long for one shape, Muslin names the shape and about how many characters have room. The finished shapes stay. Shorten the headline and press **Make pictures** again: only the missing shape is made.
+A headline can have up to four lines on landscape, three on portrait and two on square. If the words fit with different line breaks, choose **Edit Headline** and replace the breaks with spaces. For example, three short lines on portrait can become “One small step” on square. If the words still need more room, use the suggested length to shorten the headline. Review and press **Make pictures** again. Only the missing shapes are made. Finished pictures keep their original wording and line breaks.
 
 ## Change one shape or replace the picture
 

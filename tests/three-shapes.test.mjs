@@ -63,6 +63,40 @@ test('one review makes all three shapes, and a headline too long for one keeps t
   assert.equal(await tab.getByLabel('1080 × 1920 crop').inputValue(), '')
 })
 
+test('a square retry keeps every word and leaves the finished multiline cuts intact', async t => {
+  const f = await fixture(t)
+  await f.upgradeSchema()
+  const { assetId, original } = await swatch(f.native)
+  const made = async () => (await f.native('studio', {})).cuts.filter(c => c.id !== original.id)
+  const tab = await screen(t, f)
+  await tab.goto(origin + '/app?view=variants&source=' + assetId)
+  await tab.getByRole('button', { name: 'Create version' }).click()
+  const headline = tab.getByLabel('Headline'), words = ['One', 'small', 'step']
+  await headline.fill(words.join('\n'))
+  assert.equal(await headline.inputValue(), words.join('\n'))
+  await tab.getByRole('button', { name: 'Continue' }).click()
+  await tab.getByLabel('Accessible description').fill('A colour gradient')
+  async function finish() {
+    for (const name of ['Continue', 'Review', 'Make pictures'])
+      await tab.getByRole('button', { name, exact: true }).click()
+  }
+  await finish()
+  await tab.locator('dialog [role=alert]').filter({ hasText: /square/i }).waitFor()
+  const finished = await made()
+  assert.deepEqual(finished.map(c => c.format).sort(), ['landscape', 'portrait'])
+  for (const cut of finished) assert.equal(cut.hook, words.join('\n'))
+  await tab.getByRole('button', { name: 'Edit Headline' }).click()
+  assert.equal(await headline.inputValue(), words.join('\n'))
+  await headline.fill(words.join(' '))
+  await tab.getByRole('button', { name: 'Continue' }).click()
+  await finish()
+  await tab.locator('dialog').waitFor({ state: 'hidden' })
+  const [square, ...kept] = await made()
+  assert.equal(square.format, 'square')
+  assert.equal(square.hook, words.join(' '))
+  assert.deepEqual(kept, finished)
+})
+
 test('an agent is told the shape, the text and how much has room', async t => {
   const { tool, token, upgradeSchema } = await fixture(t)
   await upgradeSchema()

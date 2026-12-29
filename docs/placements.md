@@ -9,8 +9,9 @@ Find the destination. The line below it names the recipient or custodian and the
 ## Read the status
 
 - **Link works** means the managed link is active. It does not say that your page shows it already. **View link** still checks who can open it.
-- **Delivered** means Muslin issued a file or somebody logged a copy with its web address. Neither a download nor an [old archive’s `live` label](/docs/history#keep-a-private-archive) tells you whether the recipient got the file or published it. Inspect the receipt where present.
-- **Recorded** means you logged a copy that is somewhere else. A log alone cannot confirm a publication: it can also stand for a leaflet or an ad that is still planned. If it never happens, record it as removed.
+- **Delivered** means Muslin issued a file or somebody logged a copy with its web address. Check **Kind** in the trace. Neither action proves receipt or publication, even if an [older archive calls it `live`](/docs/history#keep-a-private-archive).
+- **Recorded** means someone logged an outside copy without an address. It could be a leaflet or a planned ad. Check its use with the custodian before reporting it published or removed.
+- **Acknowledged** means a connected controller acknowledged the handoff. **Placed** means the controller confirmed placement on readback. Match the delivery, receipt, controller placement and version in the trace.
 - **Blocked** means a managed use is restricted. **Removal required** means an outside copy needs follow-up. **Removal requested** means you asked its custodian and are waiting for their confirmation.
 - **Removed** records that access ended or removal was confirmed. Expand the trace for evidence.
 
@@ -54,7 +55,7 @@ Write the version the same way each time. Muslin compares the words and does not
 
 ## Ask your agent once a week
 
-Ask your agent “What may we show, what is new, and what must come down?” One read of Muslin gives it every place on record, what it is used for, who allowed it and the last day. It also names what ends in the next 30 days, what is allowed but shown nowhere yet, and places brought over from an old tool whose yes is missing or incomplete. For a copy outside Muslin it says when the permission names other places than the one you recorded, or names none, so that somebody checks. Such a copy is not forbidden by that alone: read the exact terms or ask the holder. A place nobody recorded is not in the answer, so say if you remember one.
+Ask your agent “What may we show, what is new, and what must come down?” One read of Muslin gives it every place on record, what it is used for, who allowed it and the last day. It also names what ends in the next 30 days, what is allowed with no recorded placement, and places brought over from an old tool whose yes is missing or incomplete. For a copy outside Muslin it says when the permission names other places than the one you recorded, or names none, so that somebody checks. Such a copy is not forbidden by that alone: read the exact terms or ask the holder. A place nobody recorded is not in the answer, so say if you remember one.
 
 ## Count what a picture or post brings
 
@@ -70,7 +71,7 @@ A customer can take back their permission on their private page at any time. If 
 
 Your agent can have a mailbox of its own. If you fill in **Your agent’s mailbox** in the setup (`AGENT_NOTICE_EMAIL`), Muslin also writes there after each answer and each withdrawal, so that the agent looks. That mail says only that something changed. It names nobody and holds none of the customer’s words. It is off until you set it.
 
-The withdrawal also stands at the top of the studio until every copy on record is down.
+The withdrawal also stands at the top of the studio until every copy on record is down. Treat “Still up” as a reminder to check with the custodian. Even an unpublished copy needs to be accounted for.
 
 - For a picture on your own page, have its code taken out, with its description and any caption. Look at the page, then choose **The code is out**.
 - For a copy elsewhere, ask whoever looks after it to take it down and choose **Record request**. Once they told you that it is down, choose **Record removal**.
@@ -88,6 +89,8 @@ You are not told about a use the customer already took back. If they allowed it 
 ## Account for outside copies
 
 Under **Destinations**, choose **⋯ → Download** for a permitted handoff. Enter the exact destination and recipient covered by the grant. The permission must name them under **Allow copies for destination/recipient pairs**, such as `Partner newsletter/Kim Partner`. A customer allows it in their answer, if you asked under [**Who else may get the file**](/docs/sources). A refused download says what the permission lists and [what to add](/docs/rights). Use **Log external copy** to record an existing copy without sending it, with its web address if it has one.
+
+Keep each logged copy’s placement ID. If you left out the address, an authorized agent can add it once using that ID. Logging the same cut again with a different address or leaving out an existing address can create another ID. It cannot correct the first. For a mistake, keep both records and check with the custodian which copies exist. Record removal only with evidence for the specific ID.
 
 Opening **Download** again for the same person gives the next file its own placement ID. Keep that ID at the end of the file name. If a reply is lost, retry with the same details in the open dialog. If you already closed it, check **Where it went** and ask the recipient which files arrived before issuing another.
 

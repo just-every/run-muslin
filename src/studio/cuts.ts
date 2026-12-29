@@ -208,7 +208,7 @@ export async function locateCopy(store:Store,input:Input){
  await store.commit([store.db.prepare(`UPDATE studio_records SET body=json_set(body,'$.url',?)
   WHERE id=? AND kind='placement' AND json_extract(body,'$.url') IS NULL`).bind(url,p.id)])
  const saved=await store.get<Placement>('placement',p.id)
- if(saved.url!==url)throw new Refusal('This copy is already recorded at '+saved.url+'. Record a second copy with cutId, destination, controller and its own url',409)
+ if(saved.url!==url)throw new Refusal('Placement '+p.id+' already has the address '+saved.url+'. It cannot be changed. Check with the custodian. Record a second copy only if one exists.',409)
  return p.id
 }
 /** Check a reading before anything is saved, so a refused call records nothing. */

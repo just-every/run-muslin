@@ -90,12 +90,12 @@ function placementState(
   placement: Placement & { status: string; receipt?: DeliveryRecord["handoff"]["receipt"] | null },
 ): ArchiveSnapshot["placements"][number]["observedState"] {
   switch (placement.status) {
-    case "available":
-    case "placed": return "live";
-    // A download receipt says only that Studio issued the file.
-    case "delivered": return placement.kind === "download" ? "unconfirmed" : "live";
+    case "available": return placement.kind === "managed" ? "live" : "unconfirmed";
+    // A controller can report "placed" on upload. Only readback also sets the handoff status.
+    case "placed": return placement.receipt?.status === "placed" ? "live" : "unconfirmed";
     case "blocked": return "disabled";
     case "removed": return "removed";
+    // "delivered" covers both issued downloads and manually logged addresses. Neither proves publication.
     default: return "unconfirmed";
   }
 }

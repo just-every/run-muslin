@@ -57,6 +57,110 @@ async function download(tab, assetId, cut, desk) {
   return { id, filename, digest, body }
 }
 
+test('a logged address survives handoff and recovery without becoming publication evidence', async t => {
+  const f = await fixture(t), { save, open } = await backups(t)
+  await f.upgradeSchema()
+  await f.storage().prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('reed','reed@example.test','Reed','admin','active',2)").run()
+  const desk = { destination: 'Quay digest', controller: 'Sedge Desk' }
+  const url = 'https://quay.example.com/proof-17', second = 'https://quay.example.com/proof-18'
+  const { assetId, original: web, grant } = await swatch(f.native, {
+    channels: ['website', 'organic'], terms: 'Website and organic', placements: [desk.destination, url, second],
+    handoffs: [desk.destination + '/' + desk.controller],
+  })
+  const organic = await f.native('project.edit', { cutId: web.id, channel: 'organic' })
+  assert.equal(organic.digest, web.digest)
+  const tab = await screen(t, f, { headers: { Cookie: await f.sessionFor('reed') } })
+  const file = await download(tab, assetId, organic, desk)
+  await tab.goto(origin + '/app?view=edit&source=' + assetId + '&cut=' + web.id)
+  await tab.locator('[aria-current=true]').getByRole('button', { name: 'Destination options' }).click()
+  await tab.getByRole('button', { name: 'Log external copy' }).click()
+  const dialog = tab.getByRole('dialog')
+  await dialog.getByLabel('Destination').fill(desk.destination)
+  await dialog.getByLabel('Recipient or custodian').fill(desk.controller)
+  await dialog.getByLabel('Its web address').fill(url)
+  await dialog.getByRole('button', { name: 'Log external copy' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await tab.close()
+
+  // Another operator finds the existing record. A different address cannot replace it.
+  const [first] = await f.native('placement.find', { url })
+  assert.deepEqual([first.actor, first.status, first.receipt], ['reed', 'delivered', undefined])
+  const record = input => f.native('placement.record', { cutId: web.id, ...desk, ...input })
+  assert.equal((await record({ url })).id, first.id)
+  const conflict = await f.request('/api/studio/placement.record', {
+    headers: { Cookie: f.cookie }, body: { placementId: first.id, url: second },
+  })
+  assert.equal(conflict.status, 409)
+  const other = await record({ url: second }), unknown = await record({})
+  const twin = await record({ cutId: organic.id, url })
+  const link = await f.native('placement.publish', { cutId: web.id, ...desk })
+  const copies = [first, other, unknown, twin, file, link]
+  assert.equal(new Set(copies.map(p => p.id)).size, copies.length)
+  function check(archive, { id }, cut, status, observedState = 'unconfirmed') {
+    const p = archive.snapshot.placements.find(p => p.id === id)
+    assert.deepEqual([p.details.status, p.observedState], [status, observedState], id)
+    assert.deepEqual([p.edit.id, p.details.digest, p.destination, p.controller], [cut.id, cut.digest, desk.destination, desk.controller])
+    assert.deepEqual(p.grants, [{ id: grant.id, version: 1 }])
+    assert.equal(p.details.url, undefined)
+    return p.details
+  }
+  const archive = await f.native('archive.export', {})
+  assert.equal(archive.snapshot.placements.length, copies.length)
+  assert.equal(check(archive, first, web, 'delivered').actor, 'reed')
+  check(archive, other, web, 'delivered')
+  check(archive, unknown, web, 'recorded')
+  check(archive, twin, organic, 'delivered')
+  assert.equal(check(archive, file, organic, 'delivered').filename, file.filename)
+  check(archive, link, web, 'available', 'live')
+  const { historyId } = await f.native('archive.restore', { archive, sha256: archive.sha256 })
+  const before = await save(f, 'quay.rer')
+
+  await f.native('rights.record_withdrawal', { grantId: grant.id, channel: 'website', reason: 'Web use ended' })
+  const asked = await f.native('placement.remove', { placementId: first.id, request: 'Please remove proof 17' })
+  const evidence = 'Sedge Desk confirmed proof 18 was removed'
+  await f.native('placement.reconcile', { placementId: other.id, custodianReceipt: evidence })
+  const { stops } = await f.native('archive.export', { stops: true })
+  const restored = await open(before)
+  assert.equal((await restored.native('archive.restore', { stops })).inForce, true)
+  await restored.start()
+  const current = await restored.native('archive.export', {})
+  assert.equal(check(current, first, web, 'removal requested').request.at, asked.request.at)
+  assert.equal(check(current, other, web, 'removed', 'removed').removal, 'custodian_confirmed')
+  assert.equal(check(await f.native('archive.export', {}), other, web, 'removed', 'removed').evidence, evidence)
+  check(current, unknown, web, 'removal required')
+  check(current, twin, organic, 'delivered')
+  check(current, file, organic, 'delivered')
+  check(current, link, web, 'blocked', 'disabled')
+  assert.equal((await restored.request(link.url)).status, 410)
+  const withdrawn = current.snapshot.rightsHistory.filter(e => e.action === 'withdrawn' && e.grant.id === grant.id)
+  assert.deepEqual(withdrawn.map(e => e.details.channel), ['website'])
+  assert.equal((await restored.native('rights.check', { cutId: web.id })).allowed, false)
+  assert.equal((await restored.native('rights.check', { cutId: organic.id })).allowed, true)
+  const { items } = await restored.tool('placement.find', { assetId })
+  assert.deepEqual([first, other, unknown, twin].map(p => items.find(item => item.id === p.id).url), [url, second, null, url])
+  assert.deepEqual(await restored.native('archive.export', { historyId }), archive)
+  const agent = await archivist(restored)
+  assert.equal((await restored.tool('archive.export', {}, agent, undefined, 'after-stops')).sha256, current.sha256)
+  for (const read of [restored.native, (action, input) => restored.tool(action, input, agent)]) {
+    const { matches } = await read('archive.search', { historyId, query: first.id })
+    const row = matches.find(p => p.kind === 'placements' && p.reference === first.id)
+    assert.match(row.summary, /\bunconfirmed\b/)
+    assert.doesNotMatch(row.summary, /\blive\b/)
+  }
+
+  // The same bytes on the surviving channel are a logged copy and an issued file. Only the latter can be handed on.
+  const back = await screen(t, restored)
+  await back.goto(origin + '/app?view=all')
+  const entry = p => back.locator('#placement-' + p.id)
+  await entry(file).getByRole('checkbox').check()
+  assert.equal(await entry(twin).getByRole('checkbox').count(), 0)
+  await entry(twin).getByRole('button', { name: /Trace placement/ }).click()
+  const trace = await back.getByRole('dialog').innerText()
+  for (const fact of [twin.id, organic.id, organic.digest, url]) assert.ok(trace.includes(fact), fact)
+  assert.match(trace, /\b(?:unconfirmed|unverified|not confirmed|not verified)\b/i)
+  assert.doesNotMatch(trace, /\blive\b/i)
+})
+
 test('a current backup and an older one with later stops both keep a requested download out of handoffs', async t => {
   const f = await fixture(t), { save, open, refused } = await backups(t)
   await f.upgradeSchema()

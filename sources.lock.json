@@ -794,7 +794,7 @@
       "executable": false
     },
     "docs/history.md": {
-      "sha256": "ba719b422c8b1d932273b9e84883f713a7beb94172af550ef6b76281ec878cd7",
+      "sha256": "eab0f4d5eecb8233750d011b4272bc7d88e7bb6a01425ac2d972372fb73da88f",
       "executable": false
     },
     "docs/moving-in.md": {
@@ -806,7 +806,7 @@
       "executable": false
     },
     "docs/placements.md": {
-      "sha256": "8b3b723aedcf1bc4d65dad3d5adbc59671e5e943b5571d4b2fe0959891c479ec",
+      "sha256": "71235764638cc863b645f0edb4902cbd501359d1fc44a6b67fdabb2c60951dcf",
       "executable": false
     },
     "docs/rights.md": {
@@ -822,7 +822,7 @@
       "executable": false
     },
     "docs/variants.md": {
-      "sha256": "357d266cbb2c987777840e9d08878f5128b8bb76d2ed27d382fd86b5bee40f92",
+      "sha256": "645b18ac26f2398819cfe61601d86568ce96934f968c8a064f1fe65f8b505267",
       "executable": false
     },
     "edition.json": {
@@ -1030,7 +1030,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "553e82637e68c75ba29dfb856ff2db2eeb05c22ddf405133b06fefc66f30a275",
+      "sha256": "01f1652f167d0b0a20e0321b3d98ca65d9d760f71f0f6eff8fc8f89eca39cc3c",
       "executable": false
     },
     "package.json": {
@@ -1114,7 +1114,7 @@
       "executable": false
     },
     "public/create-version.js": {
-      "sha256": "fab146281c1d4abfeb53570e4babd711619a86277964f338867138e891811121",
+      "sha256": "b464f58d8e1d1da7defe32bea4c70dc01728caa821277a8001883d9b3b89fac0",
       "executable": false
     },
     "public/customers.js": {
@@ -1190,7 +1190,7 @@
       "executable": false
     },
     "public/placements.js": {
-      "sha256": "b8ed65636ce51a8d35330517aa7fe7dd272cff6fd9bcd29a188343926352acbb",
+      "sha256": "2142389a4cfce7bdca70b10099083ab4bd80b7192b21cbc9a71ad3f814269a9b",
       "executable": false
     },
     "public/player.js": {
@@ -1218,7 +1218,7 @@
       "executable": false
     },
     "public/release.js": {
-      "sha256": "f62cab928df4e0f29391c3de3de1e808aee943ef1c740ab4a1cd938e3979b945",
+      "sha256": "18d47b879e4813ccb2fce43c046ff6cd11c2b7d409391874977685adbf0a697c",
       "executable": false
     },
     "public/removal.js": {
@@ -1270,7 +1270,7 @@
       "executable": false
     },
     "public/transfer.js": {
-      "sha256": "56abeafd50f9dd069954790dc5ca64a551e622c71bee3d93f3243e9d1955b144",
+      "sha256": "442499d874f9041a3b843108dcf6086877c4c4966a83b803b1bf35a3bddb7b6d",
       "executable": false
     },
     "public/uses.js": {
@@ -3450,11 +3450,11 @@
       "executable": false
     },
     "src/studio/agent/index.ts": {
-      "sha256": "8d2b5f24e31accd9ec315299b204a810f0bcbb4ccf42c6bc782bbe3cac8fc1d9",
+      "sha256": "cb838beeb661754d1bec07ccd29ad637a8f95b2956022b847404409d4c20f185",
       "executable": false
     },
     "src/studio/agent/inputs.ts": {
-      "sha256": "7438fa4c52ca227755714f5a73bd06f347f23264519f57516ed8377c17fb5809",
+      "sha256": "4f7b1fdbe118275e9049e19f7817b385e9c018c1caec0f4dfdfef8937a28c2d4",
       "executable": false
     },
     "src/studio/agent/letter-stops.ts": {
@@ -3486,7 +3486,7 @@
       "executable": false
     },
     "src/studio/agent/production-inputs.ts": {
-      "sha256": "cefda6edbb3b9e0c02d80bcc5f63dd2b1e1c68afd051cb9e75630bc895a942d2",
+      "sha256": "9aacbb7b615638fcb3e8f8948e90e3c4cb826d61db0c017282c4790c28c586e0",
       "executable": false
     },
     "src/studio/agent/prompts.ts": {
@@ -3494,7 +3494,7 @@
       "executable": false
     },
     "src/studio/agent/README.md": {
-      "sha256": "b4509e1e1eb21355bfbbbaed3eef6d2ba6f9da9d57707efeede3152d7d7a7acb",
+      "sha256": "c895db67868d0a1ac1cb778e4226faba9bb17c2e65db3f709e31516087699bc2",
       "executable": false
     },
     "src/studio/agent/resources.ts": {
@@ -3550,7 +3550,7 @@
       "executable": false
     },
     "src/studio/creative/fit.ts": {
-      "sha256": "41e50db74397e9c38c6093a8a6f2cb7cdead5123bf563e84099014a3c35c360f",
+      "sha256": "b28bdd80c03b0a095dd7ff6d4c64a1582fb74893ef55918e5d64bdd3e8274f21",
       "executable": false
     },
     "src/studio/creative/FONT-LICENSE.txt": {
@@ -3630,7 +3630,7 @@
       "executable": false
     },
     "src/studio/cuts.ts": {
-      "sha256": "04cdb445fa32611108a76fcadfd885309525d3ffaa772dc3c3d6154fc97157af",
+      "sha256": "16e6c61ce2a5ab889fed18170e2b49b00d4b658a855b1d6f6403de84b75e288b",
       "executable": false
     },
     "src/studio/delivery/authority.ts": {
@@ -3866,7 +3866,7 @@
       "executable": false
     },
     "src/studio/move/delivery-snapshot.ts": {
-      "sha256": "f466dc0726932f6bfd492fd662b53e11e7c81663c62c2e400afe1127d4650e3d",
+      "sha256": "3ae76699337c338b1348b204c086c38e2d4dd3255c011d13c8b1e8e861ca8c9d",
       "executable": false
     },
     "src/studio/move/files.ts": {
@@ -3910,7 +3910,7 @@
       "executable": false
     },
     "src/studio/move/README.md": {
-      "sha256": "0131c797fc43ec6e8e16a60adb461e8b7a5a93ef23648e830957ca402744862e",
+      "sha256": "a5d4f8d3052c494e0caef09173920f8ba1fc66c62bb95e431750d426282662bb",
       "executable": false
     },
     "src/studio/move/recording-format.ts": {
@@ -4310,11 +4310,11 @@
       "executable": false
     },
     "tests/creative.test.mjs": {
-      "sha256": "4471ea235cd95e63e499b825c4a5d6fffb249d83a550b60730de6d93f4d38029",
+      "sha256": "72cb29b4be3ce433f86bdf42d2e5d95929016eba8b9abe3d79a3c2d0dbbd4d0e",
       "executable": false
     },
     "tests/custody.test.mjs": {
-      "sha256": "971d619e5258e0db639e019fdbf9afe5942492c56976da6a52623921a7172f4b",
+      "sha256": "7902042ec38dc3b3e21069142eee08fadd0c3d8bf8188c1ee6808627a3ce96e7",
       "executable": false
     },
     "tests/customer-answers.test.mjs": {
@@ -4494,7 +4494,7 @@
       "executable": false
     },
     "tests/restore.test.mjs": {
-      "sha256": "29377e3ee3189d4374ddaef1540abf2d45e271be65f856e5c5085e39da079c8a",
+      "sha256": "d675407abbd1357de0d56cc53e585c7fe82f20e002f9481a206d004184e50035",
       "executable": false
     },
     "tests/rights.test.mjs": {
@@ -4558,7 +4558,7 @@
       "executable": false
     },
     "tests/three-shapes.test.mjs": {
-      "sha256": "3f6f8dc958f56124b5847dfbc7433d8452656fa62ae033d6a13c1905ae79daa4",
+      "sha256": "6c592238e79b7465fa53c839afb914417152462a07b19ed7cd1cb985801fda4a",
       "executable": false
     },
     "tests/typecheck-checks.mjs": {
