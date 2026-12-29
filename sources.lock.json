@@ -794,7 +794,7 @@
       "executable": false
     },
     "docs/history.md": {
-      "sha256": "ccd3bdd3955ede4ae2e7fc348d843ef6ee1dcd80fe05a99326b2147ffe270f90",
+      "sha256": "ba719b422c8b1d932273b9e84883f713a7beb94172af550ef6b76281ec878cd7",
       "executable": false
     },
     "docs/moving-in.md": {
@@ -806,7 +806,7 @@
       "executable": false
     },
     "docs/placements.md": {
-      "sha256": "536a20c78a681ce9e330777421fd979c6a76ef9312d7f1582e3c9eec3dc97d7a",
+      "sha256": "8b3b723aedcf1bc4d65dad3d5adbc59671e5e943b5571d4b2fe0959891c479ec",
       "executable": false
     },
     "docs/rights.md": {
@@ -1030,7 +1030,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "05f1833e2f440aa933cd59084d9e5c91ec9738c31f60631df420a480b7149fdd",
+      "sha256": "553e82637e68c75ba29dfb856ff2db2eeb05c22ddf405133b06fefc66f30a275",
       "executable": false
     },
     "package.json": {
@@ -3494,7 +3494,7 @@
       "executable": false
     },
     "src/studio/agent/README.md": {
-      "sha256": "79038a31dd36d6e24eede278ed8d1e45f4b117fcc2813269070dc7804672c944",
+      "sha256": "b4509e1e1eb21355bfbbbaed3eef6d2ba6f9da9d57707efeede3152d7d7a7acb",
       "executable": false
     },
     "src/studio/agent/resources.ts": {

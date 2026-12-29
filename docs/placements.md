@@ -9,20 +9,26 @@ Find the destination. The line below it names the recipient or custodian and the
 ## Read the status
 
 - **Link works** means the managed link is active. It does not say that your page shows it already. **View link** still checks who can open it.
-- **Delivered** means Muslin issued a file or somebody logged a copy with its web address. A download alone cannot tell you whether the recipient got the file or used it. Inspect the receipt where present.
+- **Delivered** means Muslin issued a file or somebody logged a copy with its web address. Neither a download nor an [old archive’s `live` label](/docs/history#keep-a-private-archive) tells you whether the recipient got the file or published it. Inspect the receipt where present.
 - **Recorded** means you logged a copy that is somewhere else. A log alone cannot confirm a publication: it can also stand for a leaflet or an ad that is still planned. If it never happens, record it as removed.
 - **Blocked** means a managed use is restricted. **Removal required** means an outside copy needs follow-up. **Removal requested** means you asked its custodian and are waiting for their confirmation.
 - **Removed** records that access ended or removal was confirmed. Expand the trace for evidence.
 
 ## Hand off approved downloads
 
-In **Where it went**, tick **Include in handoff** on the agreed downloads. Match the shape and cut ID to each approved preview. Two downloads of the same cut can have identical bytes and different placement IDs. Check the destination and custodian for each. **File handoff** shows your choices in order, even when a filter hides a row. Use **Leave out** to untick it.
+After a restore, first check that the team accounted for later removal requests. Stop lists from 0.1.41 and earlier left them out. A copy can still say **Delivered** even though someone asked for it back. Hold it until you can check its history with the custodian.
 
-**Trace placement** shows the filename Muslin issued. A browser or recipient can rename the file. If the name is missing or inconsistent, the trace stays available but you cannot tick that download. Older records can lack a filename even when you have the file. Check the original handoff, placement ID and digest with the custodian. Never add an ID to an old name or issue a fresh copy to fill the gap.
+1. In **Where it went**, match the shape and full cut ID to the approved preview. In **Trace placement**, match the placement ID, destination and custodian. Open **Check recorded terms**. Verify [permission](/docs/rights) for this publisher and channel and find the exact pair under **Copies to destination/recipient**.
+2. Consider only **Delivered** downloads. Leave out **Removal required**, **Removal requested** and **Removed**. A request restored from a stop list can show the time without the original words. Keep it open until the custodian [confirms removal of that copy](/docs/placements#account-for-outside-copies).
+3. Match **Issued filename** to the file you saved. Compare its SHA-256 with **File**. A browser or recipient can rename a file. Downloads through 0.1.41 lack a recorded name. If the name is missing or inconsistent, you can trace the copy but cannot tick it. Check the original handoff with the custodian. Never add an ID to an old name or issue a fresh copy to fill the gap.
 
-Choose **Copy handoff**. Studio checks the selection again. If one copy changed or lost permission, nothing is copied. Read **Left out** for the placement and reason. Review what remains and copy again only if that smaller set is intended. A removal request still awaits confirmation. If Studio cannot check, reconnect and retry. Your clipboard may still hold an old list.
+Suppose you downloaded the same cut twice for one desk. The bytes match, but you asked the desk to remove the first copy. Consider the second only if its own placement ID and issued filename match the approved handoff. **If you cannot tell the files apart, hand over neither.**
 
-If the browser refuses clipboard access, copy the selected text by hand immediately. If you switch windows, choose **Copy handoff** again. The list includes names, filenames and recorded SHA-256 values. Share it only with the intended people. Before use, check current status and [permission](/docs/rights) again and match each actual file’s SHA-256 to **File** in **Trace placement**. The list can go stale. It approves nothing and sends no files.
+Tick **Include in handoff** on the agreed downloads. **File handoff** shows your choices in order, even when a filter hides a row. Use **Leave out** to untick it.
+
+Choose **Copy handoff**. Studio checks the selection again. If one copy changed or lost permission, nothing is copied. Read **Left out** for the placement and reason. Review what remains and copy again only if that smaller set is intended. If Studio cannot check, reconnect and retry. Discard any old handoff list still on the clipboard.
+
+If the browser refuses clipboard access, copy the selected text by hand immediately. If you switch windows, choose **Copy handoff** again. The list includes names, filenames and recorded SHA-256 values. Share it only with the intended people. Before use, check status, permission and the files again. The list can go stale. It approves nothing and sends no files.
 
 ## Check a walkthrough
 
