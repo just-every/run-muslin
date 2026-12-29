@@ -24,12 +24,15 @@ export const ownKeyScript = `
       if (!response.ok) throw new Error(refusals[answer.field] || refusals[answer.code] || 'Could not make a key (' + (answer.code || response.status) + ').');
       put('key-address', answer.connect.address);
       put('key-token', answer.key.token);
+      put('key-agent', answer.key.agent);
       put('key-claude-code', answer.connect.claude_code);
       put('key-codex', answer.connect.codex);
       const ends = new Date(answer.key.ends_at);
-      made.querySelector('[data-key-ends]').textContent = answer.key.name + ' can call until ' + new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit'}).format(ends) + '.';
+      made.querySelector('[data-key-ends]').textContent = 'The key of ' + answer.key.name + ' ends on ' + new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit'}).format(ends) + '.';
       status.textContent = '';
       document.querySelector('[data-own-key-make]').hidden = true;
+      // The page was written before this key was made: its list comes back, with the key in it, on the reload below.
+      document.querySelector('[data-own-key-list]').hidden = true;
       made.hidden = false;
       document.getElementById('made-title').focus();
     } catch (error) {

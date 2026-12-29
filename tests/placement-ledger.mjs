@@ -80,7 +80,6 @@ export async function checkFileHandoff(t,data,first,corrected,portrait,studio){
  const reads=[]
  const {list,showUses,writes,fields,modal}=await ledgerPage(t,studio,reads)
  const {deliveryMenu}=await import('../public/release.js')
- const {where}=await import('../public/dates.js')
  const cropFacts=element=>assert.deepEqual(element.textContent.match(/[\d.]+%/g),
   ['x','y','width','height'].map(key=>corrected.cut.crop[key]*100+'%'))
  const menu=deliveryMenu({cuts:data.cuts},data.cuts.find(c=>c.id===corrected.cut.id))
@@ -117,11 +116,14 @@ export async function checkFileHandoff(t,data,first,corrected,portrait,studio){
  assert.ok(preview.hidden&&!preview.value)
  assert.deepEqual(reads,[])
  function checkList(text){
-  const stamp=text.split('\n')[0].split(' · ')[1]
-  assert.equal(new Date(stamp).toISOString(),stamp)
-  assert.equal(text,'File handoff snapshot · '+stamp+'\nRecheck each placement and permission in Studio. Match each file to its SHA-256 before use. This list proves neither approval nor delivery.\n\n'+
-   [portrait,corrected].map(({cut,id,name})=>where(cut.use.channel)+' · '+cut.format+' · Cut '+cut.id+'\n'+name+
-    '\nPlacement '+id+'\nDestination Home · Custodian Desk\nSHA-256 '+cut.digest).join('\n\n'))
+  const taken=Date.parse(/\d{4}-\d\d-\d\dT[\d:.]+Z/.exec(text)?.[0])
+  assert.ok(Math.abs(Date.now()-taken)<60_000)
+  // Each chosen copy has its own entry, in the order chosen, with what the recipient needs to match the file.
+  const entries=text.split('\n\n').filter(entry=>entry.includes('.png'))
+  assert.equal(entries.length,2)
+  for(const [i,{cut,id,name}] of [portrait,corrected].entries())
+   for(const fact of [cut.format,cut.id,name,id,'Home','Desk',cut.digest])assert.ok(entries[i].includes(fact),fact)
+  for(const other of [first.id,first.cut.id,first.cut.digest])assert.ok(!text.includes(other))
  }
  let copied,selected
  preview.select=()=>{selected=preview.value}

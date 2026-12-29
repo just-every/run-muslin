@@ -5,7 +5,7 @@
 An owner lets the agent on their own computer in without a Business account, a mail provider or a settings file. It is the same for a hosted studio and a [local copy](../../../README.md#let-the-agent-on-your-computer-in).
 
 1. The owner signs in, opens `/agents/keys` (**Connect an agent** in the studio), names the agent and makes a key: **Look only** or **Look and work**, for up to 90 days.
-2. The page shows the key once, with the ready command for Claude Code and the settings for Codex. Any other MCP client sends `Authorization: Bearer <key>` to `<origin>/mcp`.
+2. The page shows the key once, with a [set-up block for Claude Code and the settings for Codex](#set-up-replace-or-remove-a-connection). Any other MCP client sends `Authorization: Bearer <key>` to `<origin>/mcp`.
 3. Call `tools/list`. It holds only what this key opens. Start with `muslin.asset.search`, `muslin.proof.request.status` and `muslin.outside.list`.
 
 | Key | Opens |
@@ -17,6 +17,20 @@ An owner lets the agent on their own computer in without a Business account, a m
 The key is the owner's agent, not the owner: it never answers an approval. A refused write says which scope is missing; ask the owner for a **Look and work** key rather than trying again. A call that waits answers with a link for the owner. When they said yes, send the same call again with the same `idempotency_key`.
 
 **Stop** on the same page ends one key at once, with everything it still had waiting. The others go on. **Pause** at `/agents` holds every agent until the owner resumes. A stopped, ended or made-up key gets HTTP 401. Keys do not come back with a backup, and a version before 0.1.29 does not know them. A key keeps the scopes it was made with: one made on 0.1.29 opens no stops, so the owner makes a new one for that.
+
+### Set up, replace or remove a connection
+
+Run the whole **Claude Code** block in interactive Bash or zsh with `stty`. The key is not in it. Wait for **Paste key (hidden)**, then copy **Key** from the page, paste it there and press Enter. Nothing shows as you paste. Ctrl+C cancels and gives the terminal back as it was. If you ever see the key in the terminal, stop that key on the page and make another.
+
+Claude Code keeps the key in plain text in its user settings, and the Codex lines contain it. Keep those settings, their backups and your clipboard private. Run `claude mcp list` to check the connection, then start a new session and make one read.
+
+Every key is a new agent with its own connection name, such as `muslin-1a2b3c`, even when you give it the name of an earlier one. To replace a key:
+
+1. If the old key was seen by anybody, **Stop** it first. Otherwise **Pause** agents at `/agents` while you change over.
+2. Make the new key. Rules, waiting requests and yeses stay with the old agent. If your policy has a rule for that agent, add one for the new **Agent ID** before you connect.
+3. Set up the new connection and find its name under **Keys**. **Stop** the old key: its next call gets HTTP 401 and what it still had waiting cannot run.
+4. Resume, and check one read with the new connection in a new session.
+5. Remove the old entry from your client. Stop does not do that. Check its name, address and profile, then run `claude mcp remove --scope user NAME`, or delete its lines in `~/.codex/config.toml`. An entry made on 0.1.40 or earlier may be called just `muslin`.
 
 ## Serve the door
 

@@ -23,7 +23,11 @@ function hands(f, cookie) {
     const { status, key, connect } = await person('keys', { name, access, days: 30 })
     assert.equal(status, 201)
     assert.equal(connect.address, origin + '/mcp')
-    return key
+    // What the owner runs in a terminal never holds the key. Both clients call this key's connection by the same name.
+    const connection = /^\[mcp_servers\.([\w-]+)\]/.exec(connect.codex)[1]
+    assert.ok(!connect.claude_code.includes(key.token) && connect.codex.includes(key.token))
+    assert.ok(connect.claude_code.includes(connection) && connect.claude_code.includes(connect.address))
+    return { ...key, connection }
   }
   const answer = async (id, action = 'approve') => {
     const { approval } = await person('approvals/' + id)
@@ -99,9 +103,15 @@ test('an owner without a Business or mail lets an agent look or work, answers it
   assert.equal((await read(f, look.token, 'asset.search')).status, 401)
   assert.equal((await read(f, work.token, 'asset.search')).status, 200)
   for (const token of ['rerk_' + '0'.repeat(64), 'rerk_made-up']) assert.equal((await read(f, token, 'asset.search')).status, 401)
-  const { keys } = await owner.person('keys')
-  assert.deepEqual(keys.map(key => [key.access, key.state]).sort(), [['look', 'stopped'], ['work', 'active']])
-  assert.ok(!JSON.stringify(keys).includes('rerk_'))
+  // A key in its place is another agent under the same name. The list tells the owner which connection to remove.
+  const next = await owner.make('look')
+  assert.equal(next.name, look.name)
+  assert.equal(new Set([look, work, next].flatMap(key => [key.agent, key.connection])).size, 6)
+  assert.deepEqual([(await read(f, next.token, 'asset.search')).status, (await read(f, look.token, 'asset.search')).status], [200, 401])
+  const { keys } = await owner.person('keys'), list = await owner.page('/agents/keys')
+  assert.deepEqual(keys.map(key => [key.access, key.state]).sort(), [['look', 'active'], ['look', 'stopped'], ['work', 'active']])
+  for (const key of [look, work, next]) assert.ok(list.includes(key.connection) && list.includes(key.agent))
+  assert.ok(!JSON.stringify(keys).includes('rerk_') && !list.includes('rerk_'))
 })
 
 test('where mail reaches the owner, a key takes a sign-in or a mailed link of the last ten minutes', async t => {
