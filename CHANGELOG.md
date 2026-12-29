@@ -1,5 +1,46 @@
 # Muslin releases
 
+## 0.1.41 — 2026-12-29
+
+Your colleague asks for a picture back while you still have the old list open. **Copy handoff** now reads Studio again before it copies. If a chosen download was withdrawn, is waiting for removal or no longer matches its record, nothing is copied, **Left out** names it and says why, and the others stay ticked until you decide to copy them. Each entry now also gives the placement, destination, custodian and SHA-256 of the file. Connecting your own agent is safer too. The Claude Code block on `/agents/keys` no longer contains the key: it asks for it at a hidden prompt. Every connection has its own name, so you can tell an old key from its replacement. The page says that a new key is a new agent, which the rules for the old one do not cover.
+
+### Update from 0.1.40
+
+Follow **Back up, restore, update and mend** in OPERATIONS.md. Keep the same store and bindings. Migration 0045 remains the latest. There are no new migrations, dependencies, settings or permissions. Files, placements, erasures, keys and connections stay as they are.
+
+Pause publishing, removals and downloads. Finish open dialogs and note any unanswered operation with its IDs. Switch the Worker and Studio files together and check that `/health` returns `ok: true`. **Reload every open Studio tab.** A tab from before the update still copies without checking. Discard lists copied on 0.1.40, including any still on a clipboard.
+
+### Hand off files
+
+1. In **Where it went**, tick **Include in handoff** on the downloads your team approved, read the whole selection and choose **Copy handoff**.
+2. If one download changed, nothing is copied, not even the others. Read **Left out** and open the trace of that placement. The remaining downloads stay ticked. Copy again only if that smaller set is what you want to hand over. Do not put another download in its place because the digest matches.
+3. If Studio cannot be reached, nothing is copied. Restore the connection and try again. If only the clipboard is refused, copy the selected text by hand.
+4. The list is a snapshot with the time from your browser. Before anyone uses a file, check three things: that its permission holds now, that its placement is still current in Studio, and that the SHA-256 of the actual file matches. Muslin cannot check files on a disk or call back a list that was copied. A list approves nothing and sends no files.
+
+### Connect or replace your own agent
+
+- **Wait for the hidden prompt.** Run the whole Claude Code block in Bash or zsh. Wait for **Paste key (hidden)** before you copy the key from the page and paste it. Nothing shows as you paste. Ctrl+C cancels. Never paste the key at a shell prompt.
+- **A replacement is a new agent,** even under the same name. Rules, waiting requests and yeses stay with the old one. If your policy has a rule for the old agent, add one for the new **Agent ID** before you use the new key. Until then the new key can do whatever its access allows without that rule.
+- **Stop and removal are two steps.** Stop a key that somebody saw at once. Stop an old key when its replacement is set up. The next call with it gets HTTP 401, but its entry stays in your client. Check the name, address and profile of that entry, then remove it there. An entry made on 0.1.40 or earlier may be called just `muslin`.
+- **Protect what holds the key.** Claude Code keeps it in plain text in its user settings, and the Codex lines contain it. Keep those files, their backups and your clipboard private. If you ran the Claude Code command from 0.1.40 or earlier, the key may be in your shell history. Stop that key if anybody else can read it.
+
+Keys made earlier keep working. The steps are in `src/studio/agent/README.md` under **Set up, replace or remove a connection**.
+
+Known, and older than this version: while agents are paused, the row of a key can still say **Can call**. The notice above it is right: no key can call until you resume.
+
+The set-up was tried in Bash and zsh with a test client in place of Claude Code. It was not run with the real Claude Code or Codex.
+
+### The way back to 0.1.40
+
+Pause publishing, removals, downloads and handoffs. Privately note the placement IDs, filenames, digests, open receipts and the keys you stopped. Follow **The way back** in OPERATIONS.md and restore the matching 0.1.40 Worker and Studio files together on the same store. Keep migration 0045 and everything recorded since, including erasures, stopped keys and placements. Check health, reload every tab and compare the records by ID. Do not repeat a publication, download or removal to test it.
+
+On 0.1.40:
+
+- **Do not run the Claude Code command from `/agents/keys`.** It contains the key, which then lands in your terminal and its history. Connections you already have keep working. Set up new ones after the next update.
+- **Do not rely on Copy handoff.** It can copy a list that is out of date. Open each trace afresh and match the files by hand.
+
+To return to 0.1.41, switch both parts forward on the same store, reload and build the selection again from current records.
+
 ## 0.1.40 — 2026-12-27
 
 You corrected the landscape picture. The portrait your team approved earlier still belongs with it. In **Where it went**, choose those two downloads and use **Copy handoff**. Each entry gives the shape, the full cut ID and the exact filename, including the placement ID for that copy. The Download dialog and picture rows show the saved framing. A matching headline, size or Delivered label cannot tell you which revision was approved. Check both files against the current Studio records before use. Copying the list sends nothing.
