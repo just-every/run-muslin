@@ -180,6 +180,14 @@ observed at the time. Its original manifest checksum identifies the handoff
 record even though the portable view omits its permission URL and connector
 routing. The archive carries receipt evidence and redacts private capability
 URLs, URL credentials, query strings and fragments from native metadata.
+
+For a download, `delivered` in `details.status` means Studio issued a file.
+Its `observedState` stays `unconfirmed` until the custodian confirms removal.
+Earlier archives may label a download `live` without evidence of publication.
+Keep those archives intact. Before passing a file on, match its placement ID,
+filename and digest to the [current handoff in Studio](../../../docs/placements.md#hand-off-approved-downloads).
+Ask the named custodian about receipt and use.
+
 The archive holds private personal information and intact original media,
 including any information recorded in the media itself.
 

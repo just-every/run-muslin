@@ -20,6 +20,7 @@ async function backups(t) {
     await exportArchive(await createPortability({ db: studio.storage(), policy }), join(root, name), [])
     return join(root, name)
   }
+  const open = path => fixture(t, [], undefined, { restore: async db => importArchive(await createPortability({ db, policy }), path, []) })
   /** The command a person runs refuses before it opens or makes a database, and says what to do. */
   const refused = async (path, journal, reason, what) => {
     const before = (await readdir(root)).sort()
@@ -31,43 +32,47 @@ async function backups(t) {
     }, what)
     assert.deepEqual((await readdir(root)).sort(), before)
   }
-  return { root, save, refused }
+  return { root, save, open, refused }
 }
 const erasure = /\(erasure_epoch\): somebody was erased between/, stop = /\(later_stops\): customers took something back or something was stopped between/
 
+const archivist = (studio, id = 'archive-agent') => studio.authorize(id, 'studio:archive', 'muslin-archive')
+
+async function download(tab, assetId, cut, desk) {
+  const dialog = tab.locator('dialog')
+  await tab.goto(origin + '/app?view=edit&source=' + assetId + '&cut=' + cut.id)
+  await tab.locator('[aria-current=true]').getByRole('button', { name: 'Destination options' }).click()
+  await tab.getByRole('button', { name: 'Download' }).click()
+  await dialog.getByLabel('Destination').fill(desk.destination)
+  await dialog.getByLabel('Recipient or custodian').fill(desk.controller)
+  const [file, reply] = await Promise.all([tab.waitForEvent('download'), tab.waitForResponse(r => r.url().endsWith('/api/studio/download')),
+    dialog.getByRole('button', { name: 'Download' }).click()])
+  await dialog.waitFor({ state: 'hidden' })
+  const id = await reply.headerValue('X-Muslin-Placement-Id'), filename = file.suggestedFilename()
+  const digest = sha(await readFile(await file.path())), body = reply.request().postDataJSON()
+  assert.equal(await reply.headerValue('Content-Disposition'), 'attachment; filename="' + filename + '"')
+  assert.equal(filename, cut.id + '-' + id + '.png')
+  assert.equal(digest, cut.digest)
+  assert.deepEqual([body.cutId, body.destination, body.controller], [cut.id, desk.destination, desk.controller])
+  return { id, filename, digest, body }
+}
+
 test('a current backup and an older one with later stops both keep a requested download out of handoffs', async t => {
-  const f = await fixture(t), { save, refused } = await backups(t)
+  const f = await fixture(t), { save, open, refused } = await backups(t)
   await f.upgradeSchema()
   const desk = { destination: 'Autumn mailer', controller: 'Harbor Desk' }
   const { assetId, original: cut } = await swatch(f.native, { handoffs: [desk.destination + '/' + desk.controller] })
-  const tab = await screen(t, f), dialog = tab.locator('dialog')
-  async function download() {
-    await tab.goto(origin + '/app?view=edit&source=' + assetId + '&cut=' + cut.id)
-    await tab.getByRole('button', { name: 'Destination options' }).click()
-    await tab.getByRole('button', { name: 'Download' }).click()
-    await dialog.getByLabel('Destination').fill(desk.destination)
-    await dialog.getByLabel('Recipient or custodian').fill(desk.controller)
-    const [file, reply] = await Promise.all([tab.waitForEvent('download'), tab.waitForResponse(r => r.url().endsWith('/api/studio/download')),
-      dialog.getByRole('button', { name: 'Download' }).click()])
-    await dialog.waitFor({ state: 'hidden' })
-    const id = await reply.headerValue('X-Muslin-Placement-Id'), filename = file.suggestedFilename()
-    const digest = sha(await readFile(await file.path()))
-    assert.equal(await reply.headerValue('Content-Disposition'), 'attachment; filename="' + filename + '"')
-    assert.equal(digest, cut.digest)
-    return { id, filename, digest, body: reply.request().postDataJSON() }
-  }
-  const first = await download(), twin = await download()
+  const tab = await screen(t, f)
+  const first = await download(tab, assetId, cut, desk), twin = await download(tab, assetId, cut, desk)
   assert.notEqual(first.id, twin.id)
   assert.notEqual(first.filename, twin.filename)
   const earlier = await save(f, 'before.rer')
   const request = 'Private message to the desk about the first copy only'
   const asked = await f.native('placement.remove', { placementId: first.id, request })
-  const archivist = studio => studio.authorize('archive-agent', 'studio:archive', 'muslin-archive')
   const { stops } = await f.tool('archive.export', { stops: true }, await archivist(f), undefined, 'after-request')
   assert.deepEqual(stops.removalRequests.map(({ placementId, at }) => [placementId, at]), [[first.id, asked.request.at]])
   assert.ok(!JSON.stringify(stops).includes(request))
   const current = await save(f, 'after.rer')
-  const open = path => fixture(t, [], undefined, { restore: async db => importArchive(await createPortability({ db, policy }), path, []) })
 
   // A current installation backup carries the original private record, without applying any list.
   const latest = await open(current)
@@ -120,6 +125,121 @@ test('a current backup and an older one with later stops both keep a requested d
     for (const fact of [twin.id, cut.id, twin.filename, twin.digest, desk.controller, desk.destination]) assert.ok(list.includes(fact), fact)
     assert.ok(!list.includes(first.id) && !list.includes(request))
   }
+})
+
+test('after two recoveries a download can be handed on without being reported as published', async t => {
+  const f = await fixture(t), { save, open } = await backups(t)
+  await f.upgradeSchema()
+  await f.storage().prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,created_at)
+    VALUES('fin','fin@example.test','Fin Finch','admin','active',2)`).run()
+  const arbor = { destination: 'Arbor circular', controller: 'Nora Desk' }
+  const grove = { destination: 'Grove guide', controller: 'Kai Press' }
+  const lagoon = { destination: 'Lagoon bulletin', controller: 'Mint Studio' }
+  const { assetId, original: web, grant } = await swatch(f.native, {
+    terms: 'Website and organic launch', channels: ['website', 'organic'],
+    handoffs: [arbor, grove, lagoon].map(({ destination, controller }) => destination + '/' + controller),
+  }, 193)
+  const organic = await f.native('project.edit', { cutId: web.id, channel: 'organic' })
+  const square = await f.native('project.edit', { cutId: web.id, channel: 'organic', format: 'square' })
+  assert.equal(organic.digest, web.digest)
+  assert.notEqual(square.digest, organic.digest)
+  const closed = await f.native('placement.publish', { cutId: web.id, ...arbor })
+  const page = await f.native('placement.publish', { cutId: organic.id, ...grove })
+  const headers = { Cookie: await f.sessionFor('fin') }
+  const first = await screen(t, f, { headers })
+  const ended = await download(first, assetId, web, arbor)
+  const asked = await download(first, assetId, organic, arbor)
+  const twin = await download(first, assetId, organic, arbor)
+  const retired = await download(first, assetId, organic, grove)
+  const other = await download(first, assetId, organic, grove)
+  const bulletin = await download(first, assetId, square, lagoon)
+  await first.close()
+  const files = [
+    [ended, 'removal required'], [asked, 'removal requested'], [retired, 'removed'],
+    [twin, 'delivered'], [other, 'delivered'], [bulletin, 'delivered'],
+  ]
+  assert.equal(new Set(files.map(([file]) => file.id)).size, files.length)
+  assert.equal((await f.request('/api/studio/archive.export', { headers, body: { stops: true } })).status, 403)
+  const before = await save(f, 'before.rer'), agent = await archivist(f)
+  await f.native('rights.record_withdrawal', { grantId: grant.id, channel: 'website', reason: 'Web campaign ended' })
+  const withdrawal = await f.tool('archive.export', { stops: true }, agent, undefined, 'web-closed')
+  await f.native('placement.remove', { placementId: asked.id, request: 'Retire the first Arbor copy' })
+  await f.native('placement.reconcile', { placementId: retired.id, custodianReceipt: 'First Grove copy retired' })
+  const latest = await f.tool('archive.export', { stops: true }, agent, undefined, 'desk-updates')
+
+  // After interruption, another authorized agent resumes with just the backup and the saved lists.
+  const restored = await open(before)
+  const put = (studio, auth, list, key) => studio.tool('archive.restore', list, auth, undefined, key)
+  assert.equal((await put(restored, await archivist(restored), withdrawal, 'first-stop')).inForce, true)
+  await restored.start()
+  const returning = await archivist(restored, 'returning-archivist')
+  assert.equal((await put(restored, returning, withdrawal, 'repeat-stop')).added.withdrawals, 0)
+  assert.equal((await put(restored, returning, latest, 'finish')).inForce, true)
+  await restored.start()
+
+  async function check(studio) {
+    // The owner can trace the original administrator's downloads while that administrator is held for a new invitation.
+    const staff = await studio.request('/api/studio/studio', { headers: { Cookie: await studio.sessionFor('fin') }, body: {} })
+    assert.equal(staff.status, 403)
+    const request = body => studio.request('/api/studio/download', { headers: { Cookie: studio.cookie }, body })
+    assert.equal((await request({ cutId: web.id, ...arbor })).status, 410)
+    assert.equal((await request({ cutId: organic.id, destination: grove.destination, controller: arbor.controller })).status, 403)
+    const { placements } = await studio.native('studio', {})
+    assert.equal(placements.length, files.length + 2)
+    const { items } = await studio.tool('placement.find', { assetId })
+    const tab = await screen(t, studio)
+    await tab.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+    await tab.goto(origin + '/app?view=all')
+    await tab.locator('#placement-' + twin.id).waitFor()
+    for (const [{ id, filename, digest, body }, status] of files) {
+      const p = placements.find(p => p.id === id)
+      assert.deepEqual([p.cutId, p.filename, p.digest, p.destination, p.controller, p.status],
+        [body.cutId, filename, digest, body.destination, body.controller, status])
+      assert.equal(items.find(item => item.id === id).status, status)
+      const box = tab.locator('#placement-' + id).getByRole('checkbox')
+      if (status === 'delivered') await box.check()
+      else assert.equal(await box.count(), 0)
+    }
+    await tab.getByRole('button', { name: 'Copy handoff' }).click()
+    await tab.getByRole('button', { name: 'Copy handoff', disabled: false }).waitFor()
+    const text = await tab.evaluate(() => navigator.clipboard.readText())
+    const entries = text.split('\n\n').filter(entry => entry.includes('.png'))
+    assert.equal(entries.length, 3)
+    for (const file of [ended, asked, retired]) assert.ok(!text.includes(file.id))
+    for (const [i, file] of [twin, other, bulletin].entries())
+      for (const fact of [file.filename, file.digest, file.body.destination, file.body.controller])
+        assert.ok(entries[i].includes(fact), fact)
+    await tab.close()
+
+    const archive = await studio.native('archive.export', {})
+    const at = id => archive.snapshot.placements.find(p => p.id === id)
+    assert.equal((await studio.request(closed.url)).status, 410)
+    assert.equal(at(closed.id).observedState, 'disabled')
+    const live = await studio.request(page.url)
+    assert.equal(live.status, 200)
+    assert.equal(sha(new Uint8Array(await live.arrayBuffer())), organic.digest)
+    assert.equal(at(page.id).observedState, 'live')
+    for (const [{ id, filename, digest, body }, status] of files) {
+      const p = at(id)
+      assert.deepEqual([p.edit.id, p.details.digest, p.destination, p.controller], [body.cutId, digest, body.destination, body.controller])
+      assert.deepEqual([p.details.filename, p.details.status, p.observedState],
+        [filename, status, status === 'removed' ? 'removed' : 'unconfirmed'])
+    }
+    return archive
+  }
+
+  // Carry the private history through a second installation backup as well as exporting fresh records.
+  const archive = await check(restored)
+  const { historyId } = await restored.native('archive.restore', { archive, sha256: archive.sha256 })
+  const next = await save(restored, 'resumed.rer')
+  const list = await restored.tool('archive.export', { stops: true }, returning, undefined, 'resumed')
+  const again = await open(next), reader = await archivist(again)
+  assert.equal((await put(again, reader, list, 'second-restore')).inForce, true)
+  await again.start()
+  assert.equal((await check(again)).sha256, archive.sha256)
+  assert.equal((await again.native('archive.export', { historyId })).sha256, archive.sha256)
+  const found = await again.tool('archive.search', { historyId, query: 'live' }, reader)
+  assert.deepEqual(found.matches.filter(row => row.kind === 'placements').map(row => row.reference), [page.id])
 })
 
 /** A new installation: every table, and nothing in it. */

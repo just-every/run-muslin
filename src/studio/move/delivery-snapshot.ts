@@ -91,8 +91,9 @@ function placementState(
 ): ArchiveSnapshot["placements"][number]["observedState"] {
   switch (placement.status) {
     case "available":
-    case "placed":
-    case "delivered": return "live";
+    case "placed": return "live";
+    // A download receipt says only that Studio issued the file.
+    case "delivered": return placement.kind === "download" ? "unconfirmed" : "live";
     case "blocked": return "disabled";
     case "removed": return "removed";
     default: return "unconfirmed";

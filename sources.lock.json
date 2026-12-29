@@ -3866,7 +3866,7 @@
       "executable": false
     },
     "src/studio/move/delivery-snapshot.ts": {
-      "sha256": "c48932fd229ee6a26434746d894fb33f5952c2d19b6606091e8e7b1c9dde5d1c",
+      "sha256": "f466dc0726932f6bfd492fd662b53e11e7c81663c62c2e400afe1127d4650e3d",
       "executable": false
     },
     "src/studio/move/files.ts": {
@@ -3910,7 +3910,7 @@
       "executable": false
     },
     "src/studio/move/README.md": {
-      "sha256": "cf174a2079e3b5175afa0493bc71d97a18ce550c519878b2c63c8cdffee56426",
+      "sha256": "0131c797fc43ec6e8e16a60adb461e8b7a5a93ef23648e830957ca402744862e",
       "executable": false
     },
     "src/studio/move/recording-format.ts": {
@@ -4494,7 +4494,7 @@
       "executable": false
     },
     "tests/restore.test.mjs": {
-      "sha256": "057f33a232de39720be15c8a0bcb0a81bab2b62d3a9f8ef5d9c2d64d39a6e5c6",
+      "sha256": "29377e3ee3189d4374ddaef1540abf2d45e271be65f856e5c5085e39da079c8a",
       "executable": false
     },
     "tests/rights.test.mjs": {
