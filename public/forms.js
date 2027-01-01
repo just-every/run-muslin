@@ -62,7 +62,7 @@ export function ask(title,definitions,verb,handle,context){
  submit.hidden=false
  submit.disabled=false
  error.textContent=''
- const steps=context?.steps&&guide(form,context.subject,context.steps,el,button)
+ const steps=context?.steps&&guide(form,context.subject,context.steps,el,button,context.confirm)
  activeSteps=steps
  const current=()=>modal.open&&form.onsubmit===send
  form.onsubmit=send
@@ -122,22 +122,24 @@ async function saveSource(refresh,{file,...input}){
 export function sourceDialog(refresh){
  ask('Add source',sourceFields,'Save privately',values=>saveSource(refresh,values))
 }
-export function grantDialog({id:assetId,name},refresh){
+export function grantDialog({id:assetId,name,source,rightsRef},refresh,proposal){
+ const value=key=>proposal?.get(key)??''
+ const confirm=proposal&&'I have read these terms and checked that the holder permits every use above.'
  ask('Record permission',[
-  ['holder','Rights holder'],['terms','Exact terms','','textarea'],['evidence','Document or evidence reference'],
-  ['channels','Channels, such as website, organic'],['publishers','Publisher'],['audiences','','',linkField('audiences','Audience','audience',{list:true}).box],['purposes','Purpose'],
-  ['territories','','',linkField('territories','Territory','territory',{list:true}).box],
-  ['edits','Permitted edits, such as crop, text'],
-  ['placements','Limit managed placements to these names, comma separated','','text',true],
+  ['holder','Rights holder',value('holder')],['terms','Exact terms',value('terms'),'textarea'],['evidence','Document or evidence reference',proposal?rightsRef:''],
+  ['channels','Channels, such as website, organic',value('channels')],['publishers','Publisher',proposal?location.origin:''],['audiences','','',linkField('audiences','Audience','audience',{list:true,value:value('audiences')}).box],['purposes','Purpose',value('purposes')],
+  ['territories','','',linkField('territories','Territory','territory',{list:true,value:value('territories')}).box],
+  ['edits','Permitted edits, such as crop, text',value('edits')],
+  ['placements','Limit managed placements to these names, comma separated',value('placements'),'text',true],
   ['handoffs','Allow copies for destination/recipient pairs, comma separated','','text',true],
-  ['endsAt','Expires at 00:00 UTC','','date',true],['disclosure','Disclosure','','text',true],['attribution','Attribution','','text',true]
+  ['endsAt','Expires at 00:00 UTC',value('endsAt'),'date',true],['disclosure','Disclosure',value('disclosure'),'text',true],['attribution','Attribution',value('attribution'),'text',true]
  ],'Record evidence',async input=>{
   for(const key of ['channels','publishers','audiences','purposes','territories','edits'])input[key]=input[key].split(',').map(s=>s.trim())
   for(const key of ['placements','handoffs']){
    if(input[key].trim()) input[key]=input[key].split(',').map(s=>s.trim())
    else delete input[key]
   }
-  await call('rights.record_evidence',{assetId,...input})
+  await call('rights.record_evidence',{assetId,...input,...proposal&&{proposal:true}})
   await refresh(assetId)
- },{subject:name,steps:[['Evidence','holder'],['Allowed use','channels'],['Limits and credit','placements']]})
+ },{subject:proposal?name+' · '+source+' · Proposed by your agent. Check against the original permission.':name,confirm,steps:[['Evidence','holder'],['Allowed use','channels'],['Limits and credit','placements']]})
 }

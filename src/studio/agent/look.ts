@@ -1,6 +1,6 @@
 import { encode as encodeJpeg } from 'jpeg-js'
 import { current, type Cut } from '../cuts.ts'
-import { decodePng } from '../creative/png.ts'
+import { decodeSource } from '../creative/source.ts'
 import { privateStudioSource } from '../custody-source.ts'
 import { read } from '../library/index.ts'
 import { Refusal, type Row, type Store } from '../store.ts'
@@ -24,18 +24,18 @@ export async function lookAt(store: Store, cut: Row<Cut>, scopes: readonly strin
   // A quote card shows the participant's words, which job.status leaves out. A film lists every origin it uses.
   if (cut.origin.split(', ').includes('customer')) requireEvidence(scopes, 'studio:evidence:source')
   const mime = cut.mime ?? 'image/png'
-  if (mime !== 'image/png') throw new Refusal('Only a still image can be looked at here. This version is ' + mime.split(';')[0])
+  if (mime !== 'image/png' && mime !== 'image/jpeg') throw new Refusal('Only a still image can be looked at here. This version is ' + mime.split(';')[0])
   const exact = new Uint8Array(await store.bytes(cut.id, cut.digest))
   let bytes = exact
   if (exact.length > exactBytes) {
     const header = new DataView(exact.buffer)
-    const [wide, high] = [header.getUint32(16), header.getUint32(20)]
+    const [wide, high] = mime === 'image/jpeg' ? [cut.width!, cut.height!] : [header.getUint32(16), header.getUint32(20)]
     if (wide * high > copyPixels)
       throw new Refusal(`This still is ${wide}×${high} and over 1 MiB, too large to return here. It is unchanged. To look at one, render it at 1920×1080 or fewer pixels`)
-    const { width, height, data } = await decodePng(exact)
+    const { width, height, data } = await decodeSource(exact, mime)
     bytes = new Uint8Array(encodeJpeg({ width, height, data }, 90).data)
   }
-  const picture: Picture = { data: encode(bytes), mimeType: bytes === exact ? 'image/png' : 'image/jpeg' }
+  const picture: Picture = { data: encode(bytes), mimeType: bytes === exact ? mime : 'image/jpeg' }
   // Permission can end while the image is being read.
   await current(store, cut.id)
   return { picture, look: { mimeType: picture.mimeType, bytes: bytes.length, exact: bytes === exact } }

@@ -4,7 +4,7 @@ import {placementHorizon} from './horizon.ts'
 import {linkVisits,originDelivery} from './origin.ts'
 import {agentAdmission} from './agent/native.ts'
 import {edit,attachRender} from './films.ts'
-import {ingest,search,read,type Asset} from './library/index.ts'
+import {describe,ingest,search,read} from './library/index.ts'
 import {Store,field,hash,Refusal,type Input} from './store.ts'
 import {recordGrant,restrict,permissions,decision,useFor,privateStudioSource} from './permissions.ts'
 import {saveBrief,makeCut,place,trace,current,copied,locateCopy,readResult,recordResult,availability,type Cut,type Brief,type Placement} from './cuts.ts'
@@ -25,7 +25,10 @@ import {importStates} from './import-consent.ts'
 import {noesHere} from './closed-uses.ts'
 import {ownFile} from './vouch.ts'
 import {noteVersion,shownVersions,withVersion} from './product-version.ts'
-import {checkPiece,clearPiece,inParts,takePiece,type Waiting} from './parts.ts'
+import {checkPiece,clearPiece,inParts,takePiece} from './parts.ts'
+import {addressFor,namedFile,uploaded} from './upload.ts'
+import {companyPicture,keepFinished,needsCredit} from './finished.ts'
+import {isOwner} from './access.ts'
 
 async function placementsWithCustody(store:Store,assetId?:string,known?:Awaited<ReturnType<typeof permissions>>){
  const placements=await trace(store,assetId,known)
@@ -55,7 +58,7 @@ export async function placeForUse(store:Store,input:Input,kind:Placement['kind']
  return place(store,input,kind)
 }
 
-async function ingestSource(store:Store,input:Input):Promise<Asset|{waiting:Waiting}>{
+async function ingestSource(store:Store,input:Input,origin:string,secret?:string){
  if(['requestId','sourceId','receiptId'].some(key=>input[key]!==undefined)){
   if(input.productVersion!=null)throw new Refusal('productVersion is for your own screenshots and recordings. Leave it out for a customer\'s answer')
   return attachParticipantAsset(store,input)
@@ -67,26 +70,35 @@ async function ingestSource(store:Store,input:Input):Promise<Asset|{waiting:Wait
  if(input.origin==='customer'||typeof input.source==='string'&&input.source.startsWith('proof:')){
   throw new Refusal('Attach customer material through the exact participant proof receipt',403)
  }
+ const named=await namedFile(store,input)
  const piece=inParts(input)?checkPiece(field(input,'name',255),input.mime,input,input.bytesBase64):null
- const taken=piece&&await takePiece(store,piece,async()=>{
-  const row=await store.db.prepare('SELECT id FROM studio_library_assets WHERE source=? AND digest=?').bind(field(input,'source',2048),piece.sha256).first<{id:string}>()
-  if(!row)return null
+ const held=async(sha:string)=>{
+  const row=await store.db.prepare('SELECT id,actor,name,byte_length FROM studio_library_assets WHERE source=? AND digest=?').bind(field(input,'source',2048),sha).first<{id:string;actor:string;name:string;byte_length:number}>()
+  if(!row||named&&(row.actor!==store.actor||row.name!==input.name||row.byte_length!==named.bytes))return null
+  if(named)await privateStudioSource(store,row.id)
   const {bytes}=await read(store.db,row.id)
-  return {bytes,slice:from=>({sql:`(SELECT base64 FROM studio_library_chunks WHERE asset_id=? AND ordinal=${from/CHUNK_CHARS})`,key:row.id})}
- })
+  return {bytes,slice:(from:number)=>({sql:`(SELECT base64 FROM studio_library_chunks WHERE asset_id=? AND ordinal=${from/CHUNK_CHARS})`,key:row.id})}
+ }
+ const taken=piece&&await takePiece(store,piece,()=>held(piece.sha256))
  if(taken&&'waiting' in taken)return taken
- try{
-  const asset=await withVersion(store,input,async()=>piece?.sha256??hash(decodeBase64(String(input.bytesBase64))),
-   facts=>ingest(store.db,store.actor,facts,store.writeBatch,taken?.stored))
+ const stored=named?await uploaded(store.db,named)??await held(named.sha256):taken?.stored
+ if(named&&!stored)return addressFor(named,origin,secret)
+ const clear=async()=>{
   if(piece)await clearPiece(store,piece)
+  if(named)await store.db.prepare('DELETE FROM studio_files WHERE digest=?').bind(named.key).run()
+ }
+ try{
+  const asset=await withVersion(store,input,async()=>named?.sha256??piece?.sha256??hash(decodeBase64(String(input.bytesBase64))),
+   facts=>ingest(store.db,store.actor,facts,store.writeBatch,stored??undefined))
+  await clear()
   return asset
  }
  catch(error){
   const base64=input.bytesBase64
-  if(error instanceof Error&&'code' in error&&['source_conflict','storage_error'].includes(String(error.code))&&typeof base64==='string'){
-   const sha=piece?.sha256??await hash(decodeBase64(base64))
+  if(error instanceof Error&&'code' in error&&['source_conflict','storage_error'].includes(String(error.code))&&(named||typeof base64==='string')){
+   const sha=named?.sha256??piece?.sha256??await hash(decodeBase64(String(base64)))
    if(await store.db.prepare('SELECT 1 FROM proof_protected_digests WHERE digest=? LIMIT 1').bind(sha).first()){
-    if(piece)await clearPiece(store,piece)
+    await clear()
     throw new Refusal('These bytes require their original participant proof',403)
    }
   }
@@ -94,11 +106,19 @@ async function ingestSource(store:Store,input:Input):Promise<Asset|{waiting:Wait
  }
 }
 
+// The browser supplies the original's evidence reference from the signed-in studio. Private words stay in the fragment.
+function proposal(id:string,use:Cut['use'],origin:string){
+ const fields=new URLSearchParams({assetId:id,holder:'HOLDER',terms:'TERMS',channels:use.channel,publishers:origin,
+  audiences:use.audience,purposes:use.purpose,territories:use.territory,edits:use.edits.join(', ')||'none'})
+ const link=origin+'/app?'+new URLSearchParams({view:'rights',source:id})+'#'+fields
+ return {link,publisher:origin,next:'Replace HOLDER and TERMS in the fragment with the URL-encoded rights holder and exact proposed terms. Share privately with the signed-in owner to review, edit and confirm only what the holder permits. An email address proves nothing. Recheck rights and make the version with the publisher shown here.'}
+}
+
 async function makeVersion(store:Store,input:Input){
  if(input.format==='contribution')return renderParticipant(store,input)
  if(input.format==='recording')return renderRecording(store,input)
  await notAPicture(store,field(input,'assetId'))
- return makeCut(store,input)
+ return input.format==='finished'?keepFinished(store,input):makeCut(store,input)
 }
 
 export async function studioView(store:Store,managed?:(use:Cut['use'])=>string|null){
@@ -116,7 +136,7 @@ export async function studioView(store:Store,managed?:(use:Cut['use'])=>string|n
  return {requests:requests.results.map(r=>({...r,state:r.state==='prepared'?mail.get(r.id)??r.state:r.state,writtenYes:written.get(r.id)??null,...files.has(r.id)&&{fileWaits:true}})),assets,briefs,grants,placements,tours,cuts:cuts.map(c=>({...c,recordedGrants:c.grantIds,managedIssue:managed?.(c.use),...availability(grants,c)}))}
 }
 
-export async function run(store:Store,action:string,input:Input,secret?:string,managed?:(use:Cut['use'])=>string|null){
+export async function run(store:Store,action:string,input:Input,secret?:string,managed?:(use:Cut['use'])=>string|null,origin=''){
  switch(action){
   case 'studio': return studioView(store)
   case 'brand.get': return store.all<Brief>('brief')
@@ -129,8 +149,9 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
    return {items:cuts.filter(c=>c.actor===store.actor).map(({id,briefId,format,digest,createdAt,grantIds})=>
     ({id,briefId,format,digest,createdAt,grantIds}))}
   }
-  case 'asset.ingest': return ingestSource(store,input)
+  case 'asset.ingest': return ingestSource(store,input,origin,secret)
   case 'rights.record_evidence': {
+   if(input.proposal&&(agentAdmission(input)||!await isOwner(store)))throw new Refusal('Only the owner can confirm a proposed permission',403)
    await privateStudioSource(store,field(input,'assetId'))
    const {asset}=await read(store.db,field(input,'assetId'))
    if(asset.origin==='unverified')throw new Refusal('Verify source identity first. This original is unverified and cannot carry a permission. If the company made it, export it again and ingest that file with origin company. For a moved-in file, a person in the studio can say so under Import sources')
@@ -146,10 +167,18 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
    }
    const id=field(input,'assetId')
    const asset=await custodyAsset(store,id)
+   const finished=input.format==='finished'
    const edits=asset?[asset.revision_id?'excerpt':'verbatim',...input.cardFormat?['technical']:[]]
-    :await isFilm(store,id)?pageEdits:['crop','text']
+    :finished?[]:await isFilm(store,id)?pageEdits:['crop','text']
    const use=useFor(input,[id],'prospective',edits)
-   return {...decision(await permissions(store,id),use),managedIssue:managed?.(use)}
+   const answer=decision(await permissions(store,id),use),managedIssue=managed?.(use)
+   if(finished||!asset&&!answer.allowed&&origin){
+    const picture=!asset&&companyPicture(await describe(store.db,id))
+    if(finished&&!picture)return {...answer,allowed:false,reasons:['Finished requires a company PNG or JPEG'],managedIssue}
+    if(finished&&answer.disclosures.length)return {...answer,allowed:false,reasons:[needsCredit],managedIssue}
+    if(picture&&!answer.allowed&&origin)return {...answer,managedIssue,askOwner:proposal(id,use,origin)}
+   }
+   return {...answer,managedIssue}
   }
   case 'rights.record_withdrawal': {
    const event=await restrict(store,input)
@@ -170,7 +199,8 @@ export async function run(store:Store,action:string,input:Input,secret?:string,m
    const old=await store.get<Cut>('cut',field(input,'cutId'))
    // A field sent as null is left out, so the version keeps what it says.
    const changed=Object.fromEntries(Object.entries(input).filter(([,value])=>value!==null))
-   return ((changed.format??old.format)==='recording'?renderRecording:makeCut)(store,{...old.use,briefId:old.briefId,assetId:old.use.assetIds[0],format:old.format,hook:old.hook,alt:old.alt,crop:old.crop,href:old.href,...changed})
+   const format=changed.format??old.format
+   return (format==='recording'?renderRecording:format==='finished'?keepFinished:makeCut)(store,{...old.use,briefId:old.briefId,assetId:old.use.assetIds[0],format:old.format,hook:old.hook,alt:old.alt,crop:old.crop,href:old.href,...changed})
   }
   case 'placement.publish':return placeForUse(store,input,'managed')
   case 'placement.record':{

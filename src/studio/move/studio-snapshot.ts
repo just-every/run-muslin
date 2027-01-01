@@ -88,12 +88,13 @@ export async function studioSnapshot(store: Store): Promise<ArchiveSnapshot> {
     if (!ours(cut.use.assetIds)) continue;
     const movie = cut.mime === "video/mp4";
     const document = cut.mime?.startsWith("text/html");
-    const mimeType = movie ? "video/mp4" : document ? "text/plain" : "image/png";
+    const jpeg = cut.mime === "image/jpeg";
+    const mimeType = movie ? "video/mp4" : document ? "text/plain" : jpeg ? "image/jpeg" : "image/png";
     const file = { mimeType, sha256: cut.digest } as const;
     const bytes = await store.bytes(cut.id, cut.digest);
     if (!files.has(file)) files.add({ ...file, base64: encode(new Uint8Array(bytes)) });
     data.edits.push({
-      id: cut.id, version: 1, files: [{ ...file, path: cut.id + (movie ? ".mp4" : document ? ".html" : ".png") }],
+      id: cut.id, version: 1, files: [{ ...file, path: cut.id + (movie ? ".mp4" : document ? ".html" : jpeg ? ".jpg" : ".png") }],
       ranges: cut.use.assetIds.flatMap<ArchiveSnapshot["edits"][number]["ranges"][number]>((assetId) => {
         const sha256 = cut.sources?.[assetId] ?? cut.sourceDigest;
         const selected = cut.manifest?.uses.filter((use) => cut.manifest?.sources[use.source].revision === assetId && use.original);

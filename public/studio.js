@@ -1,4 +1,4 @@
-import {el,button,call,sourceDialog,notice} from './forms.js'
+import {el,button,call,sourceDialog,grantDialog,notice} from './forms.js'
 import {resetPlayer} from './player.js'
 import {archive,restore,findHistory,moveIn} from './transfer.js'
 import {stories} from './contributions.js'
@@ -160,6 +160,18 @@ async function refresh(assetId,cutId,page){
   }
   document.querySelector('#stories').replaceChildren()
   render(ctx)
+  return ctx
  }catch(e){notice.textContent=e.message}
 }
-refresh().then(()=>{if(location.pathname==='/app/import')moveIn(refresh)})
+// Private terms travel only in the fragment. Clear it before fetching the signed-in source.
+const proposal=new URLSearchParams(location.hash.slice(1))
+if(proposal.has('terms'))history.replaceState(null,'',location.pathname+location.search)
+refresh().then(ctx=>{
+ if(location.pathname==='/app/import')return moveIn(refresh)
+ if(!proposal.has('terms')||ctx?.view!=='rights'||!ctx.asset||ctx.cut||ctx.asset.id!==proposal.get('assetId'))return
+ if(!('owner' in document.body.dataset)){notice.textContent='Only the owner can confirm this permission.';return}
+ if(ctx.asset.origin!=='company'||ctx.asset.customer||!['image/png','image/jpeg'].includes(ctx.asset.mime))return
+ if(proposal.get('holder')==='HOLDER')proposal.delete('holder')
+ if(proposal.get('terms')==='TERMS')proposal.delete('terms')
+ grantDialog(ctx.asset,refresh,proposal)
+})

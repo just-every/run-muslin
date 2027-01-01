@@ -39,7 +39,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
       assetId: text('Original from asset.ingest or asset.search.'),
       briefId: optional(text('Brief from brief.save. Its audience, colour and call to action are used.')),
       ...use,
-      format: text('For a picture: landscape (1920×1080), square (1080×1080) or portrait (1080×1920). One call makes one shape, so call three times for all of them. text_overflow names the shape and suggests a fix. If it suggests spaces, replace headline line breaks and keep every word. recording for a WebM or MP4 video the company made: a page that plays it whole, with the hook as its title and alt as the text below. That needs the edit text alone.'),
+      format: text('For a picture: landscape (1920×1080), square (1080×1080) or portrait (1080×1920). One call makes one shape, so call three times for all of them. text_overflow names the shape and suggests a fix. If it suggests spaces, replace headline line breaks and keep every word. finished keeps a company PNG or JPEG byte for byte, including metadata. Use contribution for customer material. recording for a WebM or MP4 video the company made: a page that plays it whole, with the hook as its title and alt as the text below. That needs the edit text alone.'),
       href: optional(text('With format recording. An https address. The page then has a button with the brief\'s call to action that leads there.')),
       alt: optional(text('Description for people who cannot see the image, up to 1000 characters.')),
       hook: optional(text('Headline for this version, up to 108 characters. Defaults to the brief\'s hook.')),
@@ -48,7 +48,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
   }
   const still: Record<string, Payload> = {
     'asset.ingest': {
-      description: 'Required: name, mime, origin, source, rightsRef, bytesBase64.',
+      description: 'Send name, mime, origin, source, rightsRef and either sha256 with bytes or bytesBase64. For a local file use sha256 and bytes, run the returned upload command, then repeat the same payload with a new idempotency_key. Never type out base64.',
       fields: {
         name: text('File name.'),
         mime: text('image/png or image/jpeg for a still creative. video/webm or video/mp4 for a page that plays it.'),
@@ -56,7 +56,8 @@ export function payloadFields(origin: string): Record<string, Payload> {
         source: text('What it shows and where it came from, for example the screen and build captured.'),
         rightsRef: text('The document or statement that allows its use.'),
         bytesBase64: text('Standard base64 of the file, or of this part of it. ' + callHolds + ' ' + partRule),
-        sha256: text('With part. 64 lowercase hex characters of the whole file.'), ...partFields,
+        sha256: text('64 lowercase hex characters from sha256sum FILE. Send with bytes for an upload or with each part.'), ...partFields,
+        bytes: { description: 'Whole file size from wc -c < FILE. Maximum 8388608 bytes, or 1048576 for text and captions.' },
         capturedAt: text('Optional UTC time such as 2026-12-01T09:00:00Z.'),
         productVersion: optional(text('Optional. The product version or build it shows, such as 4.2, written the same way each time. Send the same file and source again to note it later or correct it. Not for a customer\'s answer.')),
       },
@@ -84,7 +85,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
         purposes: texts('For example ["Launch"].'),
         audiences: texts('A managed link needs Public or Studio editors.'),
         territories: texts('Worldwide or two-letter country codes for a managed link.'),
-        edits: texts('A still creative needs ["crop","text"].'),
+        edits: texts('A template needs ["crop","text"]. For a finished picture without edits use ["none"].'),
         placements: texts('Optional. Limits managed links to these exact destinations.'),
         handoffs: texts('Optional. Only for files sent with delivery.prepare or downloaded in the studio: each one text, destination/recipient, for example "press-desk/editor".'),
         startsAt: optional(text('Optional ISO date with time zone.')), endsAt: optional(text('Optional ISO date with time zone.')),
@@ -96,6 +97,7 @@ export function payloadFields(origin: string): Record<string, Payload> {
       description: 'One of three. cutId for a saved version. assetId with channel, publisher, purpose, audience and territory. requestId with use, and with subjects or revision, for what a participant gave. The first two answer allowed, and managedIssue says why this use could not be a managed link, or is null. The third answers eligible for this one use. It never says what the person answered.',
       fields: Object.fromEntries(Object.entries<JsonSchema>({
         cutId: text('A saved version.'), assetId: text('An original, to check a use before making a version.'), ...use,
+        format: text('Use finished for an unchanged company PNG or JPEG. If permission is missing, askOwner opens an editable proposal. Only the owner can confirm it.'),
         audience: text('Public or Studio editors for a managed link.'),
       }).map(([name, schema]) => [name, optional(schema)])),
     },

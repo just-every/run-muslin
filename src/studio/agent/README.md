@@ -66,6 +66,23 @@ MAIL_API_KEY=<the provider's key>
 
 [OPERATIONS.md](../../../OPERATIONS.md#deployment) has the other providers and the rest of the deployment.
 
+### Publish a finished company picture
+
+A **Look and work** agent can bring in a local file and ask the owner for permission. It cannot record that permission. Check the whole picture, including embedded metadata, before sharing. Muslin serves every byte. It cannot tell from the pixels who made them or whether a quote belongs to a customer. For customer material use [the participant’s own answer](#ask-a-customer-for-a-story). Permission for an organic post does not cover an ad.
+
+1. In the directory with the file, run `sha256sum planner.png` and `wc -c < planner.png`. Send the lowercase digest and integer size with the file facts. Replace the digest and size below with the actual values.
+
+   ```json
+   {"name":"muslin.asset.ingest","arguments":{"payload":{"name":"planner.png","mime":"image/png","origin":"company","source":"Planner launch board","rightsRef":"Launch artwork memo","sha256":"<64 lowercase hex digits>","bytes":86060},"idempotency_key":"planner-name"}}
+   ```
+
+2. If the reply has `upload_url`, check the address belongs to this installation and run the returned `upload` command from the file’s directory. It uses curl to PUT only those bytes. Keep the address private. An interrupted or mismatched PUT can be retried at the same address for 24 hours. If the file changed, start again with its new facts. After `ready`, repeat the **identical payload** as the same agent with a **fresh** `idempotency_key`. The old key replays the first reply. Only the authenticated call validates and stores the original. Check its `id`, `digest` and `byteLength`. An approval wait still requires replaying that operation with its own unchanged key.
+3. Save the brief as below. Call `rights.check` for the asset with `format: "finished"`, the brief’s audience, channel, publisher, purpose and territory. Use the installation origin for the publisher. If permission is missing, `askOwner` supplies that publisher and a private Review link. In the fragment after `#`, replace `HOLDER` and `TERMS` with the URL-encoded holder and exact proposed terms. Keep them out of the query string and reports. Never infer consent from an email address.
+4. The signed-in owner opens the link in a browser. Opening it saves nothing. The owner checks the original, evidence, terms, scope, expiry and credit, edits any field, and confirms only what the rights holder actually allowed. If evidence is missing, stop. An unchanged picture cannot add required credit or disclosure. Choose a format that carries those obligations.
+5. Check again with the installation publisher. Proceed only on `allowed: true` and `managedIssue: null`. Send `variant.make` as below with `format: "finished"`, the same publisher and no crop. Compare the digest with the file. Use `placement.publish` and `placement.find` with `serves: true` as below. The owner can restrict use under Rights. Check that the managed link returns 410. Copies already downloaded are outside that control.
+
+PNG and JPEG originals are limited to 8 MiB, 8.5 megapixels and 8192 pixels per side for this format. A program can still supply `bytesBase64` or [send parts](#send-a-large-file). Never transcribe base64 by hand.
+
 ### Make two versions and compare them
 
 `tools/list` describes the payload fields of every tool. Replace `<origin>` with the studio's address and use a fresh `idempotency_key` for each write. Every field of the action goes inside `payload`. A new write with a field beside it is refused with `undeclared_arguments` and nothing runs. A read answers and names what it left out in `_notice`.

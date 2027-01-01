@@ -1,5 +1,5 @@
 // Keep the original controls mounted throughout. Only review exposes a submitter.
-export function guide(form,subject,steps,make,button){
+export function guide(form,subject,steps,make,button,confirm){
  const fields=form.querySelector('.fields'),submit=form.querySelector('[type=submit]')
  const path=make('ol','','path'),review=make('section','','review'),buttons=make('div','','navigation')
  const caption=make('p',subject,'subject'),error=form.querySelector('[role=alert]')
@@ -80,7 +80,16 @@ export function guide(form,subject,steps,make,button){
    if(!issue&&input.dataset.warning)row.append(make('p',input.dataset.warning,'warned'))
    review.append(row)
   }
-  submit.disabled=!!firstError
+  submit.disabled=!!firstError||!!confirm
+  if(confirm&&!firstError){
+   const row=make('section','','shapes')
+   const label=make('label',confirm),check=make('input')
+   check.type='checkbox'
+   check.onchange=()=>{submit.disabled=!check.checked}
+   label.append(check)
+   row.append(label)
+   review.append(row)
+  }
   review.scrollTop=0
   const target=firstError||review.querySelector('button')
   target.focus({preventScroll:true})
@@ -122,7 +131,7 @@ export function guide(form,subject,steps,make,button){
  form.oninput=({target})=>{
   if(reviewed&&controls.includes(target))feedback(target,controls.indexOf(target))
  }
- const show=()=>display(0)
+ const show=()=>display(confirm?last:0)
  /** Fields came or went. `input` is where the person goes on. */
  const changed=input=>{
   // A late result can arrive after the form has opened for another task.

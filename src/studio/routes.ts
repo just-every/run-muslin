@@ -30,6 +30,7 @@ import {noesHere} from './closed-uses.ts'
 import {customerPlaces} from './places.ts'
 import {trackTransition} from './agent/events.ts'
 import {agentAdmission} from './agent/native.ts'
+import {takeUpload} from './upload.ts'
 import {agentResponse} from './agent/index.ts'
 import {outgoing} from './outgoing.ts'
 import {mailed,noMail,openWithdrawals,tellOwner} from './withdrawal-notice.ts'
@@ -103,7 +104,7 @@ async function execute(env:Bindings,actor:string,action:string,input:Input){
    const request=await store.db.prepare("SELECT json_extract(specification,'$.participant.contact') AS contact FROM proof_requests WHERE id=?").bind(String(input.requestId)).first<{contact:string}>()
    await toldBeforeErasure(env,request?.contact??String(input.email))
   }
-  return run(store,action,input,env.SESSION_SECRET,action==='rights.check'?await managedIssue():undefined)
+  return run(store,action,input,env.SESSION_SECRET,action==='rights.check'?await managedIssue():undefined,env.AUTH_ORIGIN)
  },async request=>(await ai().quote(request)).reserveMicros,!!outgoing(env),agentHears(env))
 }
 /** One see-through pixel. */
@@ -134,6 +135,8 @@ export async function studioResponse(request:Request,bindings:Bindings,later?:(w
     tellAgent(env).catch(error=>console.error('The agent is not told of a change yet',error)),
    ])),{...noesHere(env.DB),places:requestId=>customerPlaces(env.DB,env.AUTH_ORIGIN,requestId),letters:pageLetters(env,after)})
   }
+  const upload=await takeUpload(request,env.DB,env.AUTH_ORIGIN,env.SESSION_SECRET)
+  if(upload)return upload
   let heard=false
   const agent=await agentResponse(request,env,(actor,action,input)=>{
    heard||=action==='stops.take'
