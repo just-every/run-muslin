@@ -1,5 +1,30 @@
 # Muslin releases
 
+## 0.1.43 — 2027-01-02
+
+Your agent can now give Muslin a finished company picture without typing out its contents. Muslin checks the file size and SHA-256 at a private upload address. You can edit the proposed permission and must confirm it before Muslin records it. A permitted managed link serves the original PNG or JPEG byte for byte, counts successful requests and stops serving when you withdraw permission.
+
+### Update from 0.1.42
+
+Follow **Back up, restore, update and mend** in OPERATIONS.md. Pause publishing, removals, downloads and handoffs. Keep the latest private backup, stop list, receipts and outstanding operation IDs. Switch the Worker and Studio together on the current store, check `/health` and reload open tabs. There are no new migrations, dependencies, settings or grants. Keep migration 0045 and all current records.
+
+### Give the owner a picture to check
+
+1. Follow [Publish a finished company picture](https://github.com/just-every/run-muslin/blob/v0.1.43/src/studio/agent/README.md#publish-a-finished-company-picture). A **Look and work** agent sends the file facts, including the lowercase SHA-256 and exact byte count, to `asset.ingest`. Check the returned address belongs to this installation. Keep it private. PUT the file there within 24 hours. After `ready`, repeat the same payload as the same agent with a fresh operation key. Match the saved digest and length to the file.
+2. Use `format: "finished"` in `rights.check`. If it offers a Review link, put the holder and exact proposed terms in the private fragment after `#`. Share only with the signed-in owner. Opening Review saves nothing. Check the original, including embedded metadata, against the evidence. Correct the terms, publisher and permitted uses before ticking the confirmation and recording the evidence. Stop if permission is missing.
+3. Check rights again with the installation origin as publisher. Only proceed when allowed and there is no managed link issue. Make the finished version without a crop and compare the digest before publishing. Use a different format if credit or disclosure must be added. Use the participant workflow for customer material. A website or organic permission does not cover an ad.
+4. Check counts in `placement.find` with `serves: true`. They count requests, not people. After withdrawal, check for HTTP 410. Muslin cannot recall downloaded copies.
+
+This path was tried locally with fictional material and scripted calls. A hosted installation and a live agent remain untried.
+
+An older issue remains. While agents are paused a key can still say **Can call**. The pause remains in force.
+
+### The way back to 0.1.42
+
+Keep the live installation stopped. For inspection only, isolate a stopped copy of **all the latest state** with traffic, schedules, delivery and external writes blocked. Pair the Worker and Studio from the same verified signed 0.1.42 release. Compare the newest versions, digests, placements, counts, withdrawals, removal requests, stops and erasures by ID. Do not use 0.1.42 to finish an upload, approve a proposal, export or serve these pictures. It does not understand the new workflow and can label a finished JPEG as PNG in an archive.
+
+Keep the current database, files, bindings and journals together. Never rewind, restore an older backup or replay a write to go back. Before resuming, use the matching 0.1.43 pair on the latest state, reload all tabs and check health and restrictions again. Leave stopped work stopped.
+
 ## 0.1.42 — 2026-12-29
 
 You ask a desk to take a picture back. Later you have to restore an older backup. The stop list now carries that request, so the copy comes back as **Removal requested** and stays out of handoffs until the desk confirms it is gone. Muslin has also stopped calling a copy live because somebody downloaded the file or typed in an address: new archives say `unconfirmed` for both. Each download keeps the filename it was issued with, and a handoff uses that name or leaves the file out. When only the line breaks of a headline are in the way, Muslin asks you to replace them with spaces and every word stays.
